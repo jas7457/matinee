@@ -45,6 +45,10 @@ beforeAll(async () => {
   await movie(12, { title: "A Banana", home: "2026-03-15", theatrical: "2026-03-01", genres: [1, 2], offers: [[4, "rent"], [4, "buy"]] });
   // 13: mid scores, Netflix ads-tier provider
   await movie(13, { title: "Cherry", home: "2026-03-10", theatrical: "2026-01-10", genres: [3], offers: [[2, "flatrate"]], ratings: { rtCritic: 60, rtCriticCount: 40, rtAudience: 70, rtAudienceCount: 800, imdbRating: 6.5, imdbVotes: 3000 } });
+  await db.insert(s.watchLinks).values([
+    { movieId: 12, serviceKey: "amazon", type: "buy", link: "https://www.amazon.com/gp/video/detail/BANANA" },
+    { movieId: 13, serviceKey: "netflix", type: "flatrate", link: "https://www.netflix.com/title/13" },
+  ]);
   // 14: not listed
   await movie(14, { listed: false, offers: [[1, "flatrate"]], ratings: { rtCritic: 99, rtCriticCount: 300 } });
   // 15: no home date
@@ -119,7 +123,13 @@ describe("queryMovies", () => {
     const banana = items.find((m) => m.tmdbId === 12)!;
     expect(banana.genres).toEqual(["Comedy", "Horror"]);
     expect(banana.tomatometer).toEqual({ value: null, count: null, faded: false });
-    expect(banana.where).toEqual([{ type: "rent", services: [{ key: "amazon", name: "Amazon", logoPath: null }] }, { type: "buy", services: [{ key: "amazon", name: "Amazon", logoPath: null }] }]);
+    // No "rent" link, so that tile falls back to any link for the service (the buy page).
+    const amazon = { key: "amazon", name: "Amazon", logoPath: null, url: "https://www.amazon.com/gp/video/detail/BANANA", direct: true };
+    expect(banana.where).toEqual([{ type: "rent", services: [amazon] }, { type: "buy", services: [amazon] }]);
+    const all2 = (await queryMovies(db, f(), { limit: 100 })).items;
+    // Direct link when we have one; TMDB's watch page when we don't.
+    expect(all2.find((m) => m.tmdbId === 13)!.where[0].services[0]).toMatchObject({ key: "netflix", url: "https://www.netflix.com/title/13", direct: true });
+    expect(all2.find((m) => m.tmdbId === 10)!.where[0].services[0]).toMatchObject({ key: "netflix", url: "https://www.themoviedb.org/movie/10/watch?locale=US", direct: false });
     const { items: all } = await queryMovies(db, f(), { limit: 100 });
     expect(all.find((m) => m.tmdbId === 11)!.tomatometer).toEqual({ value: 100, count: 2, faded: true });
     expect(all.find((m) => m.tmdbId === 10)!.tomatometer.faded).toBe(false);

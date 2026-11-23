@@ -4,8 +4,9 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { MovieFilters } from "./movie-filters";
+import { pickWatchUrl } from "./watch-links";
 
-const { movies, ratings, availability, providers, services, genres, movieGenres } = schema;
+const { movies, ratings, availability, providers, services, genres, movieGenres, watchLinks } = schema;
 
 type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema, ExtractTablesWithRelations<typeof schema>>;
 
@@ -20,7 +21,15 @@ export type ScoreView = {
 
 export type WhereGroup = {
   type: "stream" | "free" | "rent" | "buy";
-  services: { key: string; name: string; logoPath: string | null }[];
+  services: {
+    key: string;
+    name: string;
+    logoPath: string | null;
+    /** Where the logo links: the movie's page on that service, else TMDB's JustWatch-powered "where to watch" page. */
+    url: string;
+    /** `url` is a direct link to the service (not the TMDB fallback). */
+    direct: boolean;
+  }[];
 };
 
 export type MovieItem = {
@@ -171,7 +180,7 @@ export async function queryMovies(
 
 /** Genres and where-to-watch (grouped stream/free/rent/buy, services in display order) for some movies. */
 export async function loadGenresAndWhere(db: AnyDb, ids: number[]) {
-  const [genreRows, offerRows] = await Promise.all([
+  const [genreRows, offerRows, linkRows] = await Promise.all([
     db
       .select({ movieId: movieGenres.movieId, name: genres.name })
       .from(movieGenres)
@@ -194,7 +203,17 @@ export async function loadGenresAndWhere(db: AnyDb, ids: number[]) {
       .innerJoin(providers, eq(providers.id, availability.providerId))
       .leftJoin(services, eq(services.key, providers.serviceKey))
       .where(inArray(availability.movieId, ids)),
+    db
+      .select({ movieId: watchLinks.movieId, serviceKey: watchLinks.serviceKey, type: watchLinks.type, link: watchLinks.link })
+      .from(watchLinks)
+      .where(inArray(watchLinks.movieId, ids)),
   ]);
+
+  const linksBy = new Map<string, { type: string; link: string }[]>(); // `${movieId}|${serviceKey}`
+  for (const l of linkRows) {
+    const k = `${l.movieId}|${l.serviceKey}`;
+    (linksBy.get(k) ?? linksBy.set(k, []).get(k)!).push({ type: l.type, link: l.link });
+  }
 
   const genresBy = new Map<number, string[]>();
   for (const g of genreRows) (genresBy.get(g.movieId) ?? genresBy.set(g.movieId, []).get(g.movieId)!).push(g.name);
@@ -203,7 +222,7 @@ export async function loadGenresAndWhere(db: AnyDb, ids: number[]) {
     t === "flatrate" ? "stream" : t === "free" || t === "ads" ? "free" : (t as "rent" | "buy");
   const order: WhereGroup["type"][] = ["stream", "free", "rent", "buy"];
 
-  const offersBy = new Map<number, Map<WhereGroup["type"], Map<string, WhereGroup["services"][number] & { o: number }>>>();
+  const offersBy = new Map<number, Map<WhereGroup["type"], Map<string, Omit<WhereGroup["services"][number], "url" | "direct"> & { o: number }>>>();
   for (const o of offerRows) {
     const m = offersBy.get(o.movieId) ?? offersBy.set(o.movieId, new Map()).get(o.movieId)!;
     const g = m.get(groupOf(o.type)) ?? m.set(groupOf(o.type), new Map()).get(groupOf(o.type))!;
@@ -222,7 +241,17 @@ export async function loadGenresAndWhere(db: AnyDb, ids: number[]) {
       const g = offersBy.get(id)?.get(type);
       if (!g) return [];
       const list = [...g.values()].sort((a, b) => a.o - b.o || a.name.localeCompare(b.name));
-      return [{ type, services: list.map(({ key, name, logoPath }) => ({ key, name, logoPath })) }];
+      return [
+        {
+          type,
+          services: list.map(({ key, name, logoPath }) => ({
+            key,
+            name,
+            logoPath,
+            ...pickWatchUrl(linksBy.get(`${id}|${key}`), type === "stream" ? "flatrate" : type, id),
+          })),
+        },
+      ];
     });
   return { genresBy, whereFor };
 }

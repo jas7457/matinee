@@ -13,6 +13,10 @@ export function SiteFooter() {
             <a href="https://www.justwatch.com" target="_blank" rel="noopener noreferrer" className="text-cream underline decoration-line underline-offset-4 hover:decoration-amber">
               JustWatch
             </a>
+            . Streaming links by{" "}
+            <a href="https://www.movieofthenight.com/about/api" target="_blank" rel="noopener noreferrer" className="text-cream underline decoration-line underline-offset-4 hover:decoration-amber">
+              Streaming Availability API by Movie of the Night
+            </a>
             . Ratings via{" "}
             <a href="https://mdblist.com" target="_blank" rel="noopener noreferrer" className="text-cream underline decoration-line underline-offset-4 hover:decoration-amber">
               MDBList

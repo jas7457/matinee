@@ -36,6 +36,29 @@ export const SYNC_CONFIG = {
   mdblistDailyCap: 950,
   mdblistBatchSize: 100,
 
+  /** Direct watch links (Streaming Availability API, free plan = 1,000 calls per month). See src/sync/links.ts. */
+  links: {
+    /** Never plan to use the last this-many calls of the month. */
+    reserve: 50,
+    /** Never spend more than this many calls in one day, however much is left. */
+    cap: 150,
+    /** Catalog pass (cheap per movie): at most this share of a run's allowance, and at most weekly. */
+    bulkShare: 0.6,
+    bulkEveryDays: 7,
+    /** Max pages (20 movies each) read per catalog. */
+    bulkMaxPages: 15,
+    /** Catalogs for the bulk pass (their `catalogs` syntax; `.subscription` skips rent/buy offers). */
+    bulkCatalogs: [
+      "netflix", "prime.subscription", "hulu", "disney", "hbo", "apple.subscription", "peacock", "paramount",
+      "starz", "amc", "mubi", "criterion",
+    ],
+    /** Re-fetch a movie's links this often (days). */
+    refreshDays: 30,
+    /** Re-ask about a movie where TMDB lists a service we have no link for, at most this often (days). */
+    gapRetryDays: 14,
+    concurrency: 4,
+  },
+
   /** Discover passes: release types × monetization groups. */
   discover: {
     releaseTypes: ["2|3", "4", "5"],

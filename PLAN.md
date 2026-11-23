@@ -34,6 +34,7 @@ It starts with a "Home" page; a "Theaters" page comes later.
 |---|---|---|---|
 | **TMDB** | Movie list, posters, US release dates by type, where to watch (from JustWatch), IMDb ID | High (about 50 requests/sec) | Non-commercial; must credit TMDB and JustWatch |
 | **MDBList** | RT critic + audience, IMDb, Metacritic, Letterboxd, **with counts**; also a digital release date | 1,000/day | Has a batch lookup (many movies per request), which may stretch the limit further. Paid tier €1/mo = 10k/day if ever needed |
+| **Streaming Availability API** (Movie of the Night, v4) | Direct links to a movie's page on each service (Netflix, Prime, Hulu, Disney+, HBO Max, Apple TV, Peacock, Paramount+, Tubi, …), so the service logos are clickable | **1,000 calls per month** (hard limit) | 1 call per movie, or 20 movies per call when paging a service's catalog. Quota is read from the `x-quota-*` response headers. Must credit "Streaming Availability API by Movie of the Night" (footer). Covers fewer services than TMDB (no Fandango, Google Play, YouTube, Plex…); those logos link to TMDB's JustWatch page instead |
 | **OMDb** (optional backup) | IMDb, RT critic, Metacritic | 1,000/day | Fills gaps if MDBList is missing a score |
 
 ## Streaming services
@@ -74,6 +75,7 @@ A movie is listed when **all** of these are true:
 - **movies**: TMDB id, IMDb id, title, year, poster, runtime, `us_theatrical_date`, `us_digital_date`, `us_physical_date`, `first_seen_available`, `home_release_date` (computed), `is_available`, timestamps
 - **providers**: service id, name, logo
 - **availability**: movie, service, type (subscription / free / ads / rent / buy), last seen
+- **watch_links**: movie, our service key, type (flatrate / free / rent / buy), direct link, video link, fetched_at (movies also have `links_fetched_at` / `links_next_refresh_at`)
 - **ratings**: movie, each score **with its count**: RT critic + number of critic reviews, RT audience + number of audience ratings, IMDb + votes, Metacritic + critic count, Letterboxd + votes, TMDB + votes; `fetched_at`
 
 ## The daily job
@@ -85,6 +87,11 @@ A movie is listed when **all** of these are true:
    - < 90 days → weekly
    - older → monthly
 4. Stays well under 1,000 MDBList calls/day. The first fill (likely a few hundred to ~1,500 movies for 2026) may take 1–2 days, newest first. It can also be run once from a laptop.
+
+5. **Direct watch links** (`src/sync/links.ts`, also `pnpm sync:links`; its own cron `/api/cron/links` plus a step at the end of the sync). Spends a *daily allowance* of the monthly quota: `floor((granted − used − 50 reserve) / days until reset)`, capped at 150/day, stops on HTTP 429.
+   - **Bulk pass (at most weekly):** pages through the big subscription catalogs (Netflix, Prime, Hulu, Disney+, HBO Max, Apple TV, Peacock, Paramount+, Starz, AMC+, MUBI, Criterion; movies from 2026) at 20 movies per call and stores links for every movie we know. Each response lists all the movie's services, so one pass also fills Tubi, rent/buy links, etc.
+   - **Per-movie lookups** (1 call each): listed movies with no links yet (newest home release first), then movies where TMDB lists a service we have no link for (retry every 14 days), then a refresh of everything every 30 days.
+   - Their service ids and add-on channels ("HBO Max" inside Prime) are mapped onto our service keys in `src/lib/watch-links.ts`. In the UI each logo links to the matching offer type's link, else any link for that service, else TMDB's watch page.
 
 The free Vercel plan runs cron **once a day**, and each run has a time limit, so the job works in batches and continues where it left off.
 
@@ -130,6 +137,7 @@ TMDB_READ_TOKEN=...
 MDBLIST_API_KEY=...
 DATABASE_URL=...        # from Neon
 CRON_SECRET=...         # any long random string; protects the daily job
+STREAMING_AVAILABILITY_API_KEY=...  # Movie of the Night (developers.movieofthenight.com): direct watch links
 OMDB_API_KEY=...        # optional
 ```
 
@@ -139,6 +147,7 @@ Put them in `.env.local` for local dev (never committed) and in Vercel → Proje
 
 - TMDB logo + "This product uses the TMDB API but is not endorsed or certified by TMDB."
 - "Streaming data provided by JustWatch."
+- "Streaming links by Streaming Availability API by Movie of the Night" (link to movieofthenight.com/about/api), required by their terms when the data is public.
 - Credit for MDBList (and OMDb if used).
 
 ## Open risks

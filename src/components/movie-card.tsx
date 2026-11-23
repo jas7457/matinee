@@ -234,11 +234,22 @@ export function MovieCard({ movie }: { movie: MovieItem }) {
         {/* where to watch: top right */}
         {svcs.length > 0 && (
           <div
-            className="absolute right-1.5 top-1.5 flex flex-col items-end gap-1"
+            // z-10: above the card's stretched link, so each logo opens its service (new tab) instead of the movie page.
+            className="absolute right-1.5 top-1.5 z-10 flex flex-col items-end gap-1"
             title={svcs.map((s) => s.name).join(", ")}
           >
             {svcs.slice(0, extra > 0 ? MAX_LOGOS - 1 : MAX_LOGOS).map((s) => (
-              <ServiceChip key={s.key} name={s.name} logoPath={s.logoPath} />
+              <a
+                key={s.key}
+                href={s.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Watch on ${s.name}`}
+                title={`Watch on ${s.name}`}
+                className="rounded-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-amber"
+              >
+                <ServiceChip name={s.name} logoPath={s.logoPath} />
+              </a>
             ))}
             {extra > 0 && (
               <span className="grid size-6 place-items-center rounded-md bg-ink/85 font-mono text-[9px] font-semibold text-cream ring-1 ring-black/40">

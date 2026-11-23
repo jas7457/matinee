@@ -259,9 +259,21 @@ function WhereToWatch({ where }: { where: WhereGroup[] }) {
           <span className="w-14 shrink-0 pt-2 font-mono text-[10px] uppercase tracking-[0.2em] text-dim">{GROUP_LABEL[g.type]}</span>
           <ul className="flex flex-wrap gap-2">
             {g.services.map((s) => (
-              <li key={s.key} className="flex items-center gap-2 rounded-lg border border-line bg-surface py-1.5 pl-1.5 pr-3 text-sm">
-                <ServiceChip name={s.name} logoPath={s.logoPath} />
-                {s.name}
+              <li key={s.key}>
+                <a
+                  href={s.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Watch on ${s.name}`}
+                  title={s.direct ? `Open ${s.name}` : `See where to watch on TMDB (no direct ${s.name} link yet)`}
+                  className="group/tile flex items-center gap-2 rounded-lg border border-line bg-surface py-1.5 pl-1.5 pr-3 text-sm hover:border-amber hover:text-amber"
+                >
+                  <ServiceChip name={s.name} logoPath={s.logoPath} />
+                  {s.name}
+                  <span aria-hidden className="text-xs text-dim group-hover/tile:text-amber">
+                    ↗
+                  </span>
+                </a>
               </li>
             ))}
           </ul>

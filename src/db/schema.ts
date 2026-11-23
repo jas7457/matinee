@@ -75,6 +75,9 @@ export const movies = pgTable(
     isListed: boolean("is_listed").notNull().default(false),
 
     detailsFetchedAt: timestamp("details_fetched_at", { withTimezone: true }),
+    /** When we last asked the Streaming Availability API for this movie's direct links (see src/sync/links.ts). */
+    linksFetchedAt: timestamp("links_fetched_at", { withTimezone: true }),
+    linksNextRefreshAt: timestamp("links_next_refresh_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -116,6 +119,26 @@ export const availability = pgTable(
     primaryKey({ columns: [t.movieId, t.providerId, t.type] }),
     index("availability_provider_idx").on(t.providerId),
   ],
+);
+
+/**
+ * Direct links to a movie's page on a service (Streaming Availability API / Movie of the Night).
+ * `serviceKey` is one of OUR service keys (src/lib/services.ts); unknown services are stored under a slug.
+ * `type` is flatrate | free | rent | buy.
+ */
+export const watchLinks = pgTable(
+  "watch_links",
+  {
+    movieId: integer("movie_id")
+      .notNull()
+      .references(() => movies.tmdbId, { onDelete: "cascade" }),
+    serviceKey: text("service_key").notNull(),
+    type: text("type").notNull(),
+    link: text("link").notNull(),
+    videoLink: text("video_link"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.movieId, t.serviceKey, t.type] })],
 );
 
 /** Scores from MDBList, each with the count it is based on. */

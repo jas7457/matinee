@@ -12,6 +12,7 @@ import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings }
 import { mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
+import { runLinksSync } from "./links";
 import {
   extractAvailability,
   extractUsReleaseDates,
@@ -407,6 +408,14 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     c.stats.ratingsFetched += r.fetched;
     c.stats.mdblistCalls += r.calls;
     ratingsMoreDue = r.moreDue;
+  }
+  // Direct watch links (own small daily allowance of an API quota); never lets a failure here break the sync.
+  if (Date.now() < deadline) {
+    try {
+      await runLinksSync(db, { deadline });
+    } catch (err) {
+      console.error("links step failed:", err instanceof Error ? err.message : err);
+    }
   }
   const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue;
   if (finished) {
