@@ -296,15 +296,18 @@ async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
     const pass = passes[c.passIdx];
     const res = await tmdb.discoverMovies({ ...pass, page: c.page, releaseDateGte: CFG.releaseCutoff });
     for (const r of res.results) seen.add(r.id);
-    c.candidates = [...seen];
     if (c.page >= Math.min(res.total_pages, CFG.discover.maxPages)) {
       c.passIdx++;
       c.page = 1;
     } else {
       c.page++;
     }
-    if (++pages % 5 === 0) await setState(db, "sync", c);
+    if (++pages % 5 === 0) {
+      c.candidates = [...seen];
+      await setState(db, "sync", c);
+    }
   }
+  c.candidates = [...seen];
   await setState(db, "sync", c);
   if (c.passIdx < passes.length) return;
   // Also re-check movies we already know are available, so ones that left every service get hidden.

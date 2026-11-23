@@ -24,9 +24,9 @@ export const SYNC_CONFIG = {
   /** Share of the budget details may use before ratings get their turn. */
   detailsBudgetShare: 0.65,
   detailsConcurrency: 8,
-  /** An unfinished cycle older than this is abandoned and discovery restarts. */
   /** Don't start a new discovery cycle sooner than this after the last one began. */
   minCycleGapMs: 6 * 3_600_000,
+  /** An unfinished cycle older than this is abandoned and discovery restarts. */
   maxCycleAgeMs: 3 * 86_400_000,
 
   /** Never exceed this many MDBList requests per UTC day (hard limit is 1,000). */
