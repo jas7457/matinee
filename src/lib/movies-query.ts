@@ -5,8 +5,9 @@ import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { homeChip, todayUS } from "./format";
 import type { MovieFilters } from "./movie-filters";
-import { safeColor } from "./poster-color";
+import { safeColor, safePalette, type PosterPalette } from "./poster-color";
 import { pickSimilar } from "./similar";
+import { brandColorFor } from "./services";
 import { pickWatchUrl } from "./watch-links";
 
 const { movies, ratings, availability, providers, services, genres, movieGenres, watchLinks } = schema;
@@ -381,7 +382,7 @@ export type FilterOptions = {
    * Services with at least one listed movie: featured first, then by number of movies.
    * `movieCount` = listed movies on it; `matchCount` = how many of those pass the *other* filters (everything but services).
    */
-  services: { key: string; name: string; logoPath: string | null; isFeatured: boolean; movieCount: number; matchCount: number }[];
+  services: { key: string; name: string; logoPath: string | null; isFeatured: boolean; /** Brand color for the selected tile (hand-picked, else from the logo). */ brandColor: string | null; movieCount: number; matchCount: number }[];
   genres: { id: number; name: string; movieCount: number }[];
   /** Original languages of listed movies, most common first. */
   languages: { code: string; count: number }[];
@@ -400,13 +401,14 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters): Promise<Fil
         name: services.name,
         logoPath: services.logoPath,
         isFeatured: services.isFeatured,
+        brandColor: services.brandColor,
         movieCount,
       })
       .from(services)
       .innerJoin(providers, eq(providers.serviceKey, services.key))
       .innerJoin(availability, eq(availability.providerId, providers.id))
       .innerJoin(movies, and(eq(movies.tmdbId, availability.movieId), eq(movies.isListed, true)))
-      .groupBy(services.key, services.name, services.logoPath, services.isFeatured, services.sortOrder)
+      .groupBy(services.key, services.name, services.logoPath, services.isFeatured, services.brandColor, services.sortOrder)
       .orderBy(desc(services.isFeatured), asc(services.sortOrder), desc(movieCount), asc(services.name)),
     // Per service: movies that pass every other filter (and are offered the chosen way, if "how you watch" is set).
     db
@@ -436,7 +438,7 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters): Promise<Fil
   ]);
   const matchBy = new Map(matches.map((m) => [m.key, m.n]));
   return {
-    services: svc.map((x) => ({ ...x, matchCount: matchBy.get(x.key) ?? 0 })),
+    services: svc.map((x) => ({ ...x, brandColor: safeColor(brandColorFor(x.key, x.brandColor)), matchCount: matchBy.get(x.key) ?? 0 })),
     genres: gen,
     languages: langs.flatMap((l) => (l.code ? [{ code: l.code, count: l.count }] : [])),
   };
@@ -450,6 +452,8 @@ export type MovieDetail = {
   posterPath: string | null;
   backdropPath: string | null;
   posterColor: string | null;
+  /** Dominant / accent / shadow colors of the poster (null until computed). */
+  posterPalette: PosterPalette | null;
   originalLanguage: string | null;
   runtime: number | null;
   usTheatricalDate: string | null;
@@ -492,6 +496,7 @@ export async function getMovieDetail(
     posterPath: m.posterPath,
     backdropPath: m.backdropPath,
     posterColor: safeColor(m.posterColor),
+    posterPalette: safePalette(m.posterPalette),
     originalLanguage: m.originalLanguage,
     runtime: m.runtime,
     usTheatricalDate: m.usTheatricalDate,

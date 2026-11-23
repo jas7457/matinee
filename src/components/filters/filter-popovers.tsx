@@ -7,6 +7,7 @@ import { Check, Search } from "../icons";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
 import { ServiceLogo } from "../service-logo";
 import { type ThresholdKey, useFilters } from "../filters-provider";
+import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { CheckRow, MinSlider, PopBody, PopHead, Segmented } from "./popover-parts";
 
 export type MenuName = "more" | "genre" | "language" | "scores" | "how" | "sort";
@@ -18,7 +19,7 @@ export function MoreServices() {
   const others = options.services.filter((s) => !s.isFeatured);
   // Selected services that no longer exist (renamed, old link) still filter: show them so they can be removed.
   const known = new Set(options.services.map((s) => s.key));
-  const unknown = selected.filter((k) => !known.has(k)).map((k) => ({ key: k, name: k, logoPath: null, isFeatured: false, movieCount: 0, matchCount: 0 }));
+  const unknown = selected.filter((k) => !known.has(k)).map((k) => ({ key: k, name: k, logoPath: null, isFeatured: false, brandColor: null, movieCount: 0, matchCount: 0 }));
   const list = [...unknown, ...others];
   const needle = q.trim().toLowerCase();
   const shown = needle ? list.filter((s) => s.name.toLowerCase().includes(needle)) : list;
@@ -49,11 +50,12 @@ export function MoreServices() {
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggle("services", selected, s.key)}
-                className={`relative flex min-w-0 items-center gap-2.5 rounded-[13px] border py-[7px] pl-[7px] pr-2.5 text-left text-sm font-medium transition-colors ${on ? "border-accent/65 bg-accent/15" : "border-line bg-s2 hover:border-line-2 hover:bg-s3"}`}
+                style={brandStyle(s.brandColor)}
+                className={`relative flex min-w-0 items-center gap-2.5 rounded-[13px] border py-[7px] pl-[7px] pr-2.5 text-left text-sm font-medium transition-colors ${on ? BRAND_ON : "border-line bg-s2 hover:border-line-2 hover:bg-s3"}`}
               >
                 <ServiceLogo name={s.name} logoPath={s.logoPath} className="size-8 rounded-[9px]" />
                 <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                <i className={`grid size-[18px] shrink-0 place-items-center rounded-full bg-accent text-on-accent transition-transform ${on ? "scale-100" : "scale-0"}`}>
+                <i style={{ color: tickColor(s.brandColor) }} className={`grid size-[18px] shrink-0 place-items-center rounded-full bg-[var(--brand)] transition-transform ${on ? "scale-100" : "scale-0"}`}>
                   <Check className="size-3" />
                 </i>
               </button>

@@ -1,18 +1,19 @@
 import Link from "next/link";
-import { fmtDate, fmtRuntime, fmtUsd, langName } from "@/lib/format";
+import { fmtRuntime, fmtUsd, langName } from "@/lib/format";
+import { buildMovieTheme } from "@/lib/movie-theme";
 import type { MovieDetail, MovieItem } from "@/lib/movies-query";
 import type { MovieExtras } from "@/lib/tmdb-extras";
 import { ArrowLeft, Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
 import { MovieCard } from "../movie-card";
 import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
 import { PosterBox } from "./poster-box";
-import { ScoreStrip } from "./score-strip";
+import { ScoreRow } from "./score-row";
 
 const IMG = "https://image.tmdb.org/t/p";
 
 function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
   return (
-    <h2 className="mb-4 flex items-baseline gap-3 font-serif text-[30px] font-normal leading-none min-[701px]:text-[34px]">
+    <h2 className="mb-4 flex items-baseline gap-3 font-serif text-[30px] font-normal leading-none text-[var(--heading)] min-[701px]:text-[34px]">
       {children}
       {note && <small className="font-sans text-sm font-normal text-fg-3">{note}</small>}
     </h2>
@@ -23,7 +24,7 @@ function Fact({ icon, label, children, sub }: { icon: React.ReactNode; label: st
   return (
     <div className="min-w-0 rounded-2xl border border-line bg-s1 px-[18px] pb-4 pt-[15px] shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
       <dt className="flex items-center gap-1.5 text-[12.5px] text-fg-3 [&_svg]:size-3.5">
-        {icon}
+        <span className="text-accent">{icon}</span>
         {label}
       </dt>
       <dd className="mt-1.5 text-[15.5px] font-medium leading-snug">
@@ -38,7 +39,6 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
   const runtime = fmtRuntime(movie.runtime);
   const year = (movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4);
   const lang = extras?.originalLanguage ?? movie.originalLanguage;
-  const tone = movie.posterColor ?? "#8f9bb3";
   const metaBits = [year, runtime, lang ? langName(lang) : null].filter(Boolean);
 
   const facts = [
@@ -50,30 +50,51 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
     extras?.revenue ? { key: "rev", icon: <Ticket />, label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
   ].filter((f): f is NonNullable<typeof f> => !!f);
 
+  const theme = buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
+  const t = theme.solid.dominant;
+  const long = movie.title.length > 28 ? "text-[clamp(28px,3.4vw,50px)]" : movie.title.length > 18 ? "text-[clamp(34px,4.4vw,62px)]" : "text-[clamp(36px,5.4vw,76px)]";
+
   return (
-    <article style={{ "--tone": tone } as React.CSSProperties}>
-      {/* Hero: the backdrop dissolves into the page */}
-      <div className="relative h-[300px] overflow-hidden min-[701px]:h-[440px] min-[1180px]:h-[520px]">
-        {movie.backdropPath ? (
+    <article style={{ ...theme.vars, "--tone": t } as React.CSSProperties} className="relative isolate overflow-clip">
+      {/* Page-wide wash: the poster, blurred to a mood and darkened, dissolving into the page color as you scroll down. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[min(1700px,100%)] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_0%,rgb(0_0_0/0.6)_42%,transparent_100%)]">
+        {movie.posterPath && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={`${IMG}/w1280${movie.backdropPath}`} alt="" className="absolute inset-0 size-full object-cover [object-position:50%_22%]" />
-        ) : (
-          <div className="absolute inset-0" style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--tone) 45%, var(--bg)), var(--bg))" }} />
+          <img src={`${IMG}/w342${movie.posterPath}`} alt="" className="absolute inset-0 size-full scale-[1.6] object-cover opacity-90 [filter:blur(64px)_saturate(1.5)_brightness(0.55)]" />
         )}
         <div
           className="absolute inset-0"
           style={{
-            // Top layer first: the bottom fade must end in the page color so there's no seam under the artwork.
             background: [
-              "linear-gradient(0deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 16%, transparent 56%)",
-              "linear-gradient(180deg, color-mix(in srgb, var(--bg) 60%, transparent) 0, transparent 120px)",
-              "linear-gradient(90deg, color-mix(in srgb, var(--bg) 92%, transparent) 0%, color-mix(in srgb, var(--bg) 62%, transparent) 40%, color-mix(in srgb, var(--bg) 8%, transparent) 78%)",
-              "radial-gradient(70% 90% at 12% 85%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 70%)",
+              "radial-gradient(900px 700px at 12% 14%, color-mix(in srgb, var(--dominant) 24%, transparent), transparent 70%)",
+              "radial-gradient(800px 640px at 92% 36%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 70%)",
+              "linear-gradient(180deg, color-mix(in srgb, var(--shadow-tone) 55%, transparent), transparent 85%)",
             ].join(","),
           }}
         />
-        <div className="wrap relative pt-[18px] min-[701px]:pt-[22px]">
-          <Link href="/" className="inline-flex h-[34px] items-center gap-1.5 rounded-xl border border-line-2 bg-bg/80 pl-2 pr-3.5 text-sm font-medium transition-colors hover:border-line-3 hover:bg-s1 min-[701px]:h-[38px]">
+      </div>
+
+      {/* Hero: fixed height per breakpoint, so the poster and title never move with the artwork's size. The header floats over it. */}
+      <div className="relative z-[1] h-[360px] min-[701px]:h-[512px] min-[1180px]:h-[592px]">
+        <div className="absolute inset-0 [mask-image:linear-gradient(to_bottom,#000_0%,#000_52%,transparent_100%)]">
+          {movie.backdropPath ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`${IMG}/w1280${movie.backdropPath}`} alt="" className="absolute inset-0 size-full object-cover [object-position:50%_22%]" />
+          ) : (
+            <div className="absolute inset-0" style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--dominant) 40%, var(--shadow-tone)), var(--shadow-tone))" }} />
+          )}
+          <div
+            className="absolute inset-0"
+            style={{
+              background: [
+                "linear-gradient(180deg, color-mix(in srgb, var(--shadow-tone) 50%, transparent) 0, transparent 140px)",
+                "linear-gradient(90deg, color-mix(in srgb, var(--shadow-tone) 90%, transparent) 0%, color-mix(in srgb, var(--shadow-tone) 58%, transparent) 40%, color-mix(in srgb, var(--shadow-tone) 6%, transparent) 78%)",
+              ].join(","),
+            }}
+          />
+        </div>
+        <div className="wrap relative pt-[72px] min-[701px]:pt-[96px]">
+          <Link href="/" className="inline-flex h-[34px] items-center gap-1.5 rounded-xl border border-line-2 bg-bg/70 pl-2 pr-3.5 text-sm font-medium backdrop-blur-sm transition-colors hover:border-line-3 hover:bg-s1 min-[701px]:h-[38px]">
             <ArrowLeft className="size-[18px]" />
             At Home
           </Link>
@@ -81,12 +102,13 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
       </div>
 
       <div data-stage className="wrap stage">
+       <div className="st-left">
         <div className="st-poster">
           <PosterBox title={movie.title} posterPath={movie.posterPath} color={movie.posterColor} />
         </div>
 
         <div className="st-title">
-          <h1 className="text-balance font-serif text-[clamp(36px,5.4vw,76px)] font-normal leading-[0.96] tracking-[-0.012em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[36px]">{movie.title}</h1>
+          <h1 className={`text-balance font-serif font-normal leading-[0.96] tracking-[-0.012em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[34px] ${long}`}>{movie.title}</h1>
           {extras?.tagline && <p className="mt-2.5 font-serif text-[19px] italic leading-[1.2] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3 min-[701px]:text-[26px]">{extras.tagline}</p>}
         </div>
 
@@ -116,8 +138,8 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
         </div>
 
         <div className="st-actions">
-          <ScoreStrip movie={movie} />
-          <div className="mt-4 flex flex-wrap gap-2.5 max-[700px]:grid max-[700px]:grid-cols-2">
+          <ScoreRow movie={movie} />
+          <div className="mt-5 flex flex-wrap gap-2.5 max-[700px]:grid max-[700px]:grid-cols-2">
             {extras?.trailerKey && (
               <a
                 href={`https://www.youtube.com/watch?v=${extras.trailerKey}`}
@@ -187,19 +209,15 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
             </section>
           )}
         </div>
+       </div>
 
-        <aside className="st-side space-y-[18px] max-[1179px]:grid max-[1179px]:gap-[18px] max-[1179px]:space-y-0 max-[1179px]:min-[701px]:grid-cols-2 max-[1179px]:min-[701px]:items-start">
-          <div className="space-y-[18px] max-[1179px]:contents">
-            <div className="max-[1179px]:min-[701px]:col-span-2">
-              <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} />
-            </div>
-            <ReleaseTimeline theatrical={movie.usTheatricalDate} home={movie.homeReleaseDate} />
-            <MoreRatings movie={movie} />
-            <LinksCard movie={movie} homepage={extras?.homepage ?? null} />
+        <aside className="st-side grid gap-[18px] min-[701px]:max-[1179px]:grid-cols-2 min-[701px]:max-[1179px]:items-start">
+          <div className="min-[701px]:max-[1179px]:col-span-2">
+            <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} />
           </div>
-          <p className="px-1 text-xs text-fg-3">
-            At home {fmtDate(movie.homeReleaseDate)} · In theaters {fmtDate(movie.usTheatricalDate)}
-          </p>
+          <ReleaseTimeline theatrical={movie.usTheatricalDate} home={movie.homeReleaseDate} />
+          <MoreRatings movie={movie} />
+          <LinksCard movie={movie} homepage={extras?.homepage ?? null} />
         </aside>
       </div>
 
@@ -210,12 +228,14 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
               <span id="more-like-this">More like this</span>
             </SectionTitle>
           </div>
-          <ul className="bleed-x no-scrollbar -mt-1 flex gap-3 overflow-x-auto pb-4 pt-1 min-[701px]:gap-4">
+          <ul className="rail-scroll no-scrollbar -mt-1 flex overflow-x-auto pb-4 pt-1 min-[701px]:[--rail-gap:16px]">
+            <li aria-hidden className="rail-gutter" />
             {similar.map((m) => (
               <li key={m.tmdbId} className="w-[44vw] shrink-0 min-[701px]:w-[176px] min-[1180px]:w-[200px]">
                 <MovieCard movie={m} />
               </li>
             ))}
+            <li aria-hidden className="rail-gutter" />
           </ul>
         </section>
       )}

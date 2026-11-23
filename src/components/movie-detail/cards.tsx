@@ -7,7 +7,7 @@ import { ServiceLogo } from "../service-logo";
 export function Card({ title, sub, children, className = "" }: { title: string; sub?: string; children: ReactNode; className?: string }) {
   return (
     <section aria-label={title} className={`overflow-hidden rounded-[20px] border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_18px_36px_-22px_rgb(0_0_0/0.9)] ${className}`}>
-      <h2 className="px-5 pb-1 pt-[18px] font-serif text-[30px] font-normal leading-none">{title}</h2>
+      <h2 className="px-5 pb-1 pt-[18px] font-serif text-[30px] font-normal leading-none text-[var(--heading)]">{title}</h2>
       {sub && <p className="px-5 pb-1 pt-1.5 text-[13.5px] text-fg-3">{sub}</p>}
       {children}
     </section>
@@ -203,7 +203,7 @@ export function LinksCard({ movie, homepage }: { movie: Pick<MovieDetail, "rtUrl
       <ul className="flex flex-wrap gap-2 px-5 pb-5 pt-3.5 text-sm">
         {links.map((l) => (
           <li key={l.label}>
-            <a href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-[10px] border border-line-2 bg-s2 px-3 py-1.5 text-fg transition-colors hover:border-accent/60 hover:text-accent-hi">
+            <a href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-[10px] border border-accent/30 bg-s2 px-3 py-1.5 text-fg transition-colors hover:border-accent hover:text-accent-hi">
               {l.label}
               <External className="size-3 text-fg-3" />
             </a>

@@ -101,10 +101,12 @@ export function NewRail({ items, since, selectedServices }: { items: MovieItem[]
           ))}
         </div>
       </div>
-      <div ref={scroller} onScroll={measure} className="bleed-x no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-5 pt-1 min-[701px]:gap-[18px]">
+      <div ref={scroller} onScroll={measure} className="rail-scroll no-scrollbar flex snap-x snap-mandatory overflow-x-auto pb-5 pt-1 min-[701px]:[--rail-gap:18px]">
+        <div aria-hidden className="rail-gutter" />
         {items.map((m) => (
           <RailCard key={m.tmdbId} movie={m} selected={selectedServices} />
         ))}
+        <div aria-hidden className="rail-gutter" />
       </div>
     </section>
   );

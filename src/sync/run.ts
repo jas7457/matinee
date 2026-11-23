@@ -9,8 +9,8 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
 import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
-import { fetchPosterColor } from "../lib/poster-color";
-import { mapProvider, primaryProviderId } from "../lib/services";
+import { fetchLogoColor, fetchPosterPalette } from "../lib/poster-color";
+import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import { runLinksSync } from "./links";
@@ -102,6 +102,17 @@ export async function refreshMeta(db: SyncDb) {
   }
   // Drop services no provider maps to any more (after editing SERVICES in src/lib/services.ts).
   await db.execute(sql`delete from services s where not exists (select 1 from providers p where p.service_key = s.key)`);
+  await fillServiceColors(db);
+}
+
+/** Brand colors for services that have none yet, from their TMDB logo (JPEG or PNG; failures are skipped and retried next sync). */
+export async function fillServiceColors(db: SyncDb, opts: { all?: boolean } = {}) {
+  const rows = await db.select({ key: services.key, logoPath: services.logoPath, brandColor: services.brandColor }).from(services);
+  for (const r of rows) {
+    if (!r.logoPath || BRAND_COLORS[r.key] || (r.brandColor && !opts.all)) continue;
+    const color = await fetchLogoColor(r.logoPath);
+    if (color) await db.update(services).set({ brandColor: color }).where(eq(services.key, r.key));
+  }
 }
 
 /** Upsert raw providers and the services they map to (in provider-priority order for logos). */
@@ -176,6 +187,7 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
       imdbVotes: ratings.imdbVotes,
       posterPath: movies.posterPath,
       posterColor: movies.posterColor,
+      posterPalette: movies.posterPalette,
     })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
@@ -190,10 +202,12 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     tmdbVoteCount: m.vote_count ?? null, imdbVotes: existing?.imdbVotes ?? null,
   });
 
-  // Dominant poster color: only (re)computed for new movies or when the poster changed. A failed fetch keeps the old value.
+  // Poster palette (dominant / accent / shadow): only (re)computed for new movies, when the poster changed, or when we have none yet.
+  // A failed fetch keeps whatever we had.
   const posterPath = m.poster_path ?? null;
-  const posterColor =
-    existing?.posterColor && existing.posterPath === posterPath ? existing.posterColor : ((await fetchPosterColor(posterPath)) ?? existing?.posterColor ?? null);
+  const fresh = existing?.posterPalette && existing.posterColor && existing.posterPath === posterPath ? null : await fetchPosterPalette(posterPath);
+  const posterPalette = fresh ?? existing?.posterPalette ?? null;
+  const posterColor = fresh?.dominant ?? existing?.posterColor ?? null;
 
   const values = {
     imdbId: m.imdb_id ?? m.external_ids?.imdb_id ?? null,
@@ -202,6 +216,7 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     overview: m.overview ?? null,
     posterPath,
     posterColor,
+    posterPalette,
     backdropPath: m.backdrop_path ?? null,
     runtime,
     adult: !!m.adult,

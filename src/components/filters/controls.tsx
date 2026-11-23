@@ -8,6 +8,7 @@ import { ChevronDown, GenreIcon, Globe, Plus, Reset, Check, Sliders, SortIcon } 
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
 import { ServiceLogo } from "../service-logo";
 import { THRESHOLD_DEFAULTS, useFilters } from "../filters-provider";
+import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { GenrePop, HowPop, LanguagePop, MoreServices, ScoresPop, SortPop, type MenuName } from "./filter-popovers";
 
 const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, scores: 420, how: 320, sort: 250 };
@@ -118,7 +119,7 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
   const featured = options.services.filter((s) => s.isFeatured);
   const others = options.services.filter((s) => !s.isFeatured);
   // A service picked from "More" (or an old link) joins the strip so it's visible and removable.
-  const extras = selected.flatMap((k) => (featured.some((s) => s.key === k) ? [] : [options.services.find((s) => s.key === k) ?? { key: k, name: k, logoPath: null, isFeatured: false, movieCount: 0, matchCount: 0 }]));
+  const extras = selected.flatMap((k) => (featured.some((s) => s.key === k) ? [] : [options.services.find((s) => s.key === k) ?? { key: k, name: k, logoPath: null, isFeatured: false, brandColor: null, movieCount: 0, matchCount: 0 }]));
   const tiles = [...featured, ...extras];
 
   return (
@@ -135,8 +136,8 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
         )}
       </div>
       <div
-        style={{ "--n": Math.max(tiles.length, 1) } as React.CSSProperties}
-        className="no-scrollbar flex gap-2 overflow-x-auto max-[700px]:-mx-4 max-[700px]:px-4 max-[700px]:pb-1.5 max-[700px]:pt-1 min-[701px]:grid min-[701px]:grid-cols-[repeat(var(--n),minmax(0,1fr))_96px] min-[701px]:gap-2 min-[701px]:overflow-visible min-[901px]:grid-cols-[repeat(var(--n),minmax(0,1fr))_150px] min-[901px]:gap-3"
+        style={{ "--n": Math.max(tiles.length, 1), "--more": tiles.length > 6 ? "56px" : "150px" } as React.CSSProperties}
+        className={`no-scrollbar flex gap-2 overflow-x-auto max-[700px]:-mx-4 max-[700px]:px-4 max-[700px]:pb-1.5 max-[700px]:pt-1 min-[701px]:grid min-[701px]:grid-cols-[repeat(var(--n),minmax(0,1fr))_96px] min-[701px]:gap-2 min-[701px]:overflow-visible min-[901px]:gap-3 ${tiles.length > 6 ? "min-[901px]:overflow-x-auto min-[901px]:grid-cols-[repeat(var(--n),minmax(152px,1fr))_var(--more)] min-[901px]:px-1 min-[901px]:pb-2 min-[901px]:pt-1.5" : "min-[901px]:grid-cols-[repeat(var(--n),minmax(0,1fr))_var(--more)]"}`}
       >
         {tiles.map((s) => {
           const on = selected.includes(s.key);
@@ -147,10 +148,9 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
               aria-pressed={on}
               title={s.name}
               onClick={() => toggle("services", selected, s.key)}
+              style={brandStyle(s.brandColor)}
               className={`group/svc relative flex shrink-0 items-center gap-[11px] rounded-[18px] border text-left transition-[transform,background-color,border-color,box-shadow,opacity] duration-200 ease-out-soft hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.975] max-[700px]:aspect-square max-[700px]:basis-[calc((100vw-32px-6*8px)/6.4)] max-[700px]:justify-center max-[700px]:p-1.5 min-[701px]:h-[68px] min-[701px]:p-2.5 max-[900px]:min-[701px]:h-auto max-[900px]:min-[701px]:flex-col max-[900px]:min-[701px]:justify-center max-[900px]:min-[701px]:gap-[7px] max-[900px]:min-[701px]:p-2 ${
-                on
-                  ? "border-accent/70 bg-gradient-to-b from-accent/20 to-accent/[0.07] shadow-[0_0_0_1px_color-mix(in_srgb,var(--accent)_25%,transparent),0_10px_22px_-10px_color-mix(in_srgb,var(--accent)_50%,transparent)]"
-                  : `border-line bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)] hover:border-line-2 hover:bg-s2 hover:shadow-[0_10px_22px_-8px_rgb(0_0_0/0.7)] ${selected.length ? "opacity-65 hover:opacity-100" : ""}`
+                on ? BRAND_ON : `border-line bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)] hover:border-line-2 hover:bg-s2 hover:shadow-[0_10px_22px_-8px_rgb(0_0_0/0.7)] ${selected.length ? "opacity-65 hover:opacity-100" : ""}`
               }`}
             >
               <ServiceLogo name={s.name} logoPath={s.logoPath} className="size-11 rounded-xl shadow-[0_4px_10px_rgb(0_0_0/0.45)] transition-transform group-hover/svc:scale-105 max-[700px]:size-full max-[700px]:rounded-[11px]" w="w154" />
@@ -158,7 +158,7 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
                 <b className="truncate text-sm font-semibold leading-[1.1]">{s.name}</b>
                 <small className={`text-xs leading-none ${on ? "text-fg-2" : "text-fg-3"}`}>{s.matchCount === 0 ? "No movies" : `${s.matchCount} ${s.matchCount === 1 ? "movie" : "movies"}`}</small>
               </span>
-              <i className={`absolute -right-[7px] -top-[7px] grid size-[22px] place-items-center rounded-full border-2 border-bg bg-accent text-on-accent transition-[transform,opacity] duration-200 ${on ? "scale-100 opacity-100" : "scale-[0.4] opacity-0"} max-[700px]:-right-1.5 max-[700px]:-top-1.5 max-[700px]:size-5`}>
+              <i style={{ color: tickColor(s.brandColor) }} className={`absolute -right-[7px] -top-[7px] grid size-[22px] place-items-center rounded-full border-2 border-bg bg-[var(--brand)] transition-[transform,opacity] duration-200 ${on ? "scale-100 opacity-100" : "scale-[0.4] opacity-0"} max-[700px]:-right-1.5 max-[700px]:-top-1.5 max-[700px]:size-5`}>
                 <Check className="size-3" />
               </i>
             </button>
@@ -169,13 +169,14 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
             type="button"
             aria-haspopup="dialog"
             aria-expanded={open}
+            aria-label="More services"
             onClick={(e) => onOpenMore(e.currentTarget)}
-            className={`flex shrink-0 items-center justify-center gap-2.5 rounded-[18px] border border-line-2 px-3.5 py-2.5 transition-colors hover:bg-s1 max-[700px]:gap-2 max-[700px]:px-3.5 max-[700px]:pl-2 min-[701px]:h-[68px] max-[900px]:min-[701px]:h-auto ${open ? "bg-s2 border-line-3" : ""}`}
+            className={`flex shrink-0 items-center justify-center gap-2.5 rounded-[18px] border border-line-2 px-3.5 py-2.5 transition-colors hover:bg-s1 ${tiles.length > 6 ? "min-[901px]:px-0" : ""} max-[700px]:gap-2 max-[700px]:px-3.5 max-[700px]:pl-2 min-[701px]:h-[68px] max-[900px]:min-[701px]:h-auto ${open ? "bg-s2 border-line-3" : ""}`}
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-[11px] border border-line bg-s2 text-fg-2 max-[700px]:size-8">
               <Plus className="size-4" />
             </span>
-            <span className="flex flex-col gap-[3px] text-left max-[900px]:min-[701px]:hidden">
+            <span className={`flex flex-col gap-[3px] text-left max-[900px]:min-[701px]:hidden ${tiles.length > 6 ? "min-[901px]:hidden" : ""}`}>
               <b className="text-sm font-semibold leading-[1.1]">More</b>
               <small className="text-xs leading-none text-fg-3 max-[700px]:hidden">{others.length} services</small>
             </span>

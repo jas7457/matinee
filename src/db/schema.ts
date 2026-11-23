@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
+import type { PosterPalette } from "../lib/poster-color";
 
 /**
  * A streaming service as shown in the filter (e.g. "Netflix").
@@ -22,6 +23,8 @@ export const services = pgTable("services", {
   logoPath: text("logo_path"), // TMDB image path
   sortOrder: integer("sort_order").notNull().default(1000),
   isFeatured: boolean("is_featured").notNull().default(false), // the must-haves shown first
+  /** Brand color ("#rrggbb") taken from the logo at sync time; BRAND_COLORS in src/lib/services.ts overrides it. */
+  brandColor: text("brand_color"),
 });
 
 /** A raw TMDB / JustWatch watch provider. */
@@ -51,6 +54,8 @@ export const movies = pgTable(
     backdropPath: text("backdrop_path"),
     /** Dominant color of the poster ("#rrggbb"), computed from the w92 poster (src/lib/poster-color.ts). Tints hovers, glows and the movie page. */
     posterColor: text("poster_color"),
+    /** { dominant, accent, shadow } hex colors from the poster; drives the movie page's look (src/lib/movie-theme.ts). `posterColor` = its dominant. */
+    posterPalette: jsonb("poster_palette").$type<PosterPalette>(),
     runtime: integer("runtime"),
     adult: boolean("adult").notNull().default(false),
     originalLanguage: text("original_language"),

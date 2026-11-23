@@ -1,23 +1,27 @@
 /**
- * Compute `movies.poster_color` (dominant poster color) for movies that don't have one yet.
- * Usage: pnpm backfill:colors [--all]   (--all recomputes every movie with a poster)
- * Downloads each movie's tiny w92 poster from TMDB (no API key needed); safe to re-run.
+ * Compute artwork colors that are missing:
+ *   movies.poster_palette + poster_color (dominant / accent / shadow from the w92 poster)
+ *   services.brand_color (from each service's logo)
+ * Usage: pnpm backfill:colors [--all]   (--all recomputes everything)
+ * Downloads tiny images from TMDB (no API key needed); safe to re-run.
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { createDb } from "../src/db/client";
 import { movies } from "../src/db/schema";
-import { fetchPosterColor } from "../src/lib/poster-color";
+import { fetchPosterPalette } from "../src/lib/poster-color";
+import { fillServiceColors, type SyncDb } from "../src/sync/run";
 
 async function main() {
   const all = process.argv.includes("--all");
   const db = createDb();
+
   const rows = await db
     .select({ id: movies.tmdbId, title: movies.title, posterPath: movies.posterPath })
     .from(movies)
-    .where(and(isNotNull(movies.posterPath), all ? undefined : isNull(movies.posterColor)));
+    .where(and(isNotNull(movies.posterPath), all ? undefined : or(isNull(movies.posterPalette), isNull(movies.posterColor))));
   console.log(`${rows.length} movies to color${all ? " (all)" : ""}`);
 
   let done = 0;
@@ -25,18 +29,21 @@ async function main() {
   const queue = [...rows];
   const worker = async () => {
     for (let r = queue.shift(); r; r = queue.shift()) {
-      const color = await fetchPosterColor(r.posterPath);
-      if (!color) {
+      const palette = await fetchPosterPalette(r.posterPath);
+      if (!palette) {
         failed++;
         console.warn(`  no color for ${r.id} ${r.title}`);
         continue;
       }
-      await db.update(movies).set({ posterColor: color }).where(eq(movies.tmdbId, r.id));
-      if (++done % 50 === 0) console.log(`  ${done}/${rows.length}`);
+      await db.update(movies).set({ posterPalette: palette, posterColor: palette.dominant }).where(eq(movies.tmdbId, r.id));
+      if (++done % 100 === 0) console.log(`  ${done}/${rows.length}`);
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
-  console.log(`Done: ${done} colored, ${failed} failed.`);
+  console.log(`Movies: ${done} colored, ${failed} failed.`);
+
+  await fillServiceColors(db as unknown as SyncDb, { all });
+  console.log("Service brand colors updated.");
   process.exit(0);
 }
 

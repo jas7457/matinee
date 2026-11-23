@@ -51,6 +51,24 @@ export const SERVICES: ServiceDef[] = [
   { key: "roku-channel", name: "The Roku Channel", providerIds: [207], names: ["the roku channel", "roku channel"] },
 ];
 
+/**
+ * Brand colors for selected service tiles ("#rrggbb", tuned for the dark page). Hand-picked here for the featured six;
+ * every other service gets a color extracted from its TMDB logo at sync time (services.brand_color). Entries here win.
+ */
+export const BRAND_COLORS: Record<string, string> = {
+  netflix: "#e5252f",
+  "prime-video": "#1a98ff",
+  "apple-tv": "#c4cad6",
+  "disney-plus": "#2a8fc4",
+  "hbo-max": "#8f55ff",
+  hulu: "#1fcf7c",
+};
+
+/** The brand color to use for a service: the hand-picked one, else the stored (logo-derived) one, else null. */
+export function brandColorFor(key: string, stored: string | null | undefined): string | null {
+  return BRAND_COLORS[key] ?? stored ?? null;
+}
+
 /** Suffixes TMDB appends to variants of the same service (case-insensitive, repeatable). */
 const VARIANT_SUFFIXES = [
   / amazon channel$/,

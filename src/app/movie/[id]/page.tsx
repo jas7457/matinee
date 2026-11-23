@@ -18,12 +18,15 @@ export const metadata: Metadata = { title: "Matinee" };
 export default function MoviePage({ params }: PageProps<"/movie/[id]">) {
   return (
     <>
-      <SiteHeader />
-      <main className="flex-1">
-        <Suspense fallback={<DetailSkeleton />}>
-          <Detail params={params} />
-        </Suspense>
-      </main>
+      {/* The header floats over the hero artwork. */}
+      <div className="relative flex-1">
+        <SiteHeader overlay />
+        <main>
+          <Suspense fallback={<DetailSkeleton />}>
+            <Detail params={params} />
+          </Suspense>
+        </main>
+      </div>
       <SiteFooter />
     </>
   );
@@ -53,7 +56,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 function DetailSkeleton() {
   return (
     <>
-      <div className="h-[300px] min-[701px]:h-[440px] min-[1180px]:h-[520px]" />
+      <div className="h-[360px] min-[701px]:h-[512px] min-[1180px]:h-[592px]" />
       <div className="wrap -mt-[110px] flex gap-4 min-[701px]:-mt-[230px] min-[701px]:gap-9 min-[1180px]:-mt-[330px]">
         <div className="skeleton aspect-[2/3] w-[124px] shrink-0 rounded-xl min-[701px]:w-[240px] min-[1180px]:w-[300px]" />
         <div className="flex-1 space-y-4 pt-[40px] min-[1180px]:pt-[150px]">

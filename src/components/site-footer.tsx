@@ -1,4 +1,3 @@
-import { PaletteSwitcher } from "./palette-switcher";
 import { Wordmark } from "./wordmark";
 
 const link = "text-fg-2 underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg hover:decoration-accent";
@@ -33,7 +32,6 @@ export function SiteFooter() {
           </div>
         </div>
       </div>
-      <PaletteSwitcher />
     </footer>
   );
 }
