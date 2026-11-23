@@ -94,16 +94,8 @@ export function MovieCard({
 }) {
   const theaters = scope === "theaters";
   const runtime = fmtRuntime(movie.runtime);
-  const sub =
-    note ??
-    (theaters
-      ? [runtime, movie.genres[0]].filter(Boolean).join(" · ")
-      :
-    (sort === "theatrical"
-      ? movie.usTheatricalDate
-        ? `In theaters ${fmtShort(movie.usTheatricalDate)}`
-        : "Streaming only"
-      : [runtime, movie.genres[0]].filter(Boolean).join(" · ")));
+  const meta = [runtime, movie.genres[0]].filter(Boolean).join(" · ");
+  const sub = note ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
   return (
     <article className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
       <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
