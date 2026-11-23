@@ -19,6 +19,9 @@
   nav.toc a { color:var(--ink); text-decoration:none; border-bottom:2px solid transparent; }
   nav.toc a:hover { border-color:var(--ink); }
   main { max-width:1200px; margin:0 auto; padding:24px; }
+  .round { padding:48px 0 0; }
+  .round h3 { font-size:14px; text-transform:none; letter-spacing:0; color:var(--mute); margin:0 0 4px; font-weight:700; }
+  .round p { margin:0; color:var(--mute); max-width:70ch; }
   section { border-top:1px solid var(--line); padding:40px 0 56px; }
   .head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:6px; }
   h2 { font-size:30px; margin:0; letter-spacing:-.01em; }
@@ -50,12 +53,17 @@
 <body>
 <header>
   <h1>Matinee design lab</h1>
-  <p>Six different directions for the site, each built with the same real movie data. The screenshots are taken at laptop width and phone width. Click a screenshot to see it full size, or open the live mock to try the filters and the movie page. The current design is at the bottom for comparison.</p>
+  <p>Design directions for the site, each built with the same real movie data. Round 2 is at the top. The screenshots are taken at laptop width and phone width. Click a screenshot to see it full size, or open the live mock to try the filters and the movie page. The current design is at the bottom for comparison.</p>
 </header>
 <nav class="toc" id="toc"></nav>
 <main id="list"></main>
 <script>
-  const DIRECTIONS = ["programme", "marquee", "swiss", "ledger", "living-room", "night", "current"];
+  const ROUNDS = [
+    { title: "Round 2", note: "Built from your feedback: Night's filters, Living Room's services strip and New this week row, Swiss's wordmark, Marquee's tilted poster, Night's movie-page info block.", slugs: ["premiere", "daylight", "lobby"] },
+    { title: "Round 1", note: "", slugs: ["programme", "marquee", "swiss", "ledger", "living-room", "night"] },
+    { title: "For comparison", note: "", slugs: ["current"] },
+  ];
+  const DIRECTIONS = ROUNDS.flatMap((r) => r.slugs);
   const CURRENT = {
     name: "Current site", tagline: "What's live today, for comparison.",
     fonts: ["Fraunces", "Geist", "Geist Mono"], palette: ["#0e0e10", "#16161a", "#f2ead8", "#e8b04b"],
@@ -69,12 +77,19 @@
   (async () => {
     let n = 0;
     for (const slug of DIRECTIONS) {
+      const round = ROUNDS.find((r) => r.slugs[0] === slug);
       let notes = CURRENT;
       if (slug !== "current") {
         try { notes = await (await fetch(`${slug}/notes.json`, { cache: "no-store" })).json(); }
         catch { continue; }
       }
       n++;
+      if (round) {
+        const h = document.createElement("div");
+        h.className = "round";
+        h.innerHTML = `<h3>${esc(round.title)}</h3>${round.note ? `<p>${esc(round.note)}</p>` : ""}`;
+        list.appendChild(h);
+      }
       const live = slug === "current" ? "/" : `/design-lab/${slug}/index.html`;
       const detail = slug === "current" ? null : `${slug}/detail.html`;
       const desk = `shots/${slug}-desktop.jpg`, mob = `shots/${slug}-mobile.jpg`, det = `shots/${slug}-detail.jpg`;

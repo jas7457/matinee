@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#13110f">
+<title>Matinee · At Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=1795410865">
+</head>
+<body>
+<div id="page">
+  <header id="top"></header>
+  <section class="svc-sec wrap" aria-label="My streaming services">
+    <div class="svc-head"><h2>My services</h2><p id="svcHint">Tap the ones you pay for</p><button class="clr" id="svcClear" hidden>Clear</button></div>
+    <div class="strip" id="strip"></div>
+  </section>
+  <div class="tb" id="tb">
+    <div class="tb-in wrap">
+      <div class="menus" id="menus" role="toolbar" aria-label="Filters and sort"></div>
+      <div class="tb-end"><span id="tbCount"></span></div>
+    </div>
+  </div>
+  <main class="wrap">
+    <section id="railSec" aria-labelledby="railH">
+      <div class="sec-h"><h2 id="railH">New this week</h2><span class="sub" id="railSub"></span>
+        <div class="end"><button class="arrow" id="railPrev" aria-label="Scroll back"></button><button class="arrow" id="railNext" aria-label="Scroll forward"></button></div>
+      </div>
+      <div class="railwrap"><div class="rail" id="rail"></div></div>
+    </section>
+    <section id="gridSec" aria-labelledby="gridH">
+      <div class="sec-h" id="gridHead"><h2 id="gridH">All at home</h2><span class="sub" id="gridSub"></span><div class="end"><button class="rbtn" id="gridReset" hidden></button></div></div>
+      <div id="grid" class="wall"></div>
+      <div class="empty" id="empty" hidden></div>
+    </section>
+  </main>
+  <div id="foot"></div>
+</div>
+<script src="../data.js"></script>
+<script src="../icons.js"></script>
+<script src="tones.js"></script>
+<script src="common.js?v=1795410865"></script>
+<script src="home.js?v=1795410865"></script>
+</body>
+</html>

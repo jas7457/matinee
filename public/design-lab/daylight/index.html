@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Matinee · At Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Geist:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="top"></div>
+<main>
+  <div class="wrap">
+    <section class="svc" aria-labelledby="svc-h">
+      <div class="sh">
+        <div><h2 id="svc-h">Your services</h2><p>Tap what you subscribe to and see only what you can watch tonight.</p></div>
+        <button class="link" id="svcClear" hidden>Clear services</button>
+      </div>
+      <div class="tiles" id="tiles"></div>
+    </section>
+  </div>
+  <div class="tbs" id="sentinel" style="height:1px"></div>
+  <div class="tbw" id="tbw"><div class="wrap"><div class="tb" id="tb" role="toolbar" aria-label="Filters and sort"></div></div></div>
+  <div class="wrap">
+    <section class="railsec" id="railsec" hidden>
+      <div class="sh">
+        <div><h2>New this week</h2><p id="railsub"></p></div>
+        <div class="arrows"><button class="arr" id="rl" aria-label="Scroll left"></button><button class="arr" id="rr" aria-label="Scroll right"></button></div>
+      </div>
+      <div class="rail" id="rail"></div>
+    </section>
+    <section class="gridsec">
+      <div class="sh">
+        <div><h2 id="gh">All at home<span class="n" id="gn"></span></h2><p id="gsub"></p></div>
+        <span id="ghint"></span>
+      </div>
+      <div id="grid" class="wall"></div>
+      <div class="empty" id="empty" hidden></div>
+    </section>
+  </div>
+</main>
+<script src="../data.js"></script>
+<script src="../icons.js"></script>
+<script src="tones.js"></script>
+<script src="common.js"></script>
+<script src="home.js"></script>
+</body>
+</html>
