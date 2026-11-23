@@ -152,14 +152,14 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .ov { position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 8px 8px; display: flex; align-items: center; gap: 8px; overflow: hidden; background: linear-gradient(to top, rgba(6, 7, 10, .94), rgba(6, 7, 10, .72) 50%, rgba(6, 7, 10, 0)); z-index: 2; }
 .sc { display: inline-flex; align-items: center; gap: 3px; cursor: default; font-variant-numeric: tabular-nums; flex: none; }
 .sc .si { display: block; flex: none; line-height: 0; }
-.sc svg { width: 16px; height: 16px; }
+.sc svg { width: 17px; height: 17px; }
 .sc-imdb svg { width: 24px; height: 12px; }
 .sc .st { display: flex; flex-direction: column; line-height: 1.02; color: rgba(236, 238, 243, .72); }
 .sc b { font-weight: 600; font-size: 11.5px; letter-spacing: -.005em; }
 .sc small { font-size: 9.5px; font-weight: 500; color: rgba(236, 238, 243, .5); margin-top: 1px; }
 .sc.key .st { color: #fff; }
 .sc.key b { font-weight: 700; }
-.sc.dim { opacity: .42; }
+.sc.dim { opacity: .55; }
 .noscore { font-size: 11.5px; color: var(--tx3); }
 .cap { padding: 9px 1px 0; }
 .cap h3 { font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .18s; letter-spacing: -.01em; }
