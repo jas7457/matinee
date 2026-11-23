@@ -100,8 +100,13 @@ The free Vercel plan runs cron **once a day**, and each run has a time limit, so
 - **`/` Home**: the list, with filters and sorting. Filters and sort are saved in the URL so you can share a link with friends. "My services" is remembered in the browser.
   - **Sort options**: Newest (home release ↓, default) · Theatrical date ↓ · Tomatometer ↓ · Popcornmeter ↓ · IMDb ↓ · Title A–Z (ignores a leading "The", "A" or "An"). When sorting by a score, movies without that score go to the bottom; ties are broken by newest.
   - **Genre filter**: pick one or more genres; a movie matches if it has **any** of them (e.g. Horror or Thriller).
-- **`/movie/[id]`** (maybe): details, all scores, where to watch, links out.
+- **`/movie/[id]`**: details, all scores, where to watch (direct links), cast, more like this, release timeline, links out.
+- **`/person/[id]`** (next): photo, bio, birthday/birthplace, known for; "Watch tonight" (their movies in our list, as normal cards); full filmography (TMDB `/person/{id}?append_to_response=movie_credits,external_ids`, cached a day). Cast, director and writers link here.
+- **Search** (next): type-ahead in the header (movies + people via TMDB `/search/multi`, through our own server route so the key stays private; debounced, cached). Each result shows whether you can watch it tonight (in our list → services), it's in theaters, or it isn't out yet. Enter opens a full results page `/search?q=`. Movies not in our list open TMDB-backed details or link out.
+- **Not found**: a proper 404 page in the site's design (also for unknown movie/person ids).
 - **`/theaters`**: later. TMDB "now playing", same ratings. No showtimes (no good free source).
+- **Watchlist**: later. Saved in the browser; marks theater movies once they're streaming.
+- Skipped: About page (credits stay in the footer), per-service/genre pages (filters + shareable URLs cover them).
 
 ## Review-count thresholds
 
