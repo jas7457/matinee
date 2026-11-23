@@ -21,7 +21,17 @@ export type SettingsValues = {
   minCritics: number;
   minAudience: number;
   minVotes: number;
+  shelvesVisibility: Vis;
+  defaultReviewVisibility: Vis;
 };
+
+type Vis = "private" | "friends" | "public";
+const VIS: Vis[] = ["private", "friends", "public"];
+const VIS_OPTIONS = [
+  { value: 0, label: "Only me" },
+  { value: 1, label: "Friends" },
+  { value: 2, label: "Everyone" },
+];
 
 const TRUST = [
   { key: "minCritics", label: "Critic reviews", icon: <TomatoIcon fresh />, opts: [0, 5, 10, 20, 50, 100] },
@@ -41,7 +51,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-export function SettingsForm({ initial, options, email }: { initial: SettingsValues; options: FilterOptions; email: string }) {
+export function SettingsForm({ initial, options, email, blocked }: { initial: SettingsValues; options: FilterOptions; email: string; blocked?: React.ReactNode }) {
   const router = useRouter();
   const [v, setV] = useState(initial);
   const [q, setQ] = useState("");
@@ -192,6 +202,21 @@ export function SettingsForm({ initial, options, email }: { initial: SettingsVal
         </div>
       </Section>
 
+      <Section title="Privacy" hint="Friends are people who accepted your request. “Everyone” means any signed-in Matinee user, never the public web. Private items are only ever visible to you.">
+        <div className="grid max-w-[560px] gap-5">
+          <div className="grid gap-1.5">
+            <span className="text-[13px] text-fg-2">Who can see my shelves and ratings</span>
+            <Segmented label="Who can see my shelves and ratings" value={VIS.indexOf(v.shelvesVisibility)} onChange={(n) => change({ shelvesVisibility: VIS[n] })} options={VIS_OPTIONS} />
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-[13px] text-fg-2">Who can read my new reviews (you can change it on each review)</span>
+            <Segmented label="Default review visibility" value={VIS.indexOf(v.defaultReviewVisibility)} onChange={(n) => change({ defaultReviewVisibility: VIS[n] })} options={VIS_OPTIONS} />
+          </div>
+        </div>
+      </Section>
+
+      {blocked}
+
       <div className="sticky bottom-0 z-20 -mx-4 flex items-center gap-4 border-t border-line bg-[rgb(9_13_32/0.86)] px-4 py-3.5 backdrop-blur-[16px] min-[701px]:-mx-8 min-[701px]:px-8">
         <button type="submit" disabled={pending} className="btn btn-primary min-w-[140px] disabled:opacity-60">
           {pending ? "Saving…" : "Save changes"}
@@ -202,7 +227,7 @@ export function SettingsForm({ initial, options, email }: { initial: SettingsVal
 
       <section className="border-t border-line py-7">
         <h2 className="text-[18px] font-semibold leading-[1.2] tracking-[-0.01em]">Delete account</h2>
-        <p className="mb-4 mt-1.5 max-w-[60ch] text-[14px] leading-snug text-fg-3">Removes your account, settings, shelves, ratings, reviews and notifications. This can’t be undone.</p>
+        <p className="mb-4 mt-1.5 max-w-[60ch] text-[14px] leading-snug text-fg-3">Removes your account, settings, shelves, ratings, reviews, friendships and notifications. This can’t be undone.</p>
         {confirming ? (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <span className="text-sm text-fg-2">Delete everything for good?</span>

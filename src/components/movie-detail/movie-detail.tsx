@@ -44,7 +44,24 @@ function Fact({ label, children, sub, className = "" }: { label: string; childre
 export const movieThemeOf = (movie: Pick<MovieDetail, "posterPalette" | "posterColor">) =>
   buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
 
-export function MovieDetailView({ movie, extras, similar: similarRaw, mine = [] }: { movie: MovieDetail; extras: MovieExtras | null; similar: MovieItem[]; mine?: string[] }) {
+export function MovieDetailView({
+  movie,
+  extras,
+  similar: similarRaw,
+  mine = [],
+  friends,
+  friendsAverage,
+  defaultReviewVisibility,
+}: {
+  movie: MovieDetail;
+  extras: MovieExtras | null;
+  similar: MovieItem[];
+  mine?: string[];
+  /** The "Friends" section (signed-in users with friends), rendered by the page. */
+  friends?: React.ReactNode;
+  friendsAverage?: { stars: number; count: number } | null;
+  defaultReviewVisibility?: "private" | "friends" | "public";
+}) {
   // One date format in "More like this" (cards otherwise say "Jul 25" for this year and "Apr 8, 2025" for older ones).
   const similar = similarRaw.map((m) => ({ ...m, homeLabel: m.homeReleaseDate ? fmtDate(m.homeReleaseDate) : m.homeLabel }));
   const runtime = fmtRuntime(movie.runtime);
@@ -163,7 +180,8 @@ export function MovieDetailView({ movie, extras, similar: similarRaw, mine = [] 
         </div>
 
         <div className="st-main space-y-10">
-          <MyTake tmdbId={movie.tmdbId} />
+          <MyTake tmdbId={movie.tmdbId} friendsAverage={friendsAverage} defaultVisibility={defaultReviewVisibility} />
+          {friends}
 
           {movie.overview && (
             <section>

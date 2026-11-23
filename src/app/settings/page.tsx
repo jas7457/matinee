@@ -8,7 +8,9 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { parseFilters } from "@/lib/movie-filters";
 import { getFilterOptions } from "@/lib/movies-query";
-import { ensureHandle } from "@/lib/profile";
+import { ensureHandle, getPrivacy } from "@/lib/profile";
+import { BlockedUsers } from "@/components/social/blocked-users";
+import { listBlocked } from "@/lib/friends";
 import { getDefaults } from "@/lib/user-prefs";
 
 export const metadata: Metadata = { title: "Settings · Matinee" };
@@ -42,10 +44,12 @@ async function Form() {
     minCritics: f.minCritics,
     minAudience: f.minAudience,
     minVotes: f.minVotes,
+    ...(await getPrivacy(db, user.id)),
   };
+  const blocked = await listBlocked(db, user.id).catch(() => []);
   return (
     <div className="max-w-[860px]">
-      <SettingsForm initial={initial} options={options} email={user.email} />
+      <SettingsForm initial={initial} options={options} email={user.email} blocked={<BlockedUsers people={blocked} />} />
     </div>
   );
 }

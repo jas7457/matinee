@@ -13,7 +13,7 @@ const day = (iso: string | null | undefined) => (iso ? fmtShort(iso.slice(0, 10)
  * "Your rating" (quarter stars) and "Your review" on the movie page. Always shown: signed out, using it sends you to sign-in
  * and back. The review is plain text, shown with `white-space: pre-wrap` through React's normal escaping (never as HTML).
  */
-export function MyTake({ tmdbId }: { tmdbId: number }) {
+export function MyTake({ tmdbId, friendsAverage, defaultVisibility = "friends" }: { tmdbId: number; friendsAverage?: { stars: number; count: number } | null; defaultVisibility?: ReviewVisibility }) {
   const t = useTitles();
   const cur = t?.get(tmdbId);
   const [editing, setEditing] = useState(false);
@@ -26,7 +26,7 @@ export function MyTake({ tmdbId }: { tmdbId: number }) {
     if (!t) return;
     if (!t.signedIn) return t.signInFor(`review.0.${tmdbId}`);
     setText(cur?.review ?? "");
-    setVis(cur?.reviewVisibility ?? "friends");
+    setVis(cur?.reviewVisibility ?? defaultVisibility);
     setEditing(true);
   };
   // Back from sign-in after clicking "Write a review".
@@ -35,6 +35,7 @@ export function MyTake({ tmdbId }: { tmdbId: number }) {
   if (requested && !opened) {
     setOpened(true);
     setText("");
+    setVis(defaultVisibility);
     setEditing(true);
   }
   useEffect(() => {
@@ -51,6 +52,11 @@ export function MyTake({ tmdbId }: { tmdbId: number }) {
         <h2 className="text-[15px] font-semibold text-[var(--heading)]">Your rating</h2>
         <StarInput value={rating} onChange={(q) => t.rate(tmdbId, q)} size={28} />
         <span className="num min-w-[3ch] text-[17px] font-semibold tabular-nums">{rating ? fmtStars(rating) : ""}</span>
+        {friendsAverage && (
+          <span className="text-[13px] text-fg-3" title={`Average of ${friendsAverage.count} friends’ ratings`}>
+            Friends’ average <b className="num font-semibold text-fg-2">{friendsAverage.stars}★</b>
+          </span>
+        )}
         {rating !== null && (
           <button type="button" onClick={() => t.rate(tmdbId, null)} className="text-[13px] text-fg-3 underline decoration-line-3 underline-offset-[3px] hover:text-fg">
             Clear

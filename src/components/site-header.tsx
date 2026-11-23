@@ -1,7 +1,10 @@
+import { eq } from "drizzle-orm";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
+import { userSettings } from "@/db/schema";
+import { pendingRequestCount } from "@/lib/friends";
 import { authEnabled } from "@/lib/auth-config";
 import { unreadCount } from "@/lib/notifications";
 import { getSessionUser } from "@/lib/session";
@@ -17,8 +20,12 @@ async function HeaderAccount() {
   if (!user) {
     return <SignInLink className="ml-auto rounded-full px-3 py-2 text-sm font-medium text-fg-2 transition-colors hover:text-fg min-[701px]:text-[15px]" />;
   }
-  const unread = await unreadCount(db, user.id).catch(() => 0);
-  return <AccountMenu name={user.name} email={user.email} image={user.image} unread={unread} />;
+  const [unread, requests, handle] = await Promise.all([
+    unreadCount(db, user.id).catch(() => 0),
+    pendingRequestCount(db, user.id).catch(() => 0),
+    db.select({ handle: userSettings.handle }).from(userSettings).where(eq(userSettings.userId, user.id)).then((r) => r[0]?.handle ?? null).catch(() => null),
+  ]);
+  return <AccountMenu name={user.name} email={user.email} image={user.image} unread={unread} handle={handle} requests={requests} />;
 }
 
 const NAV = [

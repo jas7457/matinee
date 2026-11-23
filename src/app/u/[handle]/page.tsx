@@ -1,0 +1,203 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { db } from "@/db";
+import { Avatar } from "@/components/account/account-menu";
+import { Bookmark, Film } from "@/components/icons";
+import { CardSkeleton, GRID, MovieCard } from "@/components/movie-card";
+import { Poster } from "@/components/poster";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import { ago } from "@/components/social/activity-list";
+import { BlockButton, PersonActions } from "@/components/social/person-actions";
+import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
+import { fmtShort } from "@/lib/format";
+import { fmtStars } from "@/lib/limits";
+import { parseFilters } from "@/lib/movie-filters";
+import { SHELF_LABEL, type Shelf } from "@/lib/shelves";
+import { getProfile, getProfileCounts, getProfileRatings, getProfileReviews, type ProfileView } from "@/lib/social-queries";
+import { getShelf, getTitleStates } from "@/lib/titles";
+import { getDefaults } from "@/lib/user-prefs";
+import { HANDLE_RE } from "@/lib/validation";
+
+export const metadata: Metadata = { title: "Profile · Matinee" };
+
+export default function ProfilePage({ params, searchParams }: PageProps<"/u/[handle]">) {
+  return (
+    <>
+      <SiteHeader />
+      <main className="wrap flex-1 pb-10">
+        <Suspense
+          fallback={
+            <div className="mt-8">
+              <div className="skeleton mb-10 h-20 max-w-[420px] rounded-2xl" />
+              <div className={GRID}>
+                {Array.from({ length: 5 }, (_, i) => (
+                  <CardSkeleton key={i} />
+                ))}
+              </div>
+            </div>
+          }
+        >
+          <Profile params={params} searchParams={searchParams} />
+        </Suspense>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+const TABS = [
+  { id: "watching", label: "Watching", shelf: "watching" },
+  { id: "want", label: "Want to watch", shelf: "want_to_watch" },
+  { id: "watched", label: "Watched", shelf: "watched" },
+  { id: "ratings", label: "Ratings", shelf: null },
+  { id: "reviews", label: "Reviews", shelf: null },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+const day = (d: Date) => fmtShort(d.toISOString().slice(0, 10));
+
+async function Profile({ params, searchParams }: { params: Promise<{ handle: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await connection();
+  const { handle: raw } = await params;
+  const handle = decodeURIComponent(raw).toLowerCase();
+  // Profiles are for signed-in people only (the invite link works: sign in, then you land back here).
+  const { prefs, user } = await getDefaults();
+  if (!user) redirect(`/sign-in?next=${encodeURIComponent(`/u/${handle}`)}`);
+  if (!HANDLE_RE.test(handle)) notFound();
+  // Missing, or blocked either way: the same 404.
+  const profile = await getProfile(db, user.id, handle);
+  if (!profile) notFound();
+
+  const counts = await getProfileCounts(db, user.id, profile);
+  const visibleTabs = TABS.filter((t) => (t.id === "reviews" ? true : profile.shelvesVisible));
+  const wanted = one((await searchParams).tab);
+  const tab: TabId = visibleTabs.find((t) => t.id === wanted)?.id ?? (profile.shelvesVisible ? "watched" : "reviews");
+  const f = parseFilters(prefs);
+  const self = profile.relation === "self";
+  const count = (id: TabId) => (id === "ratings" ? counts.ratings : id === "reviews" ? counts.reviews : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);
+
+  return (
+    <>
+      <header className="mb-8 mt-6 flex flex-wrap items-center gap-x-6 gap-y-4 min-[701px]:mt-8">
+        <Avatar name={profile.name} image={profile.image} className="size-20 text-2xl" />
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[30px]">{profile.name}</h1>
+          <p className="mt-0.5 text-[15px] text-fg-3">@{profile.handle}</p>
+          {profile.shelvesVisible && (
+            <p className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-fg-2">
+              <span><b className="num font-semibold text-fg">{counts.shelves.watched}</b> watched</span>
+              <span><b className="num font-semibold text-fg">{counts.shelves.want_to_watch}</b> want to watch</span>
+              <span><b className="num font-semibold text-fg">{counts.ratings}</b> ratings</span>
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {self ? (
+            <Link href="/settings" className="rounded-full border border-line-3 px-5 py-2.5 text-sm font-medium text-fg transition-colors hover:border-fg-3">
+              Edit profile
+            </Link>
+          ) : (
+            <>
+              <PersonActions handle={profile.handle} state={profile.relation} primary />
+              <BlockButton handle={profile.handle} name={profile.name} />
+            </>
+          )}
+        </div>
+      </header>
+
+      {!profile.shelvesVisible && (
+        <p className="mb-6 max-w-[60ch] text-[15px] leading-snug text-fg-3">
+          {profile.relation === "friends" ? `${profile.name} keeps their shelves private.` : `Only friends can see ${profile.name}’s shelves. Add them as a friend to see what they’re watching.`}
+        </p>
+      )}
+
+      <nav aria-label="Profile sections" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+        {visibleTabs.map((t) => (
+          <Link
+            key={t.id}
+            href={`/u/${profile.handle}?tab=${t.id}`}
+            aria-current={t.id === tab ? "page" : undefined}
+            className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${t.id === tab ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+          >
+            {t.label}
+            <span className={`num text-[13px] ${t.id === tab ? "text-bg/70" : "text-fg-3"}`}>{count(t.id)}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {tab === "reviews" ? <Reviews profile={profile} /> : <Movies profile={profile} tab={tab} viewerId={user.id} thresholds={f} />}
+    </>
+  );
+}
+
+function Empty({ icon, title, text }: { icon: "bookmark" | "film"; title: string; text: string }) {
+  const Icon = icon === "film" ? Film : Bookmark;
+  return (
+    <div className="mx-auto max-w-[460px] px-5 pb-12 pt-8 text-center text-fg-2">
+      <Icon className="mx-auto mb-[18px] size-12 text-fg-3" strokeWidth={1.25} />
+      <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">{title}</h2>
+      <p className="leading-normal">{text}</p>
+    </div>
+  );
+}
+
+async function Movies({ profile, tab, viewerId, thresholds }: { profile: ProfileView; tab: Exclude<TabId, "reviews">; viewerId: string; thresholds: ReturnType<typeof parseFilters> }) {
+  const shelf = TABS.find((t) => t.id === tab)!.shelf;
+  // Authorization lives in getProfile (shelvesVisible); these two reads are scoped to that person only if it is true.
+  if (!profile.shelvesVisible) return null;
+  const cards = shelf
+    ? (await getShelf(db, profile.id, shelf, thresholds)).map((e) => ({
+        movie: e.movie,
+        note: shelf === "want_to_watch" ? `Added ${day(e.addedAt)}` : shelf === "watching" ? `Started ${day(e.statusChangedAt)}` : `Watched ${day(e.watchedAt ?? e.statusChangedAt)}${e.rating ? ` · ${fmtStars(e.rating)}★` : ""}`,
+      }))
+    : (await getProfileRatings(db, profile, thresholds)).map((e) => ({ movie: e.movie, note: `${fmtStars(e.rating)}★ · Rated ${day(e.ratedAt)}` }));
+  // The bookmark on each card shows MY shelf for that movie.
+  const mine: Record<number, ClientTitle> = await getTitleStates(db, viewerId, cards.map((c) => c.movie.tmdbId)).catch(() => ({}));
+  if (cards.length === 0) {
+    return <Empty icon="bookmark" title={tab === "ratings" ? "No ratings yet" : `Nothing on ${SHELF_LABEL[shelf as Shelf]}`} text={profile.relation === "self" ? "Shelve and rate movies and they’ll show up here." : `${profile.name} hasn’t added anything here yet.`} />;
+  }
+  return (
+    <TitlesProvider initial={mine} signedIn>
+      <div className={GRID}>
+        {cards.map((c, i) => (
+          <MovieCard key={c.movie.tmdbId} movie={c.movie} priority={i < 6} note={c.note} />
+        ))}
+      </div>
+    </TitlesProvider>
+  );
+}
+
+async function Reviews({ profile }: { profile: ProfileView }) {
+  const reviews = await getProfileReviews(db, profile);
+  if (reviews.length === 0) return <Empty icon="film" title="No reviews to show" text={profile.relation === "self" ? "Write a review on any movie page." : `${profile.name} hasn’t shared any reviews with you yet.`} />;
+  return (
+    <ul className="max-w-[760px] divide-y divide-line border-y border-line">
+      {reviews.map((r) => (
+        <li key={r.tmdbId} className="flex gap-4 py-5">
+          <Link href={`/movie/${r.tmdbId}`} className="relative h-[90px] w-[60px] shrink-0 overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10">
+            <Poster title={r.title} posterPath={r.posterPath} size="w185" />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px]">
+              <Link href={`/movie/${r.tmdbId}`} className="font-semibold hover:underline">
+                {r.title}
+              </Link>
+              {r.rating ? <span className="num ml-2 text-fg-2">{fmtStars(r.rating)}★</span> : null}
+            </p>
+            {/* Plain text only: React escapes it; line breaks come from CSS. */}
+            <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-[1.6] text-fg/90">{r.review}</p>
+            <p className="mt-2 text-[13px] text-fg-3">
+              {ago(r.at)}
+              {profile.relation === "self" ? ` · ${r.visibility === "private" ? "Only you" : r.visibility === "friends" ? "Friends" : "Everyone"} can read it` : ""}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}

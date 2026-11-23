@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { Bell, Bookmark, LogOut, Settings } from "../icons";
+import { Bell, Bookmark, LogOut, Settings, User, Users } from "../icons";
 
 export const NOTIFICATIONS_READ_EVENT = "matinee:notifications-read";
 
@@ -36,7 +36,7 @@ export function Avatar({ name, image, className = "size-9 text-sm" }: { name: st
 const item = "flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] text-fg-2 transition-colors hover:bg-white/[0.08] hover:text-fg";
 
 /** Header, signed in: notification bell (with unread count) and the avatar menu (Watchlist, Settings, Sign out). */
-export function AccountMenu({ name, email, image, unread: unreadInitial }: { name: string; email: string; image: string | null; unread: number }) {
+export function AccountMenu({ name, email, image, unread: unreadInitial, handle = null, requests = 0 }: { name: string; email: string; image: string | null; unread: number; handle?: string | null; requests?: number }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(unreadInitial);
@@ -99,6 +99,17 @@ export function AccountMenu({ name, email, image, unread: unreadInitial }: { nam
             <Bookmark className="size-4 text-fg-3" />
             My movies
           </Link>
+          <Link role="menuitem" href="/friends" onClick={() => setOpen(false)} className={item}>
+            <Users className="size-4" />
+            Friends
+            {requests > 0 && <span className="num ml-auto rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-bold leading-none text-on-accent">{requests}</span>}
+          </Link>
+          {handle && (
+            <Link role="menuitem" href={`/u/${handle}`} onClick={() => setOpen(false)} className={item}>
+              <User className="size-4" />
+              My profile
+            </Link>
+          )}
           <Link role="menuitem" href="/settings" onClick={() => setOpen(false)} className={item}>
             <Settings className="size-4" />
             Settings

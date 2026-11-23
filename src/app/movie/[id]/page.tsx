@@ -14,6 +14,9 @@ import { getMovieExtras } from "@/lib/tmdb-extras";
 import { getTmdbRelatedIds } from "@/lib/tmdb-similar";
 import { getDefaults } from "@/lib/user-prefs";
 import { getTitle, getTitleStates } from "@/lib/titles";
+import { FriendsOnTitle } from "@/components/social/friends-on-title";
+import { getPrivacy } from "@/lib/profile";
+import { getFriendsOnTitle } from "@/lib/social-queries";
 
 export const metadata: Metadata = { title: "Matinee" };
 
@@ -74,8 +77,22 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       };
     }
   }
+  // Friends who have this movie, and my default review visibility (signed in only).
+  const [social, privacy] = user
+    ? await Promise.all([getFriendsOnTitle(db, user.id, id).catch(() => null), getPrivacy(db, user.id).catch(() => null)])
+    : [null, null];
   // "My services" (my defaults) sort first in Where to watch.
-  const view = <MovieDetailView movie={movie} extras={extras} similar={similar} mine={f.services} />;
+  const view = (
+    <MovieDetailView
+      movie={movie}
+      extras={extras}
+      similar={similar}
+      mine={f.services}
+      friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} /> : undefined}
+      friendsAverage={social?.average}
+      defaultReviewVisibility={privacy?.defaultReviewVisibility}
+    />
+  );
   return (
     <>
       <SiteHeader overlay accent={movieThemeOf(movie).vars["--accent"]} />
