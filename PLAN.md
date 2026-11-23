@@ -16,7 +16,7 @@ It starts with a "Home" page; a "Theaters" page comes later.
 ## How it works
 
 ```
- Daily job (Vercel Cron)                    Website (Next.js on Vercel)
+ Daily job (GitHub Actions)                 Website (Next.js on Vercel)
  ─────────────────────────                  ───────────────────────────
  TMDB  → new US movies, release dates,  ┐
          where to watch                 ├─► Postgres (Neon) ◄── pages read only from here
@@ -88,12 +88,12 @@ A movie is listed when **all** of these are true:
    - older → monthly
 4. Stays well under 1,000 MDBList calls/day. The first fill (likely a few hundred to ~1,500 movies for 2026) may take 1–2 days, newest first. It can also be run once from a laptop.
 
-5. **Direct watch links** (`src/sync/links.ts`, also `pnpm sync:links`; its own cron `/api/cron/links` plus a step at the end of the sync). Spends a *daily allowance* of the monthly quota: `floor((granted − used − 50 reserve) / days until reset)`, capped at 150/day, stops on HTTP 429.
+5. **Direct watch links** (`src/sync/links.ts`, a step at the end of the sync; also `pnpm sync:links`). Spends a *daily allowance* of the monthly quota: `floor((granted − used − 50 reserve) / days until reset)`, capped at 150/day, stops on HTTP 429.
    - **Bulk pass (at most weekly):** pages through the big subscription catalogs (Netflix, Prime, Hulu, Disney+, HBO Max, Apple TV, Peacock, Paramount+, Starz, AMC+, MUBI, Criterion; movies from 2026) at 20 movies per call and stores links for every movie we know. Each response lists all the movie's services, so one pass also fills Tubi, rent/buy links, etc.
    - **Per-movie lookups** (1 call each): listed movies with no links yet (newest home release first), then movies where TMDB lists a service we have no link for (retry every 14 days), then a refresh of everything every 30 days.
    - Their service ids and add-on channels ("HBO Max" inside Prime) are mapped onto our service keys in `src/lib/watch-links.ts`. In the UI each logo links to the matching offer type's link, else any link for that service, else TMDB's watch page.
 
-The free Vercel plan runs cron **once a day**, and each run has a time limit, so the job works in batches and continues where it left off.
+The daily job runs on **GitHub Actions** (`.github/workflows/sync.yml`, 09:00 UTC, plus a manual "Run workflow" button): it applies migrations, then runs `pnpm sync` to completion (no 60s limit). Secrets are repo secrets: DATABASE_URL, TMDB_READ_TOKEN, MDBLIST_API_KEY, STREAMING_AVAILABILITY_API_KEY. The `/api/cron/*` routes remain for manual, time-boxed runs (protected by CRON_SECRET); Vercel crons are off.
 
 ## Pages
 
@@ -119,7 +119,7 @@ MDBList gives a count with every score (confirmed in its API: e.g. Jaws `tomatoe
 
 - Next.js (App Router, TypeScript), Tailwind
 - Postgres on Neon (via Vercel), using a simple query library (e.g. Drizzle)
-- Vercel Cron for the daily job, protected by a secret
+- GitHub Actions for the daily job (Vercel hosts the site only)
 
 ## Accounts & setup (your to-do list)
 

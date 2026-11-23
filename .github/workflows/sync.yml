@@ -1,0 +1,33 @@
+name: Daily sync
+# Fills the production database: new movies + availability (TMDB), scores (MDBList),
+# direct watch links (Streaming Availability). Replaces the Vercel cron (60s limit).
+on:
+  schedule:
+    - cron: "0 9 * * *" # 09:00 UTC daily (GitHub may start it a few minutes late)
+  workflow_dispatch: {} # "Run workflow" button for a manual run
+
+concurrency:
+  group: daily-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
+      MDBLIST_API_KEY: ${{ secrets.MDBLIST_API_KEY }}
+      STREAMING_AVAILABILITY_API_KEY: ${{ secrets.STREAMING_AVAILABILITY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Apply pending migrations
+        run: pnpm db:migrate
+      - name: Sync movies, availability, scores and watch links
+        run: pnpm sync
