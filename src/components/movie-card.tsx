@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "./score-icons";
 import type { MovieItem } from "@/lib/movies-query";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function fmtDate(d: string | null) {
+export function fmtDate(d: string | null) {
   if (!d) return "—";
   const [y, m, day] = d.split("-").map(Number);
   return `${MONTHS[m - 1]} ${day}, ${y}`;
@@ -16,13 +17,13 @@ function fmtShort(d: string | null) {
   return `${MONTHS[m - 1]} ${day}${y !== new Date().getFullYear() ? `, ${y}` : ""}`;
 }
 
-function fmtRuntime(min: number | null) {
+export function fmtRuntime(min: number | null) {
   if (!min) return null;
   return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m`;
 }
 
 const nf = new Intl.NumberFormat("en-US");
-function fmtCount(n: number | null, noun: string) {
+export function fmtCount(n: number | null, noun: string) {
   if (n === null) return "";
   return `${nf.format(n)} ${noun}${n === 1 ? "" : "s"}`;
 }
@@ -99,7 +100,7 @@ function Scores({ movie }: { movie: MovieItem }) {
   ].filter((x) => !!x);
   return (
     // Tooltips are positioned against this row (always fits inside the poster).
-    <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1">
+    <div className="relative z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1">
       {pills.map(({ key, ...pill }) => (
         <ScorePill key={key} {...pill} />
       ))}
@@ -119,7 +120,7 @@ function hue(s: string) {
   return h;
 }
 
-function ServiceChip({ name, logoPath }: { name: string; logoPath: string | null }) {
+export function ServiceChip({ name, logoPath }: { name: string; logoPath: string | null }) {
   if (logoPath) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -151,7 +152,7 @@ function ServiceChip({ name, logoPath }: { name: string; logoPath: string | null
   );
 }
 
-function Poster({ movie }: { movie: MovieItem }) {
+export function Poster({ movie }: { movie: Pick<MovieItem, "title" | "posterPath"> }) {
   if (movie.posterPath) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -184,7 +185,7 @@ export function MovieCard({ movie }: { movie: MovieItem }) {
   const svcs = uniqueServices(movie);
   const extra = svcs.length - MAX_LOGOS;
   return (
-    <article className="rise group">
+    <article className="rise group relative">
       <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised transition-colors group-hover:border-amber/60">
         <div className="size-full transition-transform duration-500 group-hover:scale-[1.03]">
           <Poster movie={movie} />
@@ -215,7 +216,10 @@ export function MovieCard({ movie }: { movie: MovieItem }) {
 
       <div className="px-0.5 pt-2">
         <h2 className="truncate font-display text-[15px] leading-snug" title={movie.title}>
-          {movie.title}
+          {/* Stretched link: the whole card opens the movie page; score tooltips sit above it. */}
+          <Link href={`/movie/${movie.tmdbId}`} className="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-amber">
+            {movie.title}
+          </Link>
         </h2>
         <p className="mt-0.5 truncate text-[11px] text-dim">
           <span title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}>

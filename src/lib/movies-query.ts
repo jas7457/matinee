@@ -149,6 +149,27 @@ export async function queryMovies(
   if (!page.length) return { items: [], hasMore: false };
   const ids = page.map((r) => r.tmdbId);
 
+  const { genresBy, whereFor } = await loadGenresAndWhere(db, ids);
+
+  const items: MovieItem[] = page.map((r) => ({
+    tmdbId: r.tmdbId,
+    title: r.title,
+    posterPath: r.posterPath,
+    runtime: r.runtime,
+    usTheatricalDate: r.usTheatricalDate,
+    homeReleaseDate: r.homeReleaseDate,
+    genres: genresBy.get(r.tmdbId) ?? [],
+    tomatometer: scoreView(r.rtCritic, r.rtCriticCount, f.minCritics),
+    popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, f.minAudience),
+    imdb: scoreView(r.imdbRating, r.imdbVotes, f.minVotes),
+    where: whereFor(r.tmdbId),
+  }));
+
+  return { items, hasMore };
+}
+
+/** Genres and where-to-watch (grouped stream/free/rent/buy, services in display order) for some movies. */
+export async function loadGenresAndWhere(db: AnyDb, ids: number[]) {
   const [genreRows, offerRows] = await Promise.all([
     db
       .select({ movieId: movieGenres.movieId, name: genres.name })
@@ -195,26 +216,14 @@ export async function queryMovies(
       });
   }
 
-  const items: MovieItem[] = page.map((r) => ({
-    tmdbId: r.tmdbId,
-    title: r.title,
-    posterPath: r.posterPath,
-    runtime: r.runtime,
-    usTheatricalDate: r.usTheatricalDate,
-    homeReleaseDate: r.homeReleaseDate,
-    genres: genresBy.get(r.tmdbId) ?? [],
-    tomatometer: scoreView(r.rtCritic, r.rtCriticCount, f.minCritics),
-    popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, f.minAudience),
-    imdb: scoreView(r.imdbRating, r.imdbVotes, f.minVotes),
-    where: order.flatMap((type) => {
-      const g = offersBy.get(r.tmdbId)?.get(type);
+  const whereFor = (id: number): WhereGroup[] =>
+    order.flatMap((type) => {
+      const g = offersBy.get(id)?.get(type);
       if (!g) return [];
       const list = [...g.values()].sort((a, b) => a.o - b.o || a.name.localeCompare(b.name));
       return [{ type, services: list.map(({ key, name, logoPath }) => ({ key, name, logoPath })) }];
-    }),
-  }));
-
-  return { items, hasMore };
+    });
+  return { genresBy, whereFor };
 }
 
 export type FilterOptions = {
@@ -244,4 +253,66 @@ export async function getFilterOptions(db: AnyDb): Promise<FilterOptions> {
     db.select({ id: genres.id, name: genres.name }).from(genres).orderBy(asc(genres.name)),
   ]);
   return { services: svc, genres: gen };
+}
+
+export type MovieDetail = {
+  tmdbId: number;
+  imdbId: string | null;
+  title: string;
+  overview: string | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  runtime: number | null;
+  usTheatricalDate: string | null;
+  homeReleaseDate: string | null;
+  isListed: boolean;
+  genres: string[];
+  where: WhereGroup[];
+  tomatometer: ScoreView;
+  popcornmeter: ScoreView;
+  imdb: ScoreView;
+  metacritic: { value: number | null; count: number | null };
+  letterboxd: { value: number | null; count: number | null };
+  tmdb: { value: number | null; count: number | null };
+  rtUrl: string | null;
+  ratingsFetchedAt: Date | null;
+};
+
+/** One movie with everything we store about it (null if unknown). */
+export async function getMovieDetail(
+  db: AnyDb,
+  id: number,
+  t: { minCritics: number; minAudience: number; minVotes: number },
+): Promise<MovieDetail | null> {
+  const [r] = await db
+    .select({ m: movies, r: ratings })
+    .from(movies)
+    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    .where(eq(movies.tmdbId, id));
+  if (!r) return null;
+  const { m } = r;
+  const rt = r.r;
+  const { genresBy, whereFor } = await loadGenresAndWhere(db, [id]);
+  return {
+    tmdbId: m.tmdbId,
+    imdbId: m.imdbId,
+    title: m.title,
+    overview: m.overview,
+    posterPath: m.posterPath,
+    backdropPath: m.backdropPath,
+    runtime: m.runtime,
+    usTheatricalDate: m.usTheatricalDate,
+    homeReleaseDate: m.homeReleaseDate,
+    isListed: m.isListed,
+    genres: genresBy.get(id) ?? [],
+    where: whereFor(id),
+    tomatometer: scoreView(rt?.rtCritic ?? null, rt?.rtCriticCount ?? null, t.minCritics),
+    popcornmeter: scoreView(rt?.rtAudience ?? null, rt?.rtAudienceCount ?? null, t.minAudience),
+    imdb: scoreView(rt?.imdbRating ?? null, rt?.imdbVotes ?? null, t.minVotes),
+    metacritic: { value: rt?.metacritic ?? null, count: rt?.metacriticCount ?? null },
+    letterboxd: { value: rt?.letterboxd ?? null, count: rt?.letterboxdVotes ?? null },
+    tmdb: { value: rt?.tmdbScore ?? null, count: rt?.tmdbVotes ?? null },
+    rtUrl: rt?.rtUrl ?? null,
+    ratingsFetchedAt: rt?.fetchedAt ?? null,
+  };
 }
