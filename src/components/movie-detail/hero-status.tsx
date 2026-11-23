@@ -1,4 +1,4 @@
-import { heroStatusText, type ReleaseStatus } from "@/lib/release-status";
+import { heroStatusText, type ReleaseStatus } from "@/lib/movie-status";
 import type { WhereGroup } from "@/lib/movies-query";
 import { uniqueServices } from "../movie-card";
 

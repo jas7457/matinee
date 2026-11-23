@@ -11,7 +11,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { authEnabled } from "@/lib/auth-config";
 import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
-import { detailsStale, ensureMovie, fetchRatingsOnDemand, ratingsWanted } from "@/sync/ondemand";
+import { detailsStale, ensureMovieBudgeted, fetchRatingsOnDemand, ratingsWanted, runOnce } from "@/sync/ondemand";
 import { syncMovie } from "@/sync/run";
 import { parseFilters } from "@/lib/movie-filters";
 import { getMovieDetail, getSimilarMovies } from "@/lib/movies-query";
@@ -55,8 +55,10 @@ export default function MoviePage({ params }: PageProps<"/movie/[id]">) {
 async function Detail({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id: raw } = await params;
+  // Digits only (no "1e3", no signs or decimals), at most 8 of them.
+  if (!/^\d{1,8}$/.test(raw)) notFound();
   const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) notFound();
+  if (id <= 0) notFound();
 
   // Same review-count thresholds as the list (my defaults), so faded scores match.
   const { prefs, user } = await getDefaults();
@@ -65,7 +67,9 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const known = (await db.select({ id: schema.movies.tmdbId }).from(schema.movies).where(eq(schema.movies.tmdbId, id))).length > 0;
   if (!known) {
     if (!newMovieLimiter.hit(clientIp(await headers()))) return <SlowDown />;
-    if (!(await ensureMovie(db, id))) notFound();
+    const got = await ensureMovieBudgeted(db, id);
+    if (got === "missing") notFound();
+    if (got === "budget") return <SlowDown busy />;
   }
   const [movie, extras, related] = await Promise.all([
     getMovieDetail(db, id, f),
@@ -80,8 +84,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   if (stale || wantRatings) {
     after(async () => {
       try {
-        if (stale) await syncMovie(db, id);
-        if (wantRatings && process.env.MDBLIST_API_KEY) await fetchRatingsOnDemand(db, id);
+        if (stale) await runOnce(`details:${id}`, () => syncMovie(db, id));
+        if (wantRatings && process.env.MDBLIST_API_KEY) await runOnce(`ratings:${id}`, async () => void (await fetchRatingsOnDemand(db, id)));
       } catch (err) {
         console.error(`background refresh failed for movie ${id}:`, err instanceof Error ? err.message : err);
       }
@@ -140,13 +144,13 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-function SlowDown() {
+function SlowDown({ busy = false }: { busy?: boolean }) {
   return (
     <>
       <SiteHeader />
       <main className="wrap flex flex-col items-center py-24 text-center">
-        <h1 className="font-serif text-5xl leading-none">Easy there.</h1>
-        <p className="mt-4 max-w-sm text-fg-2">You’re opening a lot of new movies at once. Give it a minute and try again.</p>
+        <h1 className="font-serif text-5xl leading-none">{busy ? "Busy day." : "Easy there."}</h1>
+        <p className="mt-4 max-w-sm text-fg-2">{busy ? "We’ve looked up a lot of new movies today. Try this one again tomorrow." : "You’re opening a lot of new movies at once. Give it a minute and try again."}</p>
       </main>
     </>
   );

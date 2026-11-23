@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { todayUS } from "@/lib/format";
-import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
+import { clientIp } from "@/lib/ip-rate-limit";
 import { parseFilters } from "@/lib/movie-filters";
 import { DROPDOWN_MOVIES, DROPDOWN_PEOPLE, mergeMovies, parseSearchRequest, type SearchResponse } from "@/lib/search";
 import { getKnownMovies } from "@/lib/search-db";
+import { searchLimiter } from "@/lib/search-limit";
 import { searchMovies, searchMulti, searchPeople } from "@/lib/tmdb-search";
 
 /** Type-ahead and "load more" for the search page. The TMDB token stays here; responses are cached per normalized query. */
-const limiter = createLimiter(60, 60_000);
-
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   NextResponse.json(body, { status, headers: { "cache-control": status === 200 ? "public, max-age=30, s-maxage=300, stale-while-revalidate=600" : "no-store", ...headers } });
 
 export async function GET(request: Request) {
-  if (!limiter.hit(clientIp(request.headers))) return json({ error: "Too many searches. Try again in a minute." }, 429, { "retry-after": "30" });
+  if (!searchLimiter.hit(clientIp(request.headers))) return json({ error: "Too many searches. Try again in a minute." }, 429, { "retry-after": "30" });
   const req = parseSearchRequest(new URL(request.url).searchParams);
   if (!req) return json({ error: "Type 2 to 80 characters." }, 400);
 

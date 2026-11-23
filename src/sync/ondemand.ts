@@ -45,12 +45,40 @@ export async function reservePageViewCall(db: SyncDb, today = utcToday()): Promi
   return bumpDailyCounter(db, "mdblist_usage", PAGEVIEW_SHARED_CEILING, today);
 }
 
-/** The movie's row exists in `movies` (fetching it from TMDB first when we've never seen it). False: TMDB doesn't know the id. */
-export async function ensureMovie(db: SyncDb, id: number, fetchMovie: (db: SyncDb, id: number) => Promise<void> = syncMovie): Promise<boolean> {
+/** Most movies page views may fetch from TMDB per UTC day, in total (every visitor together). Beyond it, unknown movies show a "try later" page. */
+export const NEW_MOVIES_DAILY_BUDGET = 400;
+const MISSING_TTL_MS = 10 * 60_000;
+const missing = new Map<number, number>();
+
+/** Run `fn` unless one with the same key is already running in this server instance (concurrent views of one movie do the work once). */
+const inFlight = new Set<string>();
+export async function runOnce(key: string, fn: () => Promise<void>): Promise<void> {
+  if (inFlight.has(key)) return;
+  inFlight.add(key);
+  try {
+    await fn();
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+export type EnsureResult = "ok" | "missing" | "budget";
+
+/**
+ * The movie's row exists in `movies`, fetching it from TMDB first when we've never seen it. "missing": TMDB doesn't know the id
+ * (remembered for a few minutes, so repeated hits on a bad id don't reach TMDB); "budget": the day's global cap on fetches is spent.
+ */
+export async function ensureMovieBudgeted(db: SyncDb, id: number, fetchMovie: (db: SyncDb, id: number) => Promise<void> = syncMovie): Promise<EnsureResult> {
   const has = async () => (await db.select({ id: movies.tmdbId }).from(movies).where(eq(movies.tmdbId, id))).length > 0;
-  if (await has()) return true;
+  if (await has()) return "ok";
+  const until = missing.get(id);
+  if (until && until > Date.now()) return "missing";
+  if (!(await bumpDailyCounter(db, "ondemand_movies", NEW_MOVIES_DAILY_BUDGET))) return "budget";
   await fetchMovie(db, id);
-  return has();
+  if (await has()) return "ok";
+  missing.set(id, Date.now() + MISSING_TTL_MS);
+  if (missing.size > 2000) missing.delete(missing.keys().next().value!);
+  return "missing";
 }
 
 export type OnDemandRatings = "fetched" | "budget" | "failed";

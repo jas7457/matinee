@@ -131,6 +131,6 @@ describe("toCardItem", () => {
     expect(b.item.homeLabel).toBe("Coming Jan 2, 2027");
     const c = toCardItem({ id: 98, title: "Oldie", releaseDate: "1994-10-14", posterPath: null }, undefined, today);
     expect(c.item.homeLabel).toBe("1994");
-    expect(c.note).toBe("1994");
+    expect(c.note).toBe(""); // the chip already says the year
   });
 });

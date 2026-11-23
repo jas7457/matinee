@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroStatusText, releaseStatus, searchStatusFromTmdb, statusLabel } from "./release-status";
+import { heroStatusText, releaseStatus, searchStatusFromTmdb, statusLabel } from "./movie-status";
 
 const today = "2026-11-23";
 const base = { offerTypes: [], usTheatricalDate: null, today };

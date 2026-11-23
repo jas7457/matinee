@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import type { MovieItem, WhereGroup } from "./movies-query";
-import { releaseStatus, searchStatusFromTmdb, statusLabel, type ReleaseStatus } from "./release-status";
+import { releaseStatus, searchStatusFromTmdb, statusLabel, type ReleaseStatus } from "./movie-status";
 import { cleanLine } from "./validation";
 
 export const QUERY_MIN = 2;

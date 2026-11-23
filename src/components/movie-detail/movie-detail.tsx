@@ -2,7 +2,7 @@ import Link from "next/link";
 import { factSpans, factSpans2, metaItems } from "@/lib/detail-layout";
 import { fmtDate, fmtRuntime, fmtUsd, langName, todayUS } from "@/lib/format";
 import { buildMovieTheme } from "@/lib/movie-theme";
-import { releaseStatus, type ReleaseStatus } from "@/lib/release-status";
+import { releaseStatus, type ReleaseStatus } from "@/lib/movie-status";
 import type { MovieDetail, MovieItem } from "@/lib/movies-query";
 import type { MovieExtras } from "@/lib/tmdb-extras";
 import { ChevronRight, Play, User } from "../icons";

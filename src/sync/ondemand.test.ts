@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
-import { bumpDailyCounter, detailsStale, ensureMovie, fetchRatingsOnDemand, PAGEVIEW_DAILY_BUDGET, PAGEVIEW_SHARED_CEILING, ratingsWanted, reservePageViewCall } from "./ondemand";
+import { bumpDailyCounter, detailsStale, ensureMovieBudgeted, NEW_MOVIES_DAILY_BUDGET, runOnce, fetchRatingsOnDemand, PAGEVIEW_DAILY_BUDGET, PAGEVIEW_SHARED_CEILING, ratingsWanted, reservePageViewCall } from "./ondemand";
 import type { SyncDb } from "./run";
 
 const { movies, ratings, syncState } = schema;
@@ -78,15 +78,35 @@ describe("on-demand movies and the MDBList page-view budget (PGlite)", () => {
     expect(await db.select().from(ratings).where(eq(ratings.movieId, 9))).toHaveLength(0);
   });
 
-  it("ensureMovie only fetches when the movie is missing", async () => {
+  it("ensureMovieBudgeted only fetches when the movie is missing, remembers unknown ids, and obeys the daily cap", async () => {
     await db.insert(movies).values({ tmdbId: 1, title: "A", sortTitle: "a" });
     const fetchMovie = vi.fn(async (d: SyncDb, id: number) => {
       if (id === 2) await d.insert(movies).values({ tmdbId: 2, title: "B", sortTitle: "b" });
     });
-    expect(await ensureMovie(db, 1, fetchMovie)).toBe(true);
+    expect(await ensureMovieBudgeted(db, 1, fetchMovie)).toBe("ok");
     expect(fetchMovie).not.toHaveBeenCalled();
-    expect(await ensureMovie(db, 2, fetchMovie)).toBe(true);
-    expect(await ensureMovie(db, 3, fetchMovie)).toBe(false); // TMDB doesn't know it
+    expect(await ensureMovieBudgeted(db, 2, fetchMovie)).toBe("ok");
+    expect(await ensureMovieBudgeted(db, 3, fetchMovie)).toBe("missing"); // TMDB doesn't know it
+    expect(await ensureMovieBudgeted(db, 3, fetchMovie)).toBe("missing");
+    expect(fetchMovie).toHaveBeenCalledTimes(2); // …and the second ask for 3 never reached TMDB
+    const today = new Date().toISOString().slice(0, 10);
+    await db.insert(syncState).values({ key: "ondemand_movies", value: { date: today, count: NEW_MOVIES_DAILY_BUDGET } }).onConflictDoUpdate({ target: syncState.key, set: { value: { date: today, count: NEW_MOVIES_DAILY_BUDGET } } });
+    expect(await ensureMovieBudgeted(db, 4, fetchMovie)).toBe("budget");
+    expect(fetchMovie).toHaveBeenCalledTimes(2);
+  });
+
+  it("runOnce runs one job per key at a time", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const job = vi.fn(() => gate);
+    const first = runOnce("k", job);
+    await runOnce("k", job); // already running: skipped
+    expect(job).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    await runOnce("k", async () => {});
+    await runOnce("k", job);
+    expect(job).toHaveBeenCalledTimes(2);
   });
 
   it("ratingsWanted: missing or due", () => {

@@ -6,7 +6,7 @@
  *   upcoming: a home date is announced and still ahead
  *   none: none of the above
  */
-import { fmtShort, todayUS } from "./format";
+import { daysBetween, fmtDate, fmtShort, todayUS } from "./format";
 
 export type MovieStatus = "theaters" | "theaters+home" | "home" | "upcoming" | "none";
 
@@ -23,4 +23,88 @@ export function movieStatus(
 export function theatersLine(m: { inTheaters: boolean; usTheatricalDate: string | null }, today: string = todayUS()): string | null {
   if (!m.inTheaters) return null;
   return m.usTheatricalDate ? `In theaters now · opened ${fmtShort(m.usTheatricalDate, today)}` : "In theaters now";
+}
+
+/* ── The same question for any movie (search results, any-movie pages): streaming / in theaters / coming / not streaming in the US. ──
+ * Unlike `movieStatus` above this also works for movies the daily theaters step never saw, from the US release dates. */
+
+export type ReleaseStatus =
+  /** On a subscription / free service (`rentBuyOnly` false) or only to rent or buy (`rentBuyOnly` true). */
+  | { kind: "streaming"; rentBuyOnly: boolean }
+  | { kind: "theaters" }
+  | { kind: "coming"; date: string }
+  | { kind: "none" };
+
+/** A US theatrical run older than this, with no sign of a home release, is treated as over ("Not streaming in the US"). */
+export const THEATER_WINDOW_DAYS = 120;
+
+export type StatusInput = {
+  /** Offer types we know of (availability rows, any provider): "flatrate" | "free" | "ads" | "rent" | "buy". */
+  offerTypes: string[];
+  usTheatricalDate: string | null;
+  usDigitalDate?: string | null;
+  usPhysicalDate?: string | null;
+  mdblistDigitalDate?: string | null;
+  /** TMDB's own (worldwide earliest) release date: the only date many unreleased movies have. */
+  tmdbReleaseDate?: string | null;
+  /** Our daily theaters step flagged it as playing in US theaters. */
+  inTheaters?: boolean;
+  today: string;
+};
+
+const STREAM = new Set(["flatrate", "free", "ads"]);
+
+export function releaseStatus(i: StatusInput): ReleaseStatus {
+  const { today } = i;
+  if (i.offerTypes.some((t) => STREAM.has(t))) return { kind: "streaming", rentBuyOnly: false };
+  if (i.offerTypes.length > 0) return { kind: "streaming", rentBuyOnly: true };
+
+  const home = [i.usDigitalDate, i.usPhysicalDate, i.mdblistDigitalDate].filter((d): d is string => !!d).sort()[0] ?? null;
+  const theatrical = i.usTheatricalDate;
+
+  if (theatrical && theatrical > today) return { kind: "coming", date: theatrical };
+  if (i.inTheaters) return { kind: "theaters" };
+  if (theatrical) {
+    const atHome = !!home && home <= today;
+    if (!atHome && daysBetween(theatrical, today) <= THEATER_WINDOW_DAYS) return { kind: "theaters" };
+    if (home && home > today) return { kind: "coming", date: home };
+    return { kind: "none" };
+  }
+  if (home && home > today) return { kind: "coming", date: home };
+  if (i.tmdbReleaseDate && i.tmdbReleaseDate > today) return { kind: "coming", date: i.tmdbReleaseDate };
+  return { kind: "none" };
+}
+
+/** Short text for a list row or poster chip ("" = nothing to say: streaming shows logos instead). */
+export function statusLabel(s: ReleaseStatus, today: string): string {
+  switch (s.kind) {
+    case "theaters":
+      return "In theaters";
+    case "coming":
+      return `Coming ${fmtShort(s.date, today)}`;
+    default:
+      return "";
+  }
+}
+
+/** The movie page's hero line. Streaming service names are added by the caller. */
+export function heroStatusText(s: ReleaseStatus): string {
+  switch (s.kind) {
+    case "streaming":
+      return s.rentBuyOnly ? "Available to rent or buy" : "Streaming";
+    case "theaters":
+      return "In theaters";
+    case "coming":
+      return `Coming ${fmtDate(s.date)}`;
+    default:
+      return "Not streaming in the US";
+  }
+}
+
+/**
+ * A movie we know only from a TMDB search result (no US dates): "Coming <date>" for a future release, else nothing.
+ * (Anything already out that matters is in our database, with real US dates.)
+ */
+export function searchStatusFromTmdb(releaseDate: string | null | undefined, today: string): ReleaseStatus {
+  return releaseDate && releaseDate > today ? { kind: "coming", date: releaseDate } : { kind: "none" };
 }
