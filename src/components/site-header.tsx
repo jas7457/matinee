@@ -9,6 +9,7 @@ import { authEnabled } from "@/lib/auth-config";
 import { unreadCount } from "@/lib/notifications";
 import { getSessionUser } from "@/lib/session";
 import { AccountMenu } from "./account/account-menu";
+import { HeaderSearch } from "./search/header-search";
 import { SignInLink } from "./account/sign-in-link";
 import { Wordmark } from "./wordmark";
 
@@ -40,11 +41,11 @@ const NAV = [
 export function SiteHeader({ overlay = false, accent, active = "home" }: { overlay?: boolean; accent?: string; /** Which nav link is current (movie pages: neither). */ active?: "home" | "theaters" | null }) {
   return (
     <header style={accent ? ({ "--accent": accent } as React.CSSProperties) : undefined} className={overlay ? "absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/65 via-black/30 to-transparent pb-5" : ""}>
-      <div className="wrap flex h-[60px] items-center gap-5 min-[701px]:h-[72px] min-[701px]:gap-9">
+      <div className="wrap flex h-[60px] items-center gap-3 min-[420px]:gap-5 min-[701px]:h-[72px] min-[701px]:gap-9">
         <Link href="/" aria-label="Matinee home" className="pt-0.5">
           <Wordmark className="text-[32px] min-[701px]:text-4xl" />
         </Link>
-        <nav aria-label="Primary" className="flex items-center gap-[18px] text-sm font-medium min-[701px]:gap-[26px] min-[701px]:text-[15px]">
+        <nav aria-label="Primary" className="flex items-center gap-[14px] whitespace-nowrap text-sm font-medium min-[420px]:gap-[18px] min-[701px]:gap-[26px] min-[701px]:text-[15px]">
           {NAV.map((n) => (
             <Link
               key={n.key}
@@ -56,9 +57,13 @@ export function SiteHeader({ overlay = false, accent, active = "home" }: { overl
             </Link>
           ))}
         </nav>
-        <Suspense fallback={null}>
-          <HeaderAccount />
-        </Suspense>
+        {/* Search and account sit together on the right (their own auto margins are neutralized). */}
+        <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap min-[701px]:gap-2 [&>*]:ml-0!">
+          <HeaderSearch />
+          <Suspense fallback={null}>
+            <HeaderAccount />
+          </Suspense>
+        </div>
       </div>
     </header>
   );

@@ -29,14 +29,14 @@ const CREDIT = (
  * One row per service (rent and buy folded together), the whole row a link: straight to the service when we have its page,
  * else TMDB's watch page. Services picked in "My services" come first with a "Your service" label.
  */
-export function WhereToWatch({ where, homeDate, mine = [], first = true, credit = false, theaters = null }: { where: WhereGroup[]; homeDate: string | null; mine?: string[]; first?: boolean; credit?: boolean; theaters?: { inTheaters: boolean; usTheatricalDate: string | null } | null }) {
+export function WhereToWatch({ where, homeDate, mine = [], first = true, credit = false, theaters = null, emptyNote }: { where: WhereGroup[]; homeDate: string | null; mine?: string[]; first?: boolean; credit?: boolean; theaters?: { inTheaters: boolean; usTheatricalDate: string | null } | null; emptyNote?: string }) {
   const offers = mergeOffers(where, mine);
   const inTheaters = theaters ? theatersLine(theaters) : null;
   return (
     <Section title="Where to watch" first={first}>
       {inTheaters && <p className={`text-sm font-medium text-accent ${offers.length ? "mb-3" : ""}`}>{inTheaters}</p>}
       {offers.length === 0 ? (
-        <p className={`text-sm text-fg-3 ${inTheaters ? "mt-1" : ""}`}>{inTheaters ? "Not at home yet." : homeDate && homeDate > todayUS() ? `Coming to home on ${fmtDate(homeDate)}.` : "Not available on any US service right now."}</p>
+        <p className={`text-sm text-fg-3 ${inTheaters ? "mt-1" : ""}`}>{inTheaters ? "Not at home yet." : emptyNote ?? (homeDate && homeDate > todayUS() ? `Coming to home on ${fmtDate(homeDate)}.` : "Not available on any US service right now.")}</p>
       ) : (
         <ul className="-mx-2.5 -my-1">
           {offers.map((s) => (

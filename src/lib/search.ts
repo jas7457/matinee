@@ -1,0 +1,178 @@
+/**
+ * Search: query validation and result merging (pure, no I/O). TMDB gives movies and people; we join the movies with what we
+ * know (streaming services, US dates, scores) to say whether you can watch each one tonight.
+ */
+import { z } from "zod";
+import type { MovieItem, WhereGroup } from "./movies-query";
+import { releaseStatus, searchStatusFromTmdb, statusLabel, type ReleaseStatus } from "./release-status";
+import { cleanLine } from "./validation";
+
+export const QUERY_MIN = 2;
+export const QUERY_MAX = 80;
+/** Rows in the type-ahead dropdown. */
+export const DROPDOWN_MOVIES = 4;
+export const DROPDOWN_PEOPLE = 3;
+/** TMDB serves at most this many pages for a query. */
+export const MAX_PAGE = 10;
+
+/** The search text as we use it: Unicode-normalized, control/bidi characters stripped, whitespace collapsed. null = not acceptable. */
+export function normalizeQuery(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 400) return null;
+  const q = cleanLine(raw);
+  return q.length >= QUERY_MIN && q.length <= QUERY_MAX ? q : null;
+}
+
+export const searchParams = z.object({
+  type: z.enum(["multi", "movie", "person"]).default("multi"),
+  page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),
+});
+
+/** `?q=&type=&page=` → validated values, or null when `q` is missing, too short or too long. */
+export function parseSearchRequest(sp: URLSearchParams): { q: string; type: "multi" | "movie" | "person"; page: number } | null {
+  const q = normalizeQuery(sp.get("q"));
+  if (q === null) return null;
+  const rest = searchParams.safeParse({ type: sp.get("type") ?? undefined, page: sp.get("page") ?? undefined });
+  if (!rest.success) return null;
+  return { q, ...rest.data };
+}
+
+/** TMDB's results, trimmed to what we use. */
+export type TmdbMovieHit = { id: number; title: string; releaseDate: string | null; posterPath: string | null };
+export type TmdbPersonHit = { id: number; name: string; profilePath: string | null; department: string | null; knownFor: string[] };
+
+type RawMultiItem = {
+  id?: number;
+  media_type?: string;
+  adult?: boolean;
+  title?: string;
+  name?: string;
+  release_date?: string;
+  poster_path?: string | null;
+  profile_path?: string | null;
+  known_for_department?: string;
+  known_for?: { title?: string; name?: string; media_type?: string }[];
+};
+
+const isDate = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+export function toMovieHit(r: RawMultiItem): TmdbMovieHit | null {
+  if (!Number.isInteger(r.id) || !r.title || r.adult) return null;
+  return { id: r.id!, title: r.title, releaseDate: isDate(r.release_date) ? r.release_date : null, posterPath: r.poster_path ?? null };
+}
+
+export function toPersonHit(r: RawMultiItem): TmdbPersonHit | null {
+  if (!Number.isInteger(r.id) || !r.name || r.adult) return null;
+  const knownFor = (r.known_for ?? [])
+    .filter((k) => k.media_type !== "tv")
+    .map((k) => k.title ?? "")
+    .filter(Boolean)
+    .slice(0, 3);
+  return { id: r.id!, name: r.name, profilePath: r.profile_path ?? null, department: r.known_for_department ?? null, knownFor };
+}
+
+/** A person whose name contains the query beats movies that merely mention it ("nolan": Christopher Nolan before "Facing Nolan"). */
+export function peopleOutrank(q: string, movies: { title: string }[], people: { name: string }[]): boolean {
+  const needle = q.trim().toLowerCase();
+  return !!needle && !!people[0]?.name.toLowerCase().includes(needle) && !movies.some((m) => m.title.toLowerCase().startsWith(needle));
+}
+
+/** `/search/multi`: keep movies and people (drop TV and anything else), each in TMDB's order. `q` only decides which group is listed first. */
+export function splitMulti(results: RawMultiItem[] | undefined, q = ""): { movies: TmdbMovieHit[]; people: TmdbPersonHit[]; peopleFirst: boolean } {
+  const movies: TmdbMovieHit[] = [];
+  const people: TmdbPersonHit[] = [];
+  // Which kind TMDB ranks first decides which group the dropdown lists first ("nolan" → the person; "odyssey" → movies).
+  let peopleFirst = false;
+  for (const r of results ?? []) {
+    const first = movies.length + people.length === 0;
+    if (r.media_type === "movie") {
+      const m = toMovieHit(r);
+      if (m) movies.push(m);
+    } else if (r.media_type === "person") {
+      const p = toPersonHit(r);
+      if (p) {
+        people.push(p);
+        if (first) peopleFirst = true;
+      }
+    }
+  }
+  return { movies, people, peopleFirst: peopleFirst || peopleOutrank(q, movies, people) };
+}
+
+/** What we know of a movie from our own database. */
+export type KnownMovie = {
+  item: MovieItem;
+  usDigitalDate: string | null;
+  usPhysicalDate: string | null;
+  mdblistDigitalDate: string | null;
+  inTheaters: boolean;
+  isListed: boolean;
+};
+
+const OFFER_TYPE = { stream: "flatrate", free: "free", rent: "rent", buy: "buy" } as const satisfies Record<WhereGroup["type"], string>;
+
+export type SearchMovie = {
+  id: number;
+  title: string;
+  year: string | null;
+  posterPath: string | null;
+  status: ReleaseStatus;
+  /** "In theaters" / "Coming Mar 6" / "" (services are shown as logos instead). */
+  label: string;
+  services: { key: string; name: string; logoPath: string | null }[];
+};
+export type SearchPerson = { id: number; name: string; profilePath: string | null; department: string | null; knownFor: string[] };
+
+function statusOf(hit: TmdbMovieHit, known: KnownMovie | undefined, today: string): ReleaseStatus {
+  if (!known) return searchStatusFromTmdb(hit.releaseDate, today);
+  return releaseStatus({
+    offerTypes: known.item.where.map((g) => OFFER_TYPE[g.type]),
+    usTheatricalDate: known.item.usTheatricalDate,
+    usDigitalDate: known.usDigitalDate,
+    usPhysicalDate: known.usPhysicalDate,
+    mdblistDigitalDate: known.mdblistDigitalDate,
+    inTheaters: known.inTheaters,
+    tmdbReleaseDate: hit.releaseDate,
+    today,
+  });
+}
+
+/** Year shown for a result: our US date when we have one, else TMDB's. */
+const yearOf = (hit: TmdbMovieHit, known: KnownMovie | undefined) => (known?.item.usTheatricalDate ?? hit.releaseDate ?? known?.item.homeReleaseDate)?.slice(0, 4) || null;
+
+/** Join TMDB's movie hits with our database (by id): status, services and poster. Keeps TMDB's order, drops duplicates. */
+export function mergeMovies(hits: TmdbMovieHit[], known: Map<number, KnownMovie>, today: string): SearchMovie[] {
+  const seen = new Set<number>();
+  const out: SearchMovie[] = [];
+  for (const hit of hits) {
+    if (seen.has(hit.id)) continue;
+    seen.add(hit.id);
+    const k = known.get(hit.id);
+    const status = statusOf(hit, k, today);
+    const services = k ? [...new Map(k.item.where.flatMap((g) => g.services).map((s) => [s.key, { key: s.key, name: s.name, logoPath: s.logoPath }])).values()].slice(0, 4) : [];
+    out.push({
+      id: hit.id,
+      title: hit.title,
+      year: yearOf(hit, k),
+      posterPath: hit.posterPath ?? k?.item.posterPath ?? null,
+      status,
+      label: statusLabel(status, today),
+      services,
+    });
+  }
+  return out;
+}
+
+/** A poster card for a result: our full data when we know the movie, a TMDB-only card otherwise. */
+export function toCardItem(hit: TmdbMovieHit, known: KnownMovie | undefined, today: string): { item: MovieItem; note: string } {
+  const m = mergeMovies([hit], known ? new Map([[hit.id, known]]) : new Map(), today)[0];
+  const none = { value: null, count: null, faded: false };
+  const base: MovieItem = known?.item ?? {
+    tmdbId: hit.id, title: hit.title, posterPath: hit.posterPath, backdropPath: null, posterColor: null, trailerKey: null, overview: null, runtime: null,
+    usTheatricalDate: null, homeReleaseDate: null, homeLabel: "", theatersLabel: "", atHome: false, genres: [], tomatometer: none, popcornmeter: none, imdb: none, where: [],
+  };
+  // The poster chip says where you stand: our home-release chip when it's streaming, else "In theaters" / "Coming …" / the year.
+  const chip = m.status.kind === "streaming" ? base.homeLabel : m.label || m.year || "Not streaming";
+  return { item: { ...base, title: hit.title, posterPath: hit.posterPath ?? base.posterPath, homeLabel: chip }, note: chip === m.year ? "" : (m.year ?? "") };
+}
+
+export type SearchResponse = { q: string; movies: SearchMovie[]; people: SearchPerson[]; /** List the people before the movies. */ peopleFirst?: boolean };

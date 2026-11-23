@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { factSpans, factSpans2, metaItems } from "@/lib/detail-layout";
-import { fmtDate, fmtRuntime, fmtUsd, langName } from "@/lib/format";
+import { fmtDate, fmtRuntime, fmtUsd, langName, todayUS } from "@/lib/format";
 import { buildMovieTheme } from "@/lib/movie-theme";
+import { releaseStatus, type ReleaseStatus } from "@/lib/release-status";
 import type { MovieDetail, MovieItem } from "@/lib/movies-query";
 import type { MovieExtras } from "@/lib/tmdb-extras";
 import { ChevronRight, Play, User } from "../icons";
@@ -10,7 +12,9 @@ import { PageShelfButton } from "../shelf-menu";
 import { TrailerButton } from "../trailer-modal";
 import { SideRest, WhereToWatch } from "./cards";
 import { PosterBox } from "./poster-box";
+import { HeroStatus } from "./hero-status";
 import { ScoreRow } from "./score-row";
+import { RatingsRefresh } from "./ratings-refresh";
 
 const IMG = "https://image.tmdb.org/t/p";
 
@@ -44,6 +48,34 @@ function Fact({ label, children, sub, className = "" }: { label: string; childre
 export const movieThemeOf = (movie: Pick<MovieDetail, "posterPalette" | "posterColor">) =>
   buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
 
+const OFFER_TYPE = { stream: "flatrate", free: "free", rent: "rent", buy: "buy" } as const;
+
+/** Where this movie stands right now, from our data (services, US dates, theaters flag) and TMDB's own release date. */
+export function releaseStatusOf(movie: MovieDetail, extras: MovieExtras | null, today = todayUS()): ReleaseStatus {
+  return releaseStatus({
+    offerTypes: movie.where.map((g) => OFFER_TYPE[g.type]),
+    usTheatricalDate: movie.usTheatricalDate,
+    usDigitalDate: movie.usDigitalDate,
+    usPhysicalDate: movie.usPhysicalDate,
+    mdblistDigitalDate: movie.mdblistDigitalDate,
+    inTheaters: movie.inTheaters,
+    tmdbReleaseDate: extras?.releaseDate ?? null,
+    today,
+  });
+}
+
+/** Directors / writers: each name opens that person's page. */
+function PeopleLinks({ people }: { people: { id: number; name: string }[] }) {
+  return people.map((p, i) => (
+    <span key={p.id}>
+      {i > 0 && ", "}
+      <Link href={`/person/${p.id}`} className="underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-white hover:decoration-accent">
+        {p.name}
+      </Link>
+    </span>
+  ));
+}
+
 export function MovieDetailView({
   movie,
   extras,
@@ -52,6 +84,7 @@ export function MovieDetailView({
   friends,
   friendsAverage,
   defaultReviewVisibility,
+  ratingsPending = false,
 }: {
   movie: MovieDetail;
   extras: MovieExtras | null;
@@ -61,17 +94,26 @@ export function MovieDetailView({
   friends?: React.ReactNode;
   friendsAverage?: { stars: number; count: number } | null;
   defaultReviewVisibility?: "private" | "friends" | "public";
+  /** Scores are being fetched in the background: look again shortly. */
+  ratingsPending?: boolean;
 }) {
   // One date format in "More like this" (cards otherwise say "Jul 25" for this year and "Apr 8, 2025" for older ones).
   const similar = similarRaw.map((m) => ({ ...m, homeLabel: m.homeReleaseDate ? fmtDate(m.homeReleaseDate) : m.homeLabel }));
   const runtime = fmtRuntime(movie.runtime);
-  const year = (movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4);
+  const today = todayUS();
+  const status = releaseStatusOf(movie, extras, today);
+  const year = (movie.usTheatricalDate ?? movie.homeReleaseDate ?? extras?.releaseDate)?.slice(0, 4);
+  // "At home" is our best guess (it falls back to the theatrical date): only show it for a movie that is, or is dated to be, at home.
+  const hasHomeDate = !!(movie.usDigitalDate || movie.usPhysicalDate || movie.mdblistDigitalDate);
+  const homeDate = status.kind === "streaming" || hasHomeDate ? movie.homeReleaseDate : null;
+  const whereEmpty =
+    status.kind === "theaters" ? "In theaters now. We’ll list where to watch once it’s at home." : status.kind === "coming" ? `Not out yet. Coming ${fmtDate(status.date)}.` : undefined;
   const lang = extras?.originalLanguage ?? movie.originalLanguage;
   const metaBits = metaItems({ year, runtime, genres: movie.genres });
 
   const facts = [
-    extras?.directors.length ? { key: "dir", label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
-    extras?.writers.length ? { key: "wri", label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
+    extras?.directors.length ? { key: "dir", label: extras.directors.length > 1 ? "Directors" : "Director", value: <PeopleLinks people={extras.directors} /> } : null,
+    extras?.writers.length ? { key: "wri", label: extras.writers.length > 1 ? "Writers" : "Writer", value: <PeopleLinks people={extras.writers} /> } : null,
     extras?.studios.length ? { key: "stu", label: "Studio", value: extras.studios.join(", ") } : null,
     lang ? { key: "lang", label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
     extras?.budget ? { key: "bud", label: "Budget", value: fmtUsd(extras.budget) } : null,
@@ -86,6 +128,7 @@ export function MovieDetailView({
 
   return (
     <article style={{ ...theme.vars, "--tone": t } as React.CSSProperties} className="relative isolate overflow-clip">
+      {ratingsPending && <RatingsRefresh />}
       {/* Page-wide wash: the poster, blurred to a mood and darkened, dissolving into the page color as you scroll down. */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[min(1700px,100%)] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_0%,rgb(0_0_0/0.6)_42%,transparent_100%)]">
         {movie.posterPath && (
@@ -153,6 +196,7 @@ export function MovieDetailView({
               ))}
             </ul>
           </div>
+          <HeroStatus status={status} where={movie.where} />
         </div>
 
         <div className="st-actions">
@@ -176,7 +220,7 @@ export function MovieDetailView({
 
         {/* Below 1180px the sidebar column is gone: "where to watch" comes right after the buttons, before the overview. */}
         <div className="st-where min-[1180px]:hidden">
-          <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} mine={mine} credit theaters={movie} />
+          <WhereToWatch where={movie.where} homeDate={homeDate} mine={mine} credit theaters={movie} emptyNote={whereEmpty} />
         </div>
 
         <div className="st-main space-y-10">
@@ -205,22 +249,24 @@ export function MovieDetailView({
           {extras && extras.cast.length > 0 && (
             <section>
               <SectionTitle note={`${extras.cast.length} billed`}>Cast</SectionTitle>
-              {/* A swipeable rail of round photos on a phone, three columns from 701px. No boxes, no hover (nothing to open). */}
+              {/* A swipeable rail of round photos on a phone, three columns from 701px. No boxes; each opens the person's page (a subtle ring on hover). */}
               <ul className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-1 min-[701px]:mx-0 min-[701px]:grid min-[701px]:grid-cols-3 min-[701px]:gap-x-8 min-[701px]:gap-y-6 min-[701px]:overflow-visible min-[701px]:px-0 min-[701px]:pb-0">
                 {extras.cast.map((c) => (
-                  <li key={c.id} className="w-[76px] min-w-0 shrink-0 text-center min-[701px]:flex min-[701px]:w-auto min-[701px]:items-center min-[701px]:gap-4 min-[701px]:text-left">
-                    <div className="mx-auto grid size-[72px] shrink-0 place-items-center overflow-hidden rounded-full bg-s3 text-fg-3 ring-1 ring-white/10 min-[701px]:mx-0 min-[701px]:size-16">
-                      {c.profilePath ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={`${IMG}/w185${c.profilePath}`} alt="" loading="lazy" className="size-full object-cover [object-position:center_20%]" />
-                      ) : (
-                        <User className="size-5" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <b className="mt-2 line-clamp-2 text-xs font-medium leading-tight min-[701px]:mt-0 min-[701px]:line-clamp-none min-[701px]:text-[15px] min-[701px]:font-semibold">{c.name}</b>
-                      {c.character && <span className="mt-0.5 line-clamp-1 text-xs leading-tight text-fg-3 min-[701px]:mt-[3px] min-[701px]:line-clamp-2 min-[701px]:text-[13px] min-[701px]:leading-snug">{c.character}</span>}
-                    </div>
+                  <li key={c.id} className="w-[76px] min-w-0 shrink-0 min-[701px]:w-auto">
+                    <Link href={`/person/${c.id}`} className="group/c flex flex-col text-center outline-none min-[701px]:flex-row min-[701px]:items-center min-[701px]:gap-4 min-[701px]:text-left">
+                      <div className="mx-auto grid size-[72px] shrink-0 place-items-center overflow-hidden rounded-full bg-s3 text-fg-3 ring-1 ring-white/10 transition-shadow group-hover/c:ring-white/35 group-focus-visible/c:ring-2 group-focus-visible/c:ring-accent-hi min-[701px]:mx-0 min-[701px]:size-16">
+                        {c.profilePath ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={`${IMG}/w185${c.profilePath}`} alt="" loading="lazy" className="size-full object-cover [object-position:center_20%]" />
+                        ) : (
+                          <User className="size-5" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <b className="mt-2 line-clamp-2 text-xs font-medium leading-tight transition-colors group-hover/c:text-white min-[701px]:mt-0 min-[701px]:line-clamp-none min-[701px]:text-[15px] min-[701px]:font-semibold">{c.name}</b>
+                        {c.character && <span className="mt-0.5 line-clamp-1 text-xs leading-tight text-fg-3 min-[701px]:mt-[3px] min-[701px]:line-clamp-2 min-[701px]:text-[13px] min-[701px]:leading-snug">{c.character}</span>}
+                      </div>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -233,9 +279,9 @@ export function MovieDetailView({
         <aside className="st-side">
           <div className="[@media(min-width:1180px)_and_(min-height:900px)]:sticky [@media(min-width:1180px)_and_(min-height:900px)]:top-6">
             <div className="max-[1179px]:hidden">
-              <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} mine={mine} theaters={movie} />
+              <WhereToWatch where={movie.where} homeDate={homeDate} mine={mine} theaters={movie} emptyNote={whereEmpty} />
             </div>
-            <SideRest movie={movie} homepage={extras?.homepage ?? null} />
+            <SideRest movie={{ ...movie, homeReleaseDate: homeDate }} homepage={extras?.homepage ?? null} />
           </div>
         </aside>
       </div>

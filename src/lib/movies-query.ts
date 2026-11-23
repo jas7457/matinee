@@ -137,7 +137,7 @@ function filterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean;
   return conds;
 }
 
-const ITEM_COLUMNS = {
+export const ITEM_COLUMNS = {
   tmdbId: movies.tmdbId,
   title: movies.title,
   posterPath: movies.posterPath,
@@ -161,7 +161,7 @@ type ItemRow = {
 } & { tmdbId: number; title: string };
 
 /** Turn DB rows into card data (genres, where to watch, scores with their faded flag). */
-async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds): Promise<MovieItem[]> {
+export async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds): Promise<MovieItem[]> {
   if (!rows.length) return [];
   const { genresBy, whereFor } = await loadGenresAndWhere(db, rows.map((r) => r.tmdbId));
   const today = todayUS();
@@ -484,9 +484,14 @@ export type MovieDetail = {
   usTheatricalDate: string | null;
   homeReleaseDate: string | null;
   isListed: boolean;
-  /** Playing in US theaters now (set by the daily theaters step). */
+  adult: boolean;
+  usDigitalDate: string | null;
+  usPhysicalDate: string | null;
+  mdblistDigitalDate: string | null;
+  /** Flagged by the daily theaters step as playing in US theaters now. */
   inTheaters: boolean;
-  /** Available on a US service now. */
+  /** When we last fetched its TMDB details (null: never). */
+  detailsFetchedAt: Date | null;
   isAvailable: boolean;
   genres: string[];
   genreIds: number[];
@@ -499,6 +504,7 @@ export type MovieDetail = {
   tmdb: { value: number | null; count: number | null };
   rtUrl: string | null;
   ratingsFetchedAt: Date | null;
+  ratingsNextRefreshAt: Date | null;
 };
 
 /** One movie with everything we store about it (null if unknown). */
@@ -531,7 +537,12 @@ export async function getMovieDetail(
     usTheatricalDate: m.usTheatricalDate,
     homeReleaseDate: m.homeReleaseDate,
     isListed: m.isListed,
+    adult: m.adult,
+    usDigitalDate: m.usDigitalDate,
+    usPhysicalDate: m.usPhysicalDate,
+    mdblistDigitalDate: m.mdblistDigitalDate,
     inTheaters: m.inTheaters,
+    detailsFetchedAt: m.detailsFetchedAt,
     isAvailable: m.isAvailable,
     genres: genresBy.get(id) ?? [],
     genreIds,
@@ -544,5 +555,6 @@ export async function getMovieDetail(
     tmdb: { value: rt?.tmdbScore ?? null, count: rt?.tmdbVotes ?? null },
     rtUrl: rt?.rtUrl ?? null,
     ratingsFetchedAt: rt?.fetchedAt ?? null,
+    ratingsNextRefreshAt: rt?.nextRefreshAt ?? null,
   };
 }

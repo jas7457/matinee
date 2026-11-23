@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { headers } from "next/headers";
+import { after, connection } from "next/server";
 import { Suspense } from "react";
-import { db } from "@/db";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { MovieDetailView, movieThemeOf } from "@/components/movie-detail/movie-detail";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { authEnabled } from "@/lib/auth-config";
+import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
+import { detailsStale, ensureMovie, fetchRatingsOnDemand, ratingsWanted } from "@/sync/ondemand";
+import { syncMovie } from "@/sync/run";
 import { parseFilters } from "@/lib/movie-filters";
 import { getMovieDetail, getSimilarMovies } from "@/lib/movies-query";
 import { getMovieExtras } from "@/lib/tmdb-extras";
@@ -19,6 +24,9 @@ import { getPrivacy } from "@/lib/profile";
 import { getFriendsOnTitle } from "@/lib/social-queries";
 
 export const metadata: Metadata = { title: "Matinee" };
+
+/** Movies we've never seen are fetched from TMDB on first view: at most this many new ones per minute per IP (per server instance). */
+const newMovieLimiter = createLimiter(20, 60_000);
 
 export default function MoviePage({ params }: PageProps<"/movie/[id]">) {
   return (
@@ -53,12 +61,34 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // Same review-count thresholds as the list (my defaults), so faded scores match.
   const { prefs, user } = await getDefaults();
   const f = parseFilters(prefs);
+  // Any TMDB movie opens: one we don't have yet is fetched now (a normal `movies` row; it is only *listed* if it passes the usual rules).
+  const known = (await db.select({ id: schema.movies.tmdbId }).from(schema.movies).where(eq(schema.movies.tmdbId, id))).length > 0;
+  if (!known) {
+    if (!newMovieLimiter.hit(clientIp(await headers()))) return <SlowDown />;
+    if (!(await ensureMovie(db, id))) notFound();
+  }
   const [movie, extras, related] = await Promise.all([
     getMovieDetail(db, id, f),
     getMovieExtras(id).catch(() => null),
     getTmdbRelatedIds(id).catch(() => ({ recommended: [], similar: [] })),
   ]);
-  if (!movie) notFound();
+  if (!movie || movie.adult) notFound();
+
+  // After the page is sent: refresh stale TMDB details, and look the scores up on MDBList (own small daily budget). Never blocks the page.
+  const stale = detailsStale(movie);
+  const wantRatings = ratingsWanted({ fetchedAt: movie.ratingsFetchedAt, nextRefreshAt: movie.ratingsNextRefreshAt });
+  if (stale || wantRatings) {
+    after(async () => {
+      try {
+        if (stale) await syncMovie(db, id);
+        if (wantRatings && process.env.MDBLIST_API_KEY) await fetchRatingsOnDemand(db, id);
+      } catch (err) {
+        console.error(`background refresh failed for movie ${id}:`, err instanceof Error ? err.message : err);
+      }
+    });
+  }
+  // First view of a movie with no scores at all: they arrive in a few seconds, so look again once.
+  const ratingsPending = !movie.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
   const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8).catch(() => []);
 
@@ -88,6 +118,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       extras={extras}
       similar={similar}
       mine={f.services}
+      ratingsPending={ratingsPending}
       friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} /> : undefined}
       friendsAverage={social?.average}
       defaultReviewVisibility={privacy?.defaultReviewVisibility}
@@ -104,6 +135,18 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         ) : (
           view
         )}
+      </main>
+    </>
+  );
+}
+
+function SlowDown() {
+  return (
+    <>
+      <SiteHeader />
+      <main className="wrap flex flex-col items-center py-24 text-center">
+        <h1 className="font-serif text-5xl leading-none">Easy there.</h1>
+        <p className="mt-4 max-w-sm text-fg-2">You’re opening a lot of new movies at once. Give it a minute and try again.</p>
       </main>
     </>
   );

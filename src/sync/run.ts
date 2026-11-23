@@ -351,7 +351,7 @@ export async function runRatings(db: SyncDb, deadline: number, opts: { theatersO
 }
 
 /** Recompute isListed and homeReleaseDate (after ratings change IMDb votes / MDBList digital date). */
-async function relist(db: SyncDb, ids: number[]) {
+export async function relist(db: SyncDb, ids: number[]) {
   const started = await trackingStarted(db);
   const rows = await db
     .select({ m: movies, imdbVotes: ratings.imdbVotes })

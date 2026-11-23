@@ -6,8 +6,8 @@ import { pickTrailerKey } from "./trailer";
 export type MovieExtras = {
   tagline: string | null;
   certification: string | null; // US rating, e.g. "PG-13"
-  directors: string[];
-  writers: string[];
+  directors: { id: number; name: string }[];
+  writers: { id: number; name: string }[];
   cast: { id: number; name: string; character: string | null; profilePath: string | null }[];
   trailerKey: string | null; // YouTube video id
   originalLanguage: string | null;
@@ -16,6 +16,8 @@ export type MovieExtras = {
   budget: number | null;
   revenue: number | null;
   homepage: string | null;
+  /** TMDB's own release date (earliest worldwide): the only date an unreleased movie may have. */
+  releaseDate: string | null;
 };
 
 type Raw = {
@@ -26,10 +28,11 @@ type Raw = {
   budget?: number;
   revenue?: number;
   homepage?: string;
+  release_date?: string;
   production_companies?: { name: string }[];
   credits?: {
     cast?: { id: number; name: string; character?: string; profile_path?: string | null; order?: number }[];
-    crew?: { name: string; job?: string; department?: string }[];
+    crew?: { id: number; name: string; job?: string; department?: string }[];
   };
   videos?: { results?: { key: string; site: string; type: string; official?: boolean; published_at?: string }[] };
   release_dates?: { results?: { iso_3166_1: string; release_dates: { certification?: string; type: number }[] }[] };
@@ -48,14 +51,15 @@ export async function getMovieExtras(id: number): Promise<MovieExtras | null> {
   const m = (await res.json()) as Raw;
 
   const crew = m.credits?.crew ?? [];
-  const uniq = (xs: string[]) => [...new Set(xs)];
+  const uniq = (xs: { id: number; name: string }[]) => [...new Map(xs.map((x) => [x.id, x])).values()];
+  const person = (c: { id: number; name: string }) => ({ id: c.id, name: c.name });
   const us = m.release_dates?.results?.find((r) => r.iso_3166_1 === "US")?.release_dates ?? [];
   const certification = us.map((r) => r.certification?.trim()).find((c) => !!c) ?? null;
   return {
     tagline: m.tagline?.trim() || null,
     certification,
-    directors: uniq(crew.filter((c) => c.job === "Director").map((c) => c.name)),
-    writers: uniq(crew.filter((c) => c.department === "Writing").map((c) => c.name)).slice(0, 4),
+    directors: uniq(crew.filter((c) => c.job === "Director").map(person)),
+    writers: uniq(crew.filter((c) => c.department === "Writing").map(person)).slice(0, 4),
     cast: (m.credits?.cast ?? [])
       .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
       .slice(0, 12)
@@ -67,5 +71,6 @@ export async function getMovieExtras(id: number): Promise<MovieExtras | null> {
     budget: m.budget || null,
     revenue: m.revenue || null,
     homepage: m.homepage || null,
+    releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(m.release_date ?? "") ? m.release_date! : null,
   };
 }
