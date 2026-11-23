@@ -526,7 +526,6 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
   .stick .wcard { grid-area: watch; }
   .stick .rel { grid-area: rel; }
   .stick .tcard { grid-area: trl; }
-  .stick .wcard { grid-row: auto; }
   .d-main { margin-top: 32px; padding-bottom: 50px; }
   .cast { grid-template-columns: 1fr; gap: 8px; }
   .cm .ph2 { width: 54px; height: 54px; }

@@ -1,0 +1,8 @@
+{
+  "name": "Lobby",
+  "tagline": "A cinema-lobby home: a full-bleed featured hero for the newest releases, then a calm, dense poster wall.",
+  "fonts": ["Bricolage Grotesque (display, 600-800)", "Geist (text and UI, 400-700)"],
+  "palette": ["#0b100e", "#111916", "#17211d", "#1f2b26", "#2a3832", "#eef3ee", "#a7b4ac", "#77867d", "#ff5a36"],
+  "filters": "Your services sit in a big tap-to-toggle card strip right under the hero (six featured, 'More' opens the rest in a popover). Below it a sticky bar of four raised popover controls: Genre, Language (English shown as the default), Scores (three sliders plus the review-count minimums) and Sort; active controls turn vermilion, a Reset and live count sit at the end, and a Services button joins the bar once the strip scrolls away. On phones every popover becomes a bottom sheet with a 'Show N movies' button.",
+  "why": "Graphite-green rather than black or blue-black, with one vermilion accent that is also the dot in the wordmark, used only for the things you can act on (Details, selected services, active filters, the date dot). The home opens like a cinema lobby: a full-width backdrop, a layered, tilted poster that peeks at the next film, the Night-style info line and the three scores with counts, plus arrows, a segmented progress bar, swipe and arrow keys to step through the newest five. The movie page reuses that hero language (backdrop, tilted poster that overhangs into the body) and then fills the page: story, credits, trailer card, cast photos, ratings with bars and a critics-vs-audience verdict, where to watch, Metacritic and Letterboxd, a release timeline and similar films."
+}

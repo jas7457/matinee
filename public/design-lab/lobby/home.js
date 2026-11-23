@@ -371,9 +371,10 @@
     const list = current();
     const hidden = M.movies.filter((m) => passes(m, true) && !state.langs.has(m.language)).length;
     const n = `${list.length} ${list.length === 1 ? 'movie' : 'movies'}`;
-    $('#bcount').innerHTML = `<b>${list.length}</b> ${list.length === 1 ? 'movie' : 'movies'}${hidden ? `<button class="lnk" data-act="alllang">+${hidden} in other languages</button>` : ''}`;
-    $('#gTitle').textContent = anyActive() ? `${n} match` : 'At home';
-    $('#gSub').textContent = 'Sorted by ' + SORTS.find((s) => s[0] === state.sort)[1].toLowerCase();
+    $('#bcount').innerHTML = `<b>${list.length}</b> ${list.length === 1 ? 'movie' : 'movies'}`;
+    $('#gTitle').textContent = anyActive() ? 'Matching your filters' : 'At home';
+    $('#gSub').textContent = `${n}, sorted by ${SORTS.find((s) => s[0] === state.sort)[1].toLowerCase()}`;
+    $('#gHint').innerHTML = hidden ? `<button class="lnk" data-act="alllang">+${hidden} in other languages</button>` : '';
 
     const grid = $('#grid');
     if (list.length) {
