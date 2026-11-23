@@ -9,6 +9,9 @@ export interface TmdbDiscoverItem {
   id: number;
   title: string;
   release_date?: string;
+  poster_path?: string | null;
+  popularity?: number;
+  vote_count?: number;
 }
 export interface TmdbDiscoverPage {
   page: number;
@@ -130,6 +133,28 @@ export function discoverMovies(p: DiscoverParams) {
     include_adult: "false",
     page: Math.min(p.page, 500),
   });
+}
+
+/**
+ * Movies a person worked on (cast OR crew: TMDB's `with_people` covers acting, directing, writing, producing…) that stream in the US
+ * (subscription, free or ad-supported), most popular first. `providerIds`: only movies on one of these TMDB providers (OR).
+ */
+export function discoverStreamingByPerson(p: { personId: number; providerIds?: number[]; page?: number }) {
+  return get<TmdbDiscoverPage>("/discover/movie", {
+    with_people: p.personId,
+    watch_region: "US",
+    with_watch_monetization_types: "flatrate|free|ads",
+    with_watch_providers: p.providerIds?.length ? p.providerIds.join("|") : undefined,
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    language: "en-US",
+    page: Math.min(p.page ?? 1, 500),
+  });
+}
+
+/** A movie's watch providers by country (`/movie/{id}/watch/providers`). */
+export function getMovieWatchProviders(id: number) {
+  return get<{ id: number; results: Record<string, TmdbWatchRegion> }>(`/movie/${id}/watch/providers`);
 }
 
 /** TMDB's US "now playing" list (one page; ~20 movies). */

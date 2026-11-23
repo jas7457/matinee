@@ -7,15 +7,21 @@ import { db } from "@/db";
 import { External, User } from "@/components/icons";
 import { CardSkeleton, GRID, MovieCard } from "@/components/movie-card";
 import { Bio } from "@/components/person/bio";
+import { Filmography } from "@/components/person/filmography";
+import { KnownFor } from "@/components/person/known-for";
+import { ShowMore } from "@/components/person/show-more";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { todayUS } from "@/lib/format";
 import { parseFilters } from "@/lib/movie-filters";
-import { getMoviesByIds } from "@/lib/movies-query";
-import { bioParagraphs, lifeText, roleText } from "@/lib/person";
-import { getPerson } from "@/lib/tmdb-person";
+import { getMoviesByIds, type MovieItem } from "@/lib/movies-query";
+import { bioParagraphs, defaultRole, lifeText, pickKnownFor, roleCounts, roleText, toRows, tracksDepartment } from "@/lib/person";
+import { getRowScores, getServiceCatalog } from "@/lib/person-db";
+import { pickTonight, resolveWatchScope, streamingItem, TONIGHT_FIRST, type WatchScope } from "@/lib/person-watch";
+import { getPerson, type Person } from "@/lib/tmdb-person";
+import { getStreamingDiscover, withOffers } from "@/lib/tmdb-person-watch";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 
@@ -23,13 +29,13 @@ const IMG = "https://image.tmdb.org/t/p";
 
 const DEPARTMENT: Record<string, string> = { Acting: "Actor", Directing: "Director", Writing: "Writer", Production: "Producer", Camera: "Cinematographer", Sound: "Composer" };
 
-export default function PersonPage({ params }: PageProps<"/person/[id]">) {
+export default function PersonPage({ params, searchParams }: PageProps<"/person/[id]">) {
   return (
     <>
       <SiteHeader />
       <main className="flex-1">
         <Suspense fallback={<PersonSkeleton />}>
-          <PersonDetail params={params} />
+          <PersonDetail params={params} searchParams={searchParams} />
         </Suspense>
       </main>
       <SiteFooter />
@@ -48,7 +54,7 @@ export async function generateMetadata({ params }: PageProps<"/person/[id]">): P
   return { title: p ? `${p.name} · Matinee` : "Matinee" };
 }
 
-async function PersonDetail({ params }: { params: Promise<{ id: string }> }) {
+async function PersonDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
   const id = parseId((await params).id);
   if (!id) notFound();
@@ -57,12 +63,27 @@ async function PersonDetail({ params }: { params: Promise<{ id: string }> }) {
 
   const { prefs, user } = await getDefaults();
   const f = parseFilters(prefs);
-  // "Watch tonight": their movies that are in our list, newest first (the filmography order).
-  const credited = person.filmography.map((e) => e.id);
-  const tonight = await getMoviesByIds(db, credited, f).catch(() => []);
-  const saved = user ? await getTitleStates(db, user.id, tonight.map((m) => m.tmdbId)).catch(() => ({})) : {};
-
+  const sp = await searchParams;
+  const all = (Array.isArray(sp.all) ? sp.all[0] : sp.all) === "1";
   const today = todayUS();
+
+  // The rest of the page's data, in parallel: where they stream (best effort), the rows' scores, the service catalog.
+  const catalog = await getServiceCatalog(db).catch((err) => {
+    console.error("service catalog failed:", err instanceof Error ? err.message : err);
+    return { providers: [], logos: new Map<string, { name: string; logoPath: string | null }>() };
+  });
+  const scope = resolveWatchScope(f.services, catalog.providers, all);
+  const [tonight, scores] = await Promise.all([
+    loadTonight(person, scope, f, catalog.logos),
+    getRowScores(db, person.filmography.map((e) => e.id), f).catch(() => new Map()),
+  ]);
+  const saved = user && tonight ? await getTitleStates(db, user.id, tonight.items.map((c) => c.item.tmdbId)).catch(() => ({})) : {};
+
+  const counts = roleCounts(person.filmography);
+  const initialRole = defaultRole(person.department, counts);
+  const knownFor = pickKnownFor(person.filmography, person.department, today);
+  const rows = toRows(person.filmography, scores);
+
   const life = lifeText(person.birthday, person.deathday, today);
   const bio = bioParagraphs(person.biography);
   const links = [
@@ -73,18 +94,37 @@ async function PersonDetail({ params }: { params: Promise<{ id: string }> }) {
 
   const watch = (
     <>
-      {tonight.length > 0 && (
+      {tonight && (
         <section className="mt-12" aria-labelledby="watch-tonight">
-          <SectionTitle note={`${tonight.length} you can watch now`}>
-            <span id="watch-tonight">Watch tonight</span>
-          </SectionTitle>
-          <div className={GRID}>
-            {tonight.map((m, i) => (
-              <MovieCard key={m.tmdbId} movie={m} priority={i < 6} note={person.filmography.find((e) => e.id === m.tmdbId)?.year ?? undefined} />
-            ))}
+          <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-2">
+            <h2 className="flex items-baseline gap-3 text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] text-[var(--heading)] min-[701px]:text-[22px]">
+              <span id="watch-tonight">Watch tonight</span>
+              <small className="text-sm font-normal tracking-normal text-fg-3">{scope.keys.length ? "On your services" : "Streaming now"}</small>
+            </h2>
+            {scope.canWiden && (
+              <Link
+                href={all ? `/person/${person.id}` : `/person/${person.id}?all=1`}
+                scroll={false}
+                replace
+                aria-pressed={all}
+                className={`ml-auto flex h-8 items-center rounded-full px-3 text-[13px] font-medium transition-colors ${all ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+              >
+                All services
+              </Link>
+            )}
           </div>
+          {tonight.items.length ? (
+            <ShowMore first={TONIGHT_FIRST} className={GRID}>
+              {tonight.items.map((c, i) => (
+                <MovieCard key={c.item.tmdbId} movie={c.item} priority={i < 6} note={c.note} selectedServices={scope.keys} hideScores={!c.known} />
+              ))}
+            </ShowMore>
+          ) : (
+            <p className="border-t border-line pt-4 text-fg-3">Nothing of theirs on your services right now. Try “All services”.</p>
+          )}
         </section>
       )}
+      <KnownFor entries={knownFor} />
     </>
   );
 
@@ -151,45 +191,41 @@ async function PersonDetail({ params }: { params: Promise<{ id: string }> }) {
           watch
         )}
 
-        {person.filmography.length > 0 && (
-          <section className="mb-4 mt-12" aria-labelledby="filmography">
-            <SectionTitle note={`${person.filmography.length} movies`}>
-              <span id="filmography">Filmography</span>
-            </SectionTitle>
-            <ul className="border-t border-line">
-              {person.filmography.map((e) => (
-                <li key={e.id} className="border-b border-line">
-                  <Link href={`/movie/${e.id}`} className="group/f -mx-2 flex items-center gap-4 rounded-lg px-2 py-2.5 transition-colors hover:bg-white/[0.05]">
-                    <span className="grid aspect-[2/3] w-9 shrink-0 place-items-center overflow-hidden rounded-md bg-s2 text-fg-3 min-[701px]:w-10">
-                      {e.posterPath ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={`${IMG}/w92${e.posterPath}`} alt="" loading="lazy" className="size-full object-cover" />
-                      ) : null}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <b className="block truncate text-[15px] font-medium group-hover/f:text-white">{e.title}</b>
-                      {roleText(e) && <span className="mt-0.5 block truncate text-[13px] text-fg-3">{roleText(e)}</span>}
-                    </span>
-                    <span className="num shrink-0 text-[13px] text-fg-3">{e.year ?? "TBA"}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {person.filmography.length === 0 && <p className="mt-12 text-fg-3">No movie credits yet.</p>}
+        {initialRole && <Filmography rows={rows} counts={counts} initialRole={initialRole} today={today} />}
+        {!initialRole && <p className="mt-12 text-fg-3">No movie credits yet.</p>}
       </div>
     </article>
   );
 }
 
-function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
-  return (
-    <h2 className="mb-4 flex items-baseline gap-3 text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] text-[var(--heading)] min-[701px]:text-[22px]">
-      {children}
-      {note && <small className="text-sm font-normal tracking-normal text-fg-3">{note}</small>}
-    </h2>
-  );
+type TonightCard = { item: MovieItem; note?: string; /** In our database (so it has scores to show). */ known: boolean };
+
+/**
+ * Their movies you can stream in the US now (any year, not only ours): TMDB discover, filtered to the viewer's services when
+ * they have some. null: hide the section (nothing streams, or TMDB failed; the rest of the page doesn't depend on it).
+ * No services match but the person streams elsewhere: an empty list with the "All services" toggle.
+ */
+async function loadTonight(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, logos: Map<string, { name: string; logoPath: string | null }>): Promise<{ items: TonightCard[] } | null> {
+  const strict = tracksDepartment(person.department);
+  try {
+    const hits = pickTonight(await getStreamingDiscover(person.id, scope.providerIds.join("|")), person.filmography, { strict });
+    if (!hits.length) {
+      const widerHasSome = scope.keys.length > 0 && pickTonight(await getStreamingDiscover(person.id, ""), person.filmography, { strict }).length > 0;
+      return widerHasSome ? { items: [] } : null;
+    }
+    const movies = await withOffers(hits);
+    const known = new Map((await getMoviesByIds(db, movies.map((m) => m.id), f, { includeUnlisted: true }).catch(() => [])).map((m) => [m.tmdbId, m]));
+    const credit = new Map(person.filmography.map((e) => [e.id, e]));
+    return {
+      items: movies.map((m) => {
+        const e = credit.get(m.id);
+        return { item: streamingItem(m, known.get(m.id), logos), note: (e && roleText(e)) || undefined, known: known.has(m.id) };
+      }),
+    };
+  } catch (err) {
+    console.error("watch tonight failed:", err instanceof Error ? err.message : err);
+    return null;
+  }
 }
 
 function PersonSkeleton() {

@@ -43,7 +43,7 @@ export function CheckRow({ on, onClick, label, count, tag, hint }: { on: boolean
 }
 
 /** Segmented control (review-count minimums). */
-export function Segmented({ label, options, value, onChange }: { label: string; options: { value: number; label: string }[]; value: number; onChange: (v: number) => void }) {
+export function Segmented<T extends string | number>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex rounded-xl border border-line bg-bg p-[3px] shadow-[inset_0_1px_3px_rgb(0_0_0/0.45)]">
       {options.map((o) => (

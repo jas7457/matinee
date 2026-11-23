@@ -80,6 +80,7 @@ export function MovieCard({
   chip,
   note,
   scope = "home",
+  hideScores = false,
 }: {
   movie: MovieItem;
   sort?: string;
@@ -91,6 +92,8 @@ export function MovieCard({
   note?: string;
   /** "theaters": the chip shows the theatrical date and there are no service logos (just an "Also at home" marker). */
   scope?: Scope;
+  /** No score strip (a movie we have no scores for: the person page's TMDB-only cards). */
+  hideScores?: boolean;
 }) {
   const theaters = scope === "theaters";
   const runtime = fmtRuntime(movie.runtime);
@@ -114,9 +117,11 @@ export function MovieCard({
         </span>
 
         {/* scores: three spread across the strip; one or two sit side by side from the left */}
-        <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-start gap-x-3.5 rounded-[10px] has-[>:nth-child(3)]:justify-between has-[>:nth-child(3)]:gap-x-1 border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
-          <PosterScores movie={movie} sortKey={sort} />
-        </div>
+        {!hideScores && (
+          <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-start gap-x-3.5 rounded-[10px] has-[>:nth-child(3)]:justify-between has-[>:nth-child(3)]:gap-x-1 border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
+            <PosterScores movie={movie} sortKey={sort} />
+          </div>
+        )}
       </div>
 
       {/*
