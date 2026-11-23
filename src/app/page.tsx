@@ -2,20 +2,24 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
-import { Controls } from "@/components/controls";
-import { CardSkeleton } from "@/components/movie-card";
+import { Controls } from "@/components/filters/controls";
+import { FiltersProvider } from "@/components/filters-provider";
+import { CardSkeleton, GRID } from "@/components/movie-card";
 import { MovieList } from "@/components/movie-list";
+import { NewRail } from "@/components/new-rail";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { addDays, fmtShort, todayUS } from "@/lib/format";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
-import { getFilterOptions, queryMovies } from "@/lib/movies-query";
+import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { parsePrefs, PREFS_COOKIE } from "@/lib/prefs";
+import { RAIL_DAYS } from "@/lib/rail";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+      <main className="flex-1">
         {/* Everything below reads the DB / search params at request time. */}
         <Suspense fallback={<HomeSkeleton />}>
           <Results searchParams={searchParams} />
@@ -39,28 +43,64 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     if (s !== undefined) params[k] = s;
   }
   const filters = parseFilters(params);
-  const [page, options] = await Promise.all([queryMovies(db, filters), getFilterOptions(db)]);
+  const today = todayUS();
+  const cutoff = addDays(today, -RAIL_DAYS);
+  const newestFirst = filters.sort === "newest";
+
+  const [page, rail, total, withOtherLanguages, options] = await Promise.all([
+    // Under the rail the grid continues where the rail stops (only when sorted newest first).
+    queryMovies(db, filters, { homeBefore: newestFirst ? cutoff : undefined }),
+    queryMovies(db, { ...filters, sort: "newest" }, { homeSince: cutoff, limit: 40 }),
+    countMovies(db, filters),
+    filters.languages.length ? countMovies(db, { ...filters, languages: [] }) : Promise.resolve(null),
+    getFilterOptions(db, filters),
+  ]);
+  const railOn = rail.items.length > 0;
+  const since = railOn ? rail.items.reduce((a, m) => (m.homeReleaseDate && m.homeReleaseDate < a ? m.homeReleaseDate : a), "9999-12-31") : null;
+  const selectedServices = filters.services;
 
   return (
-    <div className="space-y-8">
-      <Controls options={options} params={params} />
-      <MovieList key={JSON.stringify(params)} initialItems={page.items} initialHasMore={page.hasMore} params={params} />
-    </div>
+    <FiltersProvider options={options} params={params} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total}>
+      <Controls />
+      {railOn && <NewRail items={rail.items} since={since && since !== "9999-12-31" ? fmtShort(since, today) : null} selectedServices={selectedServices} />}
+      <div className="wrap">
+        <MovieList
+          key={JSON.stringify(params)}
+          initialItems={page.items}
+          initialHasMore={page.hasMore}
+          params={params}
+          heading={newestFirst && railOn ? "Earlier" : "All at home"}
+          count={newestFirst ? total - rail.items.length : total}
+        />
+      </div>
+    </FiltersProvider>
   );
 }
 
 function HomeSkeleton() {
   return (
-    <div className="space-y-8">
-      <div className="space-y-3">
-        <div className="skeleton h-8 w-48 rounded-md" />
-        <div className="skeleton h-24 w-full rounded-lg" />
+    <>
+      <div className="wrap pb-5 pt-1.5">
+        <div className="skeleton mb-3 h-4 w-28 rounded" />
+        <div className="flex gap-3">
+          {Array.from({ length: 7 }, (_, i) => (
+            <div key={i} className="skeleton h-[68px] flex-1 rounded-[18px]" />
+          ))}
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {Array.from({ length: 10 }, (_, i) => (
-          <CardSkeleton key={i} />
-        ))}
+      <div className="border-y border-line">
+        <div className="wrap flex h-16 items-center">
+          <div className="skeleton h-14 w-[600px] max-w-full rounded-2xl" />
+        </div>
       </div>
-    </div>
+      <div className="wrap mt-9">
+        <div className="skeleton mb-4 h-8 w-48 rounded" />
+        <div className={GRID}>
+          {Array.from({ length: 10 }, (_, i) => (
+            <CardSkeleton key={i} />
+          ))}
+        </div>
+      </div>
+    </>
   );
 }

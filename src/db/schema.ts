@@ -49,6 +49,8 @@ export const movies = pgTable(
     overview: text("overview"),
     posterPath: text("poster_path"),
     backdropPath: text("backdrop_path"),
+    /** Dominant color of the poster ("#rrggbb"), computed from the w92 poster (src/lib/poster-color.ts). Tints hovers, glows and the movie page. */
+    posterColor: text("poster_color"),
     runtime: integer("runtime"),
     adult: boolean("adult").notNull().default(false),
     originalLanguage: text("original_language"),

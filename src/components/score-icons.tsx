@@ -24,31 +24,39 @@ export function TomatoIcon({ fresh, className = "size-4" }: { fresh: boolean; cl
   );
 }
 
+function Bucket({ body, stripe }: { body: string; stripe: string }) {
+  return (
+    <>
+      <path d="M5 10h14l-1.8 12H6.8Z" fill={body} />
+      <path d="M8.64 10h2.24l.29 12H9.5ZM13.12 10h2.24l-.86 12h-1.67Z" fill={stripe} />
+      <rect x="4.2" y="9" width="15.6" height="2.2" rx="1.1" fill={stripe} />
+    </>
+  );
+}
+
 export function PopcornIcon({ full, className = "size-4" }: { full: boolean; className?: string }) {
   if (!full) {
     // Spilled: bucket on its side
     return (
       <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-        <g transform="rotate(-75 12 14)">
-          <path d="M6.5 9h11l-1.6 11.5H8.1Z" fill="#fff" />
-          <path d="M9.2 9l.6 11.5h1.6L11 9Zm3.8 0-.4 11.5h1.6L15 9Z" fill="#0fc755" />
+        <g transform="translate(4 -.5) rotate(-58 12 15.5)">
+          <Bucket body="#f4f6f2" stripe="#1fc85a" />
         </g>
-        <circle cx="17.5" cy="19" r="1.6" fill="#ffd56b" />
-        <circle cx="20.5" cy="17" r="1.3" fill="#ffd56b" />
-        <circle cx="19.8" cy="20.6" r="1.1" fill="#ffd56b" />
+        <circle cx="3.9" cy="14.6" r="2.4" fill="#ffd45e" />
+        <circle cx="5.2" cy="19.6" r="2.2" fill="#ffe28f" />
+        <circle cx="9.6" cy="21" r="1.9" fill="#ffcb3d" />
+        <circle cx="2.6" cy="19.4" r="1.4" fill="#ffe28f" />
       </svg>
     );
   }
   // Full: striped bucket with popcorn on top
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-      <circle cx="8" cy="7.5" r="2.6" fill="#ffe7a3" />
-      <circle cx="12" cy="6" r="3" fill="#ffd56b" />
-      <circle cx="16" cy="7.5" r="2.6" fill="#ffe7a3" />
-      <circle cx="10" cy="9" r="2.2" fill="#ffd56b" />
-      <circle cx="14" cy="9" r="2.2" fill="#ffd56b" />
-      <path d="M5.5 9.5h13L16.8 22H7.2Z" fill="#fff" />
-      <path d="M8.3 9.5l.7 12.5h1.8L10.5 9.5Zm5.2 0-.3 12.5H15l.7-12.5Z" fill="#fa320a" />
+      <circle cx="7.4" cy="8" r="3.3" fill="#ffd45e" />
+      <circle cx="12" cy="5.6" r="3.7" fill="#ffe28f" />
+      <circle cx="16.6" cy="8" r="3.3" fill="#ffd45e" />
+      <circle cx="12" cy="9" r="2.6" fill="#ffcb3d" />
+      <Bucket body="#fa320a" stripe="#fff" />
     </svg>
   );
 }

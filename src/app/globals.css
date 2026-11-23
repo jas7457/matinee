@@ -1,46 +1,159 @@
 @import "tailwindcss";
 
-@theme {
-  --color-ink: #0c0b0e;
-  --color-surface: #15131a;
-  --color-raised: #1d1a24;
-  --color-line: #2b2733;
-  --color-cream: #efe8da;
-  --color-dim: #9a93a6;
-  --color-amber: #f2b441;
-  --color-curtain: #c9432f;
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
-  --font-display: var(--font-fraunces), Georgia, serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+/*
+ * Design tokens: every color on the site comes from these variables.
+ * A palette is one block below (`:root` = the default, midnight). Switch with `?palette=aubergine` (remembered in a cookie);
+ * see src/lib/palettes.ts. Add a palette by copying a block and listing it there.
+ *
+ *   bg / bg-2     page background and its slightly lifted band
+ *   s1 / s2 / s3  raised surfaces: cards, controls, hovered controls
+ *   line / -2 / -3  hairlines, from faint to strong
+ *   fg / fg-2 / fg-3  text: primary, secondary, tertiary
+ *   accent / accent-hi  the confident primary: wordmark dot, selected states, primary buttons
+ *   accent-2      secondary: highlights, "new" badges, links, meters
+ *   on-accent     text on top of the accent
+ *   pop           popover / sheet background
+ *   glow-1 / glow-2  the soft colored light at the top of the page
+ */
+:root,
+[data-palette="midnight"] {
+  --bg: #090d20;
+  --bg-2: #0d1330;
+  --s1: #121a3b;
+  --s2: #1a2450;
+  --s3: #242f63;
+  --line: rgb(150 170 255 / 0.11);
+  --line-2: rgb(150 170 255 / 0.2);
+  --line-3: rgb(160 180 255 / 0.33);
+  --fg: #f2f4ff;
+  --fg-2: #b6bde6;
+  --fg-3: #8089bd;
+  --accent: #ff4d7d;
+  --accent-hi: #ff7fa1;
+  --accent-2: #3fe0c5;
+  --on-accent: #1d0712;
+  --pop: #141c42;
+  --glow-1: rgb(255 77 125 / 0.14);
+  --glow-2: rgb(63 224 197 / 0.1);
+}
+
+[data-palette="aubergine"] {
+  --bg: #150a20;
+  --bg-2: #1b0e2a;
+  --s1: #261339;
+  --s2: #331c4b;
+  --s3: #422760;
+  --line: rgb(235 170 255 / 0.12);
+  --line-2: rgb(235 170 255 / 0.21);
+  --line-3: rgb(235 175 255 / 0.34);
+  --fg: #fcf2ff;
+  --fg-2: #d1b6e3;
+  --fg-3: #a086b8;
+  --accent: #ff8a3d;
+  --accent-hi: #ffab6e;
+  --accent-2: #ff5fa2;
+  --on-accent: #26100a;
+  --pop: #2b1740;
+  --glow-1: rgb(255 138 61 / 0.13);
+  --glow-2: rgb(255 95 162 / 0.12);
+}
+
+[data-palette="lagoon"] {
+  --bg: #04191d;
+  --bg-2: #07212a;
+  --s1: #0b2d34;
+  --s2: #13404a;
+  --s3: #1c5360;
+  --line: rgb(140 255 235 / 0.1);
+  --line-2: rgb(140 255 235 / 0.19);
+  --line-3: rgb(150 255 238 / 0.32);
+  --fg: #effffd;
+  --fg-2: #a8d8d4;
+  --fg-3: #6faaa6;
+  --accent: #ff6b57;
+  --accent-hi: #ff9484;
+  --accent-2: #ffd27a;
+  --on-accent: #240a07;
+  --pop: #0e343c;
+  --glow-1: rgb(255 107 87 / 0.13);
+  --glow-2: rgb(255 210 122 / 0.09);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-s1: var(--s1);
+  --color-s2: var(--s2);
+  --color-s3: var(--s3);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-line-3: var(--line-3);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-accent: var(--accent);
+  --color-accent-hi: var(--accent-hi);
+  --color-accent-2: var(--accent-2);
+  --color-on-accent: var(--on-accent);
+  --color-pop: var(--pop);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), "Times New Roman", serif;
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --breakpoint-3xl: 90rem; /* 1440px: six posters across */
 }
 
 html {
   color-scheme: dark;
-  background: var(--color-ink);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background:
-    radial-gradient(1200px 500px at 50% -200px, rgba(242, 180, 65, 0.1), transparent 70%),
-    var(--color-ink);
-  color: var(--color-cream);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(900px 480px at 8% -80px, var(--glow-1), transparent 70%),
+    radial-gradient(900px 480px at 96% -60px, var(--glow-2), transparent 70%);
+  background-repeat: no-repeat;
+  color: var(--fg);
   font-family: var(--font-sans);
-}
-
-/* Faint film-grain so big flat areas don't feel digital. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 50;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  font-feature-settings: "tnum" 1;
 }
 
 ::selection {
-  background: var(--color-amber);
-  color: var(--color-ink);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+a:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent-hi);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Wrapper width used by every page section. */
+.wrap {
+  width: min(1376px, calc(100% - 64px));
+  margin-inline: auto;
+}
+@media (max-width: 900px) {
+  .wrap {
+    width: calc(100% - 40px);
+  }
+}
+@media (max-width: 700px) {
+  .wrap {
+    width: calc(100% - 32px);
+  }
 }
 
 @keyframes shimmer {
@@ -49,7 +162,7 @@ body::before {
   }
 }
 .skeleton {
-  background: linear-gradient(100deg, var(--color-surface) 30%, var(--color-raised) 50%, var(--color-surface) 70%);
+  background: linear-gradient(100deg, var(--s1) 30%, var(--s2) 50%, var(--s1) 70%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -61,12 +174,264 @@ body::before {
   }
 }
 .rise {
-  animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: rise 0.45s var(--ease-out-soft) both;
 }
 
+/* ───────── range sliders (score filters) ───────── */
+input[type="range"].range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  margin: 0;
+  cursor: pointer;
+  --p: 0%;
+}
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent) var(--p), color-mix(in srgb, var(--s3) 80%, var(--fg) 14%) var(--p));
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5);
+}
+.range::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--s3);
+}
+.range::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  margin-top: -8px;
+  background: var(--fg);
+  border: 0;
+  box-shadow:
+    0 1px 4px rgb(0 0 0 / 0.7),
+    0 0 0 1px rgb(0 0 0 / 0.2);
+  transition:
+    box-shadow 0.15s,
+    transform 0.1s;
+}
+.range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--fg);
+  border: 0;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+}
+.range:hover::-webkit-slider-thumb {
+  box-shadow:
+    0 1px 4px rgb(0 0 0 / 0.7),
+    0 0 0 5px color-mix(in srgb, var(--fg) 12%, transparent);
+}
+.range:active::-webkit-slider-thumb {
+  transform: scale(1.08);
+  box-shadow:
+    0 1px 4px rgb(0 0 0 / 0.7),
+    0 0 0 7px color-mix(in srgb, var(--fg) 16%, transparent);
+}
+.range:focus-visible {
+  outline: none;
+}
+.range:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--accent-hi);
+}
+
+/* ───────── poster cards: the poster's own color shows up as a quiet glow, and blooms on hover ───────── */
+.poster-card {
+  --tone: #8f9bb3;
+}
+.poster-frame {
+  border: 1px solid color-mix(in srgb, var(--tone) 24%, var(--line-2));
+  box-shadow:
+    0 6px 16px -8px rgb(0 0 0 / 0.8),
+    0 14px 22px -16px color-mix(in srgb, var(--tone) 55%, transparent);
+  transition:
+    transform 0.28s var(--ease-out-soft),
+    border-color 0.28s,
+    box-shadow 0.28s;
+}
+.poster-card:hover .poster-frame {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--tone) 70%, var(--line-3));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--tone) 55%, transparent),
+    0 24px 36px -14px color-mix(in srgb, var(--tone) 55%, transparent),
+    0 10px 20px -8px rgb(0 0 0 / 0.85);
+}
+.poster-card:active .poster-frame {
+  transform: translateY(-1px) scale(0.99);
+}
+
+/* ───────── movie page stage: poster | title … | where to watch ───────── */
+.stage {
+  display: grid;
+  position: relative;
+  z-index: 2;
+  grid-template-columns: 300px minmax(0, 1fr) 350px;
+  grid-template-rows: 1fr auto auto auto;
+  grid-template-areas:
+    "poster title side"
+    "poster meta side"
+    "poster actions side"
+    "main main side";
+  column-gap: 44px;
+  margin-top: -330px;
+}
+.stage > .st-poster { grid-area: poster; }
+.stage > .st-title { grid-area: title; align-self: end; min-width: 0; padding-bottom: 20px; }
+.stage > .st-meta { grid-area: meta; min-width: 0; }
+.stage > .st-actions { grid-area: actions; min-width: 0; padding-top: 20px; }
+.stage > .st-main { grid-area: main; min-width: 0; padding-top: 44px; }
+/* The sidebar starts where the hero ends. */
+.stage > .st-side { grid-area: side; min-width: 0; margin-top: 330px; align-self: start; }
+@media (max-width: 1179px) {
+  .stage {
+    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-areas:
+      "poster title"
+      "poster meta"
+      "poster actions"
+      "main main"
+      "side side";
+    column-gap: 36px;
+    margin-top: -230px;
+  }
+  .stage > .st-side { margin-top: 36px; }
+}
+@media (max-width: 700px) {
+  .stage {
+    grid-template-columns: 124px minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "poster title"
+      "meta meta"
+      "actions actions"
+      "main main"
+      "side side";
+    column-gap: 16px;
+    margin-top: -110px;
+  }
+  .stage > .st-title { padding-bottom: 0; align-self: end; }
+  .stage > .st-meta { padding-top: 16px; }
+  .stage > .st-actions { padding-top: 16px; }
+  .stage > .st-main { padding-top: 30px; }
+}
+
+/* ───────── movie page: box-art poster ───────── */
+.pbox {
+  --rx: 2.5deg;
+  --ry: -14deg;
+  --rz: -1.4deg;
+  --sx: 0px;
+  --sy: 0px;
+  position: relative;
+  perspective: 1500px;
+}
+.box3d {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  transform: rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(var(--rz));
+  transform-style: preserve-3d;
+  transition: transform 0.45s var(--ease-out-soft);
+  will-change: transform;
+}
+.pbox.live .box3d {
+  transition: transform 0.09s linear;
+}
+/* The box's thickness: slices stacked behind the face, in a darkened poster color. */
+.box3d-slice {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 55%, #07070c);
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, #000);
+}
+/* The blurred, poster-colored drop shadow: the poster itself, blurred and pushed down, over a wash of its color. It slides opposite to the tilt. */
+.pbox-shadow,
+.pbox-glow {
+  position: absolute;
+  pointer-events: none;
+  transition: transform 0.45s var(--ease-out-soft);
+}
+.pbox-shadow {
+  inset: 6% 4% -6% 4%;
+  border-radius: 14px;
+  background-size: 100% 100%;
+  background-position: center;
+  filter: blur(26px) saturate(1.9) brightness(1.2);
+  opacity: 0.9;
+  transform: translate(calc(var(--sx) * -1), calc(30px + var(--sy) * -1));
+}
+.pbox-glow {
+  inset: 10% -16% -20% -16%;
+  border-radius: 40px;
+  background: radial-gradient(closest-side, var(--tone) 0%, color-mix(in srgb, var(--tone) 65%, transparent) 55%, transparent 100%);
+  filter: blur(38px) saturate(1.6);
+  opacity: 0.95;
+  transform: translate(calc(var(--sx) * -1.4), calc(40px + var(--sy) * -1));
+}
+.pbox.live .pbox-shadow,
+.pbox.live .pbox-glow {
+  transition: transform 0.09s linear;
+}
 @media (prefers-reduced-motion: reduce) {
+  .box3d,
+  .pbox.live .box3d,
+  .pbox-shadow,
+  .pbox-glow,
+  .pbox.live .pbox-shadow,
+  .pbox.live .pbox-glow {
+    transition: none;
+  }
   .skeleton,
   .rise {
     animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.box3d-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--s2);
+  transform: translateZ(1px);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 2px 0 rgb(255 255 255 / 0.05) inset;
+}
+.box3d-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at var(--mx, 25%) var(--my, 0%), rgb(255 255 255 / 0.2), transparent 55%),
+    linear-gradient(112deg, rgb(255 255 255 / 0.12) 0%, transparent 32%);
+  pointer-events: none;
+}
+@media (max-width: 700px) {
+  .pbox {
+    --rx: 2deg;
+    --ry: -9deg;
+  }
+  .box3d-slice {
+    border-radius: 8px;
+  }
+  .box3d-face {
+    border-radius: 8px;
   }
 }

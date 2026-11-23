@@ -3,7 +3,7 @@ import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as s from "@/db/schema";
-import { queryMovies } from "./movies-query";
+import { countMovies, getFilterOptions, getMoviesByIds, getSimilarMovies, queryMovies } from "./movies-query";
 import { DEFAULT_FILTERS, parseFilters, type MovieFilters } from "./movie-filters";
 
 const db = drizzle("memory://", { schema: s });
@@ -142,6 +142,55 @@ describe("queryMovies", () => {
     expect(p1.hasMore).toBe(true);
     expect(p3.hasMore).toBe(false);
     expect([...p1.items, ...p2.items, ...p3.items].map((m) => m.tmdbId)).toEqual([11, 12, 13, 10, 15]);
+  });
+});
+
+describe("rail / grid split, totals", () => {
+  it("homeSince keeps recent movies, homeBefore keeps the rest (and undated ones)", async () => {
+    // 11 (03-20), 12 (03-15), 13 + 10 (03-10), 15 (no date)
+    expect((await queryMovies(db, f(), { homeSince: "2026-03-12" })).items.map((m) => m.tmdbId)).toEqual([11, 12]);
+    expect((await queryMovies(db, f(), { homeBefore: "2026-03-12" })).items.map((m) => m.tmdbId)).toEqual([13, 10, 15]);
+  });
+
+  it("homeLabel is computed on the server; posterColor passes through only when valid", async () => {
+    await db.update(s.movies).set({ posterColor: "#aabbcc" }).where(inArray(s.movies.tmdbId, [10]));
+    await db.update(s.movies).set({ posterColor: "javascript:evil" }).where(inArray(s.movies.tmdbId, [11]));
+    const { items } = await queryMovies(db, f(), { limit: 100 });
+    expect(items.find((m) => m.tmdbId === 10)!.posterColor).toBe("#aabbcc");
+    expect(items.find((m) => m.tmdbId === 11)!.posterColor).toBeNull();
+    expect(items.find((m) => m.tmdbId === 15)!.homeLabel).toBe("Date TBA");
+    expect(items.find((m) => m.tmdbId === 10)!.homeLabel).toMatch(/^Mar 10/);
+  });
+
+  it("countMovies counts every match", async () => {
+    expect(await countMovies(db, f())).toBe(5);
+    expect(await countMovies(db, f({ genres: [1] }))).toBe(2);
+    expect(await countMovies(db, f({ minRt: 80 }))).toBe(1);
+  });
+
+  it("getMoviesByIds keeps the order given and skips unlisted movies", async () => {
+    const items = await getMoviesByIds(db, [13, 14, 10, 12], f());
+    expect(items.map((m) => m.tmdbId)).toEqual([13, 10, 12]);
+    expect(await getMoviesByIds(db, [], f())).toEqual([]);
+  });
+
+  it("service counts honour the other filters but not the services filter", async () => {
+    const all = await getFilterOptions(db, f());
+    expect(Object.fromEntries(all.services.map((x) => [x.key, x.matchCount]))).toEqual({ netflix: 3, tubi: 1, amazon: 1 });
+    const horror = await getFilterOptions(db, f({ genres: [1], services: ["tubi"] }));
+    expect(Object.fromEntries(horror.services.map((x) => [x.key, x.matchCount]))).toEqual({ netflix: 1, tubi: 0, amazon: 1 });
+    const rent = await getFilterOptions(db, f({ types: ["rent"] }));
+    expect(Object.fromEntries(rent.services.map((x) => [x.key, x.matchCount]))).toEqual({ netflix: 0, tubi: 0, amazon: 1 });
+  });
+});
+
+describe("getSimilarMovies", () => {
+  it("prefers TMDB's picks that we list, then shared genres; never itself or unlisted", async () => {
+    const me = { tmdbId: 10, originalLanguage: "en", genreIds: [1] }; // Horror
+    const out = await getSimilarMovies(db, me, { recommended: [13, 14, 999], similar: [] }, f());
+    // 13 (Drama) is recommended so it leads; 14 is unlisted; then 12 shares Horror.
+    expect(out.map((m) => m.tmdbId)).toEqual([13, 12]);
+    expect(await getSimilarMovies(db, { ...me, genreIds: [] }, { recommended: [], similar: [] }, f())).toEqual([]);
   });
 });
 

@@ -9,6 +9,7 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
 import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
+import { fetchPosterColor } from "../lib/poster-color";
 import { mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
@@ -169,7 +170,13 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
   const isAvailable = rows.length > 0 && !preorder;
 
   const [existing] = await db
-    .select({ firstSeen: movies.firstSeenAvailable, mdblistDigitalDate: movies.mdblistDigitalDate, imdbVotes: ratings.imdbVotes })
+    .select({
+      firstSeen: movies.firstSeenAvailable,
+      mdblistDigitalDate: movies.mdblistDigitalDate,
+      imdbVotes: ratings.imdbVotes,
+      posterPath: movies.posterPath,
+      posterColor: movies.posterColor,
+    })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(eq(movies.tmdbId, id));
@@ -183,12 +190,18 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     tmdbVoteCount: m.vote_count ?? null, imdbVotes: existing?.imdbVotes ?? null,
   });
 
+  // Dominant poster color: only (re)computed for new movies or when the poster changed. A failed fetch keeps the old value.
+  const posterPath = m.poster_path ?? null;
+  const posterColor =
+    existing?.posterColor && existing.posterPath === posterPath ? existing.posterColor : ((await fetchPosterColor(posterPath)) ?? existing?.posterColor ?? null);
+
   const values = {
     imdbId: m.imdb_id ?? m.external_ids?.imdb_id ?? null,
     title: m.title,
     sortTitle: sortTitle(m.title),
     overview: m.overview ?? null,
-    posterPath: m.poster_path ?? null,
+    posterPath,
+    posterColor,
     backdropPath: m.backdrop_path ?? null,
     runtime,
     adult: !!m.adult,
