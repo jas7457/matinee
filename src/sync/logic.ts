@@ -1,0 +1,144 @@
+/** Pure sync logic (no I/O) so it can be unit-tested with fixtures. */
+import type { AvailabilityType } from "../db/schema";
+import type { TmdbMovieDetails, TmdbProvider, TmdbReleaseDatesCountry } from "../lib/tmdb";
+import { SYNC_CONFIG } from "./config";
+
+export interface UsReleaseDates {
+  usTheatricalDate: string | null;
+  usDigitalDate: string | null;
+  usPhysicalDate: string | null;
+}
+
+const day = (iso: string) => iso.slice(0, 10);
+const minDate = (dates: (string | null | undefined)[]): string | null => {
+  const xs = dates.filter((d): d is string => !!d);
+  return xs.length ? xs.reduce((a, b) => (a < b ? a : b)) : null;
+};
+
+/** Only US dates count (festival premieres elsewhere are ignored). */
+export function extractUsReleaseDates(results: TmdbReleaseDatesCountry[] | undefined): UsReleaseDates {
+  const us = results?.find((r) => r.iso_3166_1 === "US")?.release_dates ?? [];
+  const ofTypes = (...types: number[]) =>
+    minDate(us.filter((r) => types.includes(r.type) && r.release_date).map((r) => day(r.release_date)));
+  return { usTheatricalDate: ofTypes(2, 3), usDigitalDate: ofTypes(4), usPhysicalDate: ofTypes(5) };
+}
+
+export interface HomeDateInput {
+  usTheatricalDate: string | null;
+  usDigitalDate: string | null;
+  usPhysicalDate: string | null;
+  mdblistDigitalDate?: string | null;
+  firstSeenAvailable: string | null;
+  /** Day the sync first ran. A firstSeen on that day only means "already available", not a release date. */
+  trackingStarted?: string | null;
+}
+
+/**
+ * First day the movie was watchable at home:
+ * 1. earliest of the known home dates: digital (TMDB, else MDBList), physical,
+ *    and the day we first saw it on a service (only if that was after tracking started);
+ * 2. otherwise its US theatrical date (best guess for movies already at home when tracking began);
+ * never before the theatrical date, and finally capped at firstSeenAvailable (we saw it at home then).
+ */
+export function homeReleaseDate(d: HomeDateInput): string | null {
+  const trustedFirstSeen =
+    d.firstSeenAvailable && d.trackingStarted && d.firstSeenAvailable > d.trackingStarted ? d.firstSeenAvailable : null;
+  let home =
+    minDate([d.usDigitalDate ?? d.mdblistDigitalDate ?? null, d.usPhysicalDate, trustedFirstSeen]) ??
+    d.usTheatricalDate ??
+    d.firstSeenAvailable;
+  if (home && d.usTheatricalDate && home < d.usTheatricalDate) home = d.usTheatricalDate;
+  // Last: we saw it at home on firstSeenAvailable, so it can't be later than that.
+  if (home && d.firstSeenAvailable && d.firstSeenAvailable < home) home = d.firstSeenAvailable;
+  return home;
+}
+
+/**
+ * JustWatch lists pre-orders for movies still in theaters (e.g. buy-only on Fandango days after opening).
+ * Treat "buy only, no digital date, theatrical release in the last N days" as not available yet.
+ */
+export function looksLikePreorder(
+  d: { usTheatricalDate: string | null; usDigitalDate: string | null; types: string[] },
+  today: string,
+  cfg = SYNC_CONFIG,
+): boolean {
+  if (d.usDigitalDate || !d.usTheatricalDate || d.types.length === 0) return false;
+  if (!d.types.every((t) => t === "buy")) return false;
+  const days = (Date.parse(today + "T00:00:00Z") - Date.parse(d.usTheatricalDate + "T00:00:00Z")) / 86_400_000;
+  // Negative = offered before opening day: also a pre-order.
+  return days < cfg.preorderWindowDays;
+}
+
+export function sortTitle(title: string): string {
+  const t = title.trim().toLowerCase();
+  const stripped = t.replace(/^(the|a|an)\s+/, "");
+  return stripped.length > 0 ? stripped : t;
+}
+
+export interface AvailabilityRow {
+  providerId: number;
+  type: AvailabilityType;
+}
+
+const TYPES: AvailabilityType[] = ["flatrate", "free", "ads", "rent", "buy"];
+
+/** Flatten TMDB's US watch/providers into unique (provider, type) rows plus provider info. */
+export function extractAvailability(movie: Pick<TmdbMovieDetails, "watch/providers">): {
+  rows: AvailabilityRow[];
+  providers: TmdbProvider[];
+} {
+  const us = movie["watch/providers"]?.results?.US;
+  const rows: AvailabilityRow[] = [];
+  const providers = new Map<number, TmdbProvider>();
+  const seen = new Set<string>();
+  for (const type of TYPES) {
+    for (const p of us?.[type] ?? []) {
+      const k = `${p.provider_id}:${type}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      rows.push({ providerId: p.provider_id, type });
+      providers.set(p.provider_id, p);
+    }
+  }
+  return { rows, providers: [...providers.values()] };
+}
+
+export interface ListingInput {
+  adult: boolean;
+  runtime: number | null;
+  isAvailable: boolean;
+  usTheatricalDate: string | null;
+  usDigitalDate: string | null;
+  usPhysicalDate: string | null;
+  tmdbVoteCount: number | null;
+  imdbVotes: number | null;
+}
+
+/** Everything in the junk filter except the vote counts (decides whether ratings are worth fetching). */
+export function passesBaseFilter(m: Omit<ListingInput, "tmdbVoteCount" | "imdbVotes">, cfg = SYNC_CONFIG): boolean {
+  const { junk, releaseCutoff } = cfg;
+  // "New" = the movie's FIRST US release (theatrical, digital or physical) is on/after the cutoff.
+  // An old film with a new Blu-ray or a new streaming debut doesn't count.
+  const firstUs = [m.usTheatricalDate, m.usDigitalDate, m.usPhysicalDate].filter((d): d is string => !!d).sort()[0];
+  const hasNewRelease = !!firstUs && firstUs >= releaseCutoff;
+  if (!hasNewRelease || !m.isAvailable || m.adult) return false;
+  if (m.runtime === null || m.runtime === 0) return junk.allowUnknownRuntime;
+  return m.runtime >= junk.minRuntime;
+}
+
+export function isListed(m: ListingInput, cfg = SYNC_CONFIG): boolean {
+  if (!passesBaseFilter(m, cfg)) return false;
+  return (m.tmdbVoteCount ?? 0) >= cfg.junk.minTmdbVotes || (m.imdbVotes ?? 0) >= cfg.junk.minImdbVotes;
+}
+
+/** Days until the next ratings refresh, by how long ago the home release was. */
+export function refreshIntervalDays(home: string | null, now: Date, cfg = SYNC_CONFIG): number {
+  if (!home) return 7;
+  const ageDays = Math.floor((now.getTime() - new Date(home + "T00:00:00Z").getTime()) / 86_400_000);
+  for (const tier of cfg.refresh) if (ageDays < tier.maxAgeDays) return tier.everyDays;
+  return cfg.refreshDefaultDays;
+}
+
+export function nextRefreshAt(home: string | null, now: Date, cfg = SYNC_CONFIG): Date {
+  return new Date(now.getTime() + refreshIntervalDays(home, now, cfg) * 86_400_000);
+}

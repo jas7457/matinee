@@ -1,0 +1,9 @@
+{ "id": 1, "ids": { "tmdb": 1001, "imdb": "tt1234567" }, "ratings": [
+  { "source": "imdb", "value": 7.4, "score": 74, "votes": 12345, "url": "https://www.imdb.com/title/tt1234567" },
+  { "source": "tmdb", "value": 72, "score": 72, "votes": 900, "url": null },
+  { "source": "metacritic", "value": 61, "score": 61, "votes": 30, "url": null },
+  { "source": "tomatoes", "value": 88, "score": 88, "votes": 102, "url": "https://www.rottentomatoes.com/m/example_movie" },
+  { "source": "popcorn", "value": 91, "score": 91, "votes": 5000, "url": null },
+  { "source": "letterboxd", "value": 3.6, "score": 72, "votes": null, "url": null },
+  { "source": "trakt", "value": null, "score": null, "votes": null, "url": null }
+] }

@@ -1,0 +1,1 @@
+ALTER TABLE "movies" ADD COLUMN "mdblist_digital_date" date;

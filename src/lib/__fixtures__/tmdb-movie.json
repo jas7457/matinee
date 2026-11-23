@@ -1,0 +1,18 @@
+{
+  "id": 1001, "imdb_id": "tt1234567", "title": "The Example Movie", "runtime": 98, "adult": false, "vote_count": 120,
+  "release_dates": { "results": [
+    { "iso_3166_1": "FR", "release_dates": [{ "type": 1, "release_date": "2025-05-20T00:00:00.000Z" }] },
+    { "iso_3166_1": "US", "release_dates": [
+      { "type": 1, "release_date": "2025-12-01T00:00:00.000Z" },
+      { "type": 3, "release_date": "2026-02-13T00:00:00.000Z" },
+      { "type": 2, "release_date": "2026-02-06T00:00:00.000Z" },
+      { "type": 4, "release_date": "2026-03-20T00:00:00.000Z" },
+      { "type": 5, "release_date": "2026-04-14T00:00:00.000Z" }
+    ] }
+  ] },
+  "watch/providers": { "results": { "US": {
+    "flatrate": [{ "provider_id": 8, "provider_name": "Netflix" }, { "provider_id": 1796, "provider_name": "Netflix Standard with Ads" }],
+    "rent": [{ "provider_id": 2, "provider_name": "Apple TV" }],
+    "buy": [{ "provider_id": 2, "provider_name": "Apple TV" }]
+  }, "GB": { "flatrate": [{ "provider_id": 9, "provider_name": "Amazon Prime Video" }] } } }
+}
