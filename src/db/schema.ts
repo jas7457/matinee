@@ -55,6 +55,8 @@ export const movies = pgTable(
     /** Dominant color of the poster ("#rrggbb"), computed from the w92 poster (src/lib/poster-color.ts). Tints hovers, glows and the movie page. */
     posterColor: text("poster_color"),
     /** { dominant, accent, shadow } hex colors from the poster; drives the movie page's look (src/lib/movie-theme.ts). `posterColor` = its dominant. */
+    /** YouTube id of the best trailer (official Trailer > Trailer > Teaser), from TMDB videos; see src/lib/trailer.ts. */
+    trailerKey: text("trailer_key"),
     posterPalette: jsonb("poster_palette").$type<PosterPalette>(),
     runtime: integer("runtime"),
     adult: boolean("adult").notNull().default(false),

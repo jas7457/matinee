@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtDate, fmtRuntime } from "@/lib/format";
 import type { MovieItem } from "@/lib/movies-query";
-import { ArrowLeft, ArrowRight, Calendar, Play } from "./icons";
+import { ArrowLeft, ArrowRight, Calendar } from "./icons";
 import { ServiceLogos } from "./movie-card";
 import { PosterScores } from "./scores";
-import { TrailerButton } from "./trailer-modal";
+import { TrailerPlay } from "./trailer-play";
 
 const IMG = "https://image.tmdb.org/t/p";
 
-function RailCard({ movie, selected, trailerKey }: { movie: MovieItem; selected: string[]; trailerKey?: string }) {
+function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] }) {
   const meta = [fmtRuntime(movie.runtime), movie.genres.slice(0, 3).join(", ")].filter(Boolean).join(" · ");
   return (
     <article
@@ -30,16 +30,7 @@ function RailCard({ movie, selected, trailerKey }: { movie: MovieItem; selected:
           <div className="size-full" style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--tone) 40%, #000), var(--s1))" }} />
         )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-transparent to-40%" />
-        {trailerKey && (
-          // Above the card's stretched link. Shown on hover / keyboard focus; always visible on touch screens.
-          <TrailerButton
-            videoKey={trailerKey}
-            title={movie.title}
-            className="absolute left-1/2 top-1/2 z-10 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/30 bg-black/55 text-white opacity-0 backdrop-blur-sm transition-[opacity,transform,background-color] duration-200 hover:scale-105 hover:bg-accent hover:text-on-accent focus-visible:opacity-100 group-hover/rc:opacity-100 [@media(hover:none)]:opacity-100"
-          >
-            <Play className="ml-0.5 size-[22px]" />
-          </TrailerButton>
-        )}
+        <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="rc" size="lg" />
         <span
           title={`At home ${fmtDate(movie.homeReleaseDate)}`}
           className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-line-2 bg-bg/85 pl-2 pr-2.5 text-[13px] font-semibold"
@@ -68,7 +59,7 @@ function RailCard({ movie, selected, trailerKey }: { movie: MovieItem; selected:
 }
 
 /** "New this week": wide backdrop cards, scrollable, with arrows on desktop. */
-export function NewRail({ items, since, selectedServices, trailers = {} }: { items: MovieItem[]; since: string | null; selectedServices: string[]; trailers?: Record<number, string> }) {
+export function NewRail({ items, since, selectedServices }: { items: MovieItem[]; since: string | null; selectedServices: string[] }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ start: true, end: false });
 
@@ -115,7 +106,7 @@ export function NewRail({ items, since, selectedServices, trailers = {} }: { ite
       <div ref={scroller} onScroll={measure} className="rail-scroll no-scrollbar flex snap-x snap-mandatory overflow-x-auto pb-5 pt-1 min-[701px]:[--rail-gap:18px]">
         <div aria-hidden className="rail-gutter" />
         {items.map((m) => (
-          <RailCard key={m.tmdbId} movie={m} selected={selectedServices} trailerKey={trailers[m.tmdbId]} />
+          <RailCard key={m.tmdbId} movie={m} selected={selectedServices} />
         ))}
         <div aria-hidden className="rail-gutter" />
       </div>

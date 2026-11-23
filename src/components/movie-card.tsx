@@ -4,6 +4,7 @@ import type { MovieItem } from "@/lib/movies-query";
 import { Poster } from "./poster";
 import { PosterScores } from "./scores";
 import { ServiceLogo } from "./service-logo";
+import { TrailerPlay } from "./trailer-play";
 
 /** Services that look identical on a poster (same brand logo): show only the first one. */
 const SAME_BRAND: Record<string, string> = {
@@ -92,6 +93,13 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
           <PosterScores movie={movie} sortKey={sort} />
         </div>
       </div>
+
+      {/*
+        Not inside the poster frame: the frame's hover transform makes it a stacking context, which would put the ▶ under
+        the card's stretched link. Here it shares a context with the link and the logos (z-10), centered on the poster
+        (a poster is 2:3, so its center is 75% of the card's width down; cqw = the card's width).
+      */}
+      <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="card" className="top-[75cqw] -translate-y-1/2" />
 
       <div className="px-0.5 pt-2.5">
         <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em] transition-colors duration-200 group-hover/card:text-[color-mix(in_srgb,var(--tone)_45%,white)]" title={movie.title}>

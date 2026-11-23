@@ -9,6 +9,7 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
 import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
+import { pickTrailerKey } from "../lib/trailer";
 import { fetchLogoColor, fetchPosterPalette } from "../lib/poster-color";
 import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
@@ -188,6 +189,7 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
       posterPath: movies.posterPath,
       posterColor: movies.posterColor,
       posterPalette: movies.posterPalette,
+      trailerKey: movies.trailerKey,
     })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
@@ -217,6 +219,8 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     posterPath,
     posterColor,
     posterPalette,
+    // Videos ride along in the same TMDB call; keep the old key if TMDB lists none this time.
+    trailerKey: pickTrailerKey(m.videos?.results) ?? existing?.trailerKey ?? null,
     backdropPath: m.backdrop_path ?? null,
     runtime,
     adult: !!m.adult,

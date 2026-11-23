@@ -43,6 +43,8 @@ export interface TmdbWatchRegion {
   rent?: TmdbProvider[];
   buy?: TmdbProvider[];
 }
+import type { TmdbVideo } from "./trailer";
+
 export interface TmdbMovieDetails {
   id: number;
   imdb_id?: string | null;
@@ -61,6 +63,7 @@ export interface TmdbMovieDetails {
   release_dates?: { results: TmdbReleaseDatesCountry[] };
   "watch/providers"?: { results: Record<string, TmdbWatchRegion> };
   external_ids?: { imdb_id?: string | null };
+  videos?: { results: TmdbVideo[] };
 }
 
 export class TmdbError extends Error {
@@ -131,8 +134,13 @@ export function discoverMovies(p: DiscoverParams) {
 
 export function getMovie(id: number) {
   return get<TmdbMovieDetails>(`/movie/${id}`, {
-    append_to_response: "release_dates,watch/providers,external_ids",
+    append_to_response: "release_dates,watch/providers,external_ids,videos",
   });
+}
+
+/** A movie's videos (English), for the trailer backfill. */
+export function getMovieVideos(id: number) {
+  return get<{ results: TmdbVideo[] }>(`/movie/${id}/videos`, { language: "en-US" });
 }
 
 export async function getGenres() {

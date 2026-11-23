@@ -6,6 +6,7 @@ import * as schema from "@/db/schema";
 import { homeChip, todayUS } from "./format";
 import type { MovieFilters } from "./movie-filters";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
+import { isYoutubeKey } from "./trailer";
 import { pickSimilar } from "./similar";
 import { brandColorFor } from "./services";
 import { pickWatchUrl } from "./watch-links";
@@ -43,6 +44,8 @@ export type MovieItem = {
   backdropPath: string | null;
   /** Dominant poster color ("#rrggbb"): tints hovers and glows. */
   posterColor: string | null;
+  /** YouTube id of its trailer (null: none known): the card shows a ▶ only when set. */
+  trailerKey: string | null;
   overview: string | null;
   runtime: number | null;
   usTheatricalDate: string | null;
@@ -134,6 +137,7 @@ const ITEM_COLUMNS = {
   posterPath: movies.posterPath,
   backdropPath: movies.backdropPath,
   posterColor: movies.posterColor,
+  trailerKey: movies.trailerKey,
   overview: movies.overview,
   runtime: movies.runtime,
   usTheatricalDate: movies.usTheatricalDate,
@@ -160,6 +164,7 @@ async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds): Promise<Movie
     posterPath: r.posterPath,
     backdropPath: r.backdropPath,
     posterColor: safeColor(r.posterColor),
+    trailerKey: isYoutubeKey(r.trailerKey) ? r.trailerKey : null,
     overview: r.overview,
     runtime: r.runtime,
     usTheatricalDate: r.usTheatricalDate,

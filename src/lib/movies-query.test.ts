@@ -162,6 +162,16 @@ describe("rail / grid split, totals", () => {
     expect(items.find((m) => m.tmdbId === 10)!.homeLabel).toMatch(/^Mar 10/);
   });
 
+  it("card data carries a valid trailer key, else null", async () => {
+    await db.update(s.movies).set({ trailerKey: "dQw4w9WgXcQ" }).where(inArray(s.movies.tmdbId, [10]));
+    await db.update(s.movies).set({ trailerKey: "bad key&x" }).where(inArray(s.movies.tmdbId, [11]));
+    const { items } = await queryMovies(db, f(), { limit: 100 });
+    expect(items.find((m) => m.tmdbId === 10)!.trailerKey).toBe("dQw4w9WgXcQ");
+    expect(items.find((m) => m.tmdbId === 11)!.trailerKey).toBeNull();
+    expect(items.find((m) => m.tmdbId === 12)!.trailerKey).toBeNull();
+    expect((await getMoviesByIds(db, [10], f()))[0].trailerKey).toBe("dQw4w9WgXcQ");
+  });
+
   it("countMovies counts every match", async () => {
     expect(await countMovies(db, f())).toBe(5);
     expect(await countMovies(db, f({ genres: [1] }))).toBe(2);
