@@ -12,7 +12,10 @@ const nextConfig: NextConfig = {
   },
   // Static design mocks in public/design-lab: serve the index at /design-lab.
   async rewrites() {
-    return [{ source: "/design-lab", destination: "/design-lab/index.html" }];
+    return [
+      { source: "/design-lab", destination: "/design-lab/index.html" },
+      { source: "/design-review", destination: "/design-review/index.html" },
+    ];
   },
   partialPrefetching: true,
   turbopack: {
