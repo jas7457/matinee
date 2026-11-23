@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as s from "@/db/schema";
@@ -12,13 +13,14 @@ const ids = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o)
 type R = Partial<typeof s.ratings.$inferInsert>;
 async function movie(
   id: number,
-  o: { title?: string; home?: string | null; theatrical?: string | null; listed?: boolean; genres?: number[]; offers?: [number, s.AvailabilityType][]; ratings?: R },
+  o: { title?: string; lang?: string; home?: string | null; theatrical?: string | null; listed?: boolean; genres?: number[]; offers?: [number, s.AvailabilityType][]; ratings?: R },
 ) {
   const title = o.title ?? `Movie ${id}`;
   await db.insert(s.movies).values({
     tmdbId: id, title, sortTitle: title.toLowerCase().replace(/^(the|a|an) /, ""),
     homeReleaseDate: o.home === undefined ? "2026-03-01" : o.home,
     usTheatricalDate: o.theatrical ?? null, isListed: o.listed ?? true, isAvailable: true,
+    originalLanguage: o.lang ?? "en",
   });
   if (o.ratings) await db.insert(s.ratings).values({ movieId: id, ...o.ratings });
   for (const g of o.genres ?? []) await db.insert(s.movieGenres).values({ movieId: id, genreId: g });
@@ -133,7 +135,29 @@ describe("queryMovies", () => {
   });
 });
 
+describe("language filter", () => {
+  it("defaults to English; lang=all shows everything; specific codes match any", async () => {
+    await movie(20, { title: "Spanish film", lang: "es" });
+    await movie(21, { title: "Korean film", lang: "ko" });
+    try {
+      expect(await ids()).not.toContain(20);
+      expect(await ids({ languages: [] })).toEqual(expect.arrayContaining([20, 21, 10]));
+      const esKo = await ids({ languages: ["es", "ko"] });
+      expect(esKo.sort()).toEqual([20, 21]);
+    } finally {
+      await db.delete(s.movies).where(inArray(s.movies.tmdbId, [20, 21]));
+    }
+  });
+});
+
 describe("parseFilters", () => {
+  it("languages: missing = English, all/empty = any, junk falls back to English", () => {
+    expect(parseFilters({}).languages).toEqual(["en"]);
+    expect(parseFilters({ lang: "all" }).languages).toEqual([]);
+    expect(parseFilters({ lang: "es,ko" }).languages).toEqual(["es", "ko"]);
+    expect(parseFilters({ lang: "<script>" }).languages).toEqual(["en"]);
+  });
+
   it("parses and sanitises", () => {
     const p = parseFilters({ services: "netflix,hulu", types: "free,bogus", genres: "1,x,2", rt: "70", sort: "nope", critics: "5" });
     expect(p).toMatchObject({ services: ["netflix", "hulu"], types: ["free"], genres: [1, 2], minRt: 70, sort: "newest", minCritics: 5, minAudience: 500, minVotes: 1000 });

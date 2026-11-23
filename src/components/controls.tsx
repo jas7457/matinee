@@ -81,6 +81,25 @@ export function Controls({ options, params }: { options: FilterOptions; params: 
   const services = csv("services");
   const types = csv("types");
   const genres = csv("genres");
+  // No `lang` = English only (default); "all" = any language.
+  const langParam = sp.get("lang");
+  const languages = langParam === null ? ["en"] : langParam === "all" || langParam === "" ? [] : langParam.split(",").filter(Boolean);
+  const [allLangs, setAllLangs] = useState(false);
+  const langName = (code: string) => {
+    try {
+      return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
+    } catch {
+      return code;
+    }
+  };
+  const TOP_LANGS = 8;
+  const langOpts = allLangs
+    ? options.languages
+    : options.languages.filter((l, i) => i < TOP_LANGS || languages.includes(l.code));
+  function toggleLang(code: string) {
+    const next = languages.includes(code) ? languages.filter((c) => c !== code) : [...languages, code];
+    set("lang", next.length === 0 ? "all" : next.join(","));
+  }
   // Featured + the most common services + anything selected; the long tail behind "+ N more".
   const TOP_SERVICES = 18;
   // Selected keys that no longer exist (renamed service, old link/cookie) still filter, so show them to allow removal.
@@ -101,13 +120,14 @@ export function Controls({ options, params }: { options: FilterOptions; params: 
 
   function set(key: string, value: string | null) {
     const next = new URLSearchParams(sp.toString());
-    if (value === null || value === "") next.delete(key);
+    if (value === null || value === "" || (key === "lang" && value === "en")) next.delete(key);
     else next.set(key, value);
 
     // Remember services + thresholds in this browser (cookie, so the server applies them next visit).
     if ((PREF_KEYS as readonly string[]).includes(key)) {
       const prefs = readPrefs();
-      const isDefault = key !== "services" && Number(value) === DEFAULTS[key as ThresholdKey];
+      const isDefault =
+        key === "lang" ? value === "en" : key !== "services" && Number(value) === DEFAULTS[key as ThresholdKey];
       if (value && !isDefault) prefs[key as keyof Prefs] = value;
       else delete prefs[key as keyof Prefs];
       writePrefs(prefs);
@@ -124,7 +144,11 @@ export function Controls({ options, params }: { options: FilterOptions; params: 
   }
 
   const activeCount =
-    services.length + types.length + genres.length + (["rt", "pop", "imdb"] as const).filter((k) => sp.get(k)).length;
+    services.length +
+    types.length +
+    genres.length +
+    (langParam !== null ? 1 : 0) +
+    (["rt", "pop", "imdb"] as const).filter((k) => sp.get(k)).length;
 
   return (
     <section aria-label="Filters" className="space-y-4">
@@ -196,6 +220,30 @@ export function Controls({ options, params }: { options: FilterOptions; params: 
                 );
               })}
             </div>
+          </div>
+        </div>
+
+        <div>
+          <h3 className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-dim">
+            Language <span className="normal-case tracking-normal text-dim/70">· original language</span>
+          </h3>
+          <div className="flex flex-wrap gap-1.5">
+            <button onClick={() => set("lang", "all")} aria-pressed={languages.length === 0} className={chip(languages.length === 0)}>
+              Any language
+            </button>
+            {langOpts.map((l) => {
+              const on = languages.includes(l.code);
+              return (
+                <button key={l.code} onClick={() => toggleLang(l.code)} aria-pressed={on} className={chip(on)}>
+                  {langName(l.code)} <span className="opacity-60">{l.count}</span>
+                </button>
+              );
+            })}
+            {options.languages.length > TOP_LANGS && (
+              <button onClick={() => setAllLangs((v) => !v)} className="rounded-full px-3 py-1 text-xs text-amber underline-offset-2 hover:underline">
+                {allLangs ? "Fewer" : `+ ${options.languages.length - langOpts.length} more`}
+              </button>
+            )}
           </div>
         </div>
 

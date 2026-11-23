@@ -99,6 +99,7 @@ export async function queryMovies(
       ),
     );
   }
+  if (f.languages.length) conds.push(inArray(movies.originalLanguage, f.languages));
   if (f.minRt !== null) conds.push(gte(critic, f.minRt));
   if (f.minPop !== null) conds.push(gte(audience, f.minPop));
   if (f.minImdb !== null) conds.push(gte(imdb, f.minImdb));
@@ -230,12 +231,15 @@ export type FilterOptions = {
   /** Services with at least one listed movie: featured first, then by number of movies. */
   services: { key: string; name: string; logoPath: string | null; isFeatured: boolean; movieCount: number }[];
   genres: { id: number; name: string }[];
+  /** Original languages of listed movies, most common first. */
+  languages: { code: string; count: number }[];
 };
 
 /** Services that have listed movies (featured first, then most movies) and genres, for the filter controls. */
 export async function getFilterOptions(db: AnyDb): Promise<FilterOptions> {
   const movieCount = sql<number>`count(distinct ${movies.tmdbId})::int`;
-  const [svc, gen] = await Promise.all([
+  const langCount = sql<number>`count(*)::int`;
+  const [svc, gen, langs] = await Promise.all([
     db
       .select({
         key: services.key,
@@ -251,8 +255,18 @@ export async function getFilterOptions(db: AnyDb): Promise<FilterOptions> {
       .groupBy(services.key, services.name, services.logoPath, services.isFeatured, services.sortOrder)
       .orderBy(desc(services.isFeatured), asc(services.sortOrder), desc(movieCount), asc(services.name)),
     db.select({ id: genres.id, name: genres.name }).from(genres).orderBy(asc(genres.name)),
+    db
+      .select({ code: movies.originalLanguage, count: langCount })
+      .from(movies)
+      .where(and(eq(movies.isListed, true), sql`${movies.originalLanguage} is not null`))
+      .groupBy(movies.originalLanguage)
+      .orderBy(desc(langCount)),
   ]);
-  return { services: svc, genres: gen };
+  return {
+    services: svc,
+    genres: gen,
+    languages: langs.flatMap((l) => (l.code ? [{ code: l.code, count: l.count }] : [])),
+  };
 }
 
 export type MovieDetail = {

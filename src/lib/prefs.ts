@@ -1,10 +1,10 @@
 /**
- * "My services" and the review-count thresholds are remembered in a cookie,
+ * "My services", languages and the review-count thresholds are remembered in a cookie,
  * so the server can apply them on the first render (no flash of unfiltered results).
  * They apply whenever the URL doesn't set that key itself.
  */
 export const PREFS_COOKIE = "matinee_prefs";
-export const PREF_KEYS = ["services", "critics", "audience", "votes"] as const;
+export const PREF_KEYS = ["services", "lang", "critics", "audience", "votes"] as const;
 export type Prefs = Partial<Record<(typeof PREF_KEYS)[number], string>>;
 
 /** `raw` must already be URL-decoded (Next's cookies() does that; the browser reader decodes first). */

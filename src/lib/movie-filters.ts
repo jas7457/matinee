@@ -18,12 +18,18 @@ export const WATCH_TYPES = [
 ] as const;
 export type WatchType = (typeof WATCH_TYPES)[number]["key"];
 
+/** Original language filter. No `lang` param = English only; `lang=all` = any language. */
+export const DEFAULT_LANGUAGES = ["en"] as const;
+export const ALL_LANGUAGES = "all";
+
 export const DEFAULT_THRESHOLDS = { minCritics: 20, minAudience: 500, minVotes: 1000 } as const;
 
 export type MovieFilters = {
   services: string[];
   types: WatchType[];
   genres: number[];
+  /** ISO 639-1 codes; empty = any language. */
+  languages: string[];
   minRt: number | null;
   minPop: number | null;
   minImdb: number | null;
@@ -37,6 +43,7 @@ export const DEFAULT_FILTERS: MovieFilters = {
   services: [],
   types: [],
   genres: [],
+  languages: [...DEFAULT_LANGUAGES],
   minRt: null,
   minPop: null,
   minImdb: null,
@@ -75,6 +82,7 @@ export function parseFilters(raw: RawParams): MovieFilters {
       .map(Number)
       .filter((n) => Number.isInteger(n))
       .slice(0, 30),
+    languages: parseLanguages(raw.lang),
     minRt: num(raw.rt, 0, 100),
     minPop: num(raw.pop, 0, 100),
     minImdb: num(raw.imdb, 0, 10),
@@ -83,4 +91,12 @@ export function parseFilters(raw: RawParams): MovieFilters {
     minVotes: num(raw.votes, 0, 10000000) ?? DEFAULT_THRESHOLDS.minVotes,
     sort: SORTS.some((s) => s.key === sort) ? (sort as SortKey) : "newest",
   };
+}
+
+function parseLanguages(v: string | string[] | undefined): string[] {
+  const s = first(v);
+  if (s === undefined) return [...DEFAULT_LANGUAGES];
+  if (s === ALL_LANGUAGES || s === "") return [];
+  const codes = csv(s).filter((c) => /^[a-z]{2,3}$/.test(c)).slice(0, 30);
+  return codes.length ? codes : [...DEFAULT_LANGUAGES];
 }

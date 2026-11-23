@@ -119,6 +119,7 @@ async function main() {
       isAvailable: true,
       isListed: true,
       tmdbPopularity: rnd() * 200,
+      originalLanguage: rnd() < 0.8 ? "en" : pick(["es", "fr", "ko", "ja", "hi"]),
     });
 
     const gs = new Set<number>();
