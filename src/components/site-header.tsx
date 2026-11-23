@@ -6,7 +6,7 @@ export function SiteHeader() {
       <div className="mx-auto flex max-w-7xl items-end justify-between gap-4 px-4 pt-6 sm:px-6">
         <Link href="/" className="group pb-3">
           <span className="whitespace-nowrap font-display text-2xl leading-none tracking-tight sm:text-3xl">
-            Watch <em className="text-amber">Tonight</em>
+            <em className="text-amber">Matinee</em>
           </span>
           <span className="mt-1 hidden font-mono text-[10px] uppercase tracking-[0.25em] text-dim sm:block">
             New 2026 movies · available now in the US
