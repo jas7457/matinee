@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Wordmark } from "./wordmark";
 
 const link = "text-fg-2 underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg hover:decoration-accent";
@@ -28,6 +29,15 @@ export function SiteFooter() {
                 MDBList
               </a>
               .
+            </p>
+            <p>
+              <Link href="/privacy" className={link}>
+                Privacy
+              </Link>
+              {" · "}
+              <Link href="/terms" className={link}>
+                Terms
+              </Link>
             </p>
           </div>
         </div>
