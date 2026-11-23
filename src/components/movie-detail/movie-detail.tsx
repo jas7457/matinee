@@ -1,9 +1,8 @@
-import Link from "next/link";
 import { fmtRuntime, fmtUsd, langName } from "@/lib/format";
 import { buildMovieTheme } from "@/lib/movie-theme";
 import type { MovieDetail, MovieItem } from "@/lib/movies-query";
 import type { MovieExtras } from "@/lib/tmdb-extras";
-import { ArrowLeft, Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
+import { Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
 import { MovieCard } from "../movie-card";
 import { TrailerButton } from "../trailer-modal";
 import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
@@ -93,12 +92,6 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
               ].join(","),
             }}
           />
-        </div>
-        <div className="wrap relative pt-[72px] min-[701px]:pt-[96px]">
-          <Link href="/" className="inline-flex h-[34px] items-center gap-1.5 rounded-xl border border-line-2 bg-bg/70 pl-2 pr-3.5 text-sm font-medium backdrop-blur-sm transition-colors hover:border-line-3 hover:bg-s1 min-[701px]:h-[38px]">
-            <ArrowLeft className="size-[18px]" />
-            At Home
-          </Link>
         </div>
       </div>
 
