@@ -11,6 +11,7 @@ import { THRESHOLD_DEFAULTS, useFilters } from "../filters-provider";
 import { GenrePop, HowPop, LanguagePop, MoreServices, ScoresPop, SortPop, type MenuName } from "./filter-popovers";
 
 const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, scores: 420, how: 320, sort: 250 };
+const LABEL: Record<MenuName, string> = { more: "More services", genre: "Genre", language: "Original language", scores: "Minimum scores", how: "How you watch", sort: "Sort by" };
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 
 type Open = { name: MenuName; anchor: HTMLElement } | null;
@@ -76,7 +77,7 @@ export function Controls() {
             <div
               ref={dialog}
               role="dialog"
-              aria-label={open.name}
+              aria-label={LABEL[open.name]}
               style={
                 {
                   "--l": `${Math.round(Math.min(Math.max(10, rect?.left ?? 10), window.innerWidth - Math.min(WIDTH[open.name], window.innerWidth - 20) - 10))}px`,
