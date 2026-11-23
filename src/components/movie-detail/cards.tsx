@@ -66,10 +66,11 @@ export function WhereToWatch({ where, homeDate, mine = [], first = true, credit 
 }
 
 /** Release, ratings and links (the rest of the sidebar). */
-export function SideRest({ movie, homepage, first = false, credit = true }: { movie: Pick<MovieDetail, "homeReleaseDate" | "usTheatricalDate" | "metacritic" | "letterboxd" | "tmdb" | "rtUrl" | "imdbId" | "tmdbId">; homepage: string | null; first?: boolean; credit?: boolean }) {
+export function SideRest({ movie, homepage, first = false, credit = true }: { movie: Pick<MovieDetail, "homeReleaseDate" | "usTheatricalDate" | "inTheaters" | "isAvailable" | "metacritic" | "letterboxd" | "tmdb" | "rtUrl" | "imdbId" | "tmdbId">; homepage: string | null; first?: boolean; credit?: boolean }) {
   return (
     <>
-      <Release theatrical={movie.usTheatricalDate} home={movie.homeReleaseDate} first={first} />
+      {/* In theaters and not at home yet: our "home date" is only a guess (the theatrical date), so don't show it. */}
+      <Release theatrical={movie.usTheatricalDate} home={movie.inTheaters && !movie.isAvailable ? null : movie.homeReleaseDate} first={first} />
       <Ratings movie={movie} />
       <LinkList movie={movie} homepage={homepage} />
       {credit && <p className="mt-8 border-t border-line pt-6 text-xs text-fg-3 max-[1179px]:hidden">{CREDIT}</p>}
@@ -79,7 +80,9 @@ export function SideRest({ movie, homepage, first = false, credit = true }: { mo
 
 /** US theatrical date, then home release date: always in that order. */
 function Release({ theatrical, home, first }: { theatrical: string | null; home: string | null; first: boolean }) {
-  const { cells, note } = releaseCells(releaseTimeline(theatrical, home));
+  const timeline = releaseCells(releaseTimeline(theatrical, home));
+  // Only a theatrical date (still in theaters): show just that.
+  const { cells, note } = !home && theatrical ? { cells: [{ label: "In theaters", date: theatrical }], note: null } : timeline;
   if (cells.length === 0) return null;
   return (
     <Section title="Release" first={first}>
