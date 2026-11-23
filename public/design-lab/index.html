@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<base href="/design-lab/" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Matinee · Design lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -74,7 +75,7 @@
         catch { continue; }
       }
       n++;
-      const live = slug === "current" ? "/" : `${slug}/index.html`;
+      const live = slug === "current" ? "/" : `/design-lab/${slug}/index.html`;
       const detail = slug === "current" ? null : `${slug}/detail.html`;
       const desk = `shots/${slug}-desktop.jpg`, mob = `shots/${slug}-mobile.jpg`, det = `shots/${slug}-detail.jpg`;
       const s = document.createElement("section");
