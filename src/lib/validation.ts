@@ -65,6 +65,24 @@ export const handle = z
   .transform((s) => cleanLine(s).toLowerCase())
   .pipe(z.string().regex(HANDLE_RE, "3–20 characters: a–z, 0–9 and _").refine((h) => !RESERVED_HANDLES.has(h), "That handle is reserved"));
 
+/** A handle used to LOOK SOMEONE UP (friend actions, profile URLs): same shape as a handle, but reserved words are fine (they just won't exist). */
+export const handleRef = z
+  .string()
+  .max(100)
+  .transform((s) => cleanLine(s).toLowerCase().replace(/^@/, ""))
+  .pipe(z.string().regex(HANDLE_RE));
+
+/** People search: at least 2 characters after cleaning, a leading @ ignored. */
+export const peopleQuery = z
+  .string()
+  .max(200)
+  .transform((s) => cleanLine(s).replace(/^@/, ""))
+  .pipe(z.string().min(2, "Type at least 2 characters").max(50));
+
+export const handleInput = z.object({ handle: handleRef });
+export const respondInput = z.object({ handle: handleRef, accept: z.boolean() });
+export const activityPage = z.number().int().min(1).max(50);
+
 export const reviewText = z
   .string()
   .max(LIMITS.rawText)
@@ -83,6 +101,10 @@ export const settingsInput = z.object({
   minCritics: z.number().int().min(0).max(100_000),
   minAudience: z.number().int().min(0).max(10_000_000),
   minVotes: z.number().int().min(0).max(10_000_000),
+  /** Who may see my shelves and ratings. Omitted = unchanged. */
+  shelvesVisibility: visibility.optional(),
+  /** Visibility a new review of mine starts with. Omitted = unchanged. */
+  defaultReviewVisibility: visibility.optional(),
 });
 export type SettingsInput = z.input<typeof settingsInput>;
 

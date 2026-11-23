@@ -73,12 +73,22 @@ export async function saveSettings(db: Db, userId: string, raw: unknown): Promis
     for (const issue of parsed.error.issues) errors[String(issue.path[0] ?? "form")] ??= issue.message;
     return { ok: false, errors };
   }
-  const { name, handle, services, languages, minCritics, minAudience, minVotes } = parsed.data;
+  const { name, handle, services, languages, minCritics, minAudience, minVotes, shelvesVisibility, defaultReviewVisibility } = parsed.data;
   if (handle !== undefined) {
     const [taken] = await db.select({ id: userSettings.userId }).from(userSettings).where(and(eq(userSettings.handle, handle), ne(userSettings.userId, userId)));
     if (taken) return { ok: false, errors: { handle: "That handle is taken" } };
   }
-  const values = { services, languages, minCritics, minAudience, minVotes, ...(handle !== undefined ? { handle } : {}), updatedAt: new Date() };
+  const values = {
+    services,
+    languages,
+    minCritics,
+    minAudience,
+    minVotes,
+    ...(handle !== undefined ? { handle } : {}),
+    ...(shelvesVisibility !== undefined ? { shelvesVisibility } : {}),
+    ...(defaultReviewVisibility !== undefined ? { defaultReviewVisibility } : {}),
+    updatedAt: new Date(),
+  };
   try {
     await db.insert(userSettings).values({ userId, ...values }).onConflictDoUpdate({ target: userSettings.userId, set: values });
   } catch (e) {
@@ -101,4 +111,13 @@ export async function saveDefaultPrefs(db: Db, userId: string, prefs: Prefs): Pr
   });
   const values = { services: parsed.services, languages: parsed.languages, minCritics: parsed.minCritics, minAudience: parsed.minAudience, minVotes: parsed.minVotes, updatedAt: new Date() };
   await db.insert(userSettings).values({ userId, ...values }).onConflictDoUpdate({ target: userSettings.userId, set: values });
+}
+
+/** Who may see my shelves, and the visibility a new review starts with (defaults: friends). */
+export async function getPrivacy(db: Db, userId: string): Promise<{ shelvesVisibility: schema.WatchlistVisibility; defaultReviewVisibility: schema.ReviewVisibility }> {
+  const [r] = await db
+    .select({ shelvesVisibility: userSettings.shelvesVisibility, defaultReviewVisibility: userSettings.defaultReviewVisibility })
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId));
+  return r ?? { shelvesVisibility: "friends", defaultReviewVisibility: "friends" };
 }

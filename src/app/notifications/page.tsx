@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { db } from "@/db";
+import { Avatar } from "@/components/account/account-menu";
 import { NotificationsMarker } from "@/components/account/notifications-marker";
 import { Bell } from "@/components/icons";
 import { Poster } from "@/components/poster";
@@ -42,7 +43,7 @@ async function List() {
       <div className="mx-auto max-w-[460px] px-5 pb-16 pt-14 text-center text-fg-2">
         <Bell className="mx-auto mb-[18px] size-12 text-fg-3" strokeWidth={1.25} />
         <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing yet</h2>
-        <p className="mb-6 leading-normal">Save a movie that isn’t streaming yet, and we’ll tell you here the day it is.</p>
+        <p className="mb-6 leading-normal">Save a movie that isn’t streaming yet, and we’ll tell you here the day it is. Friend requests show up here too.</p>
         <Link href="/" className="btn btn-primary">
           Find a movie
         </Link>
@@ -55,6 +56,21 @@ async function List() {
       <NotificationsMarker unread={unread} />
       <ul className="max-w-[720px] divide-y divide-line border-y border-line">
         {items.map((n) => {
+          if (n.type !== "now_streaming") {
+            const who = <b className="font-semibold">{n.actor.name}</b>;
+            return (
+              <li key={n.id}>
+                <Link href={n.type === "friend_request" ? "/friends?tab=requests" : `/u/${n.actor.handle}`} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
+                  <Avatar name={n.actor.name} image={n.actor.image} className="size-12 text-base" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] leading-snug">{n.type === "friend_request" ? <>{who} sent you a friend request.</> : <>{who} accepted your friend request.</>}</span>
+                    <span className="mt-1 block text-[13px] text-fg-3">{homeChip(n.createdAt.toISOString().slice(0, 10)).label}</span>
+                  </span>
+                  {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
+                </Link>
+              </li>
+            );
+          }
           const where = n.payload.services.slice(0, 3).join(", ");
           const more = n.payload.services.length - 3;
           return (

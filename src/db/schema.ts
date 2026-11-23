@@ -263,7 +263,7 @@ export const verification = pgTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
-/** Who can see a user's watchlist. Only "private" is used today; friends / public arrive with the social features. */
+/** Who can see a user's shelves: only them ("private"), their friends, or any signed-in user ("public"). */
 export type WatchlistVisibility = "private" | "friends" | "public";
 
 /**
@@ -286,10 +286,18 @@ export const userSettings = pgTable(
     minVotes: integer("min_votes"),
     /** Unique public @handle for friends (lowercase, 3-20 of a-z 0-9 _; src/lib/validation.ts). Assigned automatically, editable in Settings. */
     handle: text("handle").unique(),
-    /** Who may see this user's watchlist. Not used yet (always private). */
+    /** Legacy, unused: superseded by `shelves_visibility`. */
     watchlistVisibility: text("watchlist_visibility").$type<WatchlistVisibility>().notNull().default("private"),
+    /** Who may see this user's shelves and ratings (profile, movie page, activity feed). Owners and friends are enforced in src/lib/social.ts. */
+    shelvesVisibility: text("shelves_visibility").$type<WatchlistVisibility>().notNull().default("friends"),
+    /** Visibility a new review starts with (each review keeps its own `review_visibility`). */
+    defaultReviewVisibility: text("default_review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
+  (t) => [
+    check("user_settings_shelves_visibility_valid", sql`${t.shelvesVisibility} in ('private','friends','public')`),
+    check("user_settings_review_visibility_valid", sql`${t.defaultReviewVisibility} in ('private','friends','public')`),
+  ],
 );
 
 /** Where a title is on the user's shelves. One status per user and title. */
@@ -371,7 +379,9 @@ export const rateLimit = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-export type NotificationType = "now_streaming";
+export type NotificationType = "now_streaming" | "friend_request" | "friend_accepted";
+/** Payload of friend_request / friend_accepted: who did it (`userId` is only used server-side to resolve their current handle). */
+export type FriendPayload = { userId: string; name: string; image: string | null };
 export type NowStreamingPayload = {
   title: string;
   posterPath: string | null;
@@ -395,12 +405,61 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | FriendPayload>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("notifications_unique").on(t.userId, t.type, t.mediaType, t.tmdbId),
     index("notifications_user_created_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+/* ───────────────────────── social ─────────────────────────
+ * Friends are mutual: one row per pair (in either direction). The requester sends, the addressee accepts or declines.
+ * "declined" is kept so the requester can't re-send (it keeps looking "pending" to them); cancel / remove delete the row.
+ */
+export type FriendshipStatus = "pending" | "accepted" | "declined";
+
+export const friendships = pgTable(
+  "friendships",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requesterId: text("requester_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    addresseeId: text("addressee_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    status: text("status").$type<FriendshipStatus>().notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+  },
+  (t) => [
+    // One row per PAIR, whichever way round.
+    uniqueIndex("friendships_pair_unique").on(sql`least(${t.requesterId}, ${t.addresseeId})`, sql`greatest(${t.requesterId}, ${t.addresseeId})`),
+    index("friendships_addressee_idx").on(t.addresseeId, t.status),
+    index("friendships_requester_idx").on(t.requesterId, t.status),
+    check("friendships_not_self", sql`${t.requesterId} <> ${t.addresseeId}`),
+    check("friendships_status_valid", sql`${t.status} in ('pending','accepted','declined')`),
+  ],
+);
+
+/** `blocker` has blocked `blocked`: they can't see each other (profile 404, no search, no feed) and any friendship is gone. */
+export const userBlocks = pgTable(
+  "user_blocks",
+  {
+    blockerId: text("blocker_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    blockedId: text("blocked_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerId, t.blockedId] }),
+    index("user_blocks_blocked_idx").on(t.blockedId),
+    check("user_blocks_not_self", sql`${t.blockerId} <> ${t.blockedId}`),
   ],
 );
