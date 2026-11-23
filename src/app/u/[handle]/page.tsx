@@ -83,20 +83,20 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
 
   return (
     <>
-      <header className="mb-8 mt-6 flex flex-wrap items-center gap-x-6 gap-y-4 min-[701px]:mt-8">
-        <Avatar name={profile.name} image={profile.image} className="size-20 text-2xl" />
-        <div className="min-w-0 flex-1">
+      <header className="mb-8 mt-6 grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-4 min-[701px]:mt-8 min-[701px]:grid-cols-[auto_1fr_auto] min-[701px]:gap-x-6">
+        <Avatar name={profile.name} image={profile.image} className="size-16 text-xl min-[701px]:size-20 min-[701px]:text-2xl" />
+        <div className="min-w-0">
           <h1 className="break-words text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[30px]">{profile.name}</h1>
           <p className="mt-0.5 text-[15px] text-fg-3">@{profile.handle}</p>
           {profile.shelvesVisible && (
-            <p className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-fg-2">
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 whitespace-nowrap text-[13px] text-fg-2 min-[701px]:mt-2.5 min-[701px]:gap-x-5 min-[701px]:text-[14px]">
               <span><b className="num font-semibold text-fg">{counts.shelves.watched}</b> watched</span>
               <span><b className="num font-semibold text-fg">{counts.shelves.want_to_watch}</b> want to watch</span>
-              <span><b className="num font-semibold text-fg">{counts.ratings}</b> ratings</span>
+              <span><b className="num font-semibold text-fg">{counts.ratings}</b> {counts.ratings === 1 ? "rating" : "ratings"}</span>
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 min-[701px]:col-span-1">
           {self ? (
             <Link href="/settings" className="rounded-full border border-line-3 px-5 py-2.5 text-sm font-medium text-fg transition-colors hover:border-fg-3">
               Edit profile

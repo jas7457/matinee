@@ -5,7 +5,7 @@ const isDev = process.env.NODE_ENV === "development";
 /**
  * Content-Security-Policy. Pages are prerendered (partial prerendering), so a per-request nonce isn't possible and inline scripts
  * (Next's own bootstrap) need 'unsafe-inline'; everything else is locked down: no plugins, no foreign scripts or frames, no
- * <base> tricks, no framing of the site, forms and fetches only to ourselves. User text is never rendered as HTML (see
+ * <base> tricks, framing of the site only by itself (other sites can't), forms and fetches only to ourselves. User text is never rendered as HTML (see
  * src/lib/validation.ts), which is the primary XSS defense; this is the second layer.
  *   images: TMDB posters/backdrops, Google profile photos (avatars) · frames: YouTube (no-cookie) trailers only
  *   fonts: next/font self-hosts Geist and Instrument Serif · sign-in: navigations to Google / Apple aren't restricted by CSP
@@ -21,14 +21,14 @@ const csp = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  "frame-ancestors 'self'",
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]),
