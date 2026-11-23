@@ -6,13 +6,17 @@ import { sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { langName } from "@/lib/format";
 import { pickedLabel, scoresPillLabel } from "@/lib/filter-labels";
 import { ChevronDown, Plus, Check } from "../icons";
+import { useSavedViews } from "../use-saved-views";
+import { matchesView } from "@/lib/view-params";
+import type { SavedView } from "@/lib/saved-views";
 import { ServiceLogo } from "../service-logo";
 import { useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
+import { ViewsPop } from "./views-pop";
 import { GenrePop, HowPop, LanguagePop, MoreServices, ScoresPop, SortPop, type MenuName } from "./filter-popovers";
 
-const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, scores: 420, how: 320, sort: 250 };
-const LABEL: Record<MenuName, string> = { more: "More services", genre: "Genre", language: "Original language", scores: "Minimum scores", how: "How you watch", sort: "Sort by" };
+const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, scores: 420, how: 320, sort: 250, views: 350 };
+const LABEL: Record<MenuName, string> = { more: "More services", genre: "Genre", language: "Original language", scores: "Minimum scores", how: "How you watch", sort: "Sort by", views: "Views" };
 /**
  * Left edge of a popover: under its trigger's left edge, unless that would run off the right of the screen (the "More"
  * tile and the sort pill sit at the right), then its right edge lines up with the trigger's right edge.
@@ -25,7 +29,7 @@ function popoverLeft(rect: DOMRect | null, width: number) {
 }
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 
-type Open = { name: MenuName; anchor: HTMLElement } | null;
+type Open = { name: MenuName; anchor: HTMLElement; /** Views: open with the name field ready. */ save?: boolean } | null;
 
 /** Services strip (top of the page) + sticky filter bar + the popovers / bottom sheets they open. */
 export function Controls() {
@@ -34,6 +38,10 @@ export function Controls() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const isClient = useIsClient();
   const dialog = useRef<HTMLDivElement>(null);
+  const saved = useSavedViews(f.views);
+  // The saved view whose filters are exactly what the page shows now (its name goes on the pill, with a check in the list).
+  const activeView = saved.views.find((v) => matchesView(f.params, v.params, f.scope)) ?? null;
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
 
   const measure = useCallback((anchor: HTMLElement | null) => setRect(anchor ? anchor.getBoundingClientRect() : null), []);
   const openMenu = useCallback(
@@ -44,6 +52,29 @@ export function Controls() {
     [measure],
   );
   const close = useCallback(() => setOpen(null), []);
+
+  // Back from sign-in after "Save current filters as a view…": open Views with the name field ready, and clean the URL.
+  const returned = useRef(false);
+  useEffect(() => {
+    if (returned.current || !f.signedIn) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("do") !== "saveview") return;
+    returned.current = true;
+    url.searchParams.delete("do");
+    window.history.replaceState(null, "", url.pathname + url.search);
+    const pill = document.querySelector<HTMLElement>("[data-views-pill]");
+    if (!pill) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- reacting to the URL (an external system), once */
+    setOpen({ name: "views", anchor: pill, save: true });
+    measure(pill);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [f.signedIn, measure]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 7000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   // Keep the popover attached to its trigger while the page scrolls / resizes; Escape closes it and returns focus.
   useEffect(() => {
@@ -78,7 +109,7 @@ export function Controls() {
     <>
       {f.pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
       {f.scope === "home" && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
-      <Toolbar open={open?.name ?? null} onOpen={openMenu} />
+      <Toolbar open={open?.name ?? null} onOpen={openMenu} activeView={activeView} />
       {isClient &&
         open &&
         createPortal(
@@ -106,6 +137,22 @@ export function Controls() {
               {open.name === "scores" && <ScoresPop />}
               {open.name === "how" && <HowPop />}
               {open.name === "sort" && <SortPop onPick={close} />}
+              {open.name === "views" && (
+                <ViewsPop
+                  saved={saved}
+                  startSaving={!!open.save}
+                  onPick={close}
+                  onDeleted={(v: SavedView) =>
+                    setToast({
+                      text: `Deleted “${v.name}”`,
+                      undo: async () => {
+                        const r = await saved.save(v.scope, v.name, v.params);
+                        setToast(r.ok ? null : { text: r.error });
+                      },
+                    })
+                  }
+                />
+              )}
               <button
                 type="button"
                 onClick={close}
@@ -117,6 +164,16 @@ export function Controls() {
           </>,
           document.body,
         )}
+      {toast && (
+        <div role="status" className="fixed inset-x-0 bottom-6 z-[80] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-2.5 pl-5 pr-3 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]">
+          <span className="min-w-0 truncate">{toast.text}</span>
+          {toast.undo && (
+            <button type="button" onClick={toast.undo} className="shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1]">
+              Undo
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -204,13 +261,13 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
 
 /* ───────────────────────── toolbar ───────────────────────── */
 
-type PillProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; active: boolean; children: string; className?: string };
+type PillProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; active: boolean; children: string; className?: string; truncate?: boolean };
 
 /**
  * One filter pill: a single line of text and a chevron, no icon, no label. Active (non-default) pills are inverted
  * (light fill, dark text): "Comedy +1".
  */
-function Pill({ name, open, onOpen, active, children, className = "" }: PillProps) {
+function Pill({ name, open, onOpen, active, children, className = "", truncate = false }: PillProps) {
   const prefix = LABEL[name];
   const isOpen = open === name;
   return (
@@ -219,18 +276,19 @@ function Pill({ name, open, onOpen, active, children, className = "" }: PillProp
       aria-haspopup="dialog"
       aria-expanded={isOpen}
       aria-label={`${prefix}: ${children}`}
+      data-views-pill={name === "views" ? "" : undefined}
       onClick={(e) => onOpen(name, e.currentTarget)}
       className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${
         active ? "bg-fg text-bg hover:bg-fg-2" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"
       } ${className}`}
     >
-      {children}
+      {truncate ? <span className="max-w-[11rem] truncate">{children}</span> : children}
       <ChevronDown className={`size-3 transition-transform duration-200 ${active ? "opacity-70" : "text-fg-3"} ${isOpen ? "rotate-180" : ""}`} />
     </button>
   );
 }
 
-function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void }) {
+function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; activeView: SavedView | null }) {
   const { scope, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed } = useFilters();
   const genres = csv("genres");
   const types = csv("types");
@@ -249,6 +307,9 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
         {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned. */}
         <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
+          <Pill name="views" open={open} onOpen={onOpen} active={!!activeView} truncate>
+            {activeView?.name ?? "Views"}
+          </Pill>
           <Pill name="genre" open={open} onOpen={onOpen} active={genres.length > 0}>
             {pickedLabel(genreNames, "All genres")}
           </Pill>

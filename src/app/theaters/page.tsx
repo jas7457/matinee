@@ -16,6 +16,7 @@ import { addDays, fmtShort, todayUS } from "@/lib/format";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { RAIL_DAYS } from "@/lib/rail";
+import { listViews } from "@/lib/saved-views";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 
@@ -46,7 +47,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const url = flattenParams(await searchParams);
   const { prefs: defaults, user } = await getDefaults();
   const params = effectiveParams(defaults, url);
-  const saved = user ? await getTitleStates(db, user.id).catch(() => ({})) : {};
+  const [saved, views] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), listViews(db, user.id, "theaters").catch(() => [])]) : [{}, []];
   const filters = parseFilters(params, "theaters");
   const today = todayUS();
   const cutoff = addDays(today, -RAIL_DAYS);
@@ -64,7 +65,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const since = railOn ? rail.items.reduce((a, m) => (m.usTheatricalDate && m.usTheatricalDate < a ? m.usTheatricalDate : a), "9999-12-31") : null;
 
   const content = (
-    <FiltersProvider scope="theaters" options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user}>
+    <FiltersProvider scope="theaters" options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={views}>
       <Controls />
       {railOn && <NewRail scope="theaters" items={rail.items} since={since && since !== "9999-12-31" ? fmtShort(since, today) : null} selectedServices={[]} />}
       <div className="wrap">

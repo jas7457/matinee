@@ -6,6 +6,8 @@ import { saveDefaults } from "@/app/account-actions";
 import { applyChanges, BUILTIN_PREFS, effectiveParams, explicitParams, prefsFromParams } from "@/lib/defaults";
 import { DEFAULT_THRESHOLDS, type Scope } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
+import type { SavedView } from "@/lib/saved-views";
+import { viewToUrlParams } from "@/lib/view-params";
 import { PREF_KEYS, writePrefs, type PrefKey, type Prefs } from "@/lib/prefs";
 
 export type ThresholdKey = "critics" | "audience" | "votes";
@@ -44,10 +46,16 @@ type Ctx = {
   anyActive: boolean;
   /** Services / language / minimums on the page differ from my defaults (shows "Save as default"). */
   canSaveDefaults: boolean;
+  /** The signed-in user's saved views for this page (empty when signed out). */
+  views: SavedView[];
+  signedIn: boolean;
+  /** Show exactly this saved view's filters (on top of my defaults; defaults never go into the URL). */
+  applyView: (params: Record<string, string>) => void;
   /** Make the page's services / language / minimums my defaults (profile when signed in, else this browser's cookie). */
   saveAsDefault: () => void;
 };
 
+const NO_VIEWS: SavedView[] = [];
 const FiltersCtx = createContext<Ctx | null>(null);
 export function useFilters() {
   const c = useContext(FiltersCtx);
@@ -69,6 +77,7 @@ export function FiltersProvider({
   total,
   otherLanguages,
   signedIn,
+  views = NO_VIEWS,
   children,
 }: {
   scope?: Scope;
@@ -78,13 +87,16 @@ export function FiltersProvider({
   total: number;
   otherLanguages: number;
   signedIn: boolean;
+  views?: SavedView[];
   children: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
   // Controls reflect a change immediately; they settle on the server's answer.
-  const [state, setState] = useOptimistic({ url, defaults });
+  // `do` is a pending action travelling through sign-in (e.g. save a view), not a filter.
+  const cleanUrl = useMemo(() => Object.fromEntries(Object.entries(url).filter(([k]) => k !== "do")), [url]);
+  const [state, setState] = useOptimistic({ url: cleanUrl, defaults });
 
   const value = useMemo<Ctx>(() => {
     const { url: view, defaults: mine } = state;
@@ -137,6 +149,9 @@ export function FiltersProvider({
       reset: () => navigate({}),
       anyActive,
       canSaveDefaults,
+      views,
+      signedIn,
+      applyView: (viewParams) => navigate(viewToUrlParams(viewParams, mine, scope)),
       saveAsDefault: () => {
         // The page's pref filters become my defaults, so they leave the URL.
         const rest = Object.fromEntries(Object.entries(view).filter(([k]) => !(PREF_KEYS as readonly string[]).includes(k)));
@@ -147,7 +162,7 @@ export function FiltersProvider({
         }
       },
     };
-  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn]);
+  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, views]);
 
   return <FiltersCtx.Provider value={value}>{children}</FiltersCtx.Provider>;
 }

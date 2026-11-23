@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { db } from "@/db";
+import { SavedViewsSettings } from "@/components/account/saved-views-settings";
 import { SettingsForm, type SettingsValues } from "@/components/account/settings-form";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -11,6 +12,7 @@ import { getFilterOptions } from "@/lib/movies-query";
 import { ensureHandle, getPrivacy } from "@/lib/profile";
 import { BlockedUsers } from "@/components/social/blocked-users";
 import { listBlocked } from "@/lib/friends";
+import { listViews } from "@/lib/saved-views";
 import { getDefaults } from "@/lib/user-prefs";
 
 export const metadata: Metadata = { title: "Settings · Matinee" };
@@ -50,7 +52,8 @@ async function Form() {
     ...(await getPrivacy(db, user.id)),
   };
   const blocked = await listBlocked(db, user.id).catch(() => []);
+  const views = await listViews(db, user.id).catch(() => []);
   return (
-    <SettingsForm initial={initial} options={options} email={user.email} blocked={<BlockedUsers people={blocked} />} />
+    <SettingsForm initial={initial} options={options} email={user.email} extra={<SavedViewsSettings initial={views} />} blocked={<BlockedUsers people={blocked} />} />
   );
 }

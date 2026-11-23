@@ -1,0 +1,55 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { deleteViewAction, moveViewAction, renameViewAction, saveViewAction, updateViewAction, type ViewActionResult } from "@/app/view-actions";
+import type { SavedView } from "@/lib/saved-views";
+import type { Scope } from "@/lib/movie-filters";
+
+/**
+ * The signed-in user's saved views, kept in the browser and updated from what the server answers (the filter popover and
+ * Settings both use it). `initial` comes from the server and resets the list whenever a fresh render brings a new array.
+ * Every call resolves to the server's result so the caller can show its message.
+ */
+export function useSavedViews(initial: SavedView[]) {
+  const [state, setState] = useState({ base: initial, views: initial });
+  let views = state.views;
+  if (state.base !== initial) {
+    views = initial;
+    setState({ base: initial, views });
+  }
+  const [busy, setBusy] = useState(false);
+
+  const put = useCallback((view: SavedView) => setState((s) => ({ base: s.base, views: s.views.some((v) => v.id === view.id) ? s.views.map((v) => (v.id === view.id ? view : v)) : [...s.views, view] })), []);
+
+  const call = useCallback(async <T extends object>(fn: () => Promise<ViewActionResult<T>>, onOk: (r: { ok: true } & T) => void): Promise<ViewActionResult<T>> => {
+    setBusy(true);
+    try {
+      const r = await fn();
+      if (r.ok) onOk(r);
+      return r;
+    } catch {
+      return { ok: false, signedIn: true, code: "error", error: "Couldn’t save. Please try again." };
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  return {
+    views,
+    busy,
+    save: (scope: Scope, name: string, params: Record<string, string>, replace = false) => call(() => saveViewAction({ scope, name, params, replace }), (r) => put((r as unknown as { view: SavedView }).view)),
+    rename: (id: string, name: string) => call(() => renameViewAction({ id, name }), (r) => put((r as unknown as { view: SavedView }).view)),
+    update: (id: string, params: Record<string, string>) => call(() => updateViewAction({ id, params }), (r) => put((r as unknown as { view: SavedView }).view)),
+    remove: (id: string) => call(() => deleteViewAction({ id }), () => setState((s) => ({ base: s.base, views: s.views.filter((v) => v.id !== id) }))),
+    move: (id: string, direction: "up" | "down") =>
+      call(
+        () => moveViewAction({ id, direction }),
+        (r) => {
+          const next = (r as unknown as { views: SavedView[] }).views;
+          const scope = next[0]?.scope;
+          setState((s) => ({ base: s.base, views: [...s.views.filter((v) => v.scope !== scope), ...next].sort((a, b) => (a.scope === b.scope ? 0 : a.scope === "home" ? -1 : 1)) }));
+        },
+      ),
+  };
+}
+export type SavedViewsApi = ReturnType<typeof useSavedViews>;

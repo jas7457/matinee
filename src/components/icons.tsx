@@ -3,7 +3,7 @@
  * Never accent-colored, except inside the primary button (Play) and on filled badges (a check on a brand tile).
  * Size with `className` (size-4 …). Brand logos and the score glyphs (tomato, popcorn, IMDb) are not icons; they live elsewhere.
  */
-import { ArrowUpRight, Bell as LBell, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Eye as LEye, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Bell as LBell, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
 
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -23,6 +23,7 @@ export const Check = make(LCheck, { stroke: 2.5, color: null });
 /** A check next to text (the selected sort). */
 export const CheckMark = make(LCheck, { color: null });
 export const Plus = make(LPlus);
+export const Ellipsis = make(LEllipsis, { color: null });
 export const Search = make(LSearch);
 export const Close = make(LX, { color: null });
 export const Film = make(LFilm);

@@ -10,7 +10,7 @@ import { type ThresholdKey, useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { CheckRow, MinSlider, PopBody, PopHead, Segmented } from "./popover-parts";
 
-export type MenuName = "more" | "genre" | "language" | "scores" | "how" | "sort";
+export type MenuName = "more" | "genre" | "language" | "scores" | "how" | "sort" | "views";
 
 export function MoreServices() {
   const { options, csv, toggle, set } = useFilters();
