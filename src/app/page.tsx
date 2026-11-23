@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
@@ -8,6 +9,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { getFilterOptions, queryMovies } from "@/lib/movies-query";
+import { parsePrefs, PREFS_COOKIE } from "@/lib/prefs";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -28,21 +30,20 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   // Always render at request time: the DB is never touched while prerendering.
   await connection();
   const raw = await searchParams;
-  const filters = parseFilters(raw);
-  const [page, options] = await Promise.all([queryMovies(db, filters), getFilterOptions(db)]);
-
-  // String-only params for the endless-scroll server action; also the remount key.
-  const params: Record<string, string> = {};
+  // Saved prefs (my services, thresholds) fill in whatever the URL doesn't set.
+  const prefs = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
+  // String-only effective params: for filtering, the controls, the endless-scroll action and the remount key.
+  const params: Record<string, string> = { ...prefs };
   for (const [k, v] of Object.entries(raw)) {
     const s = Array.isArray(v) ? v[0] : v;
     if (s !== undefined) params[k] = s;
   }
+  const filters = parseFilters(params);
+  const [page, options] = await Promise.all([queryMovies(db, filters), getFilterOptions(db)]);
 
   return (
     <div className="space-y-8">
-      <Suspense>
-        <Controls options={options} />
-      </Suspense>
+      <Controls options={options} params={params} />
       <MovieList key={JSON.stringify(params)} initialItems={page.items} initialHasMore={page.hasMore} params={params} />
     </div>
   );

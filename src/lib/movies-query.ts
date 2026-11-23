@@ -218,12 +218,14 @@ export async function queryMovies(
 }
 
 export type FilterOptions = {
-  services: { key: string; name: string; logoPath: string | null; isFeatured: boolean }[];
+  /** Services with at least one listed movie: featured first, then by number of movies. */
+  services: { key: string; name: string; logoPath: string | null; isFeatured: boolean; movieCount: number }[];
   genres: { id: number; name: string }[];
 };
 
-/** All services (featured first) and genres, for the filter controls. */
+/** Services that have listed movies (featured first, then most movies) and genres, for the filter controls. */
 export async function getFilterOptions(db: AnyDb): Promise<FilterOptions> {
+  const movieCount = sql<number>`count(distinct ${movies.tmdbId})::int`;
   const [svc, gen] = await Promise.all([
     db
       .select({
@@ -231,9 +233,14 @@ export async function getFilterOptions(db: AnyDb): Promise<FilterOptions> {
         name: services.name,
         logoPath: services.logoPath,
         isFeatured: services.isFeatured,
+        movieCount,
       })
       .from(services)
-      .orderBy(desc(services.isFeatured), asc(services.sortOrder), asc(services.name)),
+      .innerJoin(providers, eq(providers.serviceKey, services.key))
+      .innerJoin(availability, eq(availability.providerId, providers.id))
+      .innerJoin(movies, and(eq(movies.tmdbId, availability.movieId), eq(movies.isListed, true)))
+      .groupBy(services.key, services.name, services.logoPath, services.isFeatured, services.sortOrder)
+      .orderBy(desc(services.isFeatured), asc(services.sortOrder), desc(movieCount), asc(services.name)),
     db.select({ id: genres.id, name: genres.name }).from(genres).orderBy(asc(genres.name)),
   ]);
   return { services: svc, genres: gen };

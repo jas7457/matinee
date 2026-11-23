@@ -1,27 +1,22 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { DEFAULT_THRESHOLDS, SORTS, WATCH_TYPES } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
+import { parsePrefs, PREF_KEYS, PREFS_COOKIE, writePrefs, type Prefs } from "@/lib/prefs";
 
-const LS_SERVICES = "wt:services";
-const LS_THRESHOLDS = "wt:thresholds";
-const THRESHOLD_KEYS = ["critics", "audience", "votes"] as const;
+type ThresholdKey = "critics" | "audience" | "votes";
 
-const DEFAULTS: Record<(typeof THRESHOLD_KEYS)[number], number> = {
+const DEFAULTS: Record<ThresholdKey, number> = {
   critics: DEFAULT_THRESHOLDS.minCritics,
   audience: DEFAULT_THRESHOLDS.minAudience,
   votes: DEFAULT_THRESHOLDS.minVotes,
 };
 
-function readStored(): { services?: string; thresholds: Partial<Record<string, string>> } {
-  try {
-    const t = JSON.parse(localStorage.getItem(LS_THRESHOLDS) ?? "{}");
-    return { services: localStorage.getItem(LS_SERVICES) ?? undefined, thresholds: t && typeof t === "object" ? t : {} };
-  } catch {
-    return { thresholds: {} };
-  }
+function readPrefs(): Prefs {
+  const m = document.cookie.match(new RegExp(`(?:^|; )${PREFS_COOKIE}=([^;]*)`));
+  return parsePrefs(m?.[1]);
 }
 
 const chip = (on: boolean) =>
@@ -69,62 +64,44 @@ const minOpts = (vals: number[], unit = "") => [
 ];
 const countOpts = (vals: number[]) => vals.map((v) => ({ value: String(v), label: new Intl.NumberFormat("en-US").format(v) }));
 
-export function Controls({ options }: { options: FilterOptions }) {
+/** `params` = the effective filters (URL params on top of saved prefs), computed on the server. */
+export function Controls({ options, params }: { options: FilterOptions; params: Record<string, string> }) {
   const router = useRouter();
   const pathname = usePathname();
-  const sp = useSearchParams();
+  const sp = new URLSearchParams(params);
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
+  const [allServices, setAllServices] = useState(false);
 
   const csv = (k: string) => (sp.get(k) ? sp.get(k)!.split(",").filter(Boolean) : []);
   const services = csv("services");
   const types = csv("types");
   const genres = csv("genres");
-  const th = (k: (typeof THRESHOLD_KEYS)[number]) => sp.get(k) ?? String(DEFAULTS[k]);
+  // Featured + the most common services + anything selected; the long tail behind "+ N more".
+  const TOP_SERVICES = 18;
+  const collapsed = options.services.filter((s, i) => s.isFeatured || i < TOP_SERVICES || services.includes(s.key));
+  const visibleServices = allServices ? options.services : collapsed;
+  const hiddenCount = options.services.length - collapsed.length;
+  const th = (k: ThresholdKey) => sp.get(k) ?? String(DEFAULTS[k]);
 
   function navigate(next: URLSearchParams) {
     const qs = next.toString();
     startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
   }
 
-  // Apply remembered "my services" and thresholds when the URL doesn't specify them.
-  const spKey = sp.toString();
-  useEffect(() => {
-    const stored = readStored();
-    const next = new URLSearchParams(spKey);
-    let changed = false;
-    if (!next.has("services") && stored.services) {
-      next.set("services", stored.services);
-      changed = true;
-    }
-    for (const k of THRESHOLD_KEYS) {
-      const v = stored.thresholds[k];
-      if (!next.has(k) && v && Number(v) !== DEFAULTS[k]) {
-        next.set(k, v);
-        changed = true;
-      }
-    }
-    if (changed) navigate(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spKey]);
-
   function set(key: string, value: string | null) {
     const next = new URLSearchParams(sp.toString());
     if (value === null || value === "") next.delete(key);
     else next.set(key, value);
 
-    // Remember services + thresholds in this browser.
-    try {
-      if (key === "services") {
-        if (value) localStorage.setItem(LS_SERVICES, value);
-        else localStorage.removeItem(LS_SERVICES);
-      } else if ((THRESHOLD_KEYS as readonly string[]).includes(key)) {
-        const t = readStored().thresholds;
-        if (value && Number(value) !== DEFAULTS[key as (typeof THRESHOLD_KEYS)[number]]) t[key] = value;
-        else delete t[key];
-        localStorage.setItem(LS_THRESHOLDS, JSON.stringify(t));
-      }
-    } catch {}
+    // Remember services + thresholds in this browser (cookie, so the server applies them next visit).
+    if ((PREF_KEYS as readonly string[]).includes(key)) {
+      const prefs = readPrefs();
+      const isDefault = key !== "services" && Number(value) === DEFAULTS[key as ThresholdKey];
+      if (value && !isDefault) prefs[key as keyof Prefs] = value;
+      else delete prefs[key as keyof Prefs];
+      writePrefs(prefs);
+    }
     navigate(next);
   }
 
@@ -132,10 +109,7 @@ export function Controls({ options }: { options: FilterOptions }) {
     set(key, (current.includes(v) ? current.filter((x) => x !== v) : [...current, v]).join(","));
 
   function reset() {
-    try {
-      localStorage.removeItem(LS_SERVICES);
-      localStorage.removeItem(LS_THRESHOLDS);
-    } catch {}
+    writePrefs({});
     navigate(new URLSearchParams());
   }
 
@@ -176,11 +150,16 @@ export function Controls({ options }: { options: FilterOptions }) {
             My services <span className="normal-case tracking-normal text-dim/70">· remembered in this browser</span>
           </h3>
           <div className="flex flex-wrap gap-1.5">
-            {options.services.map((s) => (
+            {visibleServices.map((s) => (
               <button key={s.key} onClick={() => toggle("services", services, s.key)} aria-pressed={services.includes(s.key)} className={chip(services.includes(s.key))}>
                 {s.name}
               </button>
             ))}
+            {hiddenCount > 0 && (
+              <button onClick={() => setAllServices((v) => !v)} className="rounded-full px-3 py-1 text-xs text-amber underline-offset-2 hover:underline">
+                {allServices ? "Fewer services" : `+ ${hiddenCount} more`}
+              </button>
+            )}
           </div>
         </div>
 

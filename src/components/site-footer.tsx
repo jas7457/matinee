@@ -4,7 +4,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 text-xs text-dim sm:flex-row sm:items-center sm:gap-8 sm:px-6">
         <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" className="shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/tmdb-logo.svg" alt="TMDB" width={95} height={40} className="h-8 w-auto" />
+          <img src="/tmdb-logo.svg" alt="TMDB" width={154} height={20} className="h-4 w-auto" />
         </a>
         <div className="space-y-1.5 leading-relaxed">
           <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
