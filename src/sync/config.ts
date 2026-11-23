@@ -1,7 +1,7 @@
 /** Everything tunable about the sync lives here. */
 export const SYNC_CONFIG = {
   /** A movie's earliest US release (theatrical/digital/physical) must be on or after this date. */
-  releaseCutoff: "2026-01-01",
+  releaseCutoff: "2025-01-01" as string,
 
   /** Buy-only offers within this many days of the US theatrical release are treated as pre-orders. */
   preorderWindowDays: 30,

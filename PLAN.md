@@ -6,7 +6,7 @@ It starts with a "Home" page; a "Theaters" page comes later.
 ## Goals (Home page)
 
 - Only movies available **right now** in the US: streaming, free, rent or buy. Nothing upcoming, nothing only in theaters.
-- Only **new** movies: released in the US on or after **Jan 1, 2026**. A 2011 movie that was just added to Netflix never shows up.
+- Only **new** movies: released in the US on or after **Jan 1, 2025** (was 2026; widened Nov 2026). A 2011 movie that was just added to Netflix never shows up.
 - **Sort by**: Newest (home release date, the default), Theatrical date, Tomatometer, Popcornmeter, IMDb rating, Title A–Z. Endless scroll.
 - Shows both **US theatrical date** and **home release date**.
 - Filters: **services** (Netflix, Max, …), **how you watch** (subscription / free / rent / buy), **genres**, **min Tomatometer**, **min Popcornmeter**, **min IMDb**.
@@ -63,7 +63,7 @@ Festival premieres are ignored because we only use US dates.
 ## Which movies get in (the junk filter, adjustable)
 
 A movie is listed when **all** of these are true:
-- It has a US theatrical, digital or physical release on or after 2026-01-01.
+- Its first US release (theatrical, digital or physical) is on or after the cutoff in `src/sync/config.ts` (2025-01-01).
 - It's available on at least one US service today.
 - It isn't marked adult, and its runtime is ≥ 60 min.
 - It has at least a minimum number of votes (start: TMDB ≥ 10 votes **or** IMDb ≥ 500 votes; adjust once we see the list).

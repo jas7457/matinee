@@ -9,7 +9,7 @@ export function SiteHeader() {
             <em className="text-amber">Matinee</em>
           </span>
           <span className="mt-1 hidden font-mono text-[10px] uppercase tracking-[0.25em] text-dim sm:block">
-            New 2026 movies · available now in the US
+            New movies · available now in the US
           </span>
         </Link>
         <nav aria-label="Primary" className="flex gap-0 whitespace-nowrap font-mono text-[10px] uppercase tracking-wider sm:gap-1 sm:text-xs sm:tracking-widest">

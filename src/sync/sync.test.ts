@@ -1,3 +1,4 @@
+import { SYNC_CONFIG } from "./config";
 import { describe, expect, it } from "vitest";
 import mdbItem from "../lib/__fixtures__/mdblist-item.json";
 import tmdbMovie from "../lib/__fixtures__/tmdb-movie.json";
@@ -98,30 +99,32 @@ describe("pre-orders", () => {
 });
 
 describe("junk filter", () => {
+  // Fixed cutoff so these tests don't depend on the configured one.
+  const CFG = { ...SYNC_CONFIG, releaseCutoff: "2026-01-01" };
   const ok: ListingInput = {
     adult: false, runtime: 95, isAvailable: true, usTheatricalDate: "2026-02-06", usDigitalDate: null,
     usPhysicalDate: null, tmdbVoteCount: 50, imdbVotes: null,
   };
-  it("lists a normal movie", () => expect(isListed(ok)).toBe(true));
+  it("lists a normal movie", () => expect(isListed(ok, CFG)).toBe(true));
   it("rejects old releases, unavailable, adult, short", () => {
-    expect(isListed({ ...ok, usTheatricalDate: "2025-12-31" })).toBe(false);
-    expect(isListed({ ...ok, isAvailable: false })).toBe(false);
-    expect(isListed({ ...ok, adult: true })).toBe(false);
-    expect(isListed({ ...ok, runtime: 45 })).toBe(false);
+    expect(isListed({ ...ok, usTheatricalDate: "2025-12-31" }, CFG)).toBe(false);
+    expect(isListed({ ...ok, isAvailable: false }, CFG)).toBe(false);
+    expect(isListed({ ...ok, adult: true }, CFG)).toBe(false);
+    expect(isListed({ ...ok, runtime: 45 }, CFG)).toBe(false);
   });
   it("uses the FIRST US release of any type", () => {
     // digital-only (streaming original) in 2026 counts
-    expect(isListed({ ...ok, usTheatricalDate: null, usDigitalDate: "2026-01-10" })).toBe(true);
+    expect(isListed({ ...ok, usTheatricalDate: null, usDigitalDate: "2026-01-10" }, CFG)).toBe(true);
     // 2025 theatrical film that hit digital in 2026 is not new
-    expect(isListed({ ...ok, usTheatricalDate: "2025-06-01", usDigitalDate: "2026-01-10" })).toBe(false);
+    expect(isListed({ ...ok, usTheatricalDate: "2025-06-01", usDigitalDate: "2026-01-10" }, CFG)).toBe(false);
     // old film with a new 2026 Blu-ray is not new
-    expect(isListed({ ...ok, usTheatricalDate: "2014-05-01", usPhysicalDate: "2026-03-01" })).toBe(false);
+    expect(isListed({ ...ok, usTheatricalDate: "2014-05-01", usPhysicalDate: "2026-03-01" }, CFG)).toBe(false);
   });
-  it("unknown runtime is allowed", () => expect(isListed({ ...ok, runtime: null })).toBe(true));
+  it("unknown runtime is allowed", () => expect(isListed({ ...ok, runtime: null }, CFG)).toBe(true));
   it("needs TMDB votes >= 10 or IMDb votes >= 500", () => {
-    expect(isListed({ ...ok, tmdbVoteCount: 9 })).toBe(false);
-    expect(isListed({ ...ok, tmdbVoteCount: 9, imdbVotes: 500 })).toBe(true);
-    expect(isListed({ ...ok, tmdbVoteCount: 10 })).toBe(true);
+    expect(isListed({ ...ok, tmdbVoteCount: 9 }, CFG)).toBe(false);
+    expect(isListed({ ...ok, tmdbVoteCount: 9, imdbVotes: 500 }, CFG)).toBe(true);
+    expect(isListed({ ...ok, tmdbVoteCount: 10 }, CFG)).toBe(true);
   });
 });
 
