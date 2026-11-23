@@ -81,6 +81,15 @@ describe("queryMovies", () => {
     expect(await ids({ minImdb: 6 })).toEqual([13, 10]);
   });
 
+  it("counts a score exactly at its threshold, and IMDb below-threshold is excluded", async () => {
+    expect(await ids({ minRt: 90, minCritics: 100 })).toEqual([10]);
+    expect(await ids({ minRt: 90, minCritics: 101 })).toEqual([]);
+    expect(await ids({ minPop: 85, minAudience: 2000 })).toEqual([10]);
+    expect(await ids({ minPop: 85, minAudience: 2001 })).toEqual([]);
+    expect(await ids({ minImdb: 9 })).toEqual([]); // 11's 9.5 has only 10 votes
+    expect(await ids({ minImdb: 9, minVotes: 10 })).toEqual([11]);
+  });
+
   it("filters by service (merging provider variants)", async () => {
     expect(await ids({ services: ["netflix"] })).toEqual([13, 10, 15]);
     expect(await ids({ services: ["netflix", "tubi"] })).toEqual([11, 13, 10, 15]);
