@@ -1,0 +1,132 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import * as s from "@/db/schema";
+import { queryMovies } from "./movies-query";
+import { DEFAULT_FILTERS, parseFilters, type MovieFilters } from "./movie-filters";
+
+const db = drizzle("memory://", { schema: s });
+const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, ...o });
+const ids = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { limit: 100 })).items.map((m) => m.tmdbId);
+
+type R = Partial<typeof s.ratings.$inferInsert>;
+async function movie(
+  id: number,
+  o: { title?: string; home?: string | null; theatrical?: string | null; listed?: boolean; genres?: number[]; offers?: [number, s.AvailabilityType][]; ratings?: R },
+) {
+  const title = o.title ?? `Movie ${id}`;
+  await db.insert(s.movies).values({
+    tmdbId: id, title, sortTitle: title.toLowerCase().replace(/^(the|a|an) /, ""),
+    homeReleaseDate: o.home === undefined ? "2026-03-01" : o.home,
+    usTheatricalDate: o.theatrical ?? null, isListed: o.listed ?? true, isAvailable: true,
+  });
+  if (o.ratings) await db.insert(s.ratings).values({ movieId: id, ...o.ratings });
+  for (const g of o.genres ?? []) await db.insert(s.movieGenres).values({ movieId: id, genreId: g });
+  for (const [p, t] of o.offers ?? []) await db.insert(s.availability).values({ movieId: id, providerId: p, type: t });
+}
+
+beforeAll(async () => {
+  await migrate(db as never, { migrationsFolder: "./drizzle" });
+  await db.insert(s.genres).values([{ id: 1, name: "Horror" }, { id: 2, name: "Comedy" }, { id: 3, name: "Drama" }]);
+  await db.insert(s.services).values([{ key: "netflix", name: "Netflix" }, { key: "tubi", name: "Tubi" }, { key: "amazon", name: "Amazon" }]);
+  await db.insert(s.providers).values([
+    { id: 1, name: "Netflix", serviceKey: "netflix" },
+    { id: 2, name: "Netflix Standard with Ads", serviceKey: "netflix" },
+    { id: 3, name: "Tubi", serviceKey: "tubi" },
+    { id: 4, name: "Amazon", serviceKey: "amazon" },
+  ]);
+  // 10: great, well-reviewed, Netflix sub, horror
+  await movie(10, { title: "The Zebra", home: "2026-03-10", theatrical: "2026-01-10", genres: [1], offers: [[1, "flatrate"]], ratings: { rtCritic: 90, rtCriticCount: 100, rtAudience: 85, rtAudienceCount: 2000, imdbRating: 8.1, imdbVotes: 50000 } });
+  // 11: 100% from 2 reviews (below threshold), Tubi free, comedy
+  await movie(11, { title: "Apple", home: "2026-03-20", theatrical: "2026-02-01", genres: [2], offers: [[3, "ads"]], ratings: { rtCritic: 100, rtCriticCount: 2, imdbRating: 9.5, imdbVotes: 10 } });
+  // 12: no ratings row; rent on Amazon + buy, horror + comedy
+  await movie(12, { title: "A Banana", home: "2026-03-15", theatrical: "2026-03-01", genres: [1, 2], offers: [[4, "rent"], [4, "buy"]] });
+  // 13: mid scores, Netflix ads-tier provider
+  await movie(13, { title: "Cherry", home: "2026-03-10", theatrical: "2026-01-10", genres: [3], offers: [[2, "flatrate"]], ratings: { rtCritic: 60, rtCriticCount: 40, rtAudience: 70, rtAudienceCount: 800, imdbRating: 6.5, imdbVotes: 3000 } });
+  // 14: not listed
+  await movie(14, { listed: false, offers: [[1, "flatrate"]], ratings: { rtCritic: 99, rtCriticCount: 300 } });
+  // 15: no home date
+  await movie(15, { title: "Date", home: null, offers: [[1, "flatrate"]] });
+});
+
+describe("queryMovies", () => {
+  it("lists only listed movies, newest first with tmdbId tiebreak", async () => {
+    // 11 (03-20), 12 (03-15), then 13/10 tie on 03-10 → higher id first, null home last
+    expect(await ids()).toEqual([11, 12, 13, 10, 15]);
+  });
+
+  it("sorts by theatrical date desc, nulls last", async () => {
+    expect(await ids({ sort: "theatrical" })).toEqual([12, 11, 13, 10, 15]);
+  });
+
+  it("sorts A–Z ignoring leading articles", async () => {
+    expect(await ids({ sort: "title" })).toEqual([11, 12, 13, 15, 10]); // Apple, Banana, Cherry, Date, Zebra
+  });
+
+  it("treats below-threshold scores as no score when sorting", async () => {
+    // Movie 11's 100% (2 reviews) must not top the list.
+    expect(await ids({ sort: "tomatometer" })).toEqual([10, 13, 11, 12, 15]);
+    expect(await ids({ sort: "imdb" })).toEqual([10, 13, 11, 12, 15]);
+    expect(await ids({ sort: "popcornmeter" })).toEqual([10, 13, 11, 12, 15]);
+  });
+
+  it("honours configurable thresholds", async () => {
+    expect((await ids({ sort: "tomatometer", minCritics: 1 }))[0]).toBe(11);
+  });
+
+  it("filters by min score using only above-threshold scores", async () => {
+    expect(await ids({ minRt: 80 })).toEqual([10]);
+    expect(await ids({ minRt: 80, minCritics: 0 })).toEqual([11, 10]);
+    expect(await ids({ minPop: 75 })).toEqual([10]);
+    expect(await ids({ minImdb: 6 })).toEqual([13, 10]);
+  });
+
+  it("filters by service (merging provider variants)", async () => {
+    expect(await ids({ services: ["netflix"] })).toEqual([13, 10, 15]);
+    expect(await ids({ services: ["netflix", "tubi"] })).toEqual([11, 13, 10, 15]);
+  });
+
+  it("filters by availability type", async () => {
+    expect(await ids({ types: ["subscription"] })).toEqual([13, 10, 15]);
+    expect(await ids({ types: ["free"] })).toEqual([11]);
+    expect(await ids({ types: ["rent"] })).toEqual([12]);
+    expect(await ids({ types: ["buy", "free"] })).toEqual([11, 12]);
+  });
+
+  it("matches services and types on the same offer", async () => {
+    expect(await ids({ services: ["amazon"], types: ["subscription"] })).toEqual([]);
+    expect(await ids({ services: ["amazon"], types: ["rent"] })).toEqual([12]);
+  });
+
+  it("matches ANY selected genre", async () => {
+    expect(await ids({ genres: [1] })).toEqual([12, 10]);
+    expect(await ids({ genres: [1, 3] })).toEqual([12, 13, 10]);
+  });
+
+  it("returns card data: scores, faded flag, genres, grouped services", async () => {
+    const { items } = await queryMovies(db, f({ genres: [1] }), { limit: 100 });
+    const banana = items.find((m) => m.tmdbId === 12)!;
+    expect(banana.genres).toEqual(["Comedy", "Horror"]);
+    expect(banana.tomatometer).toEqual({ value: null, count: null, faded: false });
+    expect(banana.where).toEqual([{ type: "rent", services: [{ key: "amazon", name: "Amazon", logoPath: null }] }, { type: "buy", services: [{ key: "amazon", name: "Amazon", logoPath: null }] }]);
+    const { items: all } = await queryMovies(db, f(), { limit: 100 });
+    expect(all.find((m) => m.tmdbId === 11)!.tomatometer).toEqual({ value: 100, count: 2, faded: true });
+    expect(all.find((m) => m.tmdbId === 10)!.tomatometer.faded).toBe(false);
+  });
+
+  it("paginates with offset without gaps or repeats", async () => {
+    const p1 = await queryMovies(db, f(), { limit: 2, offset: 0 });
+    const p2 = await queryMovies(db, f(), { limit: 2, offset: 2 });
+    const p3 = await queryMovies(db, f(), { limit: 2, offset: 4 });
+    expect(p1.hasMore).toBe(true);
+    expect(p3.hasMore).toBe(false);
+    expect([...p1.items, ...p2.items, ...p3.items].map((m) => m.tmdbId)).toEqual([11, 12, 13, 10, 15]);
+  });
+});
+
+describe("parseFilters", () => {
+  it("parses and sanitises", () => {
+    const p = parseFilters({ services: "netflix,hulu", types: "free,bogus", genres: "1,x,2", rt: "70", sort: "nope", critics: "5" });
+    expect(p).toMatchObject({ services: ["netflix", "hulu"], types: ["free"], genres: [1, 2], minRt: 70, sort: "newest", minCritics: 5, minAudience: 500, minVotes: 1000 });
+  });
+});

@@ -1,0 +1,240 @@
+import "server-only";
+import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, sql, type SQL } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import type { ExtractTablesWithRelations } from "drizzle-orm";
+import * as schema from "@/db/schema";
+import type { MovieFilters } from "./movie-filters";
+
+const { movies, ratings, availability, providers, services, genres, movieGenres } = schema;
+
+type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema, ExtractTablesWithRelations<typeof schema>>;
+
+export const PAGE_SIZE = 24;
+
+export type ScoreView = {
+  value: number | null;
+  count: number | null;
+  /** Has a score, but its count is under the threshold: show faded, treat as no score. */
+  faded: boolean;
+};
+
+export type WhereGroup = {
+  type: "stream" | "free" | "rent" | "buy";
+  services: { key: string; name: string; logoPath: string | null }[];
+};
+
+export type MovieItem = {
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+  runtime: number | null;
+  usTheatricalDate: string | null;
+  homeReleaseDate: string | null;
+  genres: string[];
+  tomatometer: ScoreView;
+  popcornmeter: ScoreView;
+  imdb: ScoreView;
+  where: WhereGroup[];
+};
+
+export type MoviePage = { items: MovieItem[]; hasMore: boolean };
+
+/** Score only counts when its review count reaches the threshold. */
+function effective(score: AnyColumn, count: AnyColumn, min: number) {
+  return sql<number | null>`case when coalesce(${count}, 0) >= ${min} then ${score} end`;
+}
+
+function scoreView(value: number | null, count: number | null, min: number): ScoreView {
+  if (value === null || value === undefined) return { value: null, count: count ?? null, faded: false };
+  return { value, count: count ?? null, faded: (count ?? 0) < min };
+}
+
+export async function queryMovies(
+  db: AnyDb,
+  f: MovieFilters,
+  opts: { offset?: number; limit?: number } = {},
+): Promise<MoviePage> {
+  const limit = Math.min(Math.max(opts.limit ?? PAGE_SIZE, 1), 100);
+  const offset = Math.max(opts.offset ?? 0, 0);
+
+  const critic = effective(ratings.rtCritic, ratings.rtCriticCount, f.minCritics);
+  const audience = effective(ratings.rtAudience, ratings.rtAudienceCount, f.minAudience);
+  const imdb = effective(ratings.imdbRating, ratings.imdbVotes, f.minVotes);
+
+  const conds: (SQL | undefined)[] = [eq(movies.isListed, true)];
+
+  // Availability: services and "how you watch" must match the same offer.
+  const dbTypes = new Set<string>();
+  for (const t of f.types) {
+    if (t === "subscription") dbTypes.add("flatrate");
+    else if (t === "free") {
+      dbTypes.add("free");
+      dbTypes.add("ads");
+    } else dbTypes.add(t);
+  }
+  if (f.services.length || dbTypes.size) {
+    conds.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(availability)
+          .innerJoin(providers, eq(providers.id, availability.providerId))
+          .where(
+            and(
+              eq(availability.movieId, movies.tmdbId),
+              f.services.length ? inArray(providers.serviceKey, f.services) : undefined,
+              dbTypes.size ? inArray(availability.type, [...dbTypes] as never[]) : undefined,
+            ),
+          ),
+      ),
+    );
+  }
+  if (f.genres.length) {
+    conds.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(movieGenres)
+          .where(and(eq(movieGenres.movieId, movies.tmdbId), inArray(movieGenres.genreId, f.genres))),
+      ),
+    );
+  }
+  if (f.minRt !== null) conds.push(gte(critic, f.minRt));
+  if (f.minPop !== null) conds.push(gte(audience, f.minPop));
+  if (f.minImdb !== null) conds.push(gte(imdb, f.minImdb));
+
+  const byNewest = sql`${movies.homeReleaseDate} desc nulls last`;
+  const tie = desc(movies.tmdbId);
+  const orderBy: SQL[] = (() => {
+    switch (f.sort) {
+      case "theatrical":
+        return [sql`${movies.usTheatricalDate} desc nulls last`, byNewest, tie];
+      case "tomatometer":
+        return [sql`${critic} desc nulls last`, byNewest, tie];
+      case "popcornmeter":
+        return [sql`${audience} desc nulls last`, byNewest, tie];
+      case "imdb":
+        return [sql`${imdb} desc nulls last`, byNewest, tie];
+      case "title":
+        return [asc(movies.sortTitle), asc(movies.tmdbId)];
+      default:
+        return [byNewest, tie];
+    }
+  })();
+
+  const rows = await db
+    .select({
+      tmdbId: movies.tmdbId,
+      title: movies.title,
+      posterPath: movies.posterPath,
+      runtime: movies.runtime,
+      usTheatricalDate: movies.usTheatricalDate,
+      homeReleaseDate: movies.homeReleaseDate,
+      rtCritic: ratings.rtCritic,
+      rtCriticCount: ratings.rtCriticCount,
+      rtAudience: ratings.rtAudience,
+      rtAudienceCount: ratings.rtAudienceCount,
+      imdbRating: ratings.imdbRating,
+      imdbVotes: ratings.imdbVotes,
+    })
+    .from(movies)
+    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    .where(and(...conds))
+    .orderBy(...orderBy)
+    .limit(limit + 1)
+    .offset(offset);
+
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  if (!page.length) return { items: [], hasMore: false };
+  const ids = page.map((r) => r.tmdbId);
+
+  const [genreRows, offerRows] = await Promise.all([
+    db
+      .select({ movieId: movieGenres.movieId, name: genres.name })
+      .from(movieGenres)
+      .innerJoin(genres, eq(genres.id, movieGenres.genreId))
+      .where(inArray(movieGenres.movieId, ids))
+      .orderBy(asc(genres.name)),
+    db
+      .select({
+        movieId: availability.movieId,
+        type: availability.type,
+        providerId: providers.id,
+        providerName: providers.name,
+        providerLogo: providers.logoPath,
+        serviceKey: services.key,
+        serviceName: services.name,
+        serviceLogo: services.logoPath,
+        sortOrder: services.sortOrder,
+      })
+      .from(availability)
+      .innerJoin(providers, eq(providers.id, availability.providerId))
+      .leftJoin(services, eq(services.key, providers.serviceKey))
+      .where(inArray(availability.movieId, ids)),
+  ]);
+
+  const genresBy = new Map<number, string[]>();
+  for (const g of genreRows) (genresBy.get(g.movieId) ?? genresBy.set(g.movieId, []).get(g.movieId)!).push(g.name);
+
+  const groupOf = (t: string): WhereGroup["type"] =>
+    t === "flatrate" ? "stream" : t === "free" || t === "ads" ? "free" : (t as "rent" | "buy");
+  const order: WhereGroup["type"][] = ["stream", "free", "rent", "buy"];
+
+  const offersBy = new Map<number, Map<WhereGroup["type"], Map<string, WhereGroup["services"][number] & { o: number }>>>();
+  for (const o of offerRows) {
+    const m = offersBy.get(o.movieId) ?? offersBy.set(o.movieId, new Map()).get(o.movieId)!;
+    const g = m.get(groupOf(o.type)) ?? m.set(groupOf(o.type), new Map()).get(groupOf(o.type))!;
+    const key = o.serviceKey ?? `p${o.providerId}`;
+    if (!g.has(key))
+      g.set(key, {
+        key,
+        name: o.serviceName ?? o.providerName,
+        logoPath: o.serviceLogo ?? o.providerLogo,
+        o: o.sortOrder ?? 1000,
+      });
+  }
+
+  const items: MovieItem[] = page.map((r) => ({
+    tmdbId: r.tmdbId,
+    title: r.title,
+    posterPath: r.posterPath,
+    runtime: r.runtime,
+    usTheatricalDate: r.usTheatricalDate,
+    homeReleaseDate: r.homeReleaseDate,
+    genres: genresBy.get(r.tmdbId) ?? [],
+    tomatometer: scoreView(r.rtCritic, r.rtCriticCount, f.minCritics),
+    popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, f.minAudience),
+    imdb: scoreView(r.imdbRating, r.imdbVotes, f.minVotes),
+    where: order.flatMap((type) => {
+      const g = offersBy.get(r.tmdbId)?.get(type);
+      if (!g) return [];
+      const list = [...g.values()].sort((a, b) => a.o - b.o || a.name.localeCompare(b.name));
+      return [{ type, services: list.map(({ key, name, logoPath }) => ({ key, name, logoPath })) }];
+    }),
+  }));
+
+  return { items, hasMore };
+}
+
+export type FilterOptions = {
+  services: { key: string; name: string; logoPath: string | null; isFeatured: boolean }[];
+  genres: { id: number; name: string }[];
+};
+
+/** Services that have at least one provider, and all genres, for the filter controls. */
+export async function getFilterOptions(db: AnyDb): Promise<FilterOptions> {
+  const [svc, gen] = await Promise.all([
+    db
+      .select({
+        key: services.key,
+        name: services.name,
+        logoPath: services.logoPath,
+        isFeatured: services.isFeatured,
+      })
+      .from(services)
+      .orderBy(desc(services.isFeatured), asc(services.sortOrder), asc(services.name)),
+    db.select({ id: genres.id, name: genres.name }).from(genres).orderBy(asc(genres.name)),
+  ]);
+  return { services: svc, genres: gen };
+}
