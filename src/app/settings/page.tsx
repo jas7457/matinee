@@ -20,10 +20,13 @@ export default function SettingsPage() {
     <>
       <SiteHeader />
       <main className="wrap flex-1 pb-4">
-        <h1 className="mb-1 mt-4 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:mt-6 min-[701px]:text-[30px]">Settings</h1>
-        <Suspense fallback={<div className="skeleton mt-8 h-64 max-w-[640px] rounded-2xl" />}>
-          <Form />
-        </Suspense>
+        {/* One centred column: titles on the left, controls on the right from 901px up; stacked below. */}
+        <div className="mx-auto w-full max-w-[1040px]">
+          <h1 className="mb-6 mt-4 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:mt-6 min-[701px]:text-[30px]">Settings</h1>
+          <Suspense fallback={<div className="skeleton h-64 rounded-2xl" />}>
+            <Form />
+          </Suspense>
+        </div>
       </main>
       <SiteFooter />
     </>
@@ -48,8 +51,6 @@ async function Form() {
   };
   const blocked = await listBlocked(db, user.id).catch(() => []);
   return (
-    <div className="max-w-[860px]">
-      <SettingsForm initial={initial} options={options} email={user.email} blocked={<BlockedUsers people={blocked} />} />
-    </div>
+    <SettingsForm initial={initial} options={options} email={user.email} blocked={<BlockedUsers people={blocked} />} />
   );
 }
