@@ -6,7 +6,7 @@ import { fmtDate, fmtRuntime } from "@/lib/format";
 import type { MovieItem } from "@/lib/movies-query";
 import { ChevronLeft, ChevronRight } from "./icons";
 import { ServiceLogos } from "./movie-card";
-import { SaveCardButton } from "./saved-provider";
+import { CardShelfButton } from "./shelf-menu";
 import { PosterScores } from "./scores";
 import { TrailerPlay } from "./trailer-play";
 
@@ -46,7 +46,7 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
       </div>
       {/* Centered on the backdrop (16:9, so half its height is 28.125% of the card's width). */}
       <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="rc" size="lg" className="top-[28.125cqw]" />
-      <SaveCardButton tmdbId={movie.tmdbId} title={movie.title} group="rc" className="right-3 top-3" />
+      <CardShelfButton tmdbId={movie.tmdbId} title={movie.title} group="rc" className="right-3 top-3" />
       <span
         title={`At home ${fmtDate(movie.homeReleaseDate)}`}
         className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center rounded-lg bg-[rgb(10_12_24/0.45)] px-2.5 text-[13px] font-semibold text-white backdrop-blur-[14px] backdrop-saturate-[1.4]"

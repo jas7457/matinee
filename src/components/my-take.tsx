@@ -1,0 +1,141 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { fmtShort } from "@/lib/format";
+import { LIMITS, fmtStars } from "@/lib/limits";
+import { StarInput } from "./star-rating";
+import { type ReviewVisibility, useTitles } from "./titles-provider";
+
+const VIS_LABEL: Record<ReviewVisibility, string> = { friends: "Friends", private: "Only me", public: "Everyone" };
+const day = (iso: string | null | undefined) => (iso ? fmtShort(iso.slice(0, 10)) : "");
+
+/**
+ * "Your rating" (quarter stars) and "Your review" on the movie page. Always shown: signed out, using it sends you to sign-in
+ * and back. The review is plain text, shown with `white-space: pre-wrap` through React's normal escaping (never as HTML).
+ */
+export function MyTake({ tmdbId }: { tmdbId: number }) {
+  const t = useTitles();
+  const cur = t?.get(tmdbId);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const [vis, setVis] = useState<ReviewVisibility>("friends");
+  const [saving, setSaving] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+
+  const startEdit = () => {
+    if (!t) return;
+    if (!t.signedIn) return t.signInFor(`review.0.${tmdbId}`);
+    setText(cur?.review ?? "");
+    setVis(cur?.reviewVisibility ?? "friends");
+    setEditing(true);
+  };
+  // Back from sign-in after clicking "Write a review".
+  const requested = t?.openReviewFor === tmdbId;
+  const [opened, setOpened] = useState(false);
+  if (requested && !opened) {
+    setOpened(true);
+    setText("");
+    setEditing(true);
+  }
+  useEffect(() => {
+    if (editing) area.current?.focus();
+  }, [editing]);
+
+  if (!t) return null;
+  const rating = cur?.rating ?? null;
+  const review = cur?.review ?? null;
+
+  return (
+    <section aria-label="Your rating and review" className="max-w-[640px]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="text-[15px] font-semibold text-[var(--heading)]">Your rating</h2>
+        <StarInput value={rating} onChange={(q) => t.rate(tmdbId, q)} size={28} />
+        <span className="num min-w-[3ch] text-[17px] font-semibold tabular-nums">{rating ? fmtStars(rating) : ""}</span>
+        {rating !== null && (
+          <button type="button" onClick={() => t.rate(tmdbId, null)} className="text-[13px] text-fg-3 underline decoration-line-3 underline-offset-[3px] hover:text-fg">
+            Clear
+          </button>
+        )}
+      </div>
+      {!cur && <p className="mt-1.5 text-[13px] text-fg-3">Rating a movie adds it to Watched.</p>}
+
+      <div className="mt-5">
+        {editing ? (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              const ok = await t.review(tmdbId, text, vis);
+              setSaving(false);
+              if (ok) setEditing(false);
+            }}
+          >
+            <label className="mb-2 block text-[15px] font-semibold text-[var(--heading)]" htmlFor={`review-${tmdbId}`}>
+              Your review
+            </label>
+            <textarea
+              id={`review-${tmdbId}`}
+              ref={area}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={LIMITS.review}
+              rows={6}
+              placeholder="What did you think? Plain text only."
+              className="w-full resize-y rounded-2xl border border-line-2 bg-bg/80 px-4 py-3 text-[15px] leading-relaxed text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
+            />
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button type="submit" disabled={saving || !text.trim()} className="btn btn-primary h-10 px-5 text-sm disabled:opacity-50">
+                {saving ? "Saving…" : "Save review"}
+              </button>
+              <button type="button" onClick={() => setEditing(false)} className="btn btn-text h-10 text-sm">
+                Cancel
+              </button>
+              <label className="ml-auto flex items-center gap-2 text-[13px] text-fg-3">
+                Who can read it
+                <select value={vis} onChange={(e) => setVis(e.target.value as ReviewVisibility)} className="h-8 rounded-lg border border-line-2 bg-s1 px-2 text-[13px] text-fg">
+                  {(Object.keys(VIS_LABEL) as ReviewVisibility[]).map((v) => (
+                    <option key={v} value={v}>
+                      {VIS_LABEL[v]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="num text-[12px] text-fg-3">
+                {text.length}/{LIMITS.review}
+              </span>
+            </div>
+          </form>
+        ) : review ? (
+          <div>
+            <h2 className="mb-2 text-[15px] font-semibold text-[var(--heading)]">Your review</h2>
+            {/* Text only: React escapes it; line breaks come from CSS. */}
+            <p className="whitespace-pre-wrap break-words text-[16px] leading-[1.6] text-fg/90">{review}</p>
+            <p className="mt-2.5 flex flex-wrap items-center gap-x-3 text-[13px] text-fg-3">
+              <span>
+                {day(cur?.reviewCreatedAt)}
+                {cur?.reviewUpdatedAt && cur.reviewUpdatedAt !== cur.reviewCreatedAt && day(cur.reviewUpdatedAt) !== day(cur.reviewCreatedAt) ? ` · edited ${day(cur.reviewUpdatedAt)}` : ""}
+                {` · ${VIS_LABEL[cur?.reviewVisibility ?? "friends"]} can read it`}
+              </span>
+              <button type="button" onClick={startEdit} className="underline decoration-line-3 underline-offset-[3px] hover:text-fg">
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm("Delete your review?")) void t.review(tmdbId, "", "friends");
+                }}
+                className="underline decoration-line-3 underline-offset-[3px] hover:text-fg"
+              >
+                Delete
+              </button>
+            </p>
+          </div>
+        ) : (
+          <button type="button" onClick={startEdit} className="btn btn-text -ml-1 h-9 text-[15px]">
+            Write a review
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

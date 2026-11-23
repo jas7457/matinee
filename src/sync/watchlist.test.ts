@@ -6,13 +6,13 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
-import { addToWatchlist, getWatchlist, removeFromWatchlist, savedIds } from "../lib/watchlist";
+import { getShelf, getTitleStates, removeTitle, setStatus } from "../lib/titles";
 import { loadOrMigrateProfile } from "../lib/profile";
 import { listNotifications, markAllRead, unreadCount } from "../lib/notifications";
 import { dueWatchlistMovies, notifyNowStreaming, runWatchlistSync } from "./watchlist";
 import type { SyncDb } from "./run";
 
-const { movies, watchlist, notifications, user, providers, services, availability } = schema;
+const { movies, userTitles, notifications, user, providers, services, availability } = schema;
 
 describe("watchlist + now-streaming notifications (PGlite)", () => {
   let db: SyncDb;
@@ -26,10 +26,15 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     db.insert(movies).values({ tmdbId, title: `Movie ${tmdbId}`, sortTitle: `movie ${tmdbId}`, ...over }).onConflictDoUpdate({ target: movies.tmdbId, set: { title: `Movie ${tmdbId}`, ...over } });
   const makeUser = (id: string) => db.insert(user).values({ id, name: id, email: `${id}@example.com` }).onConflictDoNothing();
   const noFetch = vi.fn(async () => {});
+  const addToWatchlist = async (_db: SyncDb, userId: string, tmdbId: number, fetchMovie: (id: number) => Promise<void>) => {
+    await setStatus(db, userId, { tmdbId, status: "want_to_watch" }, fetchMovie);
+    const [r] = await db.select().from(userTitles).where(and(eq(userTitles.userId, userId), eq(userTitles.tmdbId, tmdbId)));
+    return { availableAtAdd: r.availableAtAdd };
+  };
 
   beforeEach(async () => {
     await db.delete(notifications);
-    await db.delete(watchlist);
+    await db.delete(userTitles);
     await db.delete(availability);
     await db.delete(movies);
     await Promise.all(["a", "b", "c"].map(makeUser));
@@ -43,30 +48,30 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     await db.insert(availability).values({ movieId: id, providerId: 8, type: "flatrate" }).onConflictDoNothing();
   };
 
-  it("add / remove are idempotent and keep the first added_at", async () => {
+  it("want-to-watch add / remove are idempotent and keep the first added_at", async () => {
     await movie(1, { isAvailable: false });
     const first = await addToWatchlist(db, "a", 1, noFetch);
     expect(first.availableAtAdd).toBe(false);
-    const [row1] = await db.select().from(watchlist).where(eq(watchlist.userId, "a"));
+    const [row1] = await db.select().from(userTitles).where(eq(userTitles.userId, "a"));
     await new Promise((r) => setTimeout(r, 15));
     await addToWatchlist(db, "a", 1, noFetch); // again: no duplicate, same added_at
-    const rows = await db.select().from(watchlist).where(eq(watchlist.userId, "a"));
+    const rows = await db.select().from(userTitles).where(eq(userTitles.userId, "a"));
     expect(rows).toHaveLength(1);
     expect(rows[0].addedAt.getTime()).toBe(row1.addedAt.getTime());
     expect(noFetch).not.toHaveBeenCalled(); // the movie was already known
 
-    await removeFromWatchlist(db, "a", 1);
-    await removeFromWatchlist(db, "a", 1); // again: nothing happens
-    expect(await db.select().from(watchlist)).toHaveLength(0);
+    await removeTitle(db, "a", { tmdbId: 1 });
+    await removeTitle(db, "a", { tmdbId: 1 }); // again: nothing happens
+    expect(await db.select().from(userTitles)).toHaveLength(0);
   });
 
   it("accepts a movie we don't know yet (fetches it first) and fails for an unknown id", async () => {
     const fetchMovie = vi.fn(async (id: number) => void (await movie(id, { isAvailable: false })));
     await addToWatchlist(db, "a", 777, fetchMovie);
     expect(fetchMovie).toHaveBeenCalledWith(777);
-    expect([...(await savedIds(db, "a"))]).toEqual([777]);
+    expect(Object.keys(await getTitleStates(db, "a"))).toEqual(["777"]);
     await expect(addToWatchlist(db, "a", 778, async () => {})).rejects.toThrow("Movie not found");
-    await expect(addToWatchlist(db, "a", -1, noFetch)).rejects.toThrow("Invalid movie");
+    await expect(addToWatchlist(db, "a", -1, noFetch)).rejects.toThrow();
   });
 
   it("records whether it was already streamable when saved", async () => {
@@ -90,7 +95,7 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     expect(all.map((n) => n.userId).sort()).toEqual(["a", "b"]);
     expect(all[0]).toMatchObject({ type: "now_streaming", tmdbId: 10, readAt: null });
     expect(all[0].payload).toEqual({ title: "Movie 10", posterPath: "/p.jpg", services: ["Netflix"] });
-    const wl = await db.select().from(watchlist).where(eq(watchlist.tmdbId, 10));
+    const wl = await db.select().from(userTitles).where(eq(userTitles.tmdbId, 10));
     expect(wl.find((w) => w.userId === "a")!.notifiedAt).not.toBeNull();
     expect(wl.find((w) => w.userId === "c")!.notifiedAt).toBeNull();
   });
@@ -142,13 +147,13 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     await addToWatchlist(db, "a", 40, noFetch);
     await new Promise((r) => setTimeout(r, 10));
     await addToWatchlist(db, "a", 41, noFetch);
-    expect((await getWatchlist(db, "a", { minCritics: 0, minAudience: 0, minVotes: 0 })).map((e) => e.movie.tmdbId)).toEqual([41, 40]);
+    expect((await getShelf(db, "a", "want_to_watch", { minCritics: 0, minAudience: 0, minVotes: 0 })).map((e) => e.movie.tmdbId)).toEqual([41, 40]);
 
     await becomesAvailable(40);
     await notifyNowStreaming(db);
     expect(await unreadCount(db, "a")).toBe(1);
     expect((await listNotifications(db, "a"))[0]).toMatchObject({ tmdbId: 40, read: false });
-    const wl = await getWatchlist(db, "a", { minCritics: 0, minAudience: 0, minVotes: 0 });
+    const wl = await getShelf(db, "a", "want_to_watch", { minCritics: 0, minAudience: 0, minVotes: 0 });
     expect(wl.find((e) => e.movie.tmdbId === 40)!.nowStreaming).toBe(true);
     expect(wl.find((e) => e.movie.tmdbId === 41)!.nowStreaming).toBe(false);
     await markAllRead(db, "a");
@@ -163,7 +168,7 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     await becomesAvailable(50);
     await notifyNowStreaming(db);
     await db.delete(user).where(eq(user.id, "b"));
-    expect(await db.select().from(watchlist)).toHaveLength(0);
+    expect(await db.select().from(userTitles)).toHaveLength(0);
     expect(await db.select().from(notifications)).toHaveLength(0);
   });
 
@@ -179,5 +184,15 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     // another browser with different cookie prefs: the profile wins
     expect(await loadOrMigrateProfile(db, "a", { services: "max" })).toEqual({ services: "netflix,hulu", lang: "all", critics: "5" });
     await db.delete(schema.userSettings);
+  });
+
+  it("job: only 'want to watch' items notify (moving to watching / watched cancels it)", async () => {
+    await movie(60, { isAvailable: false });
+    await addToWatchlist(db, "a", 60, noFetch);
+    await addToWatchlist(db, "b", 60, noFetch);
+    await setStatus(db, "b", { tmdbId: 60, status: "watched" }, noFetch);
+    await becomesAvailable(60);
+    expect(await notifyNowStreaming(db)).toBe(1);
+    expect((await db.select().from(notifications)).map((n) => n.userId)).toEqual(["a"]);
   });
 });

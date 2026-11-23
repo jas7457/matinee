@@ -95,9 +95,9 @@ export function AccountMenu({ name, email, image, unread: unreadInitial }: { nam
             Notifications
             {unread > 0 && <span className="num ml-auto rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-bold leading-none text-on-accent">{unread}</span>}
           </Link>
-          <Link role="menuitem" href="/watchlist" onClick={() => setOpen(false)} className={item}>
+          <Link role="menuitem" href="/library" onClick={() => setOpen(false)} className={item}>
             <Bookmark className="size-4 text-fg-3" />
-            Watchlist
+            My movies
           </Link>
           <Link role="menuitem" href="/settings" onClick={() => setOpen(false)} className={item}>
             <Settings className="size-4" />

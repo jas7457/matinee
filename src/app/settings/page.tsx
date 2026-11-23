@@ -8,6 +8,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { parseFilters } from "@/lib/movie-filters";
 import { getFilterOptions } from "@/lib/movies-query";
+import { ensureHandle } from "@/lib/profile";
 import { getDefaults } from "@/lib/user-prefs";
 
 export const metadata: Metadata = { title: "Settings · Matinee" };
@@ -35,6 +36,7 @@ async function Form() {
   const options = await getFilterOptions(db);
   const initial: SettingsValues = {
     name: user.name,
+    handle: await ensureHandle(db, user.id, user.name),
     services: f.services,
     languages: f.languages,
     minCritics: f.minCritics,

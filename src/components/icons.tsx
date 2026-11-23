@@ -3,7 +3,7 @@
  * Never accent-colored, except inside the primary button (Play) and on filled badges (a check on a brand tile).
  * Size with `className` (size-4 …). Brand logos and the score glyphs (tomato, popcorn, IMDb) are not icons; they live elsewhere.
  */
-import { ArrowUpRight, Bell as LBell, Bookmark as LBookmark, Check as LCheck, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, User as LUser, X as LX, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Bell as LBell, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Eye as LEye, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, X as LX, type LucideIcon } from "lucide-react";
 
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -39,3 +39,10 @@ export const Bookmark = make(LBookmark, { color: null });
 export const BookmarkFilled = make(LBookmark, { fill: true, color: null });
 export const Settings = make(LSettings);
 export const LogOut = make(LLogOut);
+/** Shelf icons: want to watch = bookmark, watching = eye, watched = check in a circle. */
+export const Eye = make(LEye, { color: null });
+export const CircleCheck = make(LCircleCheck, { color: null });
+export const Trash = make(LTrash, { color: null });
+/** Rating stars: the color comes from the parent. */
+export const StarOutline = make(LStar, { color: null, stroke: 1.5 });
+export const StarFilled = make(LStar, { fill: true, color: null, stroke: 1.5 });

@@ -1,33 +1,40 @@
 /**
- * Watchlist step of the daily sync: find out when saved movies start streaming and tell the people who saved them.
+ * Watchlist step of the daily sync: find out when movies on people's "want to watch" shelf start streaming and tell them.
  *
  *  1. refreshWatchlistMovies: saved movies that aren't available yet are re-fetched from TMDB (syncMovie), at most about once
  *     a day each, so they get a `movies` row with fresh availability even though they're not in our list.
  *  2. notifyNowStreaming: every saved movie that is available now, wasn't when the user saved it and hasn't been announced
- *     gets ONE `now_streaming` notification per user (and `watchlist.notified_at`). Safe to run any number of times.
+ *     gets ONE `now_streaming` notification per user (and `user_titles.notified_at`). Safe to run any number of times.
  */
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import { availability, movies, notifications, providers, services, watchlist, type NowStreamingPayload } from "../db/schema";
+import { availability, movies, notifications, providers, services, userTitles, type NowStreamingPayload } from "../db/schema";
 import { SYNC_CONFIG as CFG } from "./config";
 import type { SyncDb } from "./run";
+
+/** Someone is waiting for it: on "want to watch", not streamable when added, not announced yet (movies only, for now). */
+const WAITING = and(
+  eq(userTitles.mediaType, "movie"),
+  eq(userTitles.status, "want_to_watch"),
+  eq(userTitles.availableAtAdd, false),
+  isNull(userTitles.notifiedAt),
+)!;
 
 export const WATCHLIST_RECHECK_MS = 20 * 3_600_000;
 
 /** Saved movies (that someone still waits for) which are not available as of our last look and are due for a re-check. */
 export async function dueWatchlistMovies(db: SyncDb, now = new Date(), limit = 500): Promise<number[]> {
   const rows = await db
-    .selectDistinct({ id: watchlist.tmdbId, checked: movies.detailsFetchedAt })
-    .from(watchlist)
-    .leftJoin(movies, eq(movies.tmdbId, watchlist.tmdbId))
+    .selectDistinct({ id: userTitles.tmdbId, checked: movies.detailsFetchedAt })
+    .from(userTitles)
+    .leftJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
     .where(
       and(
-        eq(watchlist.availableAtAdd, false),
-        isNull(watchlist.notifiedAt),
+        WAITING,
         or(isNull(movies.tmdbId), eq(movies.isAvailable, false)),
         or(isNull(movies.detailsFetchedAt), lt(movies.detailsFetchedAt, new Date(now.getTime() - WATCHLIST_RECHECK_MS))),
       ),
     )
-    .orderBy(sql`${movies.detailsFetchedAt} asc nulls first`, asc(watchlist.tmdbId))
+    .orderBy(sql`${movies.detailsFetchedAt} asc nulls first`, asc(userTitles.tmdbId))
     .limit(limit);
   return rows.map((r) => r.id);
 }
@@ -54,10 +61,10 @@ export async function refreshWatchlistMovies(db: SyncDb, sync: (db: SyncDb, id: 
 /** Create the notifications. Returns how many were created. */
 export async function notifyNowStreaming(db: SyncDb): Promise<number> {
   const due = await db
-    .select({ userId: watchlist.userId, tmdbId: watchlist.tmdbId, title: movies.title, posterPath: movies.posterPath })
-    .from(watchlist)
-    .innerJoin(movies, eq(movies.tmdbId, watchlist.tmdbId))
-    .where(and(eq(watchlist.availableAtAdd, false), isNull(watchlist.notifiedAt), eq(movies.isAvailable, true)));
+    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, title: movies.title, posterPath: movies.posterPath })
+    .from(userTitles)
+    .innerJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
+    .where(and(WAITING, eq(movies.isAvailable, true)));
   if (!due.length) return 0;
 
   // Where it can be watched: subscription / free first, then rent / buy.
@@ -91,9 +98,9 @@ export async function notifyNowStreaming(db: SyncDb): Promise<number> {
       .onConflictDoNothing(); // one per user and movie, ever
     for (const d of due) {
       await tx
-        .update(watchlist)
+        .update(userTitles)
         .set({ notifiedAt: now })
-        .where(and(eq(watchlist.userId, d.userId), eq(watchlist.tmdbId, d.tmdbId), isNull(watchlist.notifiedAt)));
+        .where(and(eq(userTitles.userId, d.userId), eq(userTitles.mediaType, "movie"), eq(userTitles.tmdbId, d.tmdbId), WAITING));
     }
   });
   return due.length;

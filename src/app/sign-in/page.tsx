@@ -35,7 +35,7 @@ async function SignIn({ searchParams }: { searchParams: Promise<Record<string, s
   return (
     <div className="mx-auto mt-16 w-[min(380px,calc(100%-32px))] text-center min-[701px]:mt-24">
       <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em]">Sign in to Matinee</h1>
-      <p className="mx-auto mt-2.5 max-w-[32ch] text-[15px] leading-snug text-fg-2">Save movies to a watchlist and get told when they start streaming.</p>
+      <p className="mx-auto mt-2.5 max-w-[32ch] text-[15px] leading-snug text-fg-2">Shelve movies, rate and review them, and get told when the ones you want start streaming.</p>
       <div className="mt-8">
         {providers.length ? (
           <SignInButtons providers={providers} next={next} />

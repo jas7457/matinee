@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { deleteAccount, saveSettings } from "@/app/account-actions";
 import { langName } from "@/lib/format";
+import { LIMITS } from "@/lib/limits";
 import type { FilterOptions } from "@/lib/movies-query";
 import { BRAND_ON, brandStyle, tickColor } from "../filters/brand";
 import { CheckRow, Segmented } from "../filters/popover-parts";
@@ -13,6 +14,7 @@ import { ServiceLogo } from "../service-logo";
 
 export type SettingsValues = {
   name: string;
+  handle: string;
   services: string[];
   /** [] = any language. */
   languages: string[];
@@ -44,6 +46,7 @@ export function SettingsForm({ initial, options, email }: { initial: SettingsVal
   const [v, setV] = useState(initial);
   const [q, setQ] = useState("");
   const [saved, setSaved] = useState<"idle" | "saved" | "error">("idle");
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -69,27 +72,56 @@ export function SettingsForm({ initial, options, email }: { initial: SettingsVal
         e.preventDefault();
         start(async () => {
           try {
-            await saveSettings(v);
-            setSaved("saved");
-            router.refresh();
+            const r = await saveSettings(v);
+            if (r.ok) {
+              setErrors({});
+              setSaved("saved");
+              router.refresh();
+            } else {
+              setErrors("errors" in r ? r.errors : { form: r.error });
+              setSaved("error");
+            }
           } catch {
+            setErrors({ form: "Couldn’t save. Please try again." });
             setSaved("error");
           }
         });
       }}
     >
       <Section title="Profile" hint={`Signed in as ${email}.`}>
-        <label className="block max-w-[360px]">
-          <span className="mb-1.5 block text-[13px] text-fg-3">Display name</span>
-          <input
-            value={v.name}
-            onChange={(e) => change({ name: e.target.value })}
-            maxLength={80}
-            required
-            autoComplete="name"
-            className="h-11 w-full rounded-xl border border-line-2 bg-bg px-3.5 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] focus:border-line-3 focus:outline-none"
-          />
-        </label>
+        <div className="grid max-w-[560px] gap-4 min-[701px]:grid-cols-2">
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] text-fg-3">Display name</span>
+            <input
+              value={v.name}
+              onChange={(e) => change({ name: e.target.value })}
+              maxLength={LIMITS.displayName}
+              required
+              autoComplete="name"
+              aria-invalid={!!errors.name}
+              className="h-11 w-full rounded-xl border border-line-2 bg-bg px-3.5 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] focus:border-line-3 focus:outline-none"
+            />
+            {errors.name && <span role="alert" className="mt-1.5 block text-[13px] text-[#ff8a8a]">{errors.name}</span>}
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] text-fg-3">Handle (friends will find you by it)</span>
+            <span className="relative block">
+              <span aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3">@</span>
+              <input
+                value={v.handle}
+                onChange={(e) => change({ handle: e.target.value.toLowerCase() })}
+                maxLength={20}
+                required
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={!!errors.handle}
+                className="h-11 w-full rounded-xl border border-line-2 bg-bg pl-8 pr-3.5 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] focus:border-line-3 focus:outline-none"
+              />
+            </span>
+            {errors.handle ? <span role="alert" className="mt-1.5 block text-[13px] text-[#ff8a8a]">{errors.handle}</span> : <span className="mt-1.5 block text-[13px] text-fg-3">3–20 characters: a–z, 0–9 and _</span>}
+          </label>
+        </div>
       </Section>
 
       <Section title="My services" hint="The services you pay for. Movies on them are what you see first, every time you open Matinee. You can still change the filters on any page; this is just where you start.">
@@ -165,12 +197,12 @@ export function SettingsForm({ initial, options, email }: { initial: SettingsVal
           {pending ? "Saving…" : "Save changes"}
         </button>
         {saved === "saved" && <span role="status" className="text-sm text-fg-2">Saved. These are your starting filters now.</span>}
-        {saved === "error" && <span role="alert" className="text-sm text-fg-2">Couldn’t save. Please try again.</span>}
+        {saved === "error" && <span role="alert" className="text-sm text-[#ff8a8a]">{errors.form ?? "Fix the highlighted fields and save again."}</span>}
       </div>
 
       <section className="border-t border-line py-7">
         <h2 className="text-[18px] font-semibold leading-[1.2] tracking-[-0.01em]">Delete account</h2>
-        <p className="mb-4 mt-1.5 max-w-[60ch] text-[14px] leading-snug text-fg-3">Removes your account, settings, watchlist and notifications. This can’t be undone.</p>
+        <p className="mb-4 mt-1.5 max-w-[60ch] text-[14px] leading-snug text-fg-3">Removes your account, settings, shelves, ratings, reviews and notifications. This can’t be undone.</p>
         {confirming ? (
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <span className="text-sm text-fg-2">Delete everything for good?</span>
@@ -180,11 +212,13 @@ export function SettingsForm({ initial, options, email }: { initial: SettingsVal
               onClick={async () => {
                 setDeleting(true);
                 try {
-                  await deleteAccount();
+                  const r = await deleteAccount();
+                  if (!r.ok) throw new Error(r.error);
                   router.replace("/");
                   router.refresh();
                 } catch {
                   setDeleting(false);
+                  setErrors({ form: "Couldn’t delete the account. Please try again." });
                   setSaved("error");
                 }
               }}

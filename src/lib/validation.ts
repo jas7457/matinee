@@ -1,0 +1,92 @@
+/**
+ * Validation and sanitizing of everything a user can type or send (shared by server actions and tests; no I/O).
+ * Rules: validate on the server with these schemas (never trust the client), store plain text, trim, Unicode NFC,
+ * strip control and direction-override characters. Text is only ever rendered through React (escaped), never as HTML.
+ */
+import { z } from "zod";
+import { SHELVES } from "./shelves";
+
+import { LIMITS } from "./limits";
+export { fmtStars, LIMITS } from "./limits";
+
+// C0/C1 controls except \t \n (handled separately), zero-width and bidi overrides (spoofing: "evil\u202Efdp.exe").
+// U+200D (zero-width joiner) stays: emoji sequences need it.
+const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+const INVISIBLES = /[\u00AD\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
+
+function base(s: string): string {
+  const wellFormed = typeof s.toWellFormed === "function" ? s.toWellFormed() : s;
+  return wellFormed.normalize("NFC").replace(/[\u2028\u2029]/g, "\n").replace(INVISIBLES, "").replace(/\r\n?/g, "\n");
+}
+
+/** One line: names and handles. Newlines and tabs become spaces, runs of whitespace collapse. */
+export function cleanLine(s: string): string {
+  return base(s).replace(CONTROLS, "").replace(/\s+/g, " ").trim();
+}
+
+/** Several lines: reviews. Keeps line breaks (rendered with `white-space: pre-wrap`), at most one blank line in a row. */
+export function cleanMultiline(s: string): string {
+  return base(s)
+    .replace(CONTROLS, "")
+    .replace(/\t/g, "  ")
+    .split("\n")
+    .map((l) => l.replace(/[ \u00A0]+$/g, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export const tmdbId = z.number().int().min(1).max(99_999_999);
+export const shelf = z.enum(SHELVES);
+/** Only movies today; TV arrives later (the column and the unique key already have it). */
+export const mediaType = z.literal("movie").default("movie");
+/** Quarter stars: 1..20 = 0.25..5. */
+export const quarters = z.number().int().min(1).max(20);
+export const visibility = z.enum(["private", "friends", "public"]);
+
+export const displayName = z
+  .string()
+  .max(LIMITS.rawText)
+  .transform(cleanLine)
+  .pipe(z.string().min(1, "Enter a name").max(LIMITS.displayName, `At most ${LIMITS.displayName} characters`));
+
+export const RESERVED_HANDLES = new Set([
+  "admin", "administrator", "root", "support", "help", "staff", "moderator", "mod", "system", "official", "security", "abuse",
+  "matinee", "api", "auth", "oauth", "sign_in", "signin", "sign_up", "signup", "signout", "sign_out", "login", "logout",
+  "settings", "account", "profile", "me", "you", "user", "users", "notifications", "library", "watchlist", "movie", "movies",
+  "tv", "show", "shows", "person", "people", "search", "theaters", "theatres", "home", "about", "privacy", "terms", "friends",
+  "feed", "activity", "null", "undefined", "anonymous", "everyone", "all", "new", "edit", "delete", "static", "public",
+]);
+
+export const HANDLE_RE = /^[a-z0-9_]{3,20}$/;
+export const handle = z
+  .string()
+  .max(100)
+  .transform((s) => cleanLine(s).toLowerCase())
+  .pipe(z.string().regex(HANDLE_RE, "3–20 characters: a–z, 0–9 and _").refine((h) => !RESERVED_HANDLES.has(h), "That handle is reserved"));
+
+export const reviewText = z
+  .string()
+  .max(LIMITS.rawText)
+  .transform(cleanMultiline)
+  .pipe(z.string().max(LIMITS.review, `At most ${LIMITS.review} characters`));
+
+const SERVICE_KEY = /^[a-z0-9][a-z0-9_-]{0,60}$/;
+const LANG = /^[a-z]{2,3}$/;
+
+export const settingsInput = z.object({
+  name: displayName.optional(),
+  handle: handle.optional(),
+  services: z.array(z.string().regex(SERVICE_KEY)).max(100).transform((a) => [...new Set(a)]),
+  /** [] = any language. */
+  languages: z.array(z.string().regex(LANG)).max(40).transform((a) => [...new Set(a)]),
+  minCritics: z.number().int().min(0).max(100_000),
+  minAudience: z.number().int().min(0).max(10_000_000),
+  minVotes: z.number().int().min(0).max(10_000_000),
+});
+export type SettingsInput = z.input<typeof settingsInput>;
+
+export const setStatusInput = z.object({ tmdbId, mediaType, status: shelf });
+export const removeInput = z.object({ tmdbId, mediaType });
+export const rateInput = z.object({ tmdbId, mediaType, rating: quarters.nullable() });
+export const reviewInput = z.object({ tmdbId, mediaType, text: reviewText, visibility: visibility.default("friends") });

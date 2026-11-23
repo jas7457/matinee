@@ -1,5 +1,8 @@
+import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -13,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { PosterPalette } from "../lib/poster-color";
+import { SHELVES, type Shelf } from "../lib/shelves";
 
 /**
  * A streaming service as shown in the filter (e.g. "Netflix").
@@ -272,7 +276,7 @@ export const userSettings = pgTable(
     minCritics: integer("min_critics"),
     minAudience: integer("min_audience"),
     minVotes: integer("min_votes"),
-    /** Unique public @handle for friends (lowercase). Not used yet. */
+    /** Unique public @handle for friends (lowercase, 3-20 of a-z 0-9 _; src/lib/validation.ts). Assigned automatically, editable in Settings. */
     handle: text("handle").unique(),
     /** Who may see this user's watchlist. Not used yet (always private). */
     watchlistVisibility: text("watchlist_visibility").$type<WatchlistVisibility>().notNull().default("private"),
@@ -280,30 +284,84 @@ export const userSettings = pgTable(
   },
 );
 
+/** Where a title is on the user's shelves. One status per user and title. */
+export { SHELVES, type Shelf };
+export type MediaType = "movie" | "tv";
+/** Who may read a review (the social phase). Stored now, enforced when friends exist. */
+export type ReviewVisibility = "private" | "friends" | "public";
+
 /**
- * Saved movies. `tmdbId` is ANY TMDB movie id (not a foreign key to `movies`: movies that aren't streaming yet can be saved too);
- * saving one also stores a `movies` row (is_listed = false when it isn't in our list) so it can be shown and the daily sync can check it.
- * Removing = deleting the row (re-adding starts a new `added_at`).
+ * A user's relationship with one title: its shelf (`status`), an optional star rating and an optional review. Goodreads-style:
+ * one row per (user, media type, TMDB id); rating or reviewing a title that isn't shelved puts it on "watched".
+ * `tmdbId` is ANY TMDB id (no foreign key to `movies`): saving a movie we don't know yet stores a `movies` row first
+ * (`is_listed = false` when it isn't in our list) so it can be shown and the daily sync can check it. TV is reserved:
+ * `media_type = 'tv'` rows are not written yet. Removing a title deletes the row (its rating and review too).
+ *
+ * `added_at` = first time it was shelved; `status_changed_at` = last move between shelves (the sort order of the library).
+ * "Now streaming" notifications apply to `want_to_watch` rows with `available_at_add = false` and `notified_at IS NULL`.
+ * `rating` is in quarter stars: 1..20 = 0.25..5 stars.
  */
-export const watchlist = pgTable(
-  "watchlist",
+export const userTitles = pgTable(
+  "user_titles",
   {
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id").notNull(),
+    status: text("status").$type<Shelf>().notNull(),
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
-    /** It could already be watched at home when it was saved: then there is nothing to be notified about. */
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When it was moved to "watched" (NULL on the other shelves). */
+    watchedAt: timestamp("watched_at", { withTimezone: true }),
+    /** It could already be watched at home when it was put on "want to watch": then there is nothing to notify about. */
     availableAtAdd: boolean("available_at_add").notNull().default(false),
     /** When we told the user it started streaming (a notification row was created). */
     notifiedAt: timestamp("notified_at", { withTimezone: true }),
+    /** Quarter stars, 1..20 (0.25..5). NULL = not rated. */
+    rating: integer("rating"),
+    ratedAt: timestamp("rated_at", { withTimezone: true }),
+    /** Plain text, at most 5,000 characters. Always rendered as text, never as HTML. */
+    review: text("review"),
+    reviewVisibility: text("review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
+    reviewCreatedAt: timestamp("review_created_at", { withTimezone: true }),
+    reviewUpdatedAt: timestamp("review_updated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.tmdbId] }),
-    index("watchlist_tmdb_idx").on(t.tmdbId),
-    index("watchlist_user_added_idx").on(t.userId, t.addedAt),
+    primaryKey({ columns: [t.userId, t.mediaType, t.tmdbId] }),
+    index("user_titles_tmdb_idx").on(t.mediaType, t.tmdbId),
+    index("user_titles_shelf_idx").on(t.userId, t.status, t.statusChangedAt),
+    check("user_titles_rating_range", sql`${t.rating} is null or (${t.rating} between 1 and 20)`),
+    check("user_titles_status_valid", sql`${t.status} in ('want_to_watch','watching','watched')`),
+    check("user_titles_media_type_valid", sql`${t.mediaType} in ('movie','tv')`),
+    check("user_titles_review_len", sql`${t.review} is null or char_length(${t.review}) between 1 and 5000`),
+    check("user_titles_visibility_valid", sql`${t.reviewVisibility} in ('private','friends','public')`),
   ],
 );
+
+/** Per-user write counters for our own rate limiting (src/lib/rate-limit.ts): one row per user, bucket and minute. */
+export const writeLimits = pgTable(
+  "write_limits",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    bucket: text("bucket").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.bucket, t.windowStart] })],
+);
+
+/** Better Auth's own rate limiter storage for the auth endpoints (`rateLimit.storage: "database"`). */
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
 
 export type NotificationType = "now_streaming";
 export type NowStreamingPayload = {
@@ -327,13 +385,14 @@ export const notifications = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     type: text("type").$type<NotificationType>().notNull(),
+    mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
     payload: jsonb("payload").$type<NowStreamingPayload>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),
   },
   (t) => [
-    uniqueIndex("notifications_unique").on(t.userId, t.type, t.tmdbId),
+    uniqueIndex("notifications_unique").on(t.userId, t.type, t.mediaType, t.tmdbId),
     index("notifications_user_created_idx").on(t.userId, t.createdAt),
   ],
 );

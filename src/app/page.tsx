@@ -5,7 +5,7 @@ import { Controls } from "@/components/filters/controls";
 import { FiltersProvider } from "@/components/filters-provider";
 import { CardSkeleton, GRID } from "@/components/movie-card";
 import { MovieList } from "@/components/movie-list";
-import { SavedProvider } from "@/components/saved-provider";
+import { TitlesProvider } from "@/components/titles-provider";
 import { NewRail } from "@/components/new-rail";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -16,7 +16,7 @@ import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { RAIL_DAYS } from "@/lib/rail";
 import { getDefaults } from "@/lib/user-prefs";
-import { savedIds } from "@/lib/watchlist";
+import { getTitleStates } from "@/lib/titles";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -40,7 +40,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const url = flattenParams(await searchParams);
   const { prefs: defaults, user } = await getDefaults();
   const params = effectiveParams(defaults, url);
-  const saved = user ? [...(await savedIds(db, user.id).catch(() => new Set<number>()))] : [];
+  const saved = user ? await getTitleStates(db, user.id).catch(() => ({})) : {};
   const filters = parseFilters(params);
   const today = todayUS();
   const cutoff = addDays(today, -RAIL_DAYS);
@@ -75,9 +75,9 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     </FiltersProvider>
   );
   return authEnabled() ? (
-    <SavedProvider ids={saved} signedIn={!!user}>
+    <TitlesProvider initial={saved} signedIn={!!user}>
       {content}
-    </SavedProvider>
+    </TitlesProvider>
   ) : (
     content
   );

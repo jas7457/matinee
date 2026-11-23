@@ -5,6 +5,7 @@ import { nextCookies } from "better-auth/next-js";
 import { importPKCS8, SignJWT } from "jose";
 import { db, schema } from "@/db";
 import { appleSecretMode, configuredProviders, siteUrl } from "./auth-config";
+import { ensureHandle } from "./profile";
 
 /**
  * Apple wants a signed JWT instead of a plain client secret, and it may live at most 6 months. We sign a fresh one from the
@@ -37,7 +38,7 @@ function create() {
     secret: e.BETTER_AUTH_SECRET,
     database: drizzleAdapter(db, {
       provider: "pg",
-      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification },
+      schema: { user: schema.user, session: schema.session, account: schema.account, verification: schema.verification, rateLimit: schema.rateLimit },
     }),
     socialProviders: {
       ...(providers.includes("google") && { google: { clientId: e.GOOGLE_CLIENT_ID!, clientSecret: e.GOOGLE_CLIENT_SECRET! } }),
@@ -54,6 +55,25 @@ function create() {
     account: { accountLinking: { enabled: true, trustedProviders: ["google", "apple"] } },
     // Apple posts the sign-in result back from appleid.apple.com.
     trustedOrigins: ["https://appleid.apple.com"],
+    // Every new account gets a unique @handle (friends, later). Never blocks sign-in: Settings assigns one if this fails.
+    databaseHooks: {
+      user: {
+        create: {
+          after: async (u) => {
+            try {
+              await ensureHandle(db, u.id, u.name);
+            } catch (err) {
+              console.error("handle assignment failed:", err instanceof Error ? err.message : err);
+            }
+          },
+        },
+      },
+    },
+    // Vercel sets (and overwrites any client-sent) x-vercel-forwarded-for; the rate limiter keys on this IP.
+    advanced: { ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] } },
+    // Auth endpoints: 20 requests a minute per IP in general, 10 for starting a sign-in. Kept in Postgres, so it holds across
+    // serverless instances. (Better Auth only enforces it in production unless `enabled` is set.)
+    rateLimit: { enabled: true, storage: "database", window: 60, max: 20, customRules: { "/sign-in/social": { window: 60, max: 10 } } },
     plugins: [nextCookies()], // must be last
   });
 }

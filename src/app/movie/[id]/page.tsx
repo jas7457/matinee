@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
 import { MovieDetailView, movieThemeOf } from "@/components/movie-detail/movie-detail";
-import { SavedProvider } from "@/components/saved-provider";
+import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { authEnabled } from "@/lib/auth-config";
@@ -13,7 +13,7 @@ import { getMovieDetail, getSimilarMovies } from "@/lib/movies-query";
 import { getMovieExtras } from "@/lib/tmdb-extras";
 import { getTmdbRelatedIds } from "@/lib/tmdb-similar";
 import { getDefaults } from "@/lib/user-prefs";
-import { savedIds } from "@/lib/watchlist";
+import { getTitle, getTitleStates } from "@/lib/titles";
 
 export const metadata: Metadata = { title: "Matinee" };
 
@@ -59,7 +59,21 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
   const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8).catch(() => []);
 
-  const saved = user ? [...(await savedIds(db, user.id, [id, ...similar.map((m) => m.tmdbId)]).catch(() => new Set<number>()))] : [];
+  const saved: Record<number, ClientTitle> = {};
+  if (user) {
+    const [mine, others] = await Promise.all([getTitle(db, user.id, id).catch(() => null), getTitleStates(db, user.id, similar.map((m) => m.tmdbId)).catch(() => ({}))]);
+    Object.assign(saved, others);
+    if (mine) {
+      saved[id] = {
+        status: mine.status,
+        rating: mine.rating,
+        review: mine.review,
+        reviewVisibility: mine.reviewVisibility,
+        reviewCreatedAt: mine.reviewCreatedAt?.toISOString() ?? null,
+        reviewUpdatedAt: mine.reviewUpdatedAt?.toISOString() ?? null,
+      };
+    }
+  }
   // "My services" (my defaults) sort first in Where to watch.
   const view = <MovieDetailView movie={movie} extras={extras} similar={similar} mine={f.services} />;
   return (
@@ -67,9 +81,9 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       <SiteHeader overlay accent={movieThemeOf(movie).vars["--accent"]} />
       <main>
         {authEnabled() ? (
-          <SavedProvider ids={saved} signedIn={!!user}>
+          <TitlesProvider initial={saved} signedIn={!!user}>
             {view}
-          </SavedProvider>
+          </TitlesProvider>
         ) : (
           view
         )}
