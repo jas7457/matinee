@@ -1,5 +1,25 @@
 @import "tailwindcss";
 
+/* Tailwind v4's preflight gives buttons the default arrow cursor; everything clickable gets the pointer. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="menuitem"],
+  [role="tab"],
+  [role="option"],
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: default;
+  }
+}
+
 /*
  * Design tokens: every color on the site comes from these variables (the "midnight" palette). Retune them here, in one place.
  * Movie pages override several of them per poster (src/lib/movie-theme.ts).
