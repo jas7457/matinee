@@ -59,11 +59,14 @@ export const RESERVED_HANDLES = new Set([
 ]);
 
 export const HANDLE_RE = /^[a-z0-9_]{3,20}$/;
-export const handle = z
+export const HANDLE_HINT = "3–20 characters: a–z, 0–9 and _";
+/** A handle's shape only (lowercased, a leading @ ignored). Reserved words are checked separately: see `handle` and src/lib/profile.ts. */
+export const handleShape = z
   .string()
   .max(100)
-  .transform((s) => cleanLine(s).toLowerCase())
-  .pipe(z.string().regex(HANDLE_RE, "3–20 characters: a–z, 0–9 and _").refine((h) => !RESERVED_HANDLES.has(h), "That handle is reserved"));
+  .transform((s) => cleanLine(s).toLowerCase().replace(/^@/, ""))
+  .pipe(z.string().regex(HANDLE_RE, HANDLE_HINT));
+export const handle = handleShape.refine((h) => !RESERVED_HANDLES.has(h), "That username is reserved");
 
 /** A handle used to LOOK SOMEONE UP (friend actions, profile URLs): same shape as a handle, but reserved words are fine (they just won't exist). */
 export const handleRef = z
@@ -78,6 +81,9 @@ export const peopleQuery = z
   .max(200)
   .transform((s) => cleanLine(s).replace(/^@/, ""))
   .pipe(z.string().min(2, "Type at least 2 characters").max(50));
+
+/** /welcome after sign-up: pick a display name and a username. */
+export const welcomeInput = z.object({ name: displayName, handle: handleShape });
 
 export const handleInput = z.object({ handle: handleRef });
 export const respondInput = z.object({ handle: handleRef, accept: z.boolean() });
@@ -94,7 +100,8 @@ const LANG = /^[a-z]{2,3}$/;
 
 export const settingsInput = z.object({
   name: displayName.optional(),
-  handle: handle.optional(),
+  /** Reserved words are refused in src/lib/profile.ts (unless it's already the user's own handle). */
+  handle: handleShape.optional(),
   services: z.array(z.string().regex(SERVICE_KEY)).max(100).transform((a) => [...new Set(a)]),
   /** [] = any language. */
   languages: z.array(z.string().regex(LANG)).max(40).transform((a) => [...new Set(a)]),

@@ -15,9 +15,9 @@ export class RateLimitError extends Error {
 
 /**
  * Writes per user per window, by kind (a minute, except `friendRequest`: an hour). Simple fixed windows kept in Postgres,
- * so it holds across serverless instances. `search` = people searches.
+ * so it holds across serverless instances. `search` = people searches, `handleCheck` = username availability checks while typing.
  */
-export const WRITE_LIMITS = { write: 60, review: 10, settings: 20, account: 5, search: 30, friendRequest: 20 } as const;
+export const WRITE_LIMITS = { write: 60, review: 10, settings: 20, account: 5, search: 30, friendRequest: 20, handleCheck: 60 } as const;
 const WINDOW_MS: Partial<Record<keyof typeof WRITE_LIMITS, number>> = { friendRequest: 3_600_000 };
 
 /**

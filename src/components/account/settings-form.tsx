@@ -11,6 +11,7 @@ import { CheckRow, Segmented } from "../filters/popover-parts";
 import { Check, Search } from "../icons";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
 import { ServiceLogo } from "../service-logo";
+import { HandleField } from "./handle-field";
 
 export type SettingsValues = {
   name: string;
@@ -113,24 +114,16 @@ export function SettingsForm({ initial, options, email, blocked }: { initial: Se
             />
             {errors.name && <span role="alert" className="mt-1.5 block text-[13px] text-[#ff8a8a]">{errors.name}</span>}
           </label>
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] text-fg-3">Handle (friends will find you by it)</span>
-            <span className="relative block">
-              <span aria-hidden className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg-3">@</span>
-              <input
-                value={v.handle}
-                onChange={(e) => change({ handle: e.target.value.toLowerCase() })}
-                maxLength={20}
-                required
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-invalid={!!errors.handle}
-                className="h-11 w-full rounded-xl border border-line-2 bg-bg pl-8 pr-3.5 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] focus:border-line-3 focus:outline-none"
-              />
-            </span>
-            {errors.handle ? <span role="alert" className="mt-1.5 block text-[13px] text-[#ff8a8a]">{errors.handle}</span> : <span className="mt-1.5 block text-[13px] text-fg-3">3–20 characters: a–z, 0–9 and _</span>}
-          </label>
+          <HandleField
+            label="Username (friends find you by it)"
+            value={v.handle}
+            current={initial.handle}
+            onChange={(handle) => {
+              change({ handle });
+              setErrors(({ handle: _drop, ...rest }) => rest); // eslint-disable-line @typescript-eslint/no-unused-vars
+            }}
+            serverError={errors.handle}
+          />
         </div>
       </Section>
 

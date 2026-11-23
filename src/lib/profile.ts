@@ -1,10 +1,10 @@
 import "server-only";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 import { prefsToProfile, profileIsEmpty, profileToPrefs } from "./defaults";
 import type { Prefs } from "./prefs";
-import { cleanLine, RESERVED_HANDLES, settingsInput } from "./validation";
+import { cleanLine, handleShape, RESERVED_HANDLES, settingsInput, welcomeInput } from "./validation";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
@@ -63,20 +63,68 @@ export async function ensureHandle(db: Db, userId: string, name: string): Promis
   throw new Error("Couldn't pick a handle");
 }
 
+export type HandleCheck =
+  | { status: "available" | "yours"; handle: string }
+  | { status: "taken" | "reserved" | "invalid"; handle?: string; message: string };
+
+/**
+ * Can this user have this handle? "yours" = it's already theirs (a reserved word the owner was given stays theirs).
+ * Used while typing (/welcome, Settings) and again on save, where the unique index is the final word.
+ */
+export async function checkHandle(db: Db, userId: string, raw: unknown): Promise<HandleCheck> {
+  const parsed = handleShape.safeParse(raw);
+  if (!parsed.success) return { status: "invalid", message: parsed.error.issues[0]?.message ?? "3–20 characters: a–z, 0–9 and _" };
+  const h = parsed.data;
+  const [owner] = await db.select({ id: userSettings.userId }).from(userSettings).where(eq(userSettings.handle, h));
+  if (owner?.id === userId) return { status: "yours", handle: h };
+  if (RESERVED_HANDLES.has(h)) return { status: "reserved", handle: h, message: "That username is reserved" };
+  if (owner) return { status: "taken", handle: h, message: "That username is taken" };
+  return { status: "available", handle: h };
+}
+
+/** The user's handle and whether they picked it themselves (else /welcome asks them once, after sign-in). */
+export async function getHandleState(db: Db, userId: string): Promise<{ handle: string | null; chosen: boolean }> {
+  const [r] = await db.select({ handle: userSettings.handle, chosenAt: userSettings.handleChosenAt }).from(userSettings).where(eq(userSettings.userId, userId));
+  return { handle: r?.handle ?? null, chosen: !!r?.chosenAt };
+}
+
+/** /welcome: the display name and username a new user picked. Same rules as Settings. */
+export async function saveWelcome(db: Db, userId: string, raw: unknown): Promise<SaveSettingsResult> {
+  const parsed = welcomeInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, errors: issuesToErrors(parsed.error.issues) };
+  const { name, handle } = parsed.data;
+  const c = await checkHandle(db, userId, handle);
+  if ("message" in c) return { ok: false, errors: { handle: c.message } };
+  const now = new Date();
+  try {
+    await db
+      .insert(userSettings)
+      .values({ userId, handle, handleChosenAt: now })
+      .onConflictDoUpdate({ target: userSettings.userId, set: { handle, handleChosenAt: now, updatedAt: now } });
+  } catch (e) {
+    if (isUniqueViolation(e)) return { ok: false, errors: { handle: "That username is taken" } };
+    throw e;
+  }
+  await db.update(user).set({ name, updatedAt: now }).where(eq(user.id, userId));
+  return { ok: true };
+}
+
+function issuesToErrors(issues: { path: PropertyKey[]; message: string }[]): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const issue of issues) errors[String(issue.path[0] ?? "form")] ??= issue.message;
+  return errors;
+}
+
 export type SaveSettingsResult = { ok: true } | { ok: false; errors: Record<string, string> };
 
 /** Settings page Save: validates everything (see validation.ts), then writes the profile, display name and handle. */
 export async function saveSettings(db: Db, userId: string, raw: unknown): Promise<SaveSettingsResult> {
   const parsed = settingsInput.safeParse(raw);
-  if (!parsed.success) {
-    const errors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) errors[String(issue.path[0] ?? "form")] ??= issue.message;
-    return { ok: false, errors };
-  }
+  if (!parsed.success) return { ok: false, errors: issuesToErrors(parsed.error.issues) };
   const { name, handle, services, languages, minCritics, minAudience, minVotes, shelvesVisibility, defaultReviewVisibility } = parsed.data;
   if (handle !== undefined) {
-    const [taken] = await db.select({ id: userSettings.userId }).from(userSettings).where(and(eq(userSettings.handle, handle), ne(userSettings.userId, userId)));
-    if (taken) return { ok: false, errors: { handle: "That handle is taken" } };
+    const c = await checkHandle(db, userId, handle);
+    if ("message" in c) return { ok: false, errors: { handle: c.message } };
   }
   const values = {
     services,
@@ -84,7 +132,7 @@ export async function saveSettings(db: Db, userId: string, raw: unknown): Promis
     minCritics,
     minAudience,
     minVotes,
-    ...(handle !== undefined ? { handle } : {}),
+    ...(handle !== undefined ? { handle, handleChosenAt: new Date() } : {}),
     ...(shelvesVisibility !== undefined ? { shelvesVisibility } : {}),
     ...(defaultReviewVisibility !== undefined ? { defaultReviewVisibility } : {}),
     updatedAt: new Date(),
@@ -92,7 +140,7 @@ export async function saveSettings(db: Db, userId: string, raw: unknown): Promis
   try {
     await db.insert(userSettings).values({ userId, ...values }).onConflictDoUpdate({ target: userSettings.userId, set: values });
   } catch (e) {
-    if (isUniqueViolation(e)) return { ok: false, errors: { handle: "That handle is taken" } };
+    if (isUniqueViolation(e)) return { ok: false, errors: { handle: "That username is taken" } };
     throw e;
   }
   if (name !== undefined) await db.update(user).set({ name, updatedAt: new Date() }).where(eq(user.id, userId));

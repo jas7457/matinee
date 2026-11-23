@@ -286,6 +286,8 @@ export const userSettings = pgTable(
     minVotes: integer("min_votes"),
     /** Unique public @handle for friends (lowercase, 3-20 of a-z 0-9 _; src/lib/validation.ts). Assigned automatically, editable in Settings. */
     handle: text("handle").unique(),
+    /** When the user picked (or confirmed) their handle themselves: on /welcome after sign-up, or in Settings. NULL = still the automatic one. */
+    handleChosenAt: timestamp("handle_chosen_at", { withTimezone: true }),
     /** Legacy, unused: superseded by `shelves_visibility`. */
     watchlistVisibility: text("watchlist_visibility").$type<WatchlistVisibility>().notNull().default("private"),
     /** Who may see this user's shelves and ratings (profile, movie page, activity feed). Owners and friends are enforced in src/lib/social.ts. */

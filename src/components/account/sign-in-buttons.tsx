@@ -36,7 +36,8 @@ export function SignInButtons({ providers, next }: { providers: ProviderId[]; ne
     setBusy(provider);
     setError(false);
     try {
-      const r = await authClient.signIn.social({ provider, callbackURL: next, errorCallbackURL: `/sign-in?error=1&next=${encodeURIComponent(next)}` });
+      // Through /welcome: a new account picks its username there first; everyone else is redirected straight on to `next`.
+      const r = await authClient.signIn.social({ provider, callbackURL: `/welcome?next=${encodeURIComponent(next)}`, errorCallbackURL: `/sign-in?error=1&next=${encodeURIComponent(next)}` });
       if (r.error) throw new Error(r.error.message);
     } catch {
       setBusy(null);

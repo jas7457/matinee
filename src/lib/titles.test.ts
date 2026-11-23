@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 import { checkRate, RateLimitError, WRITE_LIMITS } from "./rate-limit";
-import { ensureHandle, handleFromName, saveSettings } from "./profile";
+import { checkHandle, ensureHandle, getHandleState, handleFromName, saveSettings, saveWelcome } from "./profile";
 import { getShelf, getTitle, removeTitle, setRating, setReview, setStatus, shelfCounts } from "./titles";
 import { cleanLine, cleanMultiline, displayName, handle, reviewText } from "./validation";
 
@@ -178,7 +178,7 @@ describe("shelves, ratings, reviews (PGlite)", () => {
     expect(await ensureHandle(db, "a", "Other")).toBe(h1); // stable
 
     const ok = { services: ["netflix"], languages: ["en"], minCritics: 20, minAudience: 500, minVotes: 1000 };
-    expect(await saveSettings(db, "b", { ...ok, handle: h1 })).toEqual({ ok: false, errors: { handle: "That handle is taken" } });
+    expect(await saveSettings(db, "b", { ...ok, handle: h1 })).toEqual({ ok: false, errors: { handle: "That username is taken" } });
     expect(await saveSettings(db, "b", { ...ok, handle: "admin" })).toMatchObject({ ok: false, errors: { handle: expect.any(String) } });
     expect(await saveSettings(db, "b", { ...ok, handle: "no" })).toMatchObject({ ok: false });
     expect(await saveSettings(db, "b", { ...ok, handle: "has space" })).toMatchObject({ ok: false });
@@ -190,6 +190,43 @@ describe("shelves, ratings, reviews (PGlite)", () => {
     const [u] = await db.select().from(user).where(eq(user.id, "b"));
     expect(u.name).toBe("Bea Mills");
     expect((await db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, "b")))[0]).toMatchObject({ handle: "bea_mills", services: ["netflix"] });
+  });
+
+  describe("choosing a username", () => {
+    it("checkHandle: format, reserved, taken, yours; a reserved handle the owner already has stays theirs", async () => {
+      await ensureHandle(db, "a", "Ada Lovelace");
+      expect(await checkHandle(db, "b", "ada_lovelace")).toMatchObject({ status: "taken" });
+      expect(await checkHandle(db, "a", "ADA_lovelace")).toEqual({ status: "yours", handle: "ada_lovelace" });
+      expect(await checkHandle(db, "b", "@Bea_99")).toEqual({ status: "available", handle: "bea_99" });
+      expect(await checkHandle(db, "b", "admin")).toMatchObject({ status: "reserved" });
+      for (const bad of ["ab", "has space", "x".repeat(21), "dot.name", "émile", "<script>", 42, null]) expect(await checkHandle(db, "b", bad)).toMatchObject({ status: "invalid" });
+      // The owner was given a reserved handle directly in the database: "yours" for them, reserved for everyone else.
+      await db.update(schema.userSettings).set({ handle: "matinee" }).where(eq(schema.userSettings.userId, "a"));
+      expect(await checkHandle(db, "a", "matinee")).toMatchObject({ status: "yours" });
+      expect(await checkHandle(db, "b", "matinee")).toMatchObject({ status: "reserved" });
+      const ok = { services: [], languages: ["en"], minCritics: 20, minAudience: 500, minVotes: 1000 };
+      expect(await saveSettings(db, "a", { ...ok, handle: "matinee" })).toEqual({ ok: true });
+      expect(await saveSettings(db, "b", { ...ok, handle: "matinee" })).toMatchObject({ ok: false, errors: { handle: "That username is reserved" } });
+    });
+
+    it("saveWelcome: picks name + username once and marks it chosen; refuses taken/invalid", async () => {
+      await ensureHandle(db, "a", "Ada Lovelace");
+      await ensureHandle(db, "b", "Bea Mills");
+      expect(await getHandleState(db, "b")).toEqual({ handle: "bea_mills", chosen: false });
+      expect(await saveWelcome(db, "b", { name: "Bea", handle: "ada_lovelace" })).toEqual({ ok: false, errors: { handle: "That username is taken" } });
+      expect(await saveWelcome(db, "b", { name: "Bea", handle: "a b" })).toMatchObject({ ok: false, errors: { handle: expect.any(String) } });
+      expect(await saveWelcome(db, "b", { name: "  ", handle: "bea" })).toMatchObject({ ok: false, errors: { name: expect.any(String) } });
+      expect(await saveWelcome(db, "b", { name: "Bea\u202E M", handle: "@Bea" })).toEqual({ ok: true });
+      expect(await getHandleState(db, "b")).toEqual({ handle: "bea", chosen: true });
+      expect((await db.select().from(user).where(eq(user.id, "b")))[0].name).toBe("Bea M");
+      // Keeping the suggested handle counts as choosing it.
+      expect(await saveWelcome(db, "a", { name: "Ada", handle: "ada_lovelace" })).toEqual({ ok: true });
+      expect(await getHandleState(db, "a")).toEqual({ handle: "ada_lovelace", chosen: true });
+      // A user with no settings row yet.
+      await db.insert(user).values({ id: "c", name: "c", email: "c@example.com" });
+      expect(await saveWelcome(db, "c", { name: "Cy", handle: "cy_123" })).toEqual({ ok: true });
+      expect(await getHandleState(db, "c")).toEqual({ handle: "cy_123", chosen: true });
+    });
   });
 });
 

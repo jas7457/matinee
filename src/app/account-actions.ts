@@ -8,7 +8,7 @@ import { db } from "@/db";
 import { user } from "@/db/schema";
 import { getAuth } from "@/lib/auth";
 import { markAllRead } from "@/lib/notifications";
-import { saveDefaultPrefs, saveSettings as saveSettingsToDb, type SaveSettingsResult } from "@/lib/profile";
+import { checkHandle, saveDefaultPrefs, saveSettings as saveSettingsToDb, saveWelcome, type HandleCheck, type SaveSettingsResult } from "@/lib/profile";
 import { checkRate, RateLimitError, WRITE_LIMITS } from "@/lib/rate-limit";
 import { type Prefs } from "@/lib/prefs";
 import { getSessionUser, type SessionUser } from "@/lib/session";
@@ -68,6 +68,26 @@ export async function saveSettings(input: unknown): Promise<SaveSettingsResult |
   let result: SaveSettingsResult = { ok: true };
   const r = await run("settings", async (u) => {
     result = await saveSettingsToDb(db, u.id, input);
+  });
+  if (!r.ok) return r;
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+/** Is this username free for me? Asked while typing (debounced) on /welcome and in Settings; save checks again. */
+export async function checkHandleAction(raw: unknown): Promise<HandleCheck | Extract<ActionResult, { ok: false }>> {
+  let result: HandleCheck = { status: "invalid", message: "Something went wrong." };
+  const r = await run("handleCheck", async (u) => {
+    result = await checkHandle(db, u.id, typeof raw === "string" ? raw : "");
+  });
+  return r.ok ? result : r;
+}
+
+/** /welcome: save the display name and username a new user picked. */
+export async function saveWelcomeAction(input: unknown): Promise<SaveSettingsResult | Extract<ActionResult, { ok: false }>> {
+  let result: SaveSettingsResult = { ok: true };
+  const r = await run("settings", async (u) => {
+    result = await saveWelcome(db, u.id, input);
   });
   if (!r.ok) return r;
   if (result.ok) revalidatePath("/", "layout");
