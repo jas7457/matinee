@@ -42,10 +42,10 @@ export function CheckRow({ on, onClick, label, count, tag, hint }: { on: boolean
   );
 }
 
-/** Segmented control (review-count minimums). */
-export function Segmented<T extends string | number>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+/** Segmented control (review-count minimums). `inline`: only as wide as its labels, for words (the Now / Coming soon switch in page titles). */
+export function Segmented<T extends string | number>({ label, options, value, onChange, inline = false }: { label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; inline?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-xl border border-line bg-bg p-[3px] shadow-[inset_0_1px_3px_rgb(0_0_0/0.45)]">
+    <div role="radiogroup" aria-label={label} className={`rounded-xl border border-line bg-bg p-[3px] shadow-[inset_0_1px_3px_rgb(0_0_0/0.45)] ${inline ? "inline-flex" : "flex"}`}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -53,7 +53,7 @@ export function Segmented<T extends string | number>({ label, options, value, on
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-[30px] flex-1 rounded-[9px] num text-[13px] font-medium transition-colors ${o.value === value ? "bg-s3 text-fg shadow-[0_1px_3px_rgb(0_0_0/0.55),0_0_0_1px_var(--line-2)]" : "text-fg-2 hover:text-fg"}`}
+          className={`h-[30px] rounded-[9px] text-[13px] font-medium transition-colors ${inline ? "whitespace-nowrap px-3.5" : "num flex-1"} ${o.value === value ? "bg-s3 text-fg shadow-[0_1px_3px_rgb(0_0_0/0.55),0_0_0_1px_var(--line-2)]" : "text-fg-2 hover:text-fg"}`}
         >
           {o.label}
         </button>

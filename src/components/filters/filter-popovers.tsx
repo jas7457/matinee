@@ -188,12 +188,12 @@ export function HowPop() {
 }
 
 export function SortPop({ onPick }: { onPick: () => void }) {
-  const { params, set, scope } = useFilters();
+  const { params, set, scope, when } = useFilters();
   const current = params.sort ?? "newest";
   return (
     <PopBody className="!p-2">
       <div role="radiogroup" className="grid gap-0.5">
-        {sortsFor(scope).map((s) => (
+        {sortsFor(scope, when).map((s) => (
           <button
             key={s.key}
             type="button"

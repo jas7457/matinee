@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { homeSoonText } from "@/lib/coming-soon";
 import { fmtDate, fmtRuntime, fmtShort } from "@/lib/format";
 import type { Scope } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
@@ -96,9 +97,12 @@ export function MovieCard({
   hideScores?: boolean;
 }) {
   const theaters = scope === "theaters";
+  // Coming soon: the announced date is the chip, there are no scores yet, and at home the service is named when TMDB names one.
+  const soon = movie.soon ?? null;
   const runtime = fmtRuntime(movie.runtime);
   const meta = [runtime, movie.genres[0]].filter(Boolean).join(" · ");
-  const sub = note ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
+  const soonHome = soon?.kind === "home" ? homeSoonText(soon.date, soon.service?.name ?? null) : null;
+  const sub = note ?? soonHome ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
   return (
     <article className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
       <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
@@ -109,15 +113,15 @@ export function MovieCard({
 
         {/* home release date */}
         <span
-          title={theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+          title={soon ? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}` : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
           className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none ${chip?.highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
         >
           <i aria-hidden className={`size-1.5 rounded-full ${chip?.highlight ? "bg-on-accent" : "bg-[var(--tone,#8f9bb3)]"}`} />
-          {chip?.label ?? (theaters ? movie.theatersLabel : movie.homeLabel)}
+          {chip?.label ?? soon?.chip ?? (theaters ? movie.theatersLabel : movie.homeLabel)}
         </span>
 
         {/* scores: three spread across the strip; one or two sit side by side from the left */}
-        {!hideScores && (
+        {!hideScores && !soon && (
           <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-start gap-x-3.5 rounded-[10px] has-[>:nth-child(3)]:justify-between has-[>:nth-child(3)]:gap-x-1 border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
             <PosterScores movie={movie} sortKey={sort} />
           </div>
@@ -141,7 +145,14 @@ export function MovieCard({
           </Link>
         </h3>
         {sub && <p className="mt-1 truncate text-xs text-fg-3">{sub}</p>}
-        {theaters ? (
+        {soon ? (
+          // The service is only a label (its page isn't up yet): no link.
+          soon.service && (
+            <div className="relative mt-2 flex items-center gap-1.5">
+              <ServiceLogo name={soon.service.name} logoPath={soon.service.logoPath} />
+            </div>
+          )
+        ) : theaters ? (
           movie.atHome && <p className="mt-2 text-xs font-medium text-accent">Also at home</p>
         ) : (
           <ServiceLogos movie={movie} selected={selectedServices} className="relative mt-2" />

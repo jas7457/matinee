@@ -96,6 +96,19 @@ export const movies = pgTable(
     /** When the theaters step last looked at it. */
     inTheatersCheckedAt: timestamp("in_theaters_checked_at", { withTimezone: true }),
 
+    /**
+     * "Coming soon" (src/sync/upcoming.ts; set by syncMovie from TMDB's US release dates, only for movies that pass the upcoming
+     * junk filter). Real announced dates only, never guesses. Cleared (null) once the movie is out or TMDB drops the date.
+     */
+    /** First US theatrical / limited date, when it is still ahead (the movie hasn't opened). */
+    upcomingTheatricalDate: date("upcoming_theatrical_date"),
+    /** Next announced US digital date (TMDB type 4), when still ahead and the movie isn't already at home. */
+    upcomingHomeDate: date("upcoming_home_date"),
+    /** Our service key when that date is a streaming premiere on a known service (TMDB's release note, e.g. "Netflix"); null = plain digital (rent / buy). */
+    upcomingHomeService: text("upcoming_home_service"),
+    /** When the upcoming step last looked at it. */
+    upcomingCheckedAt: timestamp("upcoming_checked_at", { withTimezone: true }),
+
     detailsFetchedAt: timestamp("details_fetched_at", { withTimezone: true }),
     /** When we last asked the Streaming Availability API for this movie's direct links (see src/sync/links.ts). */
     linksFetchedAt: timestamp("links_fetched_at", { withTimezone: true }),
@@ -107,6 +120,8 @@ export const movies = pgTable(
     index("movies_listed_home_idx").on(t.isListed, t.homeReleaseDate),
     index("movies_imdb_idx").on(t.imdbId),
     index("movies_in_theaters_idx").on(t.inTheaters, t.usTheatricalDate),
+    index("movies_upcoming_theatrical_idx").on(t.upcomingTheatricalDate).where(sql`${t.upcomingTheatricalDate} is not null`),
+    index("movies_upcoming_home_idx").on(t.upcomingHomeDate).where(sql`${t.upcomingHomeDate} is not null`),
   ],
 );
 
@@ -381,7 +396,7 @@ export const rateLimit = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-export type NotificationType = "now_streaming" | "friend_request" | "friend_accepted";
+export type NotificationType = "now_streaming" | "now_in_theaters" | "friend_request" | "friend_accepted";
 /** Payload of friend_request / friend_accepted: who did it (`userId` is only used server-side to resolve their current handle). */
 export type FriendPayload = { userId: string; name: string; image: string | null };
 export type NowStreamingPayload = {
@@ -390,6 +405,9 @@ export type NowStreamingPayload = {
   /** Names of the services it is on (stream/free first, then rent/buy). */
   services: string[];
 };
+
+/** Payload of now_in_theaters: the movie as it was on opening day. */
+export type NowInTheatersPayload = { title: string; posterPath: string | null };
 
 /**
  * In-app notifications, written by the daily sync. This table is also the outbox for future channels: a push / email sender
@@ -407,7 +425,7 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload | FriendPayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),
   },

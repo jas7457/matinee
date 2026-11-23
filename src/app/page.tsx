@@ -7,6 +7,7 @@ import { CardSkeleton, GRID } from "@/components/movie-card";
 import { MovieList } from "@/components/movie-list";
 import { TitlesProvider } from "@/components/titles-provider";
 import { NewRail } from "@/components/new-rail";
+import { PageHeadSlot } from "@/components/page-head";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { addDays, fmtShort, todayUS } from "@/lib/format";
@@ -24,6 +25,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
     <>
       <SiteHeader />
       <main className="flex-1">
+        <PageHeadSlot scope="home" searchParams={searchParams} />
         {/* Everything below reads the DB / search params at request time. */}
         <Suspense fallback={<HomeSkeleton />}>
           <Results searchParams={searchParams} />
@@ -45,12 +47,13 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const filters = parseFilters(params);
   const today = todayUS();
   const cutoff = addDays(today, -RAIL_DAYS);
+  const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
 
   const [page, rail, total, withOtherLanguages, options] = await Promise.all([
-    // Under the rail the grid continues where the rail stops (only when sorted newest first).
-    queryMovies(db, filters, { homeBefore: newestFirst ? cutoff : undefined }),
-    queryMovies(db, { ...filters, sort: "newest" }, { homeSince: cutoff, limit: 40 }),
+    // Under the rail the grid continues where the rail stops (only when sorted newest first). Coming soon has no rail.
+    queryMovies(db, filters, { homeBefore: newestFirst && !soon ? cutoff : undefined }),
+    soon ? Promise.resolve({ items: [], hasMore: false }) : queryMovies(db, { ...filters, sort: "newest" }, { homeSince: cutoff, limit: 40 }),
     countMovies(db, filters),
     filters.languages.length ? countMovies(db, { ...filters, languages: [] }) : Promise.resolve(null),
     getFilterOptions(db, filters),
@@ -69,8 +72,8 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}
-          heading={newestFirst && railOn ? "Earlier" : "All at home"}
-          count={newestFirst ? total - rail.items.length : total}
+          heading={soon ? (newestFirst ? "Arriving soon" : "Most anticipated") : newestFirst && railOn ? "Earlier" : "All at home"}
+          count={newestFirst && !soon ? total - rail.items.length : total}
         />
       </div>
     </FiltersProvider>

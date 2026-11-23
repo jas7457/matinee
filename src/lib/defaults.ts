@@ -88,6 +88,7 @@ export function isDefaultValue(key: string, value: string, defaults: Prefs): boo
     return key === "services" || key === "lang" ? sameCsv(value, def) : Number(value) === Number(def);
   }
   if (key === "sort") return value === "newest";
+  if (key === "when") return value !== "soon";
   return value === "";
 }
 

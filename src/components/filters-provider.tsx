@@ -4,7 +4,7 @@ import { createContext, useContext, useMemo, useOptimistic, useTransition, type 
 import { usePathname, useRouter } from "next/navigation";
 import { saveDefaults } from "@/app/account-actions";
 import { applyChanges, BUILTIN_PREFS, effectiveParams, explicitParams, prefsFromParams } from "@/lib/defaults";
-import { DEFAULT_THRESHOLDS, type Scope } from "@/lib/movie-filters";
+import { DEFAULT_THRESHOLDS, type Scope, type When } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
 import type { SavedView } from "@/lib/saved-views";
 import { viewToUrlParams } from "@/lib/view-params";
@@ -20,6 +20,8 @@ export const THRESHOLD_DEFAULTS: Record<ThresholdKey, number> = {
 type Ctx = {
   /** Which page: At Home (default) or In Theaters (no services, no "how you watch", its own sorts). */
   scope: Scope;
+  /** The page's view: what's out now, or coming soon (`?when=soon`). */
+  when: When;
   options: FilterOptions;
   /** Effective params (the URL on top of my defaults). Updates instantly on interaction, before the server answers. */
   params: Record<string, string>;
@@ -102,6 +104,7 @@ export function FiltersProvider({
     const { url: view, defaults: mine } = state;
     const params = effectiveParams(mine, view);
     const csv = (k: string) => (params[k] ? params[k].split(",").filter(Boolean) : []);
+    const when: When = params.when === "soon" ? "soon" : "now";
     const langParam = params.lang;
     const languages = langParam === undefined ? ["en"] : langParam === "all" || langParam === "" ? [] : langParam.split(",").filter(Boolean);
 
@@ -129,6 +132,7 @@ export function FiltersProvider({
 
     return {
       scope,
+      when,
       options,
       params,
       total,
@@ -146,7 +150,8 @@ export function FiltersProvider({
         navigate(applyChanges(view, mine, { lang: next.length === 0 ? "all" : next.join(",") }));
       },
       clear: (keys) => navigate(applyChanges(view, mine, Object.fromEntries(keys.map((k) => [k, null])))),
-      reset: () => navigate({}),
+      // Reset clears the filters, not the view: Coming soon stays Coming soon.
+      reset: () => navigate(when === "soon" ? { when: "soon" } : {}),
       anyActive,
       canSaveDefaults,
       views,

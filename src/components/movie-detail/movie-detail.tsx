@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { comingLine } from "@/lib/coming-soon";
 import { factSpans, factSpans2, metaItems } from "@/lib/detail-layout";
 import { fmtDate, fmtRuntime, fmtUsd, langName, todayUS } from "@/lib/format";
 import { buildMovieTheme } from "@/lib/movie-theme";
@@ -59,6 +60,7 @@ export function releaseStatusOf(movie: MovieDetail, extras: MovieExtras | null, 
     usPhysicalDate: movie.usPhysicalDate,
     mdblistDigitalDate: movie.mdblistDigitalDate,
     inTheaters: movie.inTheaters,
+    upcomingHome: movie.upcomingHome,
     tmdbReleaseDate: extras?.releaseDate ?? null,
     today,
   });
@@ -106,8 +108,17 @@ export function MovieDetailView({
   // "At home" is our best guess (it falls back to the theatrical date): only show it for a movie that is, or is dated to be, at home.
   const hasHomeDate = !!(movie.usDigitalDate || movie.usPhysicalDate || movie.mdblistDigitalDate);
   const homeDate = status.kind === "streaming" || hasHomeDate ? movie.homeReleaseDate : null;
+  // Coming soon: the announced dates we know, e.g. "In theaters Dec 4 · On Netflix Dec 18".
+  const soonDates = [
+    movie.usTheatricalDate && movie.usTheatricalDate > today ? comingLine("theaters", movie.usTheatricalDate, null) : null,
+    movie.upcomingHome && movie.upcomingHome.date > today ? comingLine("home", movie.upcomingHome.date, movie.upcomingHome.serviceName) : null,
+  ].filter(Boolean);
   const whereEmpty =
-    status.kind === "theaters" ? "In theaters now. We’ll list where to watch once it’s at home." : status.kind === "coming" ? `Not out yet. Coming ${fmtDate(status.date)}.` : undefined;
+    status.kind === "theaters"
+      ? "In theaters now. We’ll list where to watch once it’s at home."
+      : status.kind === "coming"
+        ? soonDates.length ? `Not out yet. ${soonDates.join(" · ")}.` : `Not out yet. Coming ${fmtDate(status.date)}.`
+        : undefined;
   const lang = extras?.originalLanguage ?? movie.originalLanguage;
   const metaBits = metaItems({ year, runtime, genres: movie.genres });
 

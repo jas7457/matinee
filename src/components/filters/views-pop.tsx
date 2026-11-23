@@ -111,6 +111,7 @@ export function ViewsPop({ saved, startSaving, onPick, onDeleted }: { saved: Sav
                         >
                           <span className="grid size-4 shrink-0 place-items-center text-fg">{on && <Check className="size-3.5" />}</span>
                           <span className="truncate">{v.name}</span>
+                          {v.params.when === "soon" && <em className="shrink-0 rounded-md border border-line-2 px-1.5 py-1 text-xs font-medium not-italic leading-none text-fg-3">Coming soon</em>}
                         </button>
                         <button
                           type="button"

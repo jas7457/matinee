@@ -18,8 +18,12 @@ export const VIEW_SCOPES = ["home", "theaters"] as const;
 export const MAX_VIEWS_PER_SCOPE = 20;
 export const MAX_VIEW_NAME = 40;
 
-/** Filter keys a view can hold, per page. Home has services and "how you watch"; Theaters doesn't. */
-const COMMON_KEYS = ["lang", "genres", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
+/**
+ * Filter keys a view can hold, per page. Home has services and "how you watch"; Theaters doesn't. `when` is the page's view:
+ * a view remembers whether it's for Now or Coming soon (only "soon" is written; no `when` = Now). On Coming soon the score
+ * filters and "how you watch" don't exist, so they're left out of the view.
+ */
+const COMMON_KEYS = ["when", "lang", "genres", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
 export const VIEW_KEYS: Record<Scope, readonly string[]> = {
   home: ["services", "types", ...COMMON_KEYS],
   theaters: COMMON_KEYS,
@@ -38,18 +42,20 @@ export function canonicalParams(raw: Record<string, unknown>, scope: Scope): Rec
   // Service keys that aren't well-formed never reach the query (and never the database).
   if (strings.services !== undefined) strings.services = strings.services.split(",").map((s) => s.trim()).filter((s) => SERVICE_KEY.test(s)).join(",");
   const f = parseFilters(strings, scope);
+  const soon = f.when === "soon";
   const out: Record<string, string> = {};
+  if (soon) out.when = "soon";
   if (scope === "home") {
     if (f.services.length) out.services = csvSorted(f.services);
     const types = WATCH_TYPES.map((t) => t.key).filter((t) => f.types.includes(t));
-    if (types.length) out.types = types.join(",");
+    if (types.length && !soon) out.types = types.join(",");
   }
   const genres = [...new Set(f.genres.filter((g) => g > 0 && g < 1_000_000))].sort((a, b) => a - b);
   if (genres.length) out.genres = genres.join(",");
   out.lang = f.languages.length ? csvSorted(f.languages) : "all";
-  if (f.minRt) out.rt = String(f.minRt);
-  if (f.minPop) out.pop = String(f.minPop);
-  if (f.minImdb) out.imdb = String(f.minImdb);
+  if (f.minRt && !soon) out.rt = String(f.minRt);
+  if (f.minPop && !soon) out.pop = String(f.minPop);
+  if (f.minImdb && !soon) out.imdb = String(f.minImdb);
   out.critics = String(f.minCritics);
   out.audience = String(f.minAudience);
   out.votes = String(f.minVotes);

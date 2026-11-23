@@ -21,6 +21,7 @@ export async function unreadCount(db: Db, userId: string): Promise<number> {
 export type FriendActor = { handle: string; name: string; image: string | null };
 export type NotificationItem = { id: string; tmdbId: number | null; createdAt: Date; read: boolean } & (
   | { type: "now_streaming"; payload: schema.NowStreamingPayload }
+  | { type: "now_in_theaters"; payload: schema.NowInTheatersPayload }
   | { type: "friend_request" | "friend_accepted"; /** Their CURRENT handle and name. */ actor: FriendActor }
 );
 
@@ -32,7 +33,7 @@ export async function listNotifications(db: Db, userId: string, limit = 50): Pro
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(limit);
   // Friend notifications show who did it with their current handle and name (resolved here; deleted users drop out).
-  const actorIds = [...new Set(rows.filter((r) => r.type !== "now_streaming").map((r) => (r.payload as schema.FriendPayload).userId))];
+  const actorIds = [...new Set(rows.filter((r) => r.type === "friend_request" || r.type === "friend_accepted").map((r) => (r.payload as schema.FriendPayload).userId))];
   const actors = new Map<string, FriendActor>();
   if (actorIds.length) {
     const found = await db
@@ -45,6 +46,7 @@ export async function listNotifications(db: Db, userId: string, limit = 50): Pro
   return rows.flatMap((r): NotificationItem[] => {
     const base = { id: r.id, tmdbId: r.tmdbId, createdAt: r.createdAt, read: r.readAt !== null };
     if (r.type === "now_streaming") return [{ ...base, type: "now_streaming", payload: r.payload as schema.NowStreamingPayload }];
+    if (r.type === "now_in_theaters") return [{ ...base, type: "now_in_theaters", payload: r.payload as schema.NowInTheatersPayload }];
     const actor = actors.get((r.payload as schema.FriendPayload).userId);
     return actor ? [{ ...base, type: r.type, actor }] : [];
   });

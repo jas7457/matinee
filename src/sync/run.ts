@@ -9,6 +9,7 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
 import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
+import { todayUS } from "../lib/format";
 import { pickTrailerKey } from "../lib/trailer";
 import { fetchLogoColor, fetchPosterPalette } from "../lib/poster-color";
 import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
@@ -16,6 +17,8 @@ import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import { runLinksSync } from "./links";
 import { runTheatersSync } from "./theaters";
+import { runUpcomingSync } from "./upcoming";
+import { extractUsReleases, upcomingFields } from "./upcoming-logic";
 import { runWatchlistSync } from "./watchlist";
 import {
   extractAvailability,
@@ -56,6 +59,8 @@ export interface SyncSummary {
   available: number;
   /** Movies the theaters step looked at this cycle, and how many candidates are still waiting. */
   theatersRemaining: number;
+  /** "Coming soon" candidates still waiting. */
+  upcomingRemaining: number;
   /** Movies in US theaters right now. */
   inTheaters: number;
   /** Saved movies re-checked this run, and "now streaming" notifications created. */
@@ -178,7 +183,7 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     m = await tmdb.getMovie(id);
   } catch (err) {
     if (err instanceof tmdb.TmdbError && err.status === 404) {
-      await db.update(movies).set({ isAvailable: false, isListed: false, updatedAt: new Date() }).where(eq(movies.tmdbId, id));
+      await db.update(movies).set({ isAvailable: false, isListed: false, upcomingTheatricalDate: null, upcomingHomeDate: null, upcomingHomeService: null, updatedAt: new Date() }).where(eq(movies.tmdbId, id));
       await db.delete(availability).where(eq(availability.movieId, id));
       return;
     }
@@ -213,6 +218,17 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     tmdbVoteCount: m.vote_count ?? null, imdbVotes: existing?.imdbVotes ?? null,
   });
 
+  // "Coming soon": announced future US dates (real ones only), for movies notable enough to list.
+  const usr = extractUsReleases(m.release_dates?.results);
+  const onServices = [...new Set(rows.filter((r) => r.type !== "rent" && r.type !== "buy").map((r) => mapProvider(provs.find((p) => p.provider_id === r.providerId)!).key))];
+  const upcoming = upcomingFields(
+    {
+      adult: !!m.adult, runtime, posterPath: m.poster_path ?? null, popularity: m.popularity ?? null, voteCount: m.vote_count ?? null,
+      hasCertification: usr.hasCertification, ...dates, releases: usr.releases, isAvailable, onServices,
+    },
+    todayUS(now),
+  );
+
   // Poster palette (dominant / accent / shadow): only (re)computed for new movies, when the poster changed, or when we have none yet.
   // A failed fetch keeps whatever we had.
   const posterPath = m.poster_path ?? null;
@@ -240,6 +256,10 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     ...dates,
     firstSeenAvailable,
     homeReleaseDate: home,
+    upcomingTheatricalDate: upcoming.theatricalDate,
+    upcomingHomeDate: upcoming.homeDate,
+    upcomingHomeService: upcoming.homeService,
+    upcomingCheckedAt: now,
     isAvailable,
     isListed: listed,
     detailsFetchedAt: now,
@@ -271,8 +291,9 @@ async function mdblistUsage(db: SyncDb) {
 }
 
 /** Movies worth rating (everything in the junk filter except vote counts) that are missing or due. */
-async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: boolean } = {}) {
+export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: boolean } = {}) {
   const now = new Date();
+  const todayET = todayUS(now);
   const cutoff = CFG.releaseCutoff;
   const home = and(
     eq(movies.isAvailable, true),
@@ -289,6 +310,8 @@ async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: b
     .where(
       and(
         eq(movies.adult, false),
+        // "Coming soon": a movie that hasn't opened yet has no scores; don't spend MDBList calls on it until its date arrives.
+        or(isNull(movies.upcomingTheatricalDate), lte(movies.upcomingTheatricalDate, todayET)),
         // Movies at home that are new enough, and movies in theaters (also when not streaming).
         opts.theatersOnly ? eq(movies.inTheaters, true) : or(home, eq(movies.inTheaters, true)),
         or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
@@ -458,6 +481,15 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     console.error("theaters step failed:", err instanceof Error ? err.message : err);
   }
 
+  // "Coming soon": movies with announced future US dates (TMDB only; resumable). A failure never breaks the sync.
+  let upcomingRemaining = 0;
+  try {
+    const up = await runUpcomingSync(db, syncMovie, { deadline: t0 + budget * CFG.upcoming.budgetShare });
+    upcomingRemaining = up.remaining;
+  } catch (err) {
+    console.error("upcoming step failed:", err instanceof Error ? err.message : err);
+  }
+
   // Saved movies that aren't streaming yet: re-check them and notify the people waiting. Never lets a failure here break the sync.
   let watchlistChecked = 0;
   let watchlistNotified = 0;
@@ -484,7 +516,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
       console.error("links step failed:", err instanceof Error ? err.message : err);
     }
   }
-  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue && theatersRemaining === 0;
+  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue && theatersRemaining === 0 && upcomingRemaining === 0;
   if (finished) {
     c.phase = "done";
     await setState(db, "sync", c);
@@ -515,6 +547,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     listed: counts.listed,
     available: counts.available,
     theatersRemaining,
+    upcomingRemaining,
     inTheaters: counts.inTheaters,
     watchlistChecked,
     watchlistNotified,

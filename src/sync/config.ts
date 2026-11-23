@@ -86,6 +86,32 @@ export const SYNC_CONFIG = {
     ratingsEveryDays: 2,
   },
 
+  /**
+   * "Coming soon" (src/sync/upcoming.ts, rules in src/sync/upcoming-logic.ts). TMDB only: no MDBList / Streaming Availability
+   * calls for movies that have no scores yet.
+   */
+  upcoming: {
+    /** A US theatrical date this far ahead counts (discover reads the same window). */
+    theatricalWindowDays: 365,
+    /** An announced US digital date this far ahead counts. */
+    homeWindowDays: 180,
+    /** Max discover pages (20 movies each) per list; sorted by popularity, so the tail is junk. */
+    maxPages: 8,
+    /** Stop paging a list once a page's most popular movie is below this (the rest is even less popular). */
+    stopBelowPopularity: 1.5,
+    /** Notable enough: popularity, or TMDB votes, or (a US certification / a service premiere) plus a lower popularity. */
+    minPopularity: 3,
+    minPopularityWithSignal: 1.5,
+    minTmdbVotes: 10,
+    minRuntime: 60,
+    /** Collect candidates again at most this often (ms). */
+    recheckGapMs: 12 * 3_600_000,
+    /** Skip re-fetching a movie's details when they were fetched this recently (ms). */
+    freshDetailsMs: 6 * 3_600_000,
+    /** The upcoming step may use the run up to this share of the budget. */
+    budgetShare: 0.9,
+  },
+
   /** Discover passes: release types × monetization groups. */
   discover: {
     releaseTypes: ["2|3", "4", "5"],

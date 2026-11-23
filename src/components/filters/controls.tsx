@@ -181,7 +181,8 @@ export function Controls() {
 /* ───────────────────────── services strip ───────────────────────── */
 
 function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: HTMLElement) => void }) {
-  const { options, csv, toggle, set } = useFilters();
+  const { options, csv, toggle, set, when } = useFilters();
+  const soon = when === "soon";
   const selected = csv("services");
   const featured = options.services.filter((s) => s.isFeatured);
   const others = options.services.filter((s) => !s.isFeatured);
@@ -195,7 +196,7 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
       <div className="mb-2 flex h-8 items-center gap-3 max-[700px]:mb-1.5">
         <h2 className="text-[15px] font-semibold leading-none">My services</h2>
         <p className="text-[13px] text-fg-3 max-[700px]:hidden">
-          {selected.length ? `${selected.length} selected · showing movies on any of them` : "Tap the ones you pay for"}
+          {selected.length ? (soon ? `${selected.length} selected · their premieres, plus digital releases` : `${selected.length} selected · showing movies on any of them`) : "Tap the ones you pay for"}
         </p>
         <button
           type="button"
@@ -228,7 +229,7 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
               <ServiceLogo name={s.name} logoPath={s.logoPath} className="size-11 rounded-xl shadow-[0_4px_10px_rgb(0_0_0/0.45)] transition-transform group-hover/svc:scale-105 max-[700px]:size-full max-[700px]:rounded-[11px]" w="w154" />
               <span className="flex min-w-0 flex-col gap-[3px] max-[900px]:hidden">
                 <b className="truncate text-sm font-semibold leading-[1.1]">{s.name}</b>
-                <small className={`text-xs leading-none ${on ? "text-fg-2" : "text-fg-3"}`}>{s.matchCount === 0 ? "No movies" : `${s.matchCount} ${s.matchCount === 1 ? "movie" : "movies"}`}</small>
+                <small className={`text-xs leading-none ${on ? "text-fg-2" : "text-fg-3"}`}>{s.matchCount === 0 ? (soon ? "None announced" : "No movies") : `${s.matchCount} ${s.matchCount === 1 ? "movie" : "movies"}`}</small>
               </span>
               <i style={{ color: tickColor(s.brandColor) }} className={`absolute -right-[7px] -top-[7px] grid size-[22px] place-items-center rounded-full border-2 border-bg bg-[var(--brand)] transition-[transform,opacity] duration-200 ${on ? "scale-100 opacity-100" : "scale-[0.4] opacity-0"} max-[700px]:-right-1.5 max-[700px]:-top-1.5 max-[700px]:size-5`}>
                 <Check className="size-3" />
@@ -289,7 +290,8 @@ function Pill({ name, open, onOpen, active, children, className = "", truncate =
 }
 
 function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; activeView: SavedView | null }) {
-  const { scope, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed } = useFilters();
+  const { scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed } = useFilters();
+  const soon = when === "soon";
   const genres = csv("genres");
   const types = csv("types");
   const genreNames = genres.map((id) => options.genres.find((g) => String(g.id) === id)?.name ?? id);
@@ -299,7 +301,7 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
   // Review-count minimums count as "changed" only when they differ from MY defaults (not the built-in ones).
   const customTrust = (["critics", "audience", "votes"] as const).some((k) => changed(k));
   const sortKey = params.sort ?? "newest";
-  const sortLabel = sortKey === "newest" ? "Newest" : (sortsFor(scope).find((s) => s.key === sortKey)?.label ?? "Newest");
+  const sortLabel = sortKey === "newest" ? (soon ? "Soonest" : "Newest") : (sortsFor(scope, when).find((s) => s.key === sortKey)?.label ?? "Newest");
   const typeLabels = types.map((t) => WATCH_TYPES.find((w) => w.key === t)?.label ?? t);
 
   return (
@@ -316,10 +318,13 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
           <Pill name="language" open={open} onOpen={onOpen} active={!langIsDefault}>
             {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
           </Pill>
-          <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
-            {scoresPillLabel(params, customTrust)}
-          </Pill>
-          {scope === "home" && (
+          {/* Coming soon has no scores yet, and nothing to rent or buy yet. */}
+          {!soon && (
+            <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
+              {scoresPillLabel(params, customTrust)}
+            </Pill>
+          )}
+          {scope === "home" && !soon && (
             <Pill name="how" open={open} onOpen={onOpen} active={types.length > 0}>
               {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
             </Pill>

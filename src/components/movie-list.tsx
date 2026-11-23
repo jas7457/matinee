@@ -9,6 +9,18 @@ import { Film } from "./icons";
 import { useFilters } from "./filters-provider";
 import { CardSkeleton, GRID, MovieCard } from "./movie-card";
 
+/** Consecutive cards with the same week label ("This week", "Next week", "Fri, Dec 5"), in order. */
+function weeks(items: MovieItem[]): { label: string; items: MovieItem[] }[] {
+  const out: { label: string; items: MovieItem[] }[] = [];
+  for (const m of items) {
+    const label = m.soon?.week ?? "Later";
+    const last = out[out.length - 1];
+    if (last && last.label === label) last.items.push(m);
+    else out.push({ label, items: [m] });
+  }
+  return out;
+}
+
 /**
  * The poster grid with endless scroll for the first few pages, then a "Load more" button (so the footer, with its required
  * credits, can be reached). Remount (via `key`) when the filters change.
@@ -29,8 +41,12 @@ export function MovieList({
   count: number;
   scope?: Scope;
 }) {
-  const { reset, otherLanguages, languages, set } = useFilters();
+  const { reset, otherLanguages, languages, set, when, anyActive } = useFilters();
+  const soon = when === "soon";
+  // Coming soon, soonest first: the grid is split into weeks (the server sorted by date, so each week is one run of cards).
+  const byWeek = soon && (params.sort ?? "newest") === "newest";
   const [items, setItems] = useState(initialItems);
+  const groups = byWeek ? weeks(items) : [];
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -76,6 +92,20 @@ export function MovieList({
     // Only the rail matched (everything is "new this week"): nothing to show under it.
     if (count > 0) return null;
     const allLangs = languages.length > 0 && otherLanguages > 0;
+    if (soon && !allLangs && !anyActive) {
+      // Nothing at all is announced (not a filter problem).
+      return (
+        <div className="mx-auto max-w-[460px] px-5 pb-20 pt-[70px] text-center text-fg-2">
+          <Film className="mx-auto mb-[18px] size-14" strokeWidth={1.25} />
+          <h3 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing announced yet</h3>
+          <p className="leading-normal">
+            {scope === "home"
+              ? "Home release dates are usually announced one to two weeks ahead, so this list fills up as they are. Check back soon."
+              : "No upcoming theatrical release is announced yet. Check back soon."}
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="mx-auto max-w-[460px] px-5 pb-20 pt-[70px] text-center text-fg-2">
         <Film className="mx-auto mb-[18px] size-14" strokeWidth={1.25} />
@@ -83,7 +113,11 @@ export function MovieList({
         <p className="mb-[22px] leading-normal">
           {allLangs
             ? `${otherLanguages} ${otherLanguages === 1 ? "movie matches" : "movies match"} if you include other original languages.`
-            : scope === "theaters"
+            : soon
+              ? scope === "home"
+                ? "No announced release passes every filter at once. Home dates are usually announced one to two weeks ahead, so try fewer services or genres."
+                : "No upcoming release passes every filter at once. Try another genre."
+              : scope === "theaters"
               ? "No movie in theaters passes every filter at once. Try a lower score or lower review-count minimums."
               : "No movie passes every filter at once. Try fewer services, a lower score, or lower review-count minimums."}
         </p>
@@ -103,7 +137,7 @@ export function MovieList({
 
   return (
     <section aria-labelledby="all-at-home">
-      <div className="mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px]">
+      <div className={`mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px] ${byWeek ? "min-[701px]:mb-1" : ""}`}>
         <h2 id="all-at-home" className="whitespace-nowrap text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] min-[701px]:text-[22px]">
           {heading}
         </h2>
@@ -111,12 +145,29 @@ export function MovieList({
           <b className="num font-medium text-fg-2">{count}</b> {count === 1 ? "movie" : "movies"}
         </span>
       </div>
-      <div className={GRID}>
-        {items.map((m, i) => (
-          <MovieCard key={m.tmdbId} movie={m} sort={params.sort} selectedServices={selected} priority={i < 6} scope={scope} />
-        ))}
-        {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
-      </div>
+      {byWeek ? (
+        groups.map((w, wi) => (
+          <div key={w.label} role="group" aria-label={w.label}>
+            <h3 className="mb-3.5 mt-9 flex items-center gap-3.5 text-[15px] font-semibold leading-none text-fg-2 first:mt-3 min-[701px]:text-base">
+              {w.label}
+              <i aria-hidden className="h-px flex-1 bg-line not-italic" />
+            </h3>
+            <div className={GRID}>
+              {w.items.map((m, i) => (
+                <MovieCard key={m.tmdbId} movie={m} sort={params.sort} selectedServices={selected} priority={wi === 0 && i < 6} scope={scope} />
+              ))}
+              {loading && wi === groups.length - 1 && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
+            </div>
+          </div>
+        ))
+      ) : (
+        <div className={GRID}>
+          {items.map((m, i) => (
+            <MovieCard key={m.tmdbId} movie={m} sort={params.sort} selectedServices={selected} priority={i < 6} scope={scope} />
+          ))}
+          {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
+        </div>
+      )}
       <div ref={sentinel} className="h-px" />
       {failed && (
         <p className="mt-8 text-center text-sm text-fg-3">

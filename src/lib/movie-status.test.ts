@@ -20,8 +20,8 @@ describe("releaseStatus", () => {
     expect(releaseStatus({ ...base, inTheaters: true }).kind).toBe("theaters");
   });
   it("coming: a future US theatrical date, else a future home date, else TMDB's date", () => {
-    expect(releaseStatus({ ...base, usTheatricalDate: "2027-03-06" })).toEqual({ kind: "coming", date: "2027-03-06" });
-    expect(releaseStatus({ ...base, usDigitalDate: "2026-12-01" })).toEqual({ kind: "coming", date: "2026-12-01" });
+    expect(releaseStatus({ ...base, usTheatricalDate: "2027-03-06" })).toEqual({ kind: "coming", date: "2027-03-06", via: "theaters" });
+    expect(releaseStatus({ ...base, usDigitalDate: "2026-12-01" })).toEqual({ kind: "coming", date: "2026-12-01", via: "home", service: null });
     expect(releaseStatus({ ...base, tmdbReleaseDate: "2027-07-17" })).toEqual({ kind: "coming", date: "2027-07-17" });
   });
   it("not streaming in the US: old releases, or a theatrical run long over", () => {
@@ -47,5 +47,32 @@ describe("labels", () => {
     expect(searchStatusFromTmdb("2020-01-01", today).kind).toBe("none");
     expect(searchStatusFromTmdb(null, today).kind).toBe("none");
     expect(searchStatusFromTmdb("", today).kind).toBe("none");
+  });
+});
+
+describe("coming soon: what the date is", () => {
+  const soon = { ...base, offerTypes: [], today: "2026-11-23" };
+  it("a future theatrical opening reads 'In theaters <date>'", () => {
+    const s = releaseStatus({ ...soon, usTheatricalDate: "2026-12-05" });
+    expect(s).toEqual({ kind: "coming", date: "2026-12-05", via: "theaters" });
+    expect(heroStatusText(s)).toBe("In theaters Dec 5");
+  });
+  it("a streaming premiere reads 'On <service> <date>' and plain digital 'Digital <date>'", () => {
+    const withService = releaseStatus({ ...soon, usDigitalDate: "2026-12-12", upcomingHome: { date: "2026-12-12", serviceName: "Netflix" } });
+    expect(heroStatusText(withService)).toBe("On Netflix Dec 12");
+    const plain = releaseStatus({ ...soon, usTheatricalDate: "2026-06-01", usDigitalDate: "2026-12-09", upcomingHome: { date: "2026-12-09", serviceName: null } });
+    expect(heroStatusText(plain)).toBe("Digital Dec 9");
+    expect(heroStatusText(releaseStatus({ ...soon, usDigitalDate: "2026-12-09" }))).toBe("Digital Dec 9"); // not stored as upcoming (junk filter), still a TMDB digital date
+  });
+  it("the service only goes with the date it was stored for", () => {
+    const s = releaseStatus({ ...soon, usDigitalDate: "2026-12-09", upcomingHome: { date: "2026-12-12", serviceName: "Netflix" } });
+    expect(heroStatusText(s)).toBe("Digital Dec 9");
+  });
+  it("dates that aren't a US digital date keep the plain wording (physical, MDBList, TMDB's own)", () => {
+    expect(heroStatusText(releaseStatus({ ...soon, usPhysicalDate: "2026-12-20" }))).toBe("Coming Dec 20, 2026");
+    expect(heroStatusText(releaseStatus({ ...soon, tmdbReleaseDate: "2027-02-01" }))).toBe("Coming Feb 1, 2027");
+  });
+  it("another year shows the year", () => {
+    expect(heroStatusText(releaseStatus({ ...soon, usTheatricalDate: "2027-01-15" }))).toBe("In theaters Jan 15, 2027");
   });
 });

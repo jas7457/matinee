@@ -85,6 +85,13 @@
       "when": 1795454151596,
       "tag": "0011_easy_shiver_man",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795457653036,
+      "tag": "0012_lowly_wendell_rand",
+      "breakpoints": true
     }
   ]
 }

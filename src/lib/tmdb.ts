@@ -33,6 +33,8 @@ export interface TmdbReleaseDate {
   type: number; // 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV
   release_date: string; // ISO datetime
   certification?: string;
+  /** Free text (TMDB's "note"): the service for streaming premieres ("Netflix"), the festival for premieres, … */
+  note?: string;
 }
 export interface TmdbReleaseDatesCountry {
   iso_3166_1: string;
@@ -167,6 +169,22 @@ export function discoverTheatrical(p: { page: number; from: string; to: string }
   return get<TmdbDiscoverPage>("/discover/movie", {
     region: "US",
     with_release_type: "2|3",
+    "release_date.gte": p.from,
+    "release_date.lte": p.to,
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    page: Math.min(p.page, 500),
+  });
+}
+
+/**
+ * US movies with a release of these types ("2|3" theatrical / limited, "4" digital) between two dates, most popular first.
+ * (TMDB matches ANY of the movie's US dates in the range, so callers still check the movie's own dates.)
+ */
+export function discoverUpcoming(p: { page: number; releaseTypes: string; from: string; to: string }) {
+  return get<TmdbDiscoverPage>("/discover/movie", {
+    region: "US",
+    with_release_type: p.releaseTypes,
     "release_date.gte": p.from,
     "release_date.lte": p.to,
     sort_by: "popularity.desc",

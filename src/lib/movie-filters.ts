@@ -18,11 +18,24 @@ export const THEATER_SORTS = [
   { key: "title", label: "Title A–Z" },
   { key: "popular", label: "Most popular" },
 ] as const;
-export type SortKey = (typeof SORTS)[number]["key"] | (typeof THEATER_SORTS)[number]["key"];
+/** "Coming soon" on either page: soonest first (the default key `newest`), or by TMDB popularity ("Most anticipated"). */
+export const SOON_SORTS = [
+  { key: "newest", label: "Soonest" },
+  { key: "popular", label: "Most anticipated" },
+] as const;
+export type SortKey = (typeof SORTS)[number]["key"] | (typeof THEATER_SORTS)[number]["key"] | (typeof SOON_SORTS)[number]["key"];
 
 /** Which page's list: "home" (At Home) or "theaters" (In Theaters). */
 export type Scope = "home" | "theaters";
-export const sortsFor = (scope: Scope): readonly { key: SortKey; label: string }[] => (scope === "theaters" ? THEATER_SORTS : SORTS);
+export const sortsFor = (scope: Scope, when: When = "now"): readonly { key: SortKey; label: string }[] =>
+  when === "soon" ? SOON_SORTS : scope === "theaters" ? THEATER_SORTS : SORTS;
+
+/** Each page has two views of the same list: "now" (what's out) and "soon" (announced, not out yet). Only `soon` is ever written to the URL (`?when=soon`). */
+export type When = "now" | "soon";
+export const WHEN_OPTIONS: { key: When; label: string }[] = [
+  { key: "now", label: "Now" },
+  { key: "soon", label: "Coming soon" },
+];
 
 export const WATCH_TYPES = [
   { key: "subscription", label: "Subscription" },
@@ -51,6 +64,8 @@ export type MovieFilters = {
   minAudience: number;
   minVotes: number;
   sort: SortKey;
+  /** Which view: what's out now (default) or coming soon. */
+  when: When;
 };
 
 export const DEFAULT_FILTERS: MovieFilters = {
@@ -63,6 +78,7 @@ export const DEFAULT_FILTERS: MovieFilters = {
   minImdb: null,
   ...DEFAULT_THRESHOLDS,
   sort: "newest",
+  when: "now",
 };
 
 /** Plain-object view of search params (Next's `searchParams` or `Object.fromEntries(URLSearchParams)`). */
@@ -86,11 +102,12 @@ function num(v: string | string[] | undefined, min: number, max: number): number
 }
 
 /** Defensive parse: unknown or malformed values fall back to defaults. */
-/** Every URL key the filter bar understands (anything else in the URL, e.g. ?utm_source, is not a filter). */
+/** Every URL key the filter bar understands (anything else in the URL, e.g. ?utm_source, is not a filter). `when` is the page's view (Now / Coming soon), not a filter. */
 export const FILTER_KEYS = ["services", "types", "genres", "lang", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
 
 export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilters {
   const sort = first(raw.sort);
+  const when: When = first(raw.when) === "soon" ? "soon" : "now";
   const typeKeys = WATCH_TYPES.map((t) => t.key as string);
   return {
     services: csv(raw.services).slice(0, 50),
@@ -106,7 +123,8 @@ export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilter
     minCritics: num(raw.critics, 0, 100000) ?? DEFAULT_THRESHOLDS.minCritics,
     minAudience: num(raw.audience, 0, 10000000) ?? DEFAULT_THRESHOLDS.minAudience,
     minVotes: num(raw.votes, 0, 10000000) ?? DEFAULT_THRESHOLDS.minVotes,
-    sort: sortsFor(scope).some((s) => s.key === sort) ? (sort as SortKey) : "newest",
+    sort: sortsFor(scope, when).some((s) => s.key === sort) ? (sort as SortKey) : "newest",
+    when,
   };
 }
 

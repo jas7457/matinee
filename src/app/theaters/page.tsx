@@ -7,6 +7,7 @@ import { FiltersProvider } from "@/components/filters-provider";
 import { CardSkeleton, GRID } from "@/components/movie-card";
 import { MovieList } from "@/components/movie-list";
 import { NewRail } from "@/components/new-rail";
+import { PageHeadSlot } from "@/components/page-head";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
@@ -27,10 +28,7 @@ export default function TheatersPage({ searchParams }: PageProps<"/theaters">) {
     <>
       <SiteHeader active="theaters" />
       <main className="flex-1">
-        <div className="wrap pb-5 pt-1.5 max-[700px]:pb-4 max-[700px]:pt-0">
-          <h1 className="text-[28px] font-semibold leading-[1.1] tracking-[-0.02em] max-[700px]:text-[24px]">In theaters</h1>
-          <p className="mt-2 max-w-[60ch] text-[15px] leading-snug text-fg-3">What’s playing in US theaters now, with real scores. No showtimes.</p>
-        </div>
+        <PageHeadSlot scope="theaters" searchParams={searchParams} />
         {/* Everything below reads the DB / search params at request time. */}
         <Suspense fallback={<TheatersSkeleton />}>
           <Results searchParams={searchParams} />
@@ -51,12 +49,13 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const filters = parseFilters(params, "theaters");
   const today = todayUS();
   const cutoff = addDays(today, -RAIL_DAYS);
+  const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
 
   const [page, rail, total, withOtherLanguages, options] = await Promise.all([
-    // Under the rail the grid continues where the rail stops (only when sorted newest first).
-    queryMovies(db, filters, { scope: "theaters", homeBefore: newestFirst ? cutoff : undefined }),
-    queryMovies(db, { ...filters, sort: "newest" }, { scope: "theaters", homeSince: cutoff, limit: 40 }),
+    // Under the rail the grid continues where the rail stops (only when sorted newest first). Coming soon has no rail.
+    queryMovies(db, filters, { scope: "theaters", homeBefore: newestFirst && !soon ? cutoff : undefined }),
+    soon ? Promise.resolve({ items: [], hasMore: false }) : queryMovies(db, { ...filters, sort: "newest" }, { scope: "theaters", homeSince: cutoff, limit: 40 }),
     countMovies(db, filters, "theaters"),
     filters.languages.length ? countMovies(db, { ...filters, languages: [] }, "theaters") : Promise.resolve(null),
     getFilterOptions(db, filters, "theaters"),
@@ -75,8 +74,8 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}
-          heading={newestFirst && railOn ? "Earlier" : "In theaters"}
-          count={newestFirst ? total - rail.items.length : total}
+          heading={soon ? (newestFirst ? "Opening soon" : "Most anticipated") : newestFirst && railOn ? "Earlier" : "In theaters"}
+          count={newestFirst && !soon ? total - rail.items.length : total}
         />
       </div>
     </FiltersProvider>
