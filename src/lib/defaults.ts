@@ -6,7 +6,7 @@
  * "My defaults" are never copied into the URL: the URL only holds what the visitor explicitly changed on the page (and only
  * when that differs from their defaults), so a link you share carries your changes, not your settings.
  */
-import { DEFAULT_THRESHOLDS, type RawParams } from "./movie-filters";
+import { DEFAULT_THRESHOLDS, FILTER_KEYS, type RawParams } from "./movie-filters";
 import { PREF_KEYS, type Prefs } from "./prefs";
 
 type PrefKey = (typeof PREF_KEYS)[number];
@@ -93,7 +93,8 @@ export function isDefaultValue(key: string, value: string, defaults: Prefs): boo
 
 /** The URL entries that actually change something (drops ones equal to the defaults, e.g. from an old shared link). */
 export function explicitParams(url: Record<string, string>, defaults: Prefs): Record<string, string> {
-  return Object.fromEntries(Object.entries(url).filter(([k, v]) => !isDefaultValue(k, v, defaults)));
+  // Only filter keys count: an unrelated param (?utm_source=…, ?v=…) is not "a change" and must not show Reset.
+  return Object.fromEntries(Object.entries(url).filter(([k, v]) => (FILTER_KEYS as readonly string[]).includes(k) && !isDefaultValue(k, v, defaults)));
 }
 
 /**

@@ -66,6 +66,7 @@ describe("URL vs defaults", () => {
 
   it("Reset = empty URL = the defaults; explicitParams ignores entries equal to them", () => {
     expect(explicitParams({}, mine)).toEqual({});
+    expect(explicitParams({ utm_source: "x", v: "1", do: "saveview" }, mine)).toEqual({});
     expect(explicitParams({ services: "hulu,netflix", critics: "50", sort: "newest", genres: "18" }, mine)).toEqual({ genres: "18" });
   });
 

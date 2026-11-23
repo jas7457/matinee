@@ -86,6 +86,9 @@ function num(v: string | string[] | undefined, min: number, max: number): number
 }
 
 /** Defensive parse: unknown or malformed values fall back to defaults. */
+/** Every URL key the filter bar understands (anything else in the URL, e.g. ?utm_source, is not a filter). */
+export const FILTER_KEYS = ["services", "types", "genres", "lang", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
+
 export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilters {
   const sort = first(raw.sort);
   const typeKeys = WATCH_TYPES.map((t) => t.key as string);
