@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadMoreMovies } from "@/app/actions";
 import type { MovieItem } from "@/lib/movies-query";
-import { Film, Reset } from "./icons";
+import { Film } from "./icons";
 import { useFilters } from "./filters-provider";
 import { CardSkeleton, GRID, MovieCard } from "./movie-card";
 
