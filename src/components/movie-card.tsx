@@ -1,4 +1,5 @@
-import type { MovieItem, ScoreView, WhereGroup } from "@/lib/movies-query";
+import { ImdbIcon, PopcornIcon, TomatoIcon } from "./score-icons";
+import type { MovieItem, ScoreView } from "@/lib/movies-query";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -6,6 +7,13 @@ function fmtDate(d: string | null) {
   if (!d) return "—";
   const [y, m, day] = d.split("-").map(Number);
   return `${MONTHS[m - 1]} ${day}, ${y}`;
+}
+
+/** "Nov 20" (adds the year only if it isn't this year). */
+function fmtShort(d: string | null) {
+  if (!d) return "—";
+  const [y, m, day] = d.split("-").map(Number);
+  return `${MONTHS[m - 1]} ${day}${y !== new Date().getFullYear() ? `, ${y}` : ""}`;
 }
 
 function fmtRuntime(min: number | null) {
@@ -19,38 +27,56 @@ function fmtCount(n: number | null, noun: string) {
   return `${nf.format(n)} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-function Score({
-  label,
-  score,
-  noun,
-  format = (v) => `${v}%`,
-}: {
-  label: string;
-  score: ScoreView;
-  noun: string;
-  format?: (v: number) => string;
-}) {
-  const has = score.value !== null;
+const tip = (label: string, score: ScoreView, noun: string, shown: string) =>
+  score.value === null
+    ? `${label}: no score yet`
+    : `${label} ${shown}${score.count !== null ? ` · ${fmtCount(score.count, noun)}` : ""}${
+        score.faded ? " (too few to count in filters/sorting)" : ""
+      }`;
+
+/** One score on the poster: icon + number. Faded when below the review-count threshold. */
+function ScorePill({ icon, text, title, faded }: { icon: React.ReactNode; text: string; title: string; faded: boolean }) {
   return (
-    <div
-      className={score.faded ? "opacity-45" : undefined}
-      title={score.faded ? "Too few reviews to count: treated as no score in filters and sorting" : undefined}
-    >
-      <div className="font-mono text-[8px] uppercase tracking-wide text-dim sm:text-[9px] sm:tracking-[0.14em]">{label}</div>
-      <div className={`font-display text-lg leading-tight sm:text-xl ${has ? "text-cream" : "text-dim"}`}>
-        {has ? format(score.value!) : "—"}
-      </div>
-      <div className="min-h-3.5 text-[10px] leading-tight text-dim">{has ? fmtCount(score.count, noun) : ""}</div>
+    <span title={title} className={`flex shrink-0 items-center gap-1 ${faded ? "opacity-50" : ""}`}>
+      {icon}
+      <span className="font-mono text-[11px] font-semibold tabular-nums tracking-tight text-white">{text}</span>
+    </span>
+  );
+}
+
+function Scores({ movie }: { movie: MovieItem }) {
+  const { tomatometer: t, popcornmeter: p, imdb: i } = movie;
+  const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
+  const imdb = i.value === null ? "—" : i.value.toFixed(1);
+  return (
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      {t.value !== null && <ScorePill
+        icon={<TomatoIcon fresh={t.value === null || t.value >= 60} className={`size-4 ${t.value === null ? "grayscale opacity-60" : ""}`} />}
+        text={pct(t.value)}
+        title={tip("Tomatometer", t, "review", pct(t.value))}
+        faded={t.faded}
+      />}
+      {p.value !== null && <ScorePill
+        icon={<PopcornIcon full={p.value === null || p.value >= 60} className={`size-4 ${p.value === null ? "grayscale opacity-60" : ""}`} />}
+        text={pct(p.value)}
+        title={tip("Popcornmeter", p, "rating", pct(p.value))}
+        faded={p.faded}
+      />}
+      {i.value !== null && <ScorePill
+        icon={<ImdbIcon className={`h-3.5 ${i.value === null ? "grayscale opacity-60" : ""}`} />}
+        text={imdb}
+        title={tip("IMDb", i, "vote", imdb)}
+        faded={i.faded}
+      />}
     </div>
   );
 }
 
-const GROUP_LABEL: Record<WhereGroup["type"], string> = {
-  stream: "Stream",
-  free: "Free",
-  rent: "Rent",
-  buy: "Buy",
-};
+/** Every service it's on (stream/free/rent/buy merged), in the query's order. */
+function uniqueServices(movie: MovieItem) {
+  const seen = new Set<string>();
+  return movie.where.flatMap((g) => g.services).filter((s) => !seen.has(s.key) && !!seen.add(s.key));
+}
 
 function hue(s: string) {
   let h = 0;
@@ -67,7 +93,7 @@ function ServiceChip({ name, logoPath }: { name: string; logoPath: string | null
         alt={name}
         title={name}
         loading="lazy"
-        className="size-6 rounded-md object-cover"
+        className="size-6 rounded-md object-cover shadow-md ring-1 ring-black/40"
       />
     );
   }
@@ -82,7 +108,7 @@ function ServiceChip({ name, logoPath }: { name: string; logoPath: string | null
     <span
       title={name}
       aria-label={name}
-      className="grid size-6 place-items-center rounded-md font-mono text-[9px] font-semibold text-ink"
+      className="grid size-6 place-items-center rounded-md font-mono text-[9px] font-semibold text-ink shadow-md ring-1 ring-black/40"
       style={{ background: `hsl(${hue(name)} 45% 68%)` }}
     >
       {initials}
@@ -116,50 +142,52 @@ function Poster({ movie }: { movie: MovieItem }) {
   );
 }
 
+const MAX_LOGOS = 4;
+
 export function MovieCard({ movie }: { movie: MovieItem }) {
   const runtime = fmtRuntime(movie.runtime);
+  const svcs = uniqueServices(movie);
+  const extra = svcs.length - MAX_LOGOS;
   return (
-    <article className="rise group flex flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-amber/50">
-      <div className="relative aspect-[2/3] overflow-hidden bg-raised">
+    <article className="rise group">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-line bg-raised transition-colors group-hover:border-amber/60">
         <div className="size-full transition-transform duration-500 group-hover:scale-[1.03]">
           <Poster movie={movie} />
         </div>
-        <span className="absolute left-2 top-2 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-amber backdrop-blur">
-          Home {fmtDate(movie.homeReleaseDate)}
-        </span>
+
+        {/* where to watch: top right */}
+        {svcs.length > 0 && (
+          <div
+            className="absolute right-1.5 top-1.5 flex flex-col items-end gap-1"
+            title={svcs.map((s) => s.name).join(", ")}
+          >
+            {svcs.slice(0, extra > 0 ? MAX_LOGOS - 1 : MAX_LOGOS).map((s) => (
+              <ServiceChip key={s.key} name={s.name} logoPath={s.logoPath} />
+            ))}
+            {extra > 0 && (
+              <span className="grid size-6 place-items-center rounded-md bg-ink/85 font-mono text-[9px] font-semibold text-cream ring-1 ring-black/40">
+                +{extra + 1}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* scores + home date: bottom, on a fade */}
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-2 pb-2 pt-10">
+          <Scores movie={movie} />
+        </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 p-3.5">
-        <div>
-          <h2 className="font-display text-lg leading-snug">{movie.title}</h2>
-          <p className="mt-1 text-xs text-dim">
-            <span title="US theatrical release">Theaters {fmtDate(movie.usTheatricalDate)}</span>
-            {runtime && <span> · {runtime}</span>}
-          </p>
-          {movie.genres.length > 0 && <p className="mt-1 text-xs text-dim/80">{movie.genres.join(" · ")}</p>}
-        </div>
-
-        <div className="grid grid-cols-3 gap-1.5 border-y border-dashed border-line py-2.5">
-          <Score label="Tomato" score={movie.tomatometer} noun="review" />
-          <Score label="Popcorn" score={movie.popcornmeter} noun="rating" />
-          <Score label="IMDb" score={movie.imdb} noun="vote" format={(v) => v.toFixed(1)} />
-        </div>
-
-        <div className="mt-auto space-y-1.5">
-          {movie.where.length === 0 && <p className="text-xs text-dim">No services listed</p>}
-          {movie.where.map((g) => (
-            <div key={g.type} className="flex items-start gap-2">
-              <span className="w-11 shrink-0 pt-1 font-mono text-[9px] uppercase tracking-wider text-dim">
-                {GROUP_LABEL[g.type]}
-              </span>
-              <div className="flex flex-wrap gap-1">
-                {g.services.map((s) => (
-                  <ServiceChip key={s.key} name={s.name} logoPath={s.logoPath} />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="px-0.5 pt-2">
+        <h2 className="truncate font-display text-[15px] leading-snug" title={movie.title}>
+          {movie.title}
+        </h2>
+        <p className="mt-0.5 truncate text-[11px] text-dim">
+          <span title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}>
+            Home {fmtShort(movie.homeReleaseDate)}
+          </span>
+          {runtime && <span> · {runtime}</span>}
+        </p>
       </div>
     </article>
   );
@@ -167,12 +195,11 @@ export function MovieCard({ movie }: { movie: MovieItem }) {
 
 export function CardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="skeleton aspect-[2/3]" />
-      <div className="space-y-2 p-3.5">
-        <div className="skeleton h-5 w-3/4 rounded" />
+    <div>
+      <div className="skeleton aspect-[2/3] rounded-lg" />
+      <div className="space-y-1.5 pt-2">
+        <div className="skeleton h-4 w-3/4 rounded" />
         <div className="skeleton h-3 w-1/2 rounded" />
-        <div className="skeleton h-12 w-full rounded" />
       </div>
     </div>
   );

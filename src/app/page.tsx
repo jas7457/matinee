@@ -56,7 +56,7 @@ function HomeSkeleton() {
         <div className="skeleton h-8 w-48 rounded-md" />
         <div className="skeleton h-24 w-full rounded-lg" />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
         {Array.from({ length: 10 }, (_, i) => (
           <CardSkeleton key={i} />
         ))}
