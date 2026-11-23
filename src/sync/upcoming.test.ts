@@ -224,6 +224,12 @@ describe("ratings queue", () => {
     expect(await d(22)).toBe(2);
   });
 
+  it("upcomingOnly (the one-off prod run) skips everything that is not upcoming", async () => {
+    await movie(30, { upcomingHomeDate: real(5) });
+    await movie(31, { inTheaters: true, usTheatricalDate: real(-3) });
+    expect((await dueForRatings(db, 50, { upcomingOnly: true })).map((d) => d.id)).toEqual([30]);
+  });
+
   it("in-theaters movies come first in the queue", async () => {
     await movie(9, { upcomingHomeDate: real(5) });
     await movie(10, { inTheaters: true, usTheatricalDate: real(-3) });
