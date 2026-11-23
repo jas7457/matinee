@@ -8,7 +8,7 @@ import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
-import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, MDBLIST_BATCH_SIZE, parseRatings } from "../lib/mdblist";
+import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
 import { mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
@@ -130,6 +130,7 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
   } catch (err) {
     if (err instanceof tmdb.TmdbError && err.status === 404) {
       await db.update(movies).set({ isAvailable: false, isListed: false, updatedAt: new Date() }).where(eq(movies.tmdbId, id));
+      await db.delete(availability).where(eq(availability.movieId, id));
       return;
     }
     throw err;
@@ -227,7 +228,7 @@ async function runRatings(db: SyncDb, deadline: number): Promise<{ fetched: numb
   let usage = await mdblistUsage(db);
   let fetched = 0;
   let calls = 0;
-  const batchSize = Math.min(CFG.mdblistBatchSize, MDBLIST_BATCH_SIZE);
+  const batchSize = CFG.mdblistBatchSize;
   while (Date.now() < deadline) {
     if (usage.count >= CFG.mdblistDailyCap || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
       return { fetched, calls, moreDue: false }; // out of budget today; leftovers wait for the next cycle
@@ -235,14 +236,18 @@ async function runRatings(db: SyncDb, deadline: number): Promise<{ fetched: numb
     const batch = await dueForRatings(db, batchSize);
     if (!batch.length) return { fetched, calls, moreDue: false };
     let items;
+    const reqBefore = mdbState.requests;
     try {
       items = await fetchBatch(batch.map((b) => b.id));
     } catch (err) {
+      // Count every attempt (retries and 429s included) against the daily cap.
+      usage = { date: usage.date, count: usage.count + (mdbState.requests - reqBefore) };
+      await setState(db, "mdblist_usage", usage);
       if (err instanceof MdbListRateLimitError) return { fetched, calls, moreDue: false };
       throw err;
     }
-    calls++;
-    usage = { date: usage.date, count: usage.count + 1 };
+    calls += mdbState.requests - reqBefore;
+    usage = { date: usage.date, count: usage.count + (mdbState.requests - reqBefore) };
     await setState(db, "mdblist_usage", usage);
 
     const parsed = new Map<number, ReturnType<typeof parseRatings>>();
@@ -311,6 +316,7 @@ async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
 }
 
 async function runDetails(db: SyncDb, c: Cursor, deadline: number) {
+  let chunks = 0;
   while (c.queue.length && Date.now() < deadline) {
     const chunk = c.queue.splice(0, CFG.detailsConcurrency);
     const results = await Promise.allSettled(chunk.map((id) => syncMovie(db, id)));
@@ -321,8 +327,9 @@ async function runDetails(db: SyncDb, c: Cursor, deadline: number) {
         console.error(`details failed for ${chunk[i]}:`, r.reason instanceof Error ? r.reason.message : r.reason);
       }
     });
-    await setState(db, "sync", c);
+    if (++chunks % 5 === 0) await setState(db, "sync", c); // queue JSON is large; save every few chunks
   }
+  await setState(db, "sync", c);
 }
 
 // ── driver ──────────────────────────────────────────────────────────────────
@@ -334,7 +341,8 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
   const callsBefore = mdbState.requests;
 
   let c = await getState<Cursor>(db, "sync");
-  if (!c || c.phase === "done") {
+  const stale = c && Date.now() - new Date(c.startedAt).getTime() > CFG.maxCycleAgeMs;
+  if (!c || c.phase === "done" || stale) {
     c = {
       phase: "discover", startedAt: new Date().toISOString(), passIdx: 0, page: 1, candidates: [], queue: [],
       stats: { discovered: 0, detailed: 0, failed: 0, ratingsFetched: 0, mdblistCalls: 0 },

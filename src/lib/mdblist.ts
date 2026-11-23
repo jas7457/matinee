@@ -1,8 +1,6 @@
 /** MDBList client: ratings (with counts) for TMDB movie ids. Server-side only. */
 
 const BASE = "https://api.mdblist.com";
-/** Max ids per batch request. Tune once verified against the free tier. */
-export const MDBLIST_BATCH_SIZE = 100;
 
 export interface MdbRatingEntry {
   source: string;
