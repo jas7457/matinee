@@ -1,0 +1,145 @@
+import { and, asc, eq, sql } from "drizzle-orm";
+import type { PgDatabase } from "drizzle-orm/pg-core";
+import * as schema from "../db/schema";
+import type { Scope } from "./movie-filters";
+import { canonicalParams, deleteViewInput, MAX_VIEWS_PER_SCOPE, moveViewInput, renameViewInput, saveViewInput, updateViewInput } from "./view-params";
+
+const { savedViews } = schema;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = PgDatabase<any, typeof schema>;
+
+/**
+ * Everything here acts on `userId` ONLY: the caller passes the id of the signed-in user (from the session, never from the request
+ * body), and every statement is scoped `where user_id = userId`, so one user can never read, rename, update, move or delete
+ * another's views. All input goes through the zod schemas in view-params.ts first; all SQL is parameterized.
+ */
+
+/** A view as the browser gets it (plain data, no user id). */
+export type SavedView = { id: string; scope: Scope; name: string; params: Record<string, string> };
+
+export type ViewError = { ok: false; code: "duplicate" | "limit" | "notfound"; error: string; existing?: SavedView };
+export type ViewOk<T = object> = { ok: true } & T;
+
+const dto = (r: typeof savedViews.$inferSelect): SavedView => {
+  const scope = r.scope as Scope;
+  // Re-canonicalized on the way out: whatever is in the row, the page only ever sees valid keys for its scope.
+  return { id: r.id, scope, name: r.name, params: canonicalParams(r.params ?? {}, scope) };
+};
+
+const isUnique = (e: unknown) => {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err?.code === "23505" || err?.cause?.code === "23505";
+};
+
+export async function listViews(db: Db, userId: string, scope?: Scope): Promise<SavedView[]> {
+  const rows = await db
+    .select()
+    .from(savedViews)
+    .where(scope ? and(eq(savedViews.userId, userId), eq(savedViews.scope, scope)) : eq(savedViews.userId, userId))
+    .orderBy(asc(savedViews.scope), asc(savedViews.position), asc(savedViews.createdAt));
+  return rows.map(dto);
+}
+
+async function findByName(db: Db, userId: string, scope: Scope, name: string) {
+  const [r] = await db
+    .select()
+    .from(savedViews)
+    .where(and(eq(savedViews.userId, userId), eq(savedViews.scope, scope), sql`lower(${savedViews.name}) = lower(${name})`));
+  return r;
+}
+
+const duplicate = (r: typeof savedViews.$inferSelect): ViewError => ({ ok: false, code: "duplicate", error: `You already have a view called “${r.name}”.`, existing: dto(r) });
+const notFound: ViewError = { ok: false, code: "notfound", error: "That view no longer exists." };
+
+/** Serialize writes of one user's one page (the 20-view limit and positions), across serverless instances. */
+async function locked<T>(db: Db, userId: string, scope: string, fn: (tx: Db) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`saved_views:${userId}:${scope}`}))`);
+    return fn(tx as unknown as Db);
+  });
+}
+
+/** Save the page's filters under a name. With `replace`, a view with the same name (any case) is overwritten instead of refused. */
+export async function createView(db: Db, userId: string, input: unknown, now = new Date()): Promise<ViewOk<{ view: SavedView }> | ViewError> {
+  const { scope, name, params, replace } = saveViewInput.parse(input);
+  const canon = canonicalParams(params, scope);
+  try {
+    return await locked(db, userId, scope, async (tx) => {
+      const same = await findByName(tx, userId, scope, name);
+      if (same) {
+        if (!replace) return duplicate(same);
+        const [r] = await tx.update(savedViews).set({ name, params: canon, updatedAt: now }).where(and(eq(savedViews.id, same.id), eq(savedViews.userId, userId))).returning();
+        return { ok: true as const, view: dto(r) };
+      }
+      const [{ n, top }] = await tx
+        .select({ n: sql<number>`count(*)::int`, top: sql<number>`coalesce(max(${savedViews.position}), -1)::int` })
+        .from(savedViews)
+        .where(and(eq(savedViews.userId, userId), eq(savedViews.scope, scope)));
+      if (n >= MAX_VIEWS_PER_SCOPE) return { ok: false as const, code: "limit" as const, error: `You can keep up to ${MAX_VIEWS_PER_SCOPE} saved views per page. Delete one first.` };
+      const [r] = await tx.insert(savedViews).values({ userId, scope, name, params: canon, position: top + 1, createdAt: now, updatedAt: now }).returning();
+      return { ok: true as const, view: dto(r) };
+    });
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    const same = await findByName(db, userId, scope, name);
+    return same ? duplicate(same) : notFound;
+  }
+}
+
+export async function renameView(db: Db, userId: string, input: unknown, now = new Date()): Promise<ViewOk<{ view: SavedView }> | ViewError> {
+  const { id, name } = renameViewInput.parse(input);
+  const [row] = await db.select().from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
+  if (!row) return notFound;
+  const same = await findByName(db, userId, row.scope as Scope, name);
+  // Changing only the capitalization of its own name is fine.
+  if (same && same.id !== row.id) return duplicate(same);
+  try {
+    const [r] = await db.update(savedViews).set({ name, updatedAt: now }).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId))).returning();
+    return r ? { ok: true, view: dto(r) } : notFound;
+  } catch (e) {
+    if (!isUnique(e)) throw e;
+    const other = await findByName(db, userId, row.scope as Scope, name);
+    return other ? duplicate(other) : notFound;
+  }
+}
+
+/** "Update to current filters": replaces the saved params (the scope's keys only). */
+export async function updateViewParams(db: Db, userId: string, input: unknown, now = new Date()): Promise<ViewOk<{ view: SavedView }> | ViewError> {
+  const { id, params } = updateViewInput.parse(input);
+  const [row] = await db.select().from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
+  if (!row) return notFound;
+  const [r] = await db
+    .update(savedViews)
+    .set({ params: canonicalParams(params, row.scope as Scope), updatedAt: now })
+    .where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)))
+    .returning();
+  return r ? { ok: true, view: dto(r) } : notFound;
+}
+
+export async function deleteView(db: Db, userId: string, input: unknown): Promise<ViewOk | ViewError> {
+  const { id } = deleteViewInput.parse(input);
+  const gone = await db.delete(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId))).returning({ id: savedViews.id });
+  return gone.length ? { ok: true } : notFound;
+}
+
+/** Move a view one step up or down within its page. Positions are renumbered 0..n-1 as part of the move. */
+export async function moveView(db: Db, userId: string, input: unknown): Promise<ViewOk<{ views: SavedView[] }> | ViewError> {
+  const { id, direction } = moveViewInput.parse(input);
+  const [row] = await db.select({ scope: savedViews.scope }).from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
+  if (!row) return notFound;
+  return locked(db, userId, row.scope, async (tx) => {
+    const rows = await tx
+      .select({ id: savedViews.id })
+      .from(savedViews)
+      .where(and(eq(savedViews.userId, userId), eq(savedViews.scope, row.scope)))
+      .orderBy(asc(savedViews.position), asc(savedViews.createdAt));
+    const ids = rows.map((r) => r.id);
+    const i = ids.indexOf(id);
+    if (i < 0) return notFound;
+    const j = direction === "up" ? i - 1 : i + 1;
+    if (j >= 0 && j < ids.length) [ids[i], ids[j]] = [ids[j], ids[i]];
+    for (const [pos, vid] of ids.entries()) await tx.update(savedViews).set({ position: pos }).where(and(eq(savedViews.id, vid), eq(savedViews.userId, userId)));
+    return { ok: true as const, views: await listViews(tx, userId, row.scope as Scope) };
+  });
+}

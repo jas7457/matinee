@@ -465,3 +465,31 @@ export const userBlocks = pgTable(
     check("user_blocks_not_self", sql`${t.blockerId} <> ${t.blockedId}`),
   ],
 );
+
+/**
+ * A named combination of filters the user saved on a page ("Netflix 80%+") and re-applies with one click (src/lib/saved-views.ts).
+ * `params` = the EFFECTIVE filter params at save time in canonical form (src/lib/view-params.ts), only keys valid for `scope`.
+ * Names are unique per user and scope, case-insensitively; at most 20 per user and scope (enforced in code).
+ */
+export const savedViews = pgTable(
+  "saved_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Which page: 'home' (At Home) or 'theaters' (In Theaters). */
+    scope: text("scope").notNull(),
+    name: text("name").notNull(),
+    params: jsonb("params").$type<Record<string, string>>().notNull(),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("saved_views_name_unique").on(t.userId, t.scope, sql`lower(${t.name})`),
+    index("saved_views_user_scope_idx").on(t.userId, t.scope, t.position),
+    check("saved_views_scope_valid", sql`${t.scope} in ('home','theaters')`),
+    check("saved_views_name_len", sql`char_length(${t.name}) between 1 and 40`),
+  ],
+);
