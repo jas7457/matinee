@@ -222,7 +222,7 @@ export type FilterOptions = {
   genres: { id: number; name: string }[];
 };
 
-/** Services that have at least one provider, and all genres, for the filter controls. */
+/** All services (featured first) and genres, for the filter controls. */
 export async function getFilterOptions(db: AnyDb): Promise<FilterOptions> {
   const [svc, gen] = await Promise.all([
     db
