@@ -23,13 +23,48 @@ export function extractUsReleaseDates(results: TmdbReleaseDatesCountry[] | undef
   return { usTheatricalDate: ofTypes(2, 3), usDigitalDate: ofTypes(4), usPhysicalDate: ofTypes(5) };
 }
 
-/** Least of digital, physical and the day we first saw it available. */
-export function homeReleaseDate(d: {
+export interface HomeDateInput {
+  usTheatricalDate: string | null;
   usDigitalDate: string | null;
   usPhysicalDate: string | null;
+  mdblistDigitalDate?: string | null;
   firstSeenAvailable: string | null;
-}): string | null {
-  return minDate([d.usDigitalDate, d.usPhysicalDate, d.firstSeenAvailable]);
+  /** Day the sync first ran. A firstSeen on that day only means "already available", not a release date. */
+  trackingStarted?: string | null;
+}
+
+/**
+ * First day the movie was watchable at home:
+ * 1. earliest of the known home dates: digital (TMDB, else MDBList), physical,
+ *    and the day we first saw it on a service (only if that was after tracking started);
+ * 2. otherwise its US theatrical date (best guess for movies already at home when tracking began);
+ * capped at firstSeenAvailable (we saw it at home then, so it can't be later) and never before the theatrical date.
+ */
+export function homeReleaseDate(d: HomeDateInput): string | null {
+  const trustedFirstSeen =
+    d.firstSeenAvailable && d.trackingStarted && d.firstSeenAvailable > d.trackingStarted ? d.firstSeenAvailable : null;
+  let home =
+    minDate([d.usDigitalDate ?? d.mdblistDigitalDate ?? null, d.usPhysicalDate, trustedFirstSeen]) ??
+    d.usTheatricalDate ??
+    d.firstSeenAvailable;
+  if (home && d.firstSeenAvailable && d.firstSeenAvailable < home) home = d.firstSeenAvailable;
+  if (home && d.usTheatricalDate && home < d.usTheatricalDate) home = d.usTheatricalDate;
+  return home;
+}
+
+/**
+ * JustWatch lists pre-orders for movies still in theaters (e.g. buy-only on Fandango days after opening).
+ * Treat "buy only, no digital date, theatrical release in the last N days" as not available yet.
+ */
+export function looksLikePreorder(
+  d: { usTheatricalDate: string | null; usDigitalDate: string | null; types: string[] },
+  today: string,
+  cfg = SYNC_CONFIG,
+): boolean {
+  if (d.usDigitalDate || !d.usTheatricalDate || d.types.length === 0) return false;
+  if (!d.types.every((t) => t === "buy")) return false;
+  const days = (Date.parse(today + "T00:00:00Z") - Date.parse(d.usTheatricalDate + "T00:00:00Z")) / 86_400_000;
+  return days >= 0 && days < cfg.preorderWindowDays;
 }
 
 export function sortTitle(title: string): string {

@@ -62,9 +62,11 @@ export const movies = pgTable(
     usDigitalDate: date("us_digital_date"),
     /** US physical release (TMDB type 5). */
     usPhysicalDate: date("us_physical_date"),
+    /** Digital release date according to MDBList (fallback when TMDB has none). */
+    mdblistDigitalDate: date("mdblist_digital_date"),
     /** First day our sync saw it on any US service. */
     firstSeenAvailable: date("first_seen_available"),
-    /** least(usDigitalDate, usPhysicalDate, firstSeenAvailable). */
+    /** Best guess of the first day it was watchable at home (see homeReleaseDate in src/sync/logic.ts). */
     homeReleaseDate: date("home_release_date"),
 
     /** Available on at least one US service as of the last sync. */

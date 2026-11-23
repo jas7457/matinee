@@ -38,10 +38,16 @@ export const SERVICES: ServiceDef[] = [
   { key: "youtube", name: "YouTube", providerIds: [192], names: ["youtube"] },
 
   // ── Other subscription / free services (merged variants) ──
-  { key: "paramount-plus", name: "Paramount+", providerIds: [531], names: ["paramount plus", "paramount+", "paramount+ with showtime"] },
+  { key: "paramount-plus", name: "Paramount+", providerIds: [531], names: ["paramount plus", "paramount+", "paramount+ with showtime", "paramount plus premium", "paramount plus essential", "paramount plus with showtime"] },
   { key: "peacock", name: "Peacock", providerIds: [386, 387], names: ["peacock", "peacock premium", "peacock premium plus"] },
-  { key: "tubi", name: "Tubi TV", providerIds: [73], names: ["tubi tv", "tubi"] },
+  { key: "tubi", name: "Tubi", providerIds: [73], names: ["tubi tv", "tubi"] },
   { key: "pluto-tv", name: "Pluto TV", providerIds: [300], names: ["pluto tv"] },
+  { key: "amc-plus", name: "AMC+", names: ["amc plus", "amc+"] },
+  { key: "mgm-plus", name: "MGM+", names: ["mgm plus", "mgm+"] },
+  { key: "starz", name: "Starz", names: ["starz"] },
+  { key: "shudder", name: "Shudder", names: ["shudder"] },
+  { key: "mubi", name: "MUBI", names: ["mubi"] },
+  { key: "criterion-channel", name: "Criterion Channel", names: ["criterion channel"] },
   { key: "roku-channel", name: "The Roku Channel", providerIds: [207], names: ["the roku channel", "roku channel"] },
 ];
 
@@ -92,7 +98,14 @@ for (const s of SERVICES) {
   for (const n of s.names ?? []) byName.set(n, s);
 }
 
+/** "Apple TV Amazon Channel" etc. is the Apple TV *subscription* sold inside another platform, not the store. */
+const APPLE_TV_CHANNEL = /^apple tv( plus| \+)? (amazon|roku premium) channel$/i;
+
 export function mapProvider(provider: { provider_id: number; provider_name: string }): MappedService {
+  if (APPLE_TV_CHANNEL.test(provider.provider_name.trim())) {
+    const tv = SERVICES.find((s) => s.key === "apple-tv")!;
+    return { key: tv.key, name: tv.name, isFeatured: true, sortOrder: tv.order ?? 1000 };
+  }
   const normalized = normalizeProviderName(provider.provider_name);
   const def = byId.get(provider.provider_id) ?? byName.get(normalized);
   if (def) return { key: def.key, name: def.name, isFeatured: !!def.featured, sortOrder: def.order ?? 1000 };

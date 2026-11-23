@@ -8,6 +8,7 @@ import {
   extractAvailability,
   extractUsReleaseDates,
   homeReleaseDate,
+  looksLikePreorder,
   isListed,
   refreshIntervalDays,
   sortTitle,
@@ -33,9 +34,20 @@ describe("release dates", () => {
 
 describe("home release date", () => {
   it("is the least non-null of digital, physical, first seen", () => {
-    expect(homeReleaseDate({ usDigitalDate: "2026-03-20", usPhysicalDate: "2026-04-14", firstSeenAvailable: "2026-03-01" })).toBe("2026-03-01");
-    expect(homeReleaseDate({ usDigitalDate: null, usPhysicalDate: "2026-04-14", firstSeenAvailable: null })).toBe("2026-04-14");
-    expect(homeReleaseDate({ usDigitalDate: null, usPhysicalDate: null, firstSeenAvailable: null })).toBeNull();
+    const base = { usTheatricalDate: "2026-02-06", usDigitalDate: null, usPhysicalDate: null, firstSeenAvailable: null, trackingStarted: "2026-11-23" };
+    // digital date wins; MDBList digital is the fallback; physical counts too
+    expect(homeReleaseDate({ ...base, usDigitalDate: "2026-03-20", usPhysicalDate: "2026-04-14" })).toBe("2026-03-20");
+    expect(homeReleaseDate({ ...base, mdblistDigitalDate: "2026-03-10" })).toBe("2026-03-10");
+    expect(homeReleaseDate({ ...base, usPhysicalDate: "2026-04-14" })).toBe("2026-04-14");
+    // first seen on the first sync day is NOT a release date → falls back to theatrical
+    expect(homeReleaseDate({ ...base, firstSeenAvailable: "2026-11-23" })).toBe("2026-02-06");
+    // first seen after tracking started is trusted
+    expect(homeReleaseDate({ ...base, usTheatricalDate: "2026-11-01", firstSeenAvailable: "2026-11-25" })).toBe("2026-11-25");
+    // seen at home before the digital date → capped at first seen
+    expect(homeReleaseDate({ ...base, usDigitalDate: "2026-12-01", firstSeenAvailable: "2026-11-23" })).toBe("2026-11-23");
+    // never before theatrical
+    expect(homeReleaseDate({ ...base, mdblistDigitalDate: "2025-10-01" })).toBe("2026-02-06");
+    expect(homeReleaseDate({ ...base, usTheatricalDate: null })).toBeNull();
   });
 });
 
@@ -59,11 +71,26 @@ describe("availability + service mapping", () => {
     expect(mapProvider({ provider_id: 350, provider_name: "Apple TV Plus" }).key).toBe("apple-tv");
     expect(mapProvider({ provider_id: 2, provider_name: "Apple TV" }).key).toBe("apple-tv-store");
   });
+  it("merges real-world variants seen in TMDB data", () => {
+    expect(mapProvider({ provider_id: 2303, provider_name: "Paramount Plus Premium" }).key).toBe("paramount-plus");
+    expect(mapProvider({ provider_id: 2616, provider_name: "Paramount Plus Essential" }).key).toBe("paramount-plus");
+    expect(mapProvider({ provider_id: 2243, provider_name: "Apple TV Amazon Channel" }).key).toBe("apple-tv");
+    expect(mapProvider({ provider_id: 528, provider_name: "AMC+ Amazon Channel" }).name).toBe("AMC+");
+  });
   it("auto-creates services for unmapped providers", () => {
-    expect(mapProvider({ provider_id: 43, provider_name: "Starz" })).toEqual({ key: "starz", name: "Starz", isFeatured: false, sortOrder: 1000 });
+    expect(mapProvider({ provider_id: 9991, provider_name: "Bloodstream" })).toEqual({ key: "bloodstream", name: "Bloodstream", isFeatured: false, sortOrder: 1000 });
+    expect(mapProvider({ provider_id: 9992, provider_name: "Bloodstream Amazon Channel" }).key).toBe("bloodstream");
     expect(mapProvider({ provider_id: 1794, provider_name: "Starz Amazon Channel" }).key).toBe("starz");
     expect(normalizeProviderName("Netflix Standard with Ads")).toBe("netflix");
   });
+});
+
+describe("pre-orders", () => {
+  const d = { usTheatricalDate: "2026-11-20", usDigitalDate: null, types: ["buy"] };
+  it("buy-only right after theatrical release is a pre-order", () => expect(looksLikePreorder(d, "2026-11-23")).toBe(true));
+  it("rent available = real home release", () => expect(looksLikePreorder({ ...d, types: ["rent", "buy"] }, "2026-11-23")).toBe(false));
+  it("has a digital date = real", () => expect(looksLikePreorder({ ...d, usDigitalDate: "2026-11-22" }, "2026-11-23")).toBe(false));
+  it("old enough = real", () => expect(looksLikePreorder(d, "2026-12-30")).toBe(false));
 });
 
 describe("junk filter", () => {

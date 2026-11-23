@@ -15,6 +15,8 @@ export interface MdbItem {
   ids?: { tmdb?: number | null; imdb?: string | null } | null;
   tmdbid?: number | null;
   ratings?: MdbRatingEntry[] | null;
+  /** e.g. "2026-03-20" */
+  released_digital?: string | null;
 }
 
 /** Normalised ratings, shaped like the `ratings` table (without ids/timestamps). */
@@ -80,7 +82,8 @@ export function parseRatings(entries: MdbRatingEntry[] | null | undefined): Pars
         out.metacriticCount = votes;
         break;
       case "letterboxd":
-        out.letterboxd = value ?? (score === null ? null : score / 20);
+        // MDBList's letterboxd `value` is on a 0–10 scale (e.g. 9.2 for 4.6★); store 0–5 stars.
+        out.letterboxd = score !== null ? Math.round(score / 2) / 10 : value === null ? null : value / 2;
         out.letterboxdVotes = votes;
         break;
       case "tmdb":

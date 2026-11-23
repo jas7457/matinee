@@ -16,6 +16,7 @@ import {
   extractAvailability,
   extractUsReleaseDates,
   homeReleaseDate,
+  looksLikePreorder,
   isListed,
   nextRefreshAt,
   sortTitle,
@@ -64,6 +65,15 @@ async function setState(db: SyncDb, key: string, value: unknown) {
     .onConflictDoUpdate({ target: syncState.key, set: { value, updatedAt: new Date() } });
 }
 
+/** Day the sync first ran (see homeReleaseDate). Set once. */
+async function trackingStarted(db: SyncDb): Promise<string> {
+  const v = await getState<string>(db, "tracking_started");
+  if (v) return v;
+  const t = today();
+  await setState(db, "tracking_started", t);
+  return t;
+}
+
 // ── a. genres + providers/services ──────────────────────────────────────────
 export async function refreshMeta(db: SyncDb) {
   const [genreList, providerList] = await Promise.all([tmdb.getGenres(), tmdb.getUsProviders()]);
@@ -74,6 +84,8 @@ export async function refreshMeta(db: SyncDb) {
       .onConflictDoUpdate({ target: genres.id, set: { name: sql`excluded.name` } });
   }
   await upsertProviders(db, providerList);
+  // Drop services no provider maps to any more (after editing SERVICES in src/lib/services.ts).
+  await db.execute(sql`delete from services s where not exists (select 1 from providers p where p.service_key = s.key)`);
 }
 
 /** Upsert raw providers and the services they map to (in provider-priority order for logos). */
@@ -138,15 +150,18 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
   const now = new Date();
   const dates = extractUsReleaseDates(m.release_dates?.results);
   const { rows, providers: provs } = extractAvailability(m);
-  const isAvailable = rows.length > 0;
+  const preorder = looksLikePreorder({ ...dates, types: rows.map((r) => r.type) }, today());
+  const isAvailable = rows.length > 0 && !preorder;
 
   const [existing] = await db
-    .select({ firstSeen: movies.firstSeenAvailable, imdbVotes: ratings.imdbVotes })
+    .select({ firstSeen: movies.firstSeenAvailable, mdblistDigitalDate: movies.mdblistDigitalDate, imdbVotes: ratings.imdbVotes })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(eq(movies.tmdbId, id));
   const firstSeenAvailable = existing?.firstSeen ?? (isAvailable ? today() : null);
-  const home = homeReleaseDate({ ...dates, firstSeenAvailable });
+  const home = homeReleaseDate({
+    ...dates, firstSeenAvailable, mdblistDigitalDate: existing?.mdblistDigitalDate ?? null, trackingStarted: await trackingStarted(db),
+  });
   const runtime = m.runtime && m.runtime > 0 ? m.runtime : null;
   const listed = isListed({
     adult: !!m.adult, runtime, isAvailable, ...dates,
@@ -251,15 +266,22 @@ async function runRatings(db: SyncDb, deadline: number): Promise<{ fetched: numb
     await setState(db, "mdblist_usage", usage);
 
     const parsed = new Map<number, ReturnType<typeof parseRatings>>();
+    const digital = new Map<number, string>();
     for (const it of items) {
       const tid = itemTmdbId(it);
-      if (tid !== null) parsed.set(tid, parseRatings(it.ratings));
+      if (tid === null) continue;
+      parsed.set(tid, parseRatings(it.ratings));
+      if (typeof it.released_digital === "string" && /^\d{4}-\d{2}-\d{2}/.test(it.released_digital)) {
+        digital.set(tid, it.released_digital.slice(0, 10));
+      }
     }
     const now = new Date();
     for (const b of batch) {
       const r = parsed.get(b.id); // not found → empty ratings row so we don't re-ask until the next refresh
       const row = { ...(r ?? parseRatings([])), fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now) };
       await db.insert(ratings).values({ movieId: b.id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
+      const dd = digital.get(b.id);
+      if (dd) await db.update(movies).set({ mdblistDigitalDate: dd }).where(eq(movies.tmdbId, b.id));
       fetched++;
     }
     await relist(db, batch.map((b) => b.id));
@@ -267,8 +289,9 @@ async function runRatings(db: SyncDb, deadline: number): Promise<{ fetched: numb
   return { fetched, calls, moreDue: true };
 }
 
-/** Recompute isListed for movies (after ratings change IMDb votes). */
+/** Recompute isListed and homeReleaseDate (after ratings change IMDb votes / MDBList digital date). */
 async function relist(db: SyncDb, ids: number[]) {
+  const started = await trackingStarted(db);
   const rows = await db
     .select({ m: movies, imdbVotes: ratings.imdbVotes })
     .from(movies)
@@ -276,7 +299,10 @@ async function relist(db: SyncDb, ids: number[]) {
     .where(inArray(movies.tmdbId, ids));
   for (const { m, imdbVotes } of rows) {
     const listed = isListed({ ...m, imdbVotes });
-    if (listed !== m.isListed) await db.update(movies).set({ isListed: listed }).where(eq(movies.tmdbId, m.tmdbId));
+    const home = homeReleaseDate({ ...m, trackingStarted: started });
+    if (listed !== m.isListed || home !== m.homeReleaseDate) {
+      await db.update(movies).set({ isListed: listed, homeReleaseDate: home }).where(eq(movies.tmdbId, m.tmdbId));
+    }
   }
 }
 

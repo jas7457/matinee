@@ -8,6 +8,13 @@
       "when": 1795403264520,
       "tag": "0000_ambitious_mesmero",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795404477266,
+      "tag": "0001_low_lucky_pierre",
+      "breakpoints": true
     }
   ]
 }
