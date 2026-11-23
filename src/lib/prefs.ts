@@ -7,10 +7,11 @@ export const PREFS_COOKIE = "matinee_prefs";
 export const PREF_KEYS = ["services", "critics", "audience", "votes"] as const;
 export type Prefs = Partial<Record<(typeof PREF_KEYS)[number], string>>;
 
+/** `raw` must already be URL-decoded (Next's cookies() does that; the browser reader decodes first). */
 export function parsePrefs(raw: string | undefined): Prefs {
   if (!raw) return {};
   try {
-    const v = JSON.parse(decodeURIComponent(raw));
+    const v = JSON.parse(raw);
     if (!v || typeof v !== "object") return {};
     const out: Prefs = {};
     for (const k of PREF_KEYS) if (typeof v[k] === "string" && v[k]) out[k] = v[k].slice(0, 500);

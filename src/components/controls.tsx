@@ -16,7 +16,11 @@ const DEFAULTS: Record<ThresholdKey, number> = {
 
 function readPrefs(): Prefs {
   const m = document.cookie.match(new RegExp(`(?:^|; )${PREFS_COOKIE}=([^;]*)`));
-  return parsePrefs(m?.[1]);
+  try {
+    return parsePrefs(m ? decodeURIComponent(m[1]) : undefined);
+  } catch {
+    return {};
+  }
 }
 
 const chip = (on: boolean) =>
@@ -79,14 +83,20 @@ export function Controls({ options, params }: { options: FilterOptions; params: 
   const genres = csv("genres");
   // Featured + the most common services + anything selected; the long tail behind "+ N more".
   const TOP_SERVICES = 18;
-  const collapsed = options.services.filter((s, i) => s.isFeatured || i < TOP_SERVICES || services.includes(s.key));
-  const visibleServices = allServices ? options.services : collapsed;
-  const hiddenCount = options.services.length - collapsed.length;
+  // Selected keys that no longer exist (renamed service, old link/cookie) still filter, so show them to allow removal.
+  const known = new Set(options.services.map((s) => s.key));
+  const unknownSelected = services.filter((k) => !known.has(k)).map((k) => ({ key: k, name: k, logoPath: null, isFeatured: false, movieCount: 0 }));
+  const collapsed = [...unknownSelected, ...options.services].filter((s, i) => s.isFeatured || i < TOP_SERVICES || services.includes(s.key));
+  const visibleServices = allServices ? [...unknownSelected, ...options.services] : collapsed;
+  const hiddenCount = options.services.length + unknownSelected.length - collapsed.length;
   const th = (k: ThresholdKey) => sp.get(k) ?? String(DEFAULTS[k]);
 
   function navigate(next: URLSearchParams) {
     const qs = next.toString();
-    startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
+    const target = qs ? `${pathname}?${qs}` : pathname;
+    // Same URL (e.g. only a cookie pref changed): replace() may not refetch, so refresh the server render.
+    const same = target === window.location.pathname + window.location.search;
+    startTransition(() => (same ? router.refresh() : router.replace(target, { scroll: false })));
   }
 
   function set(key: string, value: string | null) {
