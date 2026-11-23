@@ -10,6 +10,7 @@ import { Bio } from "@/components/person/bio";
 import { Filmography } from "@/components/person/filmography";
 import { KnownFor } from "@/components/person/known-for";
 import { ShowMore } from "@/components/person/show-more";
+import { scoreSpecs } from "@/components/scores";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
@@ -116,7 +117,7 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
           {tonight.items.length ? (
             <ShowMore first={TONIGHT_FIRST} className={GRID}>
               {tonight.items.map((c, i) => (
-                <MovieCard key={c.item.tmdbId} movie={c.item} priority={i < 6} note={c.note} selectedServices={scope.keys} hideScores={!c.known} />
+                <MovieCard key={c.item.tmdbId} movie={c.item} priority={i < 6} note={c.note} selectedServices={scope.keys} hideScores={!c.known || scoreSpecs(c.item).length === 0} />
               ))}
             </ShowMore>
           ) : (
