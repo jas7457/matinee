@@ -291,6 +291,7 @@ function discoverPasses() {
 async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
   const passes = discoverPasses();
   const seen = new Set(c.candidates);
+  let pages = 0;
   while (c.passIdx < passes.length && Date.now() < deadline) {
     const pass = passes[c.passIdx];
     const res = await tmdb.discoverMovies({ ...pass, page: c.page, releaseDateGte: CFG.releaseCutoff });
@@ -302,8 +303,9 @@ async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
     } else {
       c.page++;
     }
-    await setState(db, "sync", c);
+    if (++pages % 5 === 0) await setState(db, "sync", c);
   }
+  await setState(db, "sync", c);
   if (c.passIdx < passes.length) return;
   // Also re-check movies we already know are available, so ones that left every service get hidden.
   const known = await db.select({ id: movies.tmdbId }).from(movies).where(eq(movies.isAvailable, true));
@@ -341,8 +343,10 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
   const callsBefore = mdbState.requests;
 
   let c = await getState<Cursor>(db, "sync");
+  // A cycle finished recently (e.g. stopped by the MDBList daily cap): don't redo discovery, just retry ratings.
+  const recentlyDone = c?.phase === "done" && Date.now() - new Date(c.startedAt).getTime() < CFG.minCycleGapMs;
   const stale = c && Date.now() - new Date(c.startedAt).getTime() > CFG.maxCycleAgeMs;
-  if (!c || c.phase === "done" || stale) {
+  if (!c || (c.phase === "done" && !recentlyDone) || stale) {
     c = {
       phase: "discover", startedAt: new Date().toISOString(), passIdx: 0, page: 1, candidates: [], queue: [],
       stats: { discovered: 0, detailed: 0, failed: 0, ratingsFetched: 0, mdblistCalls: 0 },
@@ -361,7 +365,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     c.stats.mdblistCalls += r.calls;
     ratingsMoreDue = r.moreDue;
   }
-  const finished = c.phase === "details" && c.queue.length === 0 && !ratingsMoreDue;
+  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue;
   if (finished) {
     c.phase = "done";
     await setState(db, "sync", c);
