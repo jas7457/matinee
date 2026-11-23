@@ -1,5 +1,5 @@
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "./score-icons";
-import type { MovieItem, ScoreView } from "@/lib/movies-query";
+import type { MovieItem } from "@/lib/movies-query";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -27,47 +27,82 @@ function fmtCount(n: number | null, noun: string) {
   return `${nf.format(n)} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-const tip = (label: string, score: ScoreView, noun: string, shown: string) =>
-  score.value === null
-    ? `${label}: no score yet`
-    : `${label} ${shown}${score.count !== null ? ` · ${fmtCount(score.count, noun)}` : ""}${
-        score.faded ? " (too few to count in filters/sorting)" : ""
-      }`;
-
-/** One score on the poster: icon + number. Faded when below the review-count threshold. */
-function ScorePill({ icon, text, title, faded }: { icon: React.ReactNode; text: string; title: string; faded: boolean }) {
+/**
+ * One score on the poster: icon + number, with a small tooltip (above the score row) on hover / focus / tap.
+ * Faded when there are too few reviews for it to count in filters and sorting.
+ */
+function ScorePill({
+  icon,
+  text,
+  name,
+  source,
+  detail,
+  faded,
+}: {
+  icon: React.ReactNode;
+  text: string;
+  name: string;
+  source: string;
+  detail: string;
+  faded: boolean;
+}) {
   return (
-    <span title={title} className={`flex shrink-0 items-center gap-1 ${faded ? "opacity-50" : ""}`}>
-      {icon}
-      <span className="font-mono text-[11px] font-semibold tabular-nums tracking-tight text-white">{text}</span>
+    <span tabIndex={0} className="group/score flex shrink-0 cursor-default items-center gap-1 outline-none">
+      <span className={`flex items-center gap-1 ${faded ? "opacity-50" : ""}`}>
+        {icon}
+        <span className="font-mono text-[11px] font-semibold tabular-nums tracking-tight text-white">{text}</span>
+      </span>
+      <span
+        role="tooltip"
+        className={`pointer-events-none absolute bottom-full left-0 z-10 mb-2 w-max max-w-full rounded-md border border-line bg-ink/95 px-2.5 py-1.5 text-left opacity-0 shadow-xl backdrop-blur transition-opacity duration-150 group-hover/score:opacity-100 group-focus/score:opacity-100`}
+      >
+        <span className="block text-[11px] font-semibold text-cream">{name}</span>
+        <span className="block text-[10px] text-dim">{source}</span>
+        <span className="mt-1 block font-mono text-[11px] text-cream">{detail}</span>
+        {faded && <span className="mt-1 block text-[10px] leading-snug text-amber">Too few to count in filters &amp; sorting</span>}
+      </span>
     </span>
   );
 }
 
 function Scores({ movie }: { movie: MovieItem }) {
   const { tomatometer: t, popcornmeter: p, imdb: i } = movie;
-  const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
-  const imdb = i.value === null ? "—" : i.value.toFixed(1);
+  const count = (n: number | null, noun: string) => (n === null ? "" : ` · ${fmtCount(n, noun)}`);
+  const pills = [
+    t.value !== null && {
+      key: "rt",
+      icon: <TomatoIcon fresh={t.value >= 60} className="size-4" />,
+      text: `${t.value}%`,
+      name: "Tomatometer",
+      source: `Rotten Tomatoes critics · ${t.value >= 60 ? "Fresh" : "Rotten"}`,
+      detail: `${t.value}%${count(t.count, "review")}`,
+      faded: t.faded,
+    },
+    p.value !== null && {
+      key: "pop",
+      icon: <PopcornIcon full={p.value >= 60} className="size-4" />,
+      text: `${p.value}%`,
+      name: "Popcornmeter",
+      source: "Rotten Tomatoes audience",
+      detail: `${p.value}%${count(p.count, "rating")}`,
+      faded: p.faded,
+    },
+    i.value !== null && {
+      key: "imdb",
+      icon: <ImdbIcon className="h-3.5" />,
+      text: i.value.toFixed(1),
+      name: "IMDb rating",
+      source: "IMDb users",
+      detail: `${i.value.toFixed(1)}/10${count(i.count, "vote")}`,
+      faded: i.faded,
+    },
+  ].filter((x) => !!x);
   return (
-    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-      {t.value !== null && <ScorePill
-        icon={<TomatoIcon fresh={t.value === null || t.value >= 60} className={`size-4 ${t.value === null ? "grayscale opacity-60" : ""}`} />}
-        text={pct(t.value)}
-        title={tip("Tomatometer", t, "review", pct(t.value))}
-        faded={t.faded}
-      />}
-      {p.value !== null && <ScorePill
-        icon={<PopcornIcon full={p.value === null || p.value >= 60} className={`size-4 ${p.value === null ? "grayscale opacity-60" : ""}`} />}
-        text={pct(p.value)}
-        title={tip("Popcornmeter", p, "rating", pct(p.value))}
-        faded={p.faded}
-      />}
-      {i.value !== null && <ScorePill
-        icon={<ImdbIcon className={`h-3.5 ${i.value === null ? "grayscale opacity-60" : ""}`} />}
-        text={imdb}
-        title={tip("IMDb", i, "vote", imdb)}
-        faded={i.faded}
-      />}
+    // Tooltips are positioned against this row (always fits inside the poster).
+    <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      {pills.map(({ key, ...pill }) => (
+        <ScorePill key={key} {...pill} />
+      ))}
     </div>
   );
 }
