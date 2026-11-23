@@ -1,0 +1,387 @@
+/**
+ * Resumable, time-boxed sync pipeline. Each call to runSync() does as much as the
+ * budget allows and stores a cursor in sync_state; call again to continue.
+ *
+ * Cycle: meta (genres/services) → discover candidates → per-movie details → ratings → done.
+ */
+import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import type { PgDatabase } from "drizzle-orm/pg-core";
+import * as schema from "../db/schema";
+import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
+import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, MDBLIST_BATCH_SIZE, parseRatings } from "../lib/mdblist";
+import { mapProvider, primaryProviderId } from "../lib/services";
+import * as tmdb from "../lib/tmdb";
+import { SYNC_CONFIG as CFG } from "./config";
+import {
+  extractAvailability,
+  extractUsReleaseDates,
+  homeReleaseDate,
+  isListed,
+  nextRefreshAt,
+  sortTitle,
+} from "./logic";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type SyncDb = PgDatabase<any, typeof schema>;
+
+type Phase = "discover" | "details" | "done";
+interface Cursor {
+  phase: Phase;
+  startedAt: string;
+  passIdx: number;
+  page: number;
+  candidates: number[]; // ids found by discover (deduped)
+  queue: number[]; // ids still needing details this cycle
+  stats: { discovered: number; detailed: number; failed: number; ratingsFetched: number; mdblistCalls: number };
+}
+
+export interface SyncSummary {
+  phase: Phase;
+  finished: boolean;
+  startedAt: string;
+  discovered: number;
+  detailsRemaining: number;
+  detailed: number;
+  failed: number;
+  ratingsFetched: number;
+  mdblistCallsThisRun: number;
+  mdblistCallsToday: number;
+  listed: number;
+  available: number;
+  elapsedMs: number;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+async function getState<T>(db: SyncDb, key: string): Promise<T | null> {
+  const [row] = await db.select().from(syncState).where(eq(syncState.key, key));
+  return (row?.value as T) ?? null;
+}
+async function setState(db: SyncDb, key: string, value: unknown) {
+  await db
+    .insert(syncState)
+    .values({ key, value })
+    .onConflictDoUpdate({ target: syncState.key, set: { value, updatedAt: new Date() } });
+}
+
+// ── a. genres + providers/services ──────────────────────────────────────────
+export async function refreshMeta(db: SyncDb) {
+  const [genreList, providerList] = await Promise.all([tmdb.getGenres(), tmdb.getUsProviders()]);
+  if (genreList.length) {
+    await db
+      .insert(genres)
+      .values(genreList.map((g) => ({ id: g.id, name: g.name })))
+      .onConflictDoUpdate({ target: genres.id, set: { name: sql`excluded.name` } });
+  }
+  await upsertProviders(db, providerList);
+}
+
+/** Upsert raw providers and the services they map to (in provider-priority order for logos). */
+async function upsertProviders(db: SyncDb, list: tmdb.TmdbProvider[]) {
+  if (!list.length) return;
+  const mapped = list.map((p) => ({ p, s: mapProvider(p) }));
+  const serviceRows = new Map<string, { key: string; name: string; logoPath: string | null; sortOrder: number; isFeatured: boolean; primary: boolean }>();
+  for (const { p, s } of mapped) {
+    const isPrimary = primaryProviderId(s.key) === p.provider_id;
+    const existing = serviceRows.get(s.key);
+    if (!existing || (isPrimary && !existing.primary) || (!existing.logoPath && p.logo_path)) {
+      serviceRows.set(s.key, {
+        key: s.key, name: s.name, sortOrder: s.sortOrder, isFeatured: s.isFeatured,
+        logoPath: isPrimary || !existing || !existing.primary ? (p.logo_path ?? existing?.logoPath ?? null) : existing.logoPath,
+        primary: isPrimary || !!existing?.primary,
+      });
+    }
+  }
+  await db
+    .insert(services)
+    .values([...serviceRows.values()].map(({ key, name, logoPath, sortOrder, isFeatured }) => ({ key, name, logoPath, sortOrder, isFeatured })))
+    .onConflictDoUpdate({
+      target: services.key,
+      set: {
+        name: sql`excluded.name`,
+        sortOrder: sql`excluded.sort_order`,
+        isFeatured: sql`excluded.is_featured`,
+        // keep an existing logo if the new batch has none
+        logoPath: sql`coalesce(excluded.logo_path, ${services.logoPath})`,
+      },
+    });
+  await db
+    .insert(providers)
+    .values(mapped.map(({ p, s }) => ({
+      id: p.provider_id, name: p.provider_name, logoPath: p.logo_path ?? null,
+      displayPriority: p.display_priority ?? null, serviceKey: s.key,
+    })))
+    .onConflictDoUpdate({
+      target: providers.id,
+      set: {
+        name: sql`excluded.name`,
+        logoPath: sql`excluded.logo_path`,
+        displayPriority: sql`excluded.display_priority`,
+        serviceKey: sql`excluded.service_key`,
+      },
+    });
+}
+
+// ── c. per-movie details ────────────────────────────────────────────────────
+export async function syncMovie(db: SyncDb, id: number): Promise<void> {
+  let m: tmdb.TmdbMovieDetails;
+  try {
+    m = await tmdb.getMovie(id);
+  } catch (err) {
+    if (err instanceof tmdb.TmdbError && err.status === 404) {
+      await db.update(movies).set({ isAvailable: false, isListed: false, updatedAt: new Date() }).where(eq(movies.tmdbId, id));
+      return;
+    }
+    throw err;
+  }
+  const now = new Date();
+  const dates = extractUsReleaseDates(m.release_dates?.results);
+  const { rows, providers: provs } = extractAvailability(m);
+  const isAvailable = rows.length > 0;
+
+  const [existing] = await db
+    .select({ firstSeen: movies.firstSeenAvailable, imdbVotes: ratings.imdbVotes })
+    .from(movies)
+    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    .where(eq(movies.tmdbId, id));
+  const firstSeenAvailable = existing?.firstSeen ?? (isAvailable ? today() : null);
+  const home = homeReleaseDate({ ...dates, firstSeenAvailable });
+  const runtime = m.runtime && m.runtime > 0 ? m.runtime : null;
+  const listed = isListed({
+    adult: !!m.adult, runtime, isAvailable, ...dates,
+    tmdbVoteCount: m.vote_count ?? null, imdbVotes: existing?.imdbVotes ?? null,
+  });
+
+  const values = {
+    imdbId: m.imdb_id ?? m.external_ids?.imdb_id ?? null,
+    title: m.title,
+    sortTitle: sortTitle(m.title),
+    overview: m.overview ?? null,
+    posterPath: m.poster_path ?? null,
+    backdropPath: m.backdrop_path ?? null,
+    runtime,
+    adult: !!m.adult,
+    originalLanguage: m.original_language ?? null,
+    tmdbPopularity: m.popularity ?? null,
+    tmdbVoteAverage: m.vote_average ?? null,
+    tmdbVoteCount: m.vote_count ?? null,
+    ...dates,
+    firstSeenAvailable,
+    homeReleaseDate: home,
+    isAvailable,
+    isListed: listed,
+    detailsFetchedAt: now,
+    updatedAt: now,
+  };
+
+  await db.transaction(async (tx) => {
+    if (m.genres?.length) {
+      await tx.insert(genres).values(m.genres.map((g) => ({ id: g.id, name: g.name }))).onConflictDoNothing();
+    }
+    if (provs.length) {
+      const known = new Set((await tx.select({ id: providers.id }).from(providers).where(inArray(providers.id, provs.map((p) => p.provider_id)))).map((r) => r.id));
+      const unknown = provs.filter((p) => !known.has(p.provider_id));
+      if (unknown.length) await upsertProviders(tx as unknown as SyncDb, unknown);
+    }
+    await tx.insert(movies).values({ tmdbId: id, ...values }).onConflictDoUpdate({ target: movies.tmdbId, set: values });
+    await tx.delete(movieGenres).where(eq(movieGenres.movieId, id));
+    if (m.genres?.length) await tx.insert(movieGenres).values(m.genres.map((g) => ({ movieId: id, genreId: g.id })));
+    // Replace availability: refresh rows we still see, drop the rest.
+    await tx.delete(availability).where(eq(availability.movieId, id));
+    if (rows.length) await tx.insert(availability).values(rows.map((r) => ({ movieId: id, providerId: r.providerId, type: r.type, lastSeenAt: now })));
+  });
+}
+
+// ── e. ratings ──────────────────────────────────────────────────────────────
+async function mdblistUsage(db: SyncDb) {
+  const u = await getState<{ date: string; count: number }>(db, "mdblist_usage");
+  return u && u.date === today() ? u : { date: today(), count: 0 };
+}
+
+/** Movies worth rating (everything in the junk filter except vote counts) that are missing or due. */
+async function dueForRatings(db: SyncDb, limit: number) {
+  const now = new Date();
+  const cutoff = CFG.releaseCutoff;
+  return db
+    .select({ id: movies.tmdbId, home: movies.homeReleaseDate })
+    .from(movies)
+    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    .where(
+      and(
+        eq(movies.isAvailable, true),
+        eq(movies.adult, false),
+        or(
+          sql`${movies.usTheatricalDate} >= ${cutoff}`,
+          sql`${movies.usDigitalDate} >= ${cutoff}`,
+          sql`${movies.usPhysicalDate} >= ${cutoff}`,
+        ),
+        or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
+      ),
+    )
+    .orderBy(sql`${movies.homeReleaseDate} desc nulls last`, desc(movies.tmdbId))
+    .limit(limit);
+}
+
+/** Fetch ratings in batches until the budget/daily cap runs out. Returns movies rated and calls used. */
+async function runRatings(db: SyncDb, deadline: number): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
+  let usage = await mdblistUsage(db);
+  let fetched = 0;
+  let calls = 0;
+  const batchSize = Math.min(CFG.mdblistBatchSize, MDBLIST_BATCH_SIZE);
+  while (Date.now() < deadline) {
+    if (usage.count >= CFG.mdblistDailyCap || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
+      return { fetched, calls, moreDue: false }; // out of budget today; leftovers wait for the next cycle
+    }
+    const batch = await dueForRatings(db, batchSize);
+    if (!batch.length) return { fetched, calls, moreDue: false };
+    let items;
+    try {
+      items = await fetchBatch(batch.map((b) => b.id));
+    } catch (err) {
+      if (err instanceof MdbListRateLimitError) return { fetched, calls, moreDue: false };
+      throw err;
+    }
+    calls++;
+    usage = { date: usage.date, count: usage.count + 1 };
+    await setState(db, "mdblist_usage", usage);
+
+    const parsed = new Map<number, ReturnType<typeof parseRatings>>();
+    for (const it of items) {
+      const tid = itemTmdbId(it);
+      if (tid !== null) parsed.set(tid, parseRatings(it.ratings));
+    }
+    const now = new Date();
+    for (const b of batch) {
+      const r = parsed.get(b.id); // not found → empty ratings row so we don't re-ask until the next refresh
+      const row = { ...(r ?? parseRatings([])), fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now) };
+      await db.insert(ratings).values({ movieId: b.id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
+      fetched++;
+    }
+    await relist(db, batch.map((b) => b.id));
+  }
+  return { fetched, calls, moreDue: true };
+}
+
+/** Recompute isListed for movies (after ratings change IMDb votes). */
+async function relist(db: SyncDb, ids: number[]) {
+  const rows = await db
+    .select({ m: movies, imdbVotes: ratings.imdbVotes })
+    .from(movies)
+    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    .where(inArray(movies.tmdbId, ids));
+  for (const { m, imdbVotes } of rows) {
+    const listed = isListed({ ...m, imdbVotes });
+    if (listed !== m.isListed) await db.update(movies).set({ isListed: listed }).where(eq(movies.tmdbId, m.tmdbId));
+  }
+}
+
+// ── b. discovery ────────────────────────────────────────────────────────────
+function discoverPasses() {
+  const passes: { releaseTypes: string; monetization: string }[] = [];
+  for (const releaseTypes of CFG.discover.releaseTypes)
+    for (const monetization of CFG.discover.monetization) passes.push({ releaseTypes, monetization });
+  return passes;
+}
+
+async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
+  const passes = discoverPasses();
+  const seen = new Set(c.candidates);
+  while (c.passIdx < passes.length && Date.now() < deadline) {
+    const pass = passes[c.passIdx];
+    const res = await tmdb.discoverMovies({ ...pass, page: c.page, releaseDateGte: CFG.releaseCutoff });
+    for (const r of res.results) seen.add(r.id);
+    c.candidates = [...seen];
+    if (c.page >= Math.min(res.total_pages, CFG.discover.maxPages)) {
+      c.passIdx++;
+      c.page = 1;
+    } else {
+      c.page++;
+    }
+    await setState(db, "sync", c);
+  }
+  if (c.passIdx < passes.length) return;
+  // Also re-check movies we already know are available, so ones that left every service get hidden.
+  const known = await db.select({ id: movies.tmdbId }).from(movies).where(eq(movies.isAvailable, true));
+  for (const k of known) seen.add(k.id);
+  c.queue = [...seen];
+  c.candidates = [];
+  c.stats.discovered = c.queue.length;
+  c.phase = "details";
+  await setState(db, "sync", c);
+}
+
+async function runDetails(db: SyncDb, c: Cursor, deadline: number) {
+  while (c.queue.length && Date.now() < deadline) {
+    const chunk = c.queue.splice(0, CFG.detailsConcurrency);
+    const results = await Promise.allSettled(chunk.map((id) => syncMovie(db, id)));
+    results.forEach((r, i) => {
+      if (r.status === "fulfilled") c.stats.detailed++;
+      else {
+        c.stats.failed++;
+        console.error(`details failed for ${chunk[i]}:`, r.reason instanceof Error ? r.reason.message : r.reason);
+      }
+    });
+    await setState(db, "sync", c);
+  }
+}
+
+// ── driver ──────────────────────────────────────────────────────────────────
+export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Promise<SyncSummary> {
+  const t0 = Date.now();
+  const budget = opts.budgetMs ?? CFG.runBudgetMs;
+  const deadline = t0 + budget;
+  const detailsDeadline = t0 + budget * CFG.detailsBudgetShare;
+  const callsBefore = mdbState.requests;
+
+  let c = await getState<Cursor>(db, "sync");
+  if (!c || c.phase === "done") {
+    c = {
+      phase: "discover", startedAt: new Date().toISOString(), passIdx: 0, page: 1, candidates: [], queue: [],
+      stats: { discovered: 0, detailed: 0, failed: 0, ratingsFetched: 0, mdblistCalls: 0 },
+    };
+    await setState(db, "sync", c);
+  }
+  await refreshMeta(db);
+
+  if (c.phase === "discover") await runDiscover(db, c, deadline);
+  if (c.phase === "details") await runDetails(db, c, detailsDeadline);
+
+  let ratingsMoreDue = false;
+  if (Date.now() < deadline) {
+    const r = await runRatings(db, deadline);
+    c.stats.ratingsFetched += r.fetched;
+    c.stats.mdblistCalls += r.calls;
+    ratingsMoreDue = r.moreDue;
+  }
+  const finished = c.phase === "details" && c.queue.length === 0 && !ratingsMoreDue;
+  if (finished) {
+    c.phase = "done";
+    await setState(db, "sync", c);
+    await setState(db, "last_completed", { at: new Date().toISOString(), stats: c.stats });
+  } else {
+    await setState(db, "sync", c);
+  }
+
+  const [counts] = await db
+    .select({
+      listed: sql<number>`count(*) filter (where ${movies.isListed})`.mapWith(Number),
+      available: sql<number>`count(*) filter (where ${movies.isAvailable})`.mapWith(Number),
+    })
+    .from(movies);
+  const usage = await mdblistUsage(db);
+  return {
+    phase: c.phase,
+    finished,
+    startedAt: c.startedAt,
+    discovered: c.stats.discovered,
+    detailsRemaining: c.queue.length,
+    detailed: c.stats.detailed,
+    failed: c.stats.failed,
+    ratingsFetched: c.stats.ratingsFetched,
+    mdblistCallsThisRun: mdbState.requests - callsBefore,
+    mdblistCallsToday: usage.count,
+    listed: counts.listed,
+    available: counts.available,
+    elapsedMs: Date.now() - t0,
+  };
+}

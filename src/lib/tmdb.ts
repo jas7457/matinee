@@ -1,0 +1,144 @@
+/** Minimal typed TMDB v3 client (Bearer auth), with throttling and retries. Server-side only. */
+
+const BASE = "https://api.themoviedb.org/3";
+/** Gentle: TMDB allows ~50 req/s; we stay at ~20 req/s. */
+const MIN_INTERVAL_MS = 50;
+const MAX_RETRIES = 5;
+
+export interface TmdbDiscoverItem {
+  id: number;
+  title: string;
+  release_date?: string;
+}
+export interface TmdbDiscoverPage {
+  page: number;
+  total_pages: number;
+  total_results: number;
+  results: TmdbDiscoverItem[];
+}
+export interface TmdbGenre {
+  id: number;
+  name: string;
+}
+export interface TmdbProvider {
+  provider_id: number;
+  provider_name: string;
+  logo_path?: string | null;
+  display_priority?: number;
+}
+export interface TmdbReleaseDate {
+  type: number; // 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV
+  release_date: string; // ISO datetime
+  certification?: string;
+}
+export interface TmdbReleaseDatesCountry {
+  iso_3166_1: string;
+  release_dates: TmdbReleaseDate[];
+}
+export interface TmdbWatchRegion {
+  link?: string;
+  flatrate?: TmdbProvider[];
+  free?: TmdbProvider[];
+  ads?: TmdbProvider[];
+  rent?: TmdbProvider[];
+  buy?: TmdbProvider[];
+}
+export interface TmdbMovieDetails {
+  id: number;
+  imdb_id?: string | null;
+  title: string;
+  overview?: string | null;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  runtime?: number | null;
+  adult?: boolean;
+  original_language?: string;
+  popularity?: number;
+  vote_average?: number;
+  vote_count?: number;
+  genres?: TmdbGenre[];
+  release_date?: string;
+  release_dates?: { results: TmdbReleaseDatesCountry[] };
+  "watch/providers"?: { results: Record<string, TmdbWatchRegion> };
+  external_ids?: { imdb_id?: string | null };
+}
+
+export class TmdbError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+let nextSlot = 0;
+/** Space request starts at least MIN_INTERVAL_MS apart (shared across concurrent callers). */
+async function throttle() {
+  const now = Date.now();
+  const slot = Math.max(now, nextSlot);
+  nextSlot = slot + MIN_INTERVAL_MS;
+  if (slot > now) await new Promise((r) => setTimeout(r, slot - now));
+}
+
+async function get<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  const token = process.env.TMDB_READ_TOKEN;
+  if (!token) throw new Error("TMDB_READ_TOKEN is not set");
+  const url = new URL(BASE + path);
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, String(v));
+
+  for (let attempt = 0; ; attempt++) {
+    await throttle();
+    let res: Response | undefined;
+    try {
+      res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, accept: "application/json" } });
+    } catch (err) {
+      if (attempt >= MAX_RETRIES) throw err;
+    }
+    if (res?.ok) return (await res.json()) as T;
+    if (res && res.status !== 429 && res.status < 500) {
+      throw new TmdbError(`TMDB ${res.status} for ${path}`, res.status);
+    }
+    if (attempt >= MAX_RETRIES) throw new TmdbError(`TMDB ${res?.status ?? "network error"} for ${path}`, res?.status ?? 0);
+    const retryAfter = Number(res?.headers.get("retry-after"));
+    const wait = retryAfter > 0 ? retryAfter * 1000 : Math.min(500 * 2 ** attempt, 15000);
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}
+
+export interface DiscoverParams {
+  page: number;
+  /** e.g. "4" or "2|3". Applies to the US release dates. */
+  releaseTypes: string;
+  /** e.g. "flatrate|free|ads" */
+  monetization: string;
+  releaseDateGte: string;
+  sortBy?: string;
+}
+
+export function discoverMovies(p: DiscoverParams) {
+  return get<TmdbDiscoverPage>("/discover/movie", {
+    region: "US",
+    watch_region: "US",
+    with_watch_monetization_types: p.monetization,
+    with_release_type: p.releaseTypes,
+    "release_date.gte": p.releaseDateGte,
+    sort_by: p.sortBy ?? "primary_release_date.asc",
+    include_adult: "false",
+    page: Math.min(p.page, 500),
+  });
+}
+
+export function getMovie(id: number) {
+  return get<TmdbMovieDetails>(`/movie/${id}`, {
+    append_to_response: "release_dates,watch/providers,external_ids",
+  });
+}
+
+export async function getGenres() {
+  return (await get<{ genres: TmdbGenre[] }>("/genre/movie/list", { language: "en-US" })).genres;
+}
+
+export async function getUsProviders() {
+  return (await get<{ results: TmdbProvider[] }>("/watch/providers/movie", { watch_region: "US" })).results;
+}
