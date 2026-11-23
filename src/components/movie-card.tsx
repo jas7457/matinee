@@ -29,14 +29,16 @@ export function uniqueServices(movie: Pick<MovieItem, "where">) {
 export const GRID = "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-[30px] lg:grid-cols-4 xl:grid-cols-5 3xl:grid-cols-6";
 
 const MAX_LOGOS = 5;
+const COMPACT_LOGOS = 3;
 
 /** Logos of the services a movie is on; each opens that service (above the card's stretched link). */
-export function ServiceLogos({ movie, selected = [], className = "" }: { movie: Pick<MovieItem, "where">; selected?: string[]; className?: string }) {
+export function ServiceLogos({ movie, selected = [], className = "", compact = false }: { movie: Pick<MovieItem, "where">; selected?: string[]; className?: string; compact?: boolean }) {
   const svcs = uniqueServices(movie);
   // Services you picked come first.
   const ordered = [...svcs.filter((s) => selected.includes(s.key)), ...svcs.filter((s) => !selected.includes(s.key))];
-  const extra = ordered.length - MAX_LOGOS;
-  const shown = ordered.slice(0, extra > 0 ? MAX_LOGOS - 1 : MAX_LOGOS);
+  // compact (rail cards): at most 3 logos, then a plain "+N".
+  const extra = compact ? ordered.length - COMPACT_LOGOS : ordered.length - MAX_LOGOS;
+  const shown = compact ? ordered.slice(0, COMPACT_LOGOS) : ordered.slice(0, extra > 0 ? MAX_LOGOS - 1 : MAX_LOGOS);
   if (!ordered.length) return null;
   return (
     <div className={`z-10 flex items-center gap-1 ${className}`}>
@@ -50,10 +52,15 @@ export function ServiceLogos({ movie, selected = [], className = "" }: { movie: 
           title={`Watch on ${s.name}`}
           className={`rounded-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent-hi ${selected.includes(s.key) ? "ring-[1.5px] ring-fg" : ""}`}
         >
-          <ServiceLogo name={s.name} logoPath={s.logoPath} />
+          <ServiceLogo name={s.name} logoPath={s.logoPath} className={compact ? "size-5 rounded-[6px]" : undefined} />
         </a>
       ))}
-      {extra > 0 && (
+      {extra > 0 && compact && (
+        <span title={ordered.slice(COMPACT_LOGOS).map((s) => s.name).join(", ")} className="ml-0.5 text-xs font-medium text-white/80 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
+          +{extra}
+        </span>
+      )}
+      {extra > 0 && !compact && (
         <span title={ordered.slice(MAX_LOGOS - 1).map((s) => s.name).join(", ")} className="grid size-[21px] place-items-center rounded-md bg-s3 text-[10px] font-semibold text-fg-2">
           +{extra + 1}
         </span>
@@ -82,7 +89,7 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
         {/* home release date */}
         <span
           title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
-          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-[11.5px] font-semibold leading-none text-fg"
+          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none text-fg"
         >
           <i aria-hidden className="size-1.5 rounded-full bg-[var(--tone,#8f9bb3)]" />
           {movie.homeLabel}

@@ -77,6 +77,14 @@ export function scoreSpecs(movie: ScoreMovie): ScoreSpec[] {
   return out;
 }
 
+const NOUN: Record<ScoreKey, string> = { tomatometer: "review", popcornmeter: "rating", imdb: "vote" };
+
+/** The count under a hero score: "516 reviews", "25K+ ratings", "585K votes", "1 review" (null when the count is unknown). */
+export function scoreCountLabel(s: Pick<ScoreSpec, "key" | "sub">): string | null {
+  if (!s.sub) return null;
+  return `${s.sub} ${NOUN[s.key]}${s.sub === "1" ? "" : "s"}`;
+}
+
 export function ScoreIcon({ spec, className }: { spec: Pick<ScoreSpec, "key" | "value">; className?: string }) {
   if (spec.key === "tomatometer") return <TomatoIcon fresh={spec.value >= 60} className={className} />;
   if (spec.key === "popcornmeter") return <PopcornIcon full={spec.value >= 60} className={className} />;
@@ -115,7 +123,7 @@ export function PosterScores({ movie, sortKey }: { movie: ScoreMovie; sortKey?: 
           </i>
           <span className="flex min-w-0 flex-col gap-[3px] leading-none">
             <b
-              className={`text-[12px] font-semibold tracking-[-0.01em] @[190px]/card:text-[13px] ${sortKey === s.key ? "text-fg underline decoration-accent decoration-2 underline-offset-[3px]" : ""}`}
+              className={`num text-[12px] font-semibold tracking-[-0.01em] @[190px]/card:text-[13px] ${sortKey === s.key ? "text-fg underline decoration-accent decoration-2 underline-offset-[3px]" : ""}`}
             >
               {s.text}
             </b>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { SORTS, WATCH_TYPES } from "@/lib/movie-filters";
 import { langName } from "@/lib/format";
-import { Check, Search } from "../icons";
+import { Check, CheckMark, Search } from "../icons";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
 import { ServiceLogo } from "../service-logo";
 import { type ThresholdKey, useFilters } from "../filters-provider";
@@ -141,7 +141,7 @@ export function ScoresPop() {
         <div className="mt-4 border-t border-line pt-3.5">
           <p className="mb-3">
             <b className="block text-sm font-semibold">Only trust scores with at least</b>
-            <span className="mt-[3px] block text-[12.5px] leading-snug text-fg-3">Thinner scores are dimmed, and skipped when filtering or sorting.</span>
+            <span className="mt-[3px] block text-[13px] leading-snug text-fg-3">Thinner scores are dimmed, and skipped when filtering or sorting.</span>
           </p>
           {TRUST.map((t) => (
             <div key={t.key} className="mb-3 grid gap-1.5">
@@ -195,10 +195,10 @@ export function SortPop({ onPick }: { onPick: () => void }) {
               set("sort", s.key === "newest" ? null : s.key);
               onPick();
             }}
-            className={`flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-left text-[14.5px] transition-colors hover:bg-s3 max-[700px]:py-3.5 ${current === s.key ? "bg-s3 font-semibold" : ""}`}
+            className={`flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-left text-[15px] transition-colors hover:bg-s3 max-[700px]:py-3.5 ${current === s.key ? "bg-s3 font-semibold" : ""}`}
           >
             <span className="flex-1">{s.label}</span>
-            {current === s.key && <Check className="size-4 text-accent-hi" />}
+            {current === s.key && <CheckMark className="size-4 text-fg" />}
           </button>
         ))}
       </div>

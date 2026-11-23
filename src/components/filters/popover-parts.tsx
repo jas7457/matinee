@@ -26,7 +26,7 @@ export function PopBody({ children, className = "" }: { children: ReactNode; cla
 /** Checkbox row (genres, languages, how you watch). */
 export function CheckRow({ on, onClick, label, count, tag, hint }: { on: boolean; onClick: () => void; label: string; count?: number; tag?: string; hint?: string }) {
   return (
-    <button type="button" role="checkbox" aria-checked={on} onClick={onClick} className="flex items-center gap-[11px] rounded-[11px] px-2.5 py-2 text-left text-[14.5px] transition-colors hover:bg-s3">
+    <button type="button" role="checkbox" aria-checked={on} onClick={onClick} className="flex items-center gap-[11px] rounded-[11px] px-2.5 py-2 text-left text-[15px] transition-colors hover:bg-s3">
       <i
         className={`grid size-[19px] shrink-0 place-items-center rounded-md border-[1.5px] not-italic shadow-[inset_0_1px_2px_rgb(0_0_0/0.4)] transition-colors ${on ? "border-accent bg-accent text-on-accent" : "border-line-3 text-transparent"}`}
       >
@@ -36,8 +36,8 @@ export function CheckRow({ on, onClick, label, count, tag, hint }: { on: boolean
         <span className="block truncate">{label}</span>
         {hint && <span className="block text-xs text-fg-3">{hint}</span>}
       </span>
-      {tag && <em className="shrink-0 rounded-md border border-line-2 px-1.5 py-1 text-[11px] font-medium not-italic leading-none text-fg-3">{tag}</em>}
-      {count !== undefined && <small className="text-[12.5px] tabular-nums text-fg-3">{count}</small>}
+      {tag && <em className="shrink-0 rounded-md border border-line-2 px-1.5 py-1 text-xs font-medium not-italic leading-none text-fg-3">{tag}</em>}
+      {count !== undefined && <small className="num text-[13px] text-fg-3">{count}</small>}
     </button>
   );
 }
@@ -53,7 +53,7 @@ export function Segmented({ label, options, value, onChange }: { label: string; 
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-[30px] flex-1 rounded-[9px] text-[13px] font-medium tabular-nums transition-colors ${o.value === value ? "bg-s3 text-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_1px_3px_rgb(0_0_0/0.55),0_0_0_1px_var(--line-2)]" : "text-fg-2 hover:text-fg"}`}
+          className={`h-[30px] flex-1 rounded-[9px] num text-[13px] font-medium transition-colors ${o.value === value ? "bg-s3 text-fg shadow-[0_1px_3px_rgb(0_0_0/0.55),0_0_0_1px_var(--line-2)]" : "text-fg-2 hover:text-fg"}`}
         >
           {o.label}
         </button>
@@ -79,7 +79,7 @@ export function MinSlider({ label, icon, value, max, step, format, onCommit }: {
     <div className="pt-2.5 [&+&]:mt-1.5 [&+&]:border-t [&+&]:border-line">
       <div className="mb-1.5 flex items-center justify-between">
         <span className="inline-flex items-center gap-[9px] text-sm font-medium [&_svg]:size-5">{icon}{label}</span>
-        <output className={`min-w-[54px] rounded-lg border px-[9px] py-[3px] text-center text-sm font-semibold tabular-nums ${shown ? "border-accent/55 bg-accent/15" : "border-line bg-bg"}`}>{shown ? format(shown) : "Any"}</output>
+        <output className={`min-w-[54px] rounded-lg border px-[9px] py-[3px] text-center num text-sm font-semibold ${shown ? "border-accent/55 bg-accent/15" : "border-line bg-bg"}`}>{shown ? format(shown) : "Any"}</output>
       </div>
       <input
         type="range"

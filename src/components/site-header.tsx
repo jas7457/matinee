@@ -15,7 +15,7 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
           </Link>
           <span aria-disabled="true" title="Coming soon" className="inline-flex cursor-default items-center gap-2 text-fg-3">
             In Theaters
-            <small className="hidden rounded-md border border-line-2 px-1.5 py-1 text-[11px] font-medium leading-none min-[701px]:inline">Soon</small>
+            <small className="hidden rounded-md border border-line-2 px-1.5 py-1 text-xs font-medium leading-none min-[701px]:inline">Soon</small>
           </span>
         </nav>
       </div>

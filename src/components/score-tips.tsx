@@ -90,7 +90,7 @@ export function ScoreTips() {
       ref={box}
       role="tooltip"
       style={{ transform: `translate(${pos?.x ?? 0}px, ${pos?.y ?? 0}px)`, opacity: pos ? 1 : 0 }}
-      className="pointer-events-none fixed left-0 top-0 z-[100] flex max-w-[280px] flex-col gap-0.5 rounded-xl border border-line-3 bg-pop px-3 py-2.5 text-[12.5px] leading-snug text-fg-2 shadow-[0_14px_30px_-8px_rgb(0_0_0/0.8)] transition-opacity duration-100"
+      className="pointer-events-none fixed left-0 top-0 z-[100] flex max-w-[280px] flex-col gap-0.5 rounded-xl border border-line-3 bg-pop px-3 py-2.5 text-[13px] leading-snug text-fg-2 shadow-[0_14px_30px_-8px_rgb(0_0_0/0.8)] transition-opacity duration-100"
     >
       <span className="flex items-center gap-2">
         <i aria-hidden className="block [&_svg]:size-4 [&_svg[viewBox='0_0_40_20']]:h-[14px] [&_svg[viewBox='0_0_40_20']]:w-7" dangerouslySetInnerHTML={{ __html: tip.icon }} />

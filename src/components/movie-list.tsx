@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadMoreMovies } from "@/app/actions";
+import { loadsOnScroll } from "@/lib/paging";
 import type { MovieItem } from "@/lib/movies-query";
 import { Film } from "./icons";
 import { useFilters } from "./filters-provider";
 import { CardSkeleton, GRID, MovieCard } from "./movie-card";
 
 /**
- * The poster grid with endless scroll. Remount (via `key`) when the filters change.
+ * The poster grid with endless scroll for the first few pages, then a "Load more" button (so the footer, with its required
+ * credits, can be reached). Remount (via `key`) when the filters change.
  * `heading` is "All at home", or "Earlier" when the "New this week" rail above already shows the newest.
  */
 export function MovieList({
@@ -32,9 +34,12 @@ export function MovieList({
   const busy = useRef(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const offset = useRef(initialItems.length);
+  // Pages fetched by scrolling so far (the first render is not one of them).
+  const [autoLoaded, setAutoLoaded] = useState(0);
+  const auto = loadsOnScroll(autoLoaded);
   const selected = params.services ? params.services.split(",").filter(Boolean) : [];
 
-  const loadMore = useCallback(async () => {
+  const loadMore = useCallback(async (byScroll = false) => {
     if (busy.current) return;
     busy.current = true;
     setLoading(true);
@@ -47,6 +52,7 @@ export function MovieList({
         return [...prev, ...page.items.filter((m) => !seen.has(m.tmdbId))];
       });
       setHasMore(page.hasMore);
+      if (byScroll) setAutoLoaded((n) => n + 1);
     } catch {
       setFailed(true);
     } finally {
@@ -57,11 +63,11 @@ export function MovieList({
 
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !hasMore || failed) return;
-    const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(), { rootMargin: "900px 0px" });
+    if (!el || !hasMore || failed || !auto) return;
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(true), { rootMargin: "900px 0px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, failed, loadMore, items.length]);
+  }, [hasMore, failed, auto, loadMore, items.length]);
 
   if (items.length === 0) {
     // Only the rail matched (everything is "new this week"): nothing to show under it.
@@ -69,20 +75,20 @@ export function MovieList({
     const allLangs = languages.length > 0 && otherLanguages > 0;
     return (
       <div className="mx-auto max-w-[460px] px-5 pb-20 pt-[70px] text-center text-fg-2">
-        <Film className="mx-auto mb-[18px] size-14 text-fg-3" />
-        <h3 className="mb-2 font-serif text-[32px] font-normal leading-[1.1] text-fg">Nothing in the dark matches</h3>
+        <Film className="mx-auto mb-[18px] size-14" strokeWidth={1.25} />
+        <h3 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing in the dark matches</h3>
         <p className="mb-[22px] leading-normal">
           {allLangs
             ? `${otherLanguages} ${otherLanguages === 1 ? "movie matches" : "movies match"} if you include other original languages.`
             : "No movie passes every filter at once. Try fewer services, a lower score, or lower review-count minimums."}
         </p>
-        <div className="flex flex-wrap justify-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           {allLangs && (
-            <button type="button" onClick={() => set("lang", "all")} className="inline-flex h-[46px] items-center rounded-[13px] border border-line-2 bg-s2 px-5 font-semibold text-fg transition-colors hover:border-line-3 hover:bg-s3">
+            <button type="button" onClick={() => set("lang", "all")} className="btn btn-text">
               Include all languages
             </button>
           )}
-          <button type="button" onClick={reset} className="inline-flex h-[46px] items-center rounded-[13px] bg-accent px-5 font-semibold text-on-accent transition-[filter] hover:brightness-110">
+          <button type="button" onClick={reset} className="btn btn-primary">
             Reset filters
           </button>
         </div>
@@ -93,11 +99,11 @@ export function MovieList({
   return (
     <section aria-labelledby="all-at-home">
       <div className="mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px]">
-        <h2 id="all-at-home" className="whitespace-nowrap font-serif text-[30px] font-normal leading-none min-[701px]:text-[34px]">
+        <h2 id="all-at-home" className="whitespace-nowrap text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] min-[701px]:text-[22px]">
           {heading}
         </h2>
         <span className="pb-[3px] text-sm text-fg-3">
-          <b className="font-medium text-fg-2">{count}</b> {count === 1 ? "movie" : "movies"}
+          <b className="num font-medium text-fg-2">{count}</b> {count === 1 ? "movie" : "movies"}
         </span>
       </div>
       <div className={GRID}>
@@ -110,10 +116,21 @@ export function MovieList({
       {failed && (
         <p className="mt-8 text-center text-sm text-fg-3">
           Couldn’t load more.{" "}
-          <button onClick={loadMore} className="text-accent-hi underline underline-offset-4">
+          <button onClick={() => loadMore(auto)} className="text-fg underline underline-offset-4">
             Retry
           </button>
         </p>
+      )}
+      {/* After the scroll-loaded pages, the next ones wait for a click, so the page has an end and the footer is reachable. */}
+      {hasMore && !auto && !failed && (
+        <div className="mt-10 flex flex-col items-center gap-3.5">
+          <p className="num text-sm text-fg-3">
+            Showing {items.length} of {count}
+          </p>
+          <button type="button" onClick={() => loadMore()} disabled={loading} className="btn btn-primary min-w-[168px] disabled:opacity-60">
+            {loading ? "Loading…" : "Load more"}
+          </button>
+        </div>
       )}
       {!hasMore && <p className="mt-10 text-center text-sm text-fg-3">That’s a wrap · {items.length} {items.length === 1 ? "movie" : "movies"}</p>}
     </section>

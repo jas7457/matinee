@@ -74,6 +74,10 @@ body {
   background-repeat: no-repeat;
   color: var(--fg);
   font-family: var(--font-sans);
+}
+
+/* Tabular figures only where numbers line up (scores, counts), not in prose. */
+.num {
   font-feature-settings: "tnum" 1;
 }
 
@@ -89,6 +93,63 @@ select:focus-visible {
   outline: 2px solid var(--accent-hi);
   outline-offset: 2px;
   border-radius: 8px;
+}
+
+/*
+ * Buttons: one filled capsule per view (the primary action, in the page's accent). Everything else is a text button.
+ * No gloss, no glow: hover changes the color, press scales it down a hair.
+ */
+/* In the components layer so Tailwind utilities (h-[50px], px-3, hidden …) can still adjust a button. */
+@layer components {
+  .btn {
+    display: inline-flex;
+    height: 44px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 999px;
+    padding: 0 22px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    transition:
+      background-color 0.15s,
+      color 0.15s,
+      transform 0.1s;
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .btn-primary:hover {
+    background: var(--accent-hi);
+  }
+  /* Secondary actions are plain text with a trailing chevron: "IMDb ›". */
+  .btn-text {
+    padding: 0 4px;
+    background: none;
+    color: var(--fg-2);
+    font-weight: 500;
+    text-shadow: 0 1px 12px rgb(0 0 0 / 0.55);
+  }
+  .btn-text:hover {
+    color: var(--fg);
+  }
+  /* Quiet circle (rail arrows, close): just the glyph until you hover it. */
+  .btn-circle {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    text-shadow: none;
+  }
+  .btn-circle:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
 }
 
 .no-scrollbar {
@@ -283,17 +344,29 @@ input[type="range"].range {
 }
 /* Text sits above the poster's glow, which spills outside the poster. */
 .st-left > .st-poster { grid-area: poster; position: relative; z-index: 0; }
-.st-left > .st-title, .st-left > .st-meta, .st-left > .st-actions, .st-left > .st-main { position: relative; z-index: 1; }
+.st-left > .st-title, .st-left > .st-meta, .st-left > .st-actions, .st-left > .st-where, .st-left > .st-main { position: relative; z-index: 1; }
+/* Below 1180px the sidebar column is gone: "where to watch" moves up between the buttons and the overview (hidden at 1180px+). */
+.st-left > .st-where { grid-area: side; min-width: 0; max-width: 520px; padding-top: 32px; }
 .st-left > .st-title { grid-area: title; align-self: end; min-width: 0; padding-bottom: 20px; }
 .st-left > .st-meta { grid-area: meta; min-width: 0; }
 .st-left > .st-actions { grid-area: actions; min-width: 0; padding-top: 22px; }
 .st-left > .st-main { grid-area: main; min-width: 0; padding-top: 44px; }
 /* The sidebar starts where the hero ends. */
-.st-side { min-width: 0; margin-top: 330px; }
+.st-side { min-width: 0; margin-top: 330px; align-self: stretch; }
 @media (max-width: 1179px) {
   .stage { grid-template-columns: minmax(0, 1fr); margin-top: -230px; }
-  .st-left { grid-template-columns: 240px minmax(0, 1fr); column-gap: 36px; }
-  .st-side { margin-top: 36px; }
+  .st-left {
+    grid-template-columns: 240px minmax(0, 1fr);
+    column-gap: 36px;
+    grid-template-rows: minmax(0, 1fr) auto auto auto auto;
+    grid-template-areas:
+      "poster title"
+      "poster meta"
+      "poster actions"
+      "side side"
+      "main main";
+  }
+  .st-side { margin-top: 0; max-width: 520px; }
 }
 @media (max-width: 700px) {
   .stage { margin-top: -110px; }
@@ -304,6 +377,7 @@ input[type="range"].range {
       "poster title"
       "meta meta"
       "actions actions"
+      "side side"
       "main main";
     column-gap: 16px;
   }
@@ -311,6 +385,27 @@ input[type="range"].range {
   .st-left > .st-meta { padding-top: 16px; }
   .st-left > .st-actions { padding-top: 16px; }
   .st-left > .st-main { padding-top: 30px; }
+  .st-left > .st-where { padding-top: 28px; max-width: none; }
+}
+
+/*
+ * The hero's meta line: "R  2026 · 2h 53m · Action, Adventure". Each item draws its own leading dot in the gap before it,
+ * and the list is pulled left by one gap inside a clipping box: an item that wraps onto a new line has its dot pushed out of
+ * the box, so a line never starts or ends with a dangling dot.
+ */
+.meta-line { overflow-x: clip; padding-inline: 4px; margin-inline: -4px; }
+.meta-line > ul { display: flex; flex-wrap: wrap; row-gap: 6px; margin-left: -16px; }
+.meta-line li { position: relative; padding-left: 16px; }
+.meta-line li[data-dot]::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 50%;
+  background: var(--fg-3);
 }
 
 /* ───────── movie page: box-art poster ───────── */

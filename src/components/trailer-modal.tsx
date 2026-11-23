@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { embedUrl, isYoutubeKey, watchUrl } from "@/lib/trailer";
-import { External } from "./icons";
+import { ChevronRight, Close } from "./icons";
 
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 /** Theme variables the overlay copies from the page (the movie page tints them per poster; the portal sits outside that). */
@@ -130,16 +130,16 @@ export function TrailerButton({
           >
             <div className="w-full max-w-[1100px]">
               <div className="mb-3 flex items-center gap-3">
-                <h2 className="min-w-0 flex-1 truncate font-serif text-[22px] leading-none text-fg min-[701px]:text-[26px]">{title}</h2>
+                <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-none tracking-[-0.01em] text-fg min-[701px]:text-[22px]">{title}</h2>
                 <a
                   data-trailer-focus
                   href={watchUrl(videoKey)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line-2 bg-s1/80 px-3 text-sm font-medium text-fg-2 transition-colors hover:border-line-3 hover:text-fg"
+                  className="btn btn-text h-10 text-sm"
                 >
                   Watch on YouTube
-                  <External className="size-3.5" />
+                  <ChevronRight className="-ml-1 size-4" />
                 </a>
                 <button
                   ref={closeBtn}
@@ -147,11 +147,9 @@ export function TrailerButton({
                   type="button"
                   onClick={closeIt}
                   aria-label="Close trailer"
-                  className="grid size-10 shrink-0 place-items-center rounded-xl border border-line-2 bg-s1/80 text-fg transition-colors hover:border-accent hover:text-accent-hi"
+                  className="btn btn-text btn-circle size-10 text-fg"
                 >
-                  <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <path d="M6 6l12 12M18 6 6 18" />
-                  </svg>
+                  <Close className="size-5" />
                 </button>
               </div>
               <div className="aspect-video w-full overflow-hidden rounded-2xl border border-line-2 bg-black shadow-[0_0_90px_-24px_var(--accent,#ff4d7d),0_30px_70px_-20px_rgb(0_0_0/0.85)]">

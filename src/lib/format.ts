@@ -68,6 +68,24 @@ export function releaseTimeline(theatrical: string | null, home: string | null):
   return { kind: "both", theatrical, home, days };
 }
 
+/**
+ * The Release section as cells, always in the same order: In theaters, then At home. `note` sits under them ("123 days later").
+ * Home-only releases have just the "At home" cell.
+ */
+export function releaseCells(t: Timeline): { cells: { label: string; date: string }[]; note: string | null } {
+  switch (t.kind) {
+    case "none":
+      return { cells: [], note: null };
+    case "home-only":
+      return { cells: [{ label: "At home", date: t.home }], note: "Straight to streaming" };
+    default: {
+      const days = t.kind === "both" ? t.days : daysBetween(t.theatrical, t.home);
+      const note = days > 0 ? `${days} ${days === 1 ? "day" : "days"} later` : days === 0 ? "Same day" : `${-days} ${days === -1 ? "day" : "days"} before theaters`;
+      return { cells: [{ label: "In theaters", date: t.theatrical }, { label: "At home", date: t.home }], note };
+    }
+  }
+}
+
 export function fmtRuntime(min: number | null) {
   if (!min) return null;
   return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m`;

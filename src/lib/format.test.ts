@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, audienceIsBucketed, daysBetween, fmtCompact, fmtCount, fmtShort, homeChip, releaseTimeline, todayUS } from "./format";
+import { addDays, audienceIsBucketed, daysBetween, fmtCompact, fmtCount, fmtShort, homeChip, releaseCells, releaseTimeline, todayUS } from "./format";
 
 describe("count formatting", () => {
   it("compact: exact under 1,000, then K / M", () => {
@@ -69,5 +69,24 @@ describe("releaseTimeline", () => {
     expect(releaseTimeline("2026-03-10", "2026-03-10").kind).toBe("same-day");
     expect(releaseTimeline("2026-03-12", "2026-03-10").kind).toBe("same-day");
     expect(releaseTimeline("2026-03-12", null)).toEqual({ kind: "none" });
+  });
+});
+
+describe("release cells", () => {
+  it("always In theaters, then At home", () => {
+    const both = releaseCells(releaseTimeline("2026-07-17", "2026-11-17"));
+    expect(both.cells.map((c) => c.label)).toEqual(["In theaters", "At home"]);
+    expect(both.note).toBe("123 days later");
+    // same day, and home before theaters: same order, honest note
+    const same = releaseCells(releaseTimeline("2026-05-01", "2026-05-01"));
+    expect(same.cells.map((c) => c.label)).toEqual(["In theaters", "At home"]);
+    expect(same.note).toBe("Same day");
+    const early = releaseCells(releaseTimeline("2026-05-03", "2026-05-01"));
+    expect(early.cells.map((c) => c.label)).toEqual(["In theaters", "At home"]);
+    expect(early.note).toBe("2 days before theaters");
+  });
+  it("streaming-only and unknown", () => {
+    expect(releaseCells(releaseTimeline(null, "2026-05-01"))).toEqual({ cells: [{ label: "At home", date: "2026-05-01" }], note: "Straight to streaming" });
+    expect(releaseCells(releaseTimeline("2026-05-01", null))).toEqual({ cells: [], note: null });
   });
 });

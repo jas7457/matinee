@@ -1,11 +1,12 @@
-import { fmtRuntime, fmtUsd, langName } from "@/lib/format";
+import { factSpans, factSpans2, metaItems } from "@/lib/detail-layout";
+import { fmtDate, fmtRuntime, fmtUsd, langName } from "@/lib/format";
 import { buildMovieTheme } from "@/lib/movie-theme";
 import type { MovieDetail, MovieItem } from "@/lib/movies-query";
 import type { MovieExtras } from "@/lib/tmdb-extras";
-import { Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
+import { ChevronRight, Play, User } from "../icons";
 import { MovieCard } from "../movie-card";
 import { TrailerButton } from "../trailer-modal";
-import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
+import { SideRest, WhereToWatch } from "./cards";
 import { PosterBox } from "./poster-box";
 import { ScoreRow } from "./score-row";
 
@@ -13,42 +14,48 @@ const IMG = "https://image.tmdb.org/t/p";
 
 function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
   return (
-    <h2 className="mb-4 flex items-baseline gap-3 font-serif text-[30px] font-normal leading-none text-[var(--heading)] min-[701px]:text-[34px]">
+    <h2 className="mb-4 flex items-baseline gap-3 text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] text-[var(--heading)] min-[701px]:text-[22px]">
       {children}
-      {note && <small className="font-sans text-sm font-normal text-fg-3">{note}</small>}
+      {note && <small className="text-sm font-normal tracking-normal text-fg-3">{note}</small>}
     </h2>
   );
 }
 
-function Fact({ icon, label, children, sub }: { icon: React.ReactNode; label: string; children: React.ReactNode; sub?: string }) {
+/** Grid column spans, as full class names (Tailwind only sees whole strings). */
+const SPAN6 = { 2: "min-[701px]:col-span-2", 3: "min-[701px]:col-span-3", 6: "min-[701px]:col-span-6" } as const;
+const SPAN2 = { 1: "col-span-1", 2: "col-span-2" } as const;
+
+/** One fact: a hairline on top, label over value. No box, no icon. */
+function Fact({ label, children, sub, className = "" }: { label: string; children: React.ReactNode; sub?: string; className?: string }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-line bg-s1 px-[18px] pb-4 pt-[15px] shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
-      <dt className="flex items-center gap-1.5 text-[12.5px] text-fg-3 [&_svg]:size-3.5">
-        <span className="text-accent">{icon}</span>
-        {label}
-      </dt>
-      <dd className="mt-1.5 text-[15.5px] font-medium leading-snug">
+    <div className={`min-w-0 border-t border-line-2 py-3.5 ${className}`}>
+      <dt className="text-[13px] text-fg-3">{label}</dt>
+      <dd className="mt-1 text-[15px] font-medium leading-snug">
         {children}
-        {sub && <small className="mt-0.5 block text-[12.5px] font-normal text-fg-3">{sub}</small>}
+        {sub && <small className="mt-0.5 block text-[13px] font-normal text-fg-3">{sub}</small>}
       </dd>
     </div>
   );
 }
 
-export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail; extras: MovieExtras | null; similar: MovieItem[] }) {
+export function MovieDetailView({ movie, extras, similar: similarRaw, mine = [] }: { movie: MovieDetail; extras: MovieExtras | null; similar: MovieItem[]; mine?: string[] }) {
+  // One date format in "More like this" (cards otherwise say "Jul 25" for this year and "Apr 8, 2025" for older ones).
+  const similar = similarRaw.map((m) => ({ ...m, homeLabel: m.homeReleaseDate ? fmtDate(m.homeReleaseDate) : m.homeLabel }));
   const runtime = fmtRuntime(movie.runtime);
   const year = (movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4);
   const lang = extras?.originalLanguage ?? movie.originalLanguage;
-  const metaBits = [year, runtime, lang ? langName(lang) : null].filter(Boolean);
+  const metaBits = metaItems({ year, runtime, genres: movie.genres });
 
   const facts = [
-    extras?.directors.length ? { key: "dir", icon: <User />, label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
-    extras?.writers.length ? { key: "wri", icon: <Pen />, label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
-    extras?.studios.length ? { key: "stu", icon: <Building />, label: "Studio", value: extras.studios.join(", ") } : null,
-    lang ? { key: "lang", icon: <Globe />, label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
-    extras?.budget ? { key: "bud", icon: <Wallet />, label: "Budget", value: fmtUsd(extras.budget) } : null,
-    extras?.revenue ? { key: "rev", icon: <Ticket />, label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
+    extras?.directors.length ? { key: "dir", label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
+    extras?.writers.length ? { key: "wri", label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
+    extras?.studios.length ? { key: "stu", label: "Studio", value: extras.studios.join(", ") } : null,
+    lang ? { key: "lang", label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
+    extras?.budget ? { key: "bud", label: "Budget", value: fmtUsd(extras.budget) } : null,
+    extras?.revenue ? { key: "rev", label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
   ].filter((f): f is NonNullable<typeof f> => !!f);
+  const spans6 = factSpans(facts.length);
+  const spans2 = factSpans2(facts.length);
 
   const theme = buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
   const t = theme.solid.dominant;
@@ -103,60 +110,49 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
 
         <div className="st-title">
           <h1 className={`text-balance font-serif font-normal leading-[0.96] tracking-[-0.012em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[34px] ${long}`}>{movie.title}</h1>
-          {extras?.tagline && <p className="mt-2.5 font-serif text-[19px] italic leading-[1.2] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3 min-[701px]:text-[26px]">{extras.tagline}</p>}
+          {extras?.tagline && <p className="mt-2.5 font-serif text-[17px] italic leading-[1.3] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3">{extras.tagline}</p>}
         </div>
 
         <div className="st-meta">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[14.5px] font-medium min-[701px]:text-[15.5px]">
-            {extras?.certification && (
-              <span title="MPA rating" className="rounded-[5px] border-[1.5px] border-fg-2 px-2 py-[5px] text-[13px] font-bold leading-none">
-                {extras.certification}
-              </span>
-            )}
-            {metaBits.map((b, i) => (
-              <span key={i} className="inline-flex items-center gap-3">
-                {i > 0 && <i aria-hidden className="size-[3px] rounded-full bg-fg-3" />}
-                {b}
-              </span>
-            ))}
-          </div>
-          {movie.genres.length > 0 && (
-            <ul className="mt-3.5 flex flex-wrap gap-2">
-              {movie.genres.map((g) => (
-                <li key={g} className="rounded-[9px] border border-line-2 bg-bg/70 px-3 py-1.5 text-[13.5px] font-medium">
-                  {g}
+          <div className="meta-line text-[15px] font-medium leading-snug text-fg-2 [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]">
+            <ul>
+              {extras?.certification && (
+                <li>
+                  <span title="MPA rating" className="inline-block rounded-[4px] border border-fg-3 px-1.5 py-1 align-[1px] text-xs font-semibold leading-none text-fg-2">
+                    {extras.certification}
+                  </span>
+                </li>
+              )}
+              {metaBits.map((b, i) => (
+                <li key={b} data-dot={i > 0 ? "" : undefined}>
+                  {b}
                 </li>
               ))}
             </ul>
-          )}
+          </div>
         </div>
 
         <div className="st-actions">
           <ScoreRow movie={movie} />
-          <div className="mt-5 flex flex-wrap gap-2.5 max-[700px]:grid max-[700px]:grid-cols-2">
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
             {extras?.trailerKey && (
-              <TrailerButton
-                videoKey={extras.trailerKey}
-                title={movie.title}
-                syncUrl
-                className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] bg-accent px-6 text-[15px] font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_8px_20px_-8px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition-[filter] hover:brightness-110 max-[700px]:h-12 max-[700px]:px-3"
-              >
-                <Play className="size-4" />
+              <TrailerButton videoKey={extras.trailerKey} title={movie.title} syncUrl className="btn btn-primary">
+                <Play className="size-3.5" />
                 Watch trailer
               </TrailerButton>
             )}
             {movie.imdbId && (
-              <a
-                href={`https://www.imdb.com/title/${movie.imdbId}/`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] border border-line-2 bg-s2 px-6 text-[15px] font-semibold transition-colors hover:border-line-3 hover:bg-s3 max-[700px]:h-12 max-[700px]:px-3"
-              >
-                IMDb page
-                <External className="size-3.5" />
+              <a href={`https://www.imdb.com/title/${movie.imdbId}/`} target="_blank" rel="noopener noreferrer" className="btn btn-text">
+                IMDb
+                <ChevronRight className="-ml-1 size-4" />
               </a>
             )}
           </div>
+        </div>
+
+        {/* Below 1180px the sidebar column is gone: "where to watch" comes right after the buttons, before the overview. */}
+        <div className="st-where min-[1180px]:hidden">
+          <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} mine={mine} credit />
         </div>
 
         <div className="st-main space-y-10">
@@ -169,9 +165,9 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
 
           {facts.length > 0 && (
             <section aria-label="Facts">
-              <dl className="grid grid-cols-2 gap-2.5 min-[701px]:grid-cols-3">
-                {facts.map((f) => (
-                  <Fact key={f.key} icon={f.icon} label={f.label} sub={f.sub}>
+              <dl className="grid grid-cols-2 gap-x-6 min-[701px]:grid-cols-6 min-[701px]:gap-x-8">
+                {facts.map((f, i) => (
+                  <Fact key={f.key} label={f.label} sub={f.sub} className={`${SPAN2[spans2[i] as 1 | 2]} ${SPAN6[spans6[i] as 2 | 3 | 6]}`}>
                     {f.value}
                   </Fact>
                 ))}
@@ -182,20 +178,21 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
           {extras && extras.cast.length > 0 && (
             <section>
               <SectionTitle note={`${extras.cast.length} billed`}>Cast</SectionTitle>
-              <ul className="grid gap-2.5 min-[701px]:grid-cols-2">
+              {/* A swipeable rail of round photos on a phone, three columns from 701px. No boxes, no hover (nothing to open). */}
+              <ul className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-1 min-[701px]:mx-0 min-[701px]:grid min-[701px]:grid-cols-3 min-[701px]:gap-x-8 min-[701px]:gap-y-6 min-[701px]:overflow-visible min-[701px]:px-0 min-[701px]:pb-0">
                 {extras.cast.map((c) => (
-                  <li key={c.id} className="flex items-center gap-3.5 rounded-2xl border border-line bg-s1 p-[9px] transition-[background-color,border-color,transform] duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-line-2 hover:bg-s2">
-                    <div className="grid h-[78px] w-[62px] shrink-0 place-items-center overflow-hidden rounded-[10px] bg-s3 text-fg-3 shadow-[0_0_0_1px_rgb(255_255_255/0.08)]">
+                  <li key={c.id} className="w-[76px] min-w-0 shrink-0 text-center min-[701px]:flex min-[701px]:w-auto min-[701px]:items-center min-[701px]:gap-4 min-[701px]:text-left">
+                    <div className="mx-auto grid size-[72px] shrink-0 place-items-center overflow-hidden rounded-full bg-s3 text-fg-3 ring-1 ring-white/10 min-[701px]:mx-0 min-[701px]:size-16">
                       {c.profilePath ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={`${IMG}/w185${c.profilePath}`} alt={c.name} loading="lazy" className="size-full object-cover [object-position:center_20%]" />
+                        <img src={`${IMG}/w185${c.profilePath}`} alt="" loading="lazy" className="size-full object-cover [object-position:center_20%]" />
                       ) : (
-                        <User className="size-6" />
+                        <User className="size-5" />
                       )}
                     </div>
                     <div className="min-w-0">
-                      <b className="block text-[15px] font-semibold leading-tight">{c.name}</b>
-                      {c.character && <span className="mt-[3px] block text-[13px] leading-snug text-fg-3">{c.character}</span>}
+                      <b className="mt-2 line-clamp-2 text-xs font-medium leading-tight min-[701px]:mt-0 min-[701px]:line-clamp-none min-[701px]:text-[15px] min-[701px]:font-semibold">{c.name}</b>
+                      {c.character && <span className="mt-0.5 line-clamp-1 text-xs leading-tight text-fg-3 min-[701px]:mt-[3px] min-[701px]:line-clamp-2 min-[701px]:text-[13px] min-[701px]:leading-snug">{c.character}</span>}
                     </div>
                   </li>
                 ))}
@@ -205,13 +202,14 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
         </div>
        </div>
 
-        <aside className="st-side grid gap-[18px] min-[701px]:max-[1179px]:grid-cols-2 min-[701px]:max-[1179px]:items-start">
-          <div className="min-[701px]:max-[1179px]:col-span-2">
-            <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} />
+        {/* No panel: sections separated by space and hairlines. From 1180px it is the right-hand column (it stays in view on tall screens). */}
+        <aside className="st-side">
+          <div className="[@media(min-width:1180px)_and_(min-height:900px)]:sticky [@media(min-width:1180px)_and_(min-height:900px)]:top-6">
+            <div className="max-[1179px]:hidden">
+              <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} mine={mine} />
+            </div>
+            <SideRest movie={movie} homepage={extras?.homepage ?? null} />
           </div>
-          <ReleaseTimeline theatrical={movie.usTheatricalDate} home={movie.homeReleaseDate} />
-          <MoreRatings movie={movie} />
-          <LinksCard movie={movie} homepage={extras?.homepage ?? null} />
         </aside>
       </div>
 

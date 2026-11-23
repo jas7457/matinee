@@ -7,7 +7,7 @@ It starts with a "Home" page; a "Theaters" page comes later.
 
 - Only movies available **right now** in the US: streaming, free, rent or buy. Nothing upcoming, nothing only in theaters.
 - Only **new** movies: released in the US on or after **Jan 1, 2025** (was 2026; widened Nov 2026). A 2011 movie that was just added to Netflix never shows up.
-- **Sort by**: Newest (home release date, the default), Theatrical date, Tomatometer, Popcornmeter, IMDb rating, Title A–Z. Endless scroll.
+- **Sort by**: Newest (home release date, the default), Theatrical date, Tomatometer, Popcornmeter, IMDb rating, Title A–Z. Endless scroll for the first 3 pages, then a "Load more" button (so the footer credits are reachable).
 - Shows both **US theatrical date** and **home release date**.
 - Filters: **services** (Netflix, Max, …), **how you watch** (subscription / free / rent / buy), **genres**, **min Tomatometer**, **min Popcornmeter**, **min IMDb**.
 - Scores on each movie: RT critics, RT audience, IMDb, plus Metacritic / Letterboxd where available, **each with its review/vote count** (e.g. "100% · 3 reviews").

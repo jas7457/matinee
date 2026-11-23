@@ -50,7 +50,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
   const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8).catch(() => []);
 
-  return <MovieDetailView movie={movie} extras={extras} similar={similar} />;
+  // "My services" (saved prefs, or the URL) sort first in Where to watch.
+  return <MovieDetailView movie={movie} extras={extras} similar={similar} mine={f.services} />;
 }
 
 function DetailSkeleton() {

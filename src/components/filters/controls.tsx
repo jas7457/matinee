@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { createPortal } from "react-dom";
 import { SORTS, WATCH_TYPES } from "@/lib/movie-filters";
 import { langName } from "@/lib/format";
-import { ChevronDown, GenreIcon, Globe, Plus, Reset, Check, Sliders, SortIcon } from "../icons";
-import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
+import { pickedLabel, scoresPillLabel } from "@/lib/filter-labels";
+import { ChevronDown, Plus, Check } from "../icons";
 import { ServiceLogo } from "../service-logo";
 import { THRESHOLD_DEFAULTS, useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
@@ -13,6 +13,16 @@ import { GenrePop, HowPop, LanguagePop, MoreServices, ScoresPop, SortPop, type M
 
 const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, scores: 420, how: 320, sort: 250 };
 const LABEL: Record<MenuName, string> = { more: "More services", genre: "Genre", language: "Original language", scores: "Minimum scores", how: "How you watch", sort: "Sort by" };
+/**
+ * Left edge of a popover: under its trigger's left edge, unless that would run off the right of the screen (the "More"
+ * tile and the sort pill sit at the right), then its right edge lines up with the trigger's right edge.
+ */
+function popoverLeft(rect: DOMRect | null, width: number) {
+  const vw = window.innerWidth;
+  const w = Math.min(width, vw - 20);
+  const left = !rect ? 10 : rect.left + w > vw - 10 ? rect.right - w : rect.left;
+  return Math.round(Math.min(Math.max(10, left), vw - w - 10));
+}
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 
 type Open = { name: MenuName; anchor: HTMLElement } | null;
@@ -81,13 +91,13 @@ export function Controls() {
               aria-label={LABEL[open.name]}
               style={
                 {
-                  "--l": `${Math.round(Math.min(Math.max(10, rect?.left ?? 10), window.innerWidth - Math.min(WIDTH[open.name], window.innerWidth - 20) - 10))}px`,
+                  "--l": `${popoverLeft(rect, WIDTH[open.name])}px`,
                   "--t": `${Math.round((rect?.bottom ?? 0) + 10)}px`,
                   "--w": `${Math.min(WIDTH[open.name], window.innerWidth - 20)}px`,
                   "--mh": `${Math.max(260, window.innerHeight - (rect?.bottom ?? 0) - 26)}px`,
                 } as React.CSSProperties
               }
-              className="fixed z-[60] flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5),inset_0_1px_0_rgb(255_255_255/0.06)] max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:max-h-[86vh] min-[701px]:left-[var(--l)] min-[701px]:top-[var(--t)] min-[701px]:max-h-[min(660px,var(--mh))] min-[701px]:w-[var(--w)] min-[701px]:rounded-[20px] min-[701px]:border-b"
+              className="fixed z-[60] flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)] max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:max-h-[86vh] min-[701px]:left-[var(--l)] min-[701px]:top-[var(--t)] min-[701px]:max-h-[min(660px,var(--mh))] min-[701px]:w-[var(--w)] min-[701px]:rounded-[20px] min-[701px]:border-b"
             >
               <div className="mx-auto mt-2.5 h-1 w-[38px] flex-none rounded-full bg-line-3 min-[701px]:hidden" />
               {open.name === "more" && <MoreServices />}
@@ -99,7 +109,7 @@ export function Controls() {
               <button
                 type="button"
                 onClick={close}
-                className="mx-4 mb-[18px] mt-1.5 flex h-[52px] flex-none items-center justify-center rounded-2xl bg-accent text-base font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.28)] active:brightness-90 min-[701px]:hidden"
+                className="btn btn-primary mx-4 mb-[18px] mt-1.5 h-[50px] text-base min-[701px]:hidden"
               >
                 Show {f.total} {f.total === 1 ? "movie" : "movies"}
               </button>
@@ -124,16 +134,21 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
 
   return (
     <section aria-label="My streaming services" className="wrap pb-5 pt-1.5 max-[700px]:pb-4 max-[700px]:pt-0">
-      <div className="mb-3 flex items-baseline gap-3 max-[700px]:mb-2.5">
+      {/* Fixed height, and Clear keeps its slot (invisible, not removed): nothing below jumps when a service is picked. */}
+      <div className="mb-2 flex h-8 items-center gap-3 max-[700px]:mb-1.5">
         <h2 className="text-[15px] font-semibold leading-none">My services</h2>
         <p className="text-[13px] text-fg-3 max-[700px]:hidden">
           {selected.length ? `${selected.length} selected · showing movies on any of them` : "Tap the ones you pay for"}
         </p>
-        {selected.length > 0 && (
-          <button type="button" onClick={() => set("services", null)} className="-mr-2 ml-auto rounded-lg px-2 py-1 text-[13px] text-fg-2 transition-colors hover:bg-s2 hover:text-fg">
-            Clear
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => set("services", null)}
+          tabIndex={selected.length ? 0 : -1}
+          aria-hidden={selected.length === 0}
+          className={`-mr-2 ml-auto h-8 rounded-lg px-2 text-[13px] text-fg-2 transition-colors hover:bg-white/[0.08] hover:text-fg ${selected.length ? "" : "invisible"}`}
+        >
+          Clear
+        </button>
       </div>
       <div
         style={{ "--n": Math.max(tiles.length, 1), "--more": tiles.length > 6 ? "56px" : "150px" } as React.CSSProperties}
@@ -150,7 +165,7 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
               onClick={() => toggle("services", selected, s.key)}
               style={brandStyle(s.brandColor)}
               className={`group/svc relative flex shrink-0 items-center gap-[11px] rounded-[18px] border text-left transition-[transform,background-color,border-color,box-shadow,opacity] duration-200 ease-out-soft hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.975] max-[700px]:aspect-square max-[700px]:basis-[calc((100vw-32px-6*8px)/6.4)] max-[700px]:justify-center max-[700px]:p-1.5 min-[701px]:h-[68px] min-[701px]:p-2.5 max-[900px]:min-[701px]:h-auto max-[900px]:min-[701px]:flex-col max-[900px]:min-[701px]:justify-center max-[900px]:min-[701px]:gap-[7px] max-[900px]:min-[701px]:p-2 ${
-                on ? BRAND_ON : `border-line bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)] hover:border-line-2 hover:bg-s2 hover:shadow-[0_10px_22px_-8px_rgb(0_0_0/0.7)] ${selected.length ? "opacity-65 hover:opacity-100" : ""}`
+                on ? BRAND_ON : `border-line bg-s1 shadow-[0_1px_2px_rgb(0_0_0/0.4)] hover:border-line-2 hover:bg-s2 hover:shadow-[0_10px_22px_-8px_rgb(0_0_0/0.7)] ${selected.length ? "opacity-65 hover:opacity-100" : ""}`
               }`}
             >
               <ServiceLogo name={s.name} logoPath={s.logoPath} className="size-11 rounded-xl shadow-[0_4px_10px_rgb(0_0_0/0.45)] transition-transform group-hover/svc:scale-105 max-[700px]:size-full max-[700px]:rounded-[11px]" w="w154" />
@@ -189,29 +204,28 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
 
 /* ───────────────────────── toolbar ───────────────────────── */
 
-type SegProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; icon: React.ReactNode; label: string; active: boolean; children: React.ReactNode; className?: string };
+type PillProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; active: boolean; children: string; className?: string };
 
 /**
- * One control of the filter bar: a small label over its current value, with a chevron.
- * Active (non-default) controls get an accent bar on top and an accent icon.
+ * One filter pill: a single line of text and a chevron, no icon, no label. Active (non-default) pills are inverted
+ * (light fill, dark text): "Comedy +1".
  */
-function Seg({ name, open, onOpen, icon, label, active, children, className = "" }: SegProps) {
+function Pill({ name, open, onOpen, active, children, className = "" }: PillProps) {
+  const prefix = LABEL[name];
   const isOpen = open === name;
   return (
     <button
       type="button"
       aria-haspopup="dialog"
       aria-expanded={isOpen}
+      aria-label={`${prefix}: ${children}`}
       onClick={(e) => onOpen(name, e.currentTarget)}
-      className={`group/seg relative flex h-14 min-w-[148px] shrink-0 items-center gap-3 px-4 text-left transition-colors duration-150 hover:bg-s2 max-[700px]:min-w-[132px] max-[700px]:px-3.5 ${isOpen ? "bg-s2" : ""} ${className}`}
+      className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${
+        active ? "bg-fg text-bg hover:bg-fg-2" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"
+      } ${className}`}
     >
-      <span aria-hidden className={`absolute inset-x-3 top-0 h-[3px] rounded-b-full transition-[transform,opacity] duration-200 ${active ? "bg-accent opacity-100" : "scale-x-50 bg-accent opacity-0"}`} />
-      <span className={`transition-colors ${active ? "text-accent-hi" : "text-fg-3 group-hover/seg:text-fg-2"}`}>{icon}</span>
-      <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-        <span className="text-xs leading-none text-fg-3">{label}</span>
-        <span className={`flex items-center gap-2 truncate text-sm font-medium leading-tight ${active ? "text-fg" : "text-fg-2"}`}>{children}</span>
-      </span>
-      <ChevronDown className={`size-3.5 text-fg-3 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
+      {children}
+      <ChevronDown className={`size-3 transition-transform duration-200 ${active ? "opacity-70" : "text-fg-3"} ${isOpen ? "rotate-180" : ""}`} />
     </button>
   );
 }
@@ -223,81 +237,52 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
   const genreNames = genres.map((id) => options.genres.find((g) => String(g.id) === id)?.name ?? id);
   const langIsDefault = languages.length === 1 && languages[0] === "en";
   const langNames = languages.map(langName);
-  const mins = ([
-    ["rt", <TomatoIcon key="rt" fresh className="size-3.5" />, params.rt],
-    ["pop", <PopcornIcon key="pop" full className="size-3.5" />, params.pop],
-    ["imdb", <ImdbIcon key="imdb" className="h-[10px] w-5" />, params.imdb],
-  ] as const).filter(([, , v]) => v && Number(v) > 0);
+  const scoreMins = (["rt", "pop", "imdb"] as const).some((k) => Number(params[k]) > 0);
   const customTrust = (["critics", "audience", "votes"] as const).some((k) => params[k] !== undefined && Number(params[k]) !== THRESHOLD_DEFAULTS[k]);
-  const sortLabel = SORTS.find((s) => s.key === (params.sort ?? "newest"))?.label ?? "Newest at home";
+  const sortKey = params.sort ?? "newest";
+  const sortLabel = sortKey === "newest" ? "Newest" : (SORTS.find((s) => s.key === sortKey)?.label ?? "Newest");
   const typeLabels = types.map((t) => WATCH_TYPES.find((w) => w.key === t)?.label ?? t);
 
   const hint = otherLanguages > 0 && languages.length > 0;
   return (
-    <div className="sticky top-0 z-40 border-y border-line bg-bg">
-      <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[68px]">
-        <div role="toolbar" aria-label="Filters and sort" className="no-scrollbar -mx-4 flex min-w-0 items-center gap-2.5 overflow-x-auto px-4 py-1 min-[701px]:mx-0 min-[701px]:px-0 min-[701px]:py-0 max-[700px]:w-[calc(100%+32px)] max-[700px]:scroll-px-4">
-          <div className="flex shrink-0 divide-x divide-line overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
-            <Seg name="genre" open={open} onOpen={onOpen} icon={<GenreIcon className="size-[18px]" />} label="Genre" active={genres.length > 0}>
-              {genres.length === 0 ? "All genres" : genres.length === 1 ? genreNames[0] : `${genreNames[0]} +${genres.length - 1}`}
-            </Seg>
-            <Seg name="language" open={open} onOpen={onOpen} icon={<Globe className="size-[18px]" />} label="Language" active={!langIsDefault}>
-              {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
-            </Seg>
-            <Seg name="scores" open={open} onOpen={onOpen} icon={<Sliders className="size-[18px]" />} label="Min scores" active={mins.length > 0 || customTrust}>
-              {mins.length ? (
-                <span className="flex items-center gap-2.5">
-                  {mins.map(([k, icon, v]) => (
-                    <span key={k} className="inline-flex items-center gap-1 text-[13px]">
-                      {icon}
-                      {v}+
-                    </span>
-                  ))}
-                </span>
-              ) : customTrust ? (
-                "Custom review minimums"
-              ) : (
-                "Any score"
-              )}
-            </Seg>
-            <Seg name="how" open={open} onOpen={onOpen} icon={<TicketLike />} label="How you watch" active={types.length > 0}>
-              {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
-            </Seg>
-          </div>
-          <div className="flex shrink-0 overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
-            <Seg name="sort" open={open} onOpen={onOpen} icon={<SortIcon className="size-[18px]" />} label="Sort by" active={false} className="min-w-[176px]">
-              {sortLabel}
-            </Seg>
-          </div>
+    <div className="sticky top-0 z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
+      <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
+        {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned. */}
+        <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
+          <Pill name="genre" open={open} onOpen={onOpen} active={genres.length > 0}>
+            {pickedLabel(genreNames, "All genres")}
+          </Pill>
+          <Pill name="language" open={open} onOpen={onOpen} active={!langIsDefault}>
+            {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
+          </Pill>
+          <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
+            {scoresPillLabel(params, customTrust)}
+          </Pill>
+          <Pill name="how" open={open} onOpen={onOpen} active={types.length > 0}>
+            {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
+          </Pill>
           {anyActive && (
-            <button type="button" onClick={reset} className="inline-flex h-10 shrink-0 items-center gap-[7px] rounded-xl px-3 text-sm font-medium text-fg-2 transition-colors hover:bg-s2 hover:text-fg">
-              <Reset className="size-3.5" />
+            <button type="button" onClick={reset} className="h-9 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
               Reset
             </button>
           )}
         </div>
-        <div className="ml-auto hidden items-center gap-3.5 whitespace-nowrap text-sm text-fg-2 min-[901px]:flex">
-          <span>
-            <b className="font-semibold tabular-nums text-fg">{total}</b> {total === 1 ? "movie" : "movies"}
+        <div className="ml-auto flex shrink-0 items-center gap-4 whitespace-nowrap text-sm text-fg-3">
+          <span className="hidden items-center gap-3.5 min-[901px]:flex">
+            <span>
+              <b className="num font-semibold text-fg-2">{total}</b> {total === 1 ? "movie" : "movies"}
+            </span>
+            {hint && (
+              <button type="button" onClick={() => set("lang", "all")} className="underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg hover:decoration-accent">
+                +{otherLanguages} in other languages
+              </button>
+            )}
           </span>
-          {hint && (
-            <button type="button" onClick={() => set("lang", "all")} className="text-fg-2 underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg hover:decoration-accent">
-              +{otherLanguages} in other languages
-            </button>
-          )}
+          <Pill name="sort" open={open} onOpen={onOpen} active={false}>
+            {sortLabel}
+          </Pill>
         </div>
       </div>
     </div>
-  );
-}
-
-function TicketLike() {
-  // "how you watch": a play-in-screen glyph
-  return (
-    <svg viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3.5" y="5" width="17" height="11.5" rx="2.2" />
-      <path d="m10.5 8.6 3.6 2.15-3.6 2.15Z" />
-      <path d="M9 20h6M12 16.5V20" />
-    </svg>
   );
 }
