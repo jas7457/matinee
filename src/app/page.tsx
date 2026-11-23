@@ -14,6 +14,7 @@ import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { parsePrefs, PREFS_COOKIE } from "@/lib/prefs";
 import { RAIL_DAYS } from "@/lib/rail";
+import { getTrailerKeys } from "@/lib/tmdb-videos";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -56,13 +57,15 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     getFilterOptions(db, filters),
   ]);
   const railOn = rail.items.length > 0;
+  // Trailer keys for the rail's handful of movies only (cached a day); the big grid has none.
+  const trailers = railOn ? await getTrailerKeys(rail.items.map((m) => m.tmdbId)).catch(() => ({})) : {};
   const since = railOn ? rail.items.reduce((a, m) => (m.homeReleaseDate && m.homeReleaseDate < a ? m.homeReleaseDate : a), "9999-12-31") : null;
   const selectedServices = filters.services;
 
   return (
     <FiltersProvider options={options} params={params} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total}>
       <Controls />
-      {railOn && <NewRail items={rail.items} since={since && since !== "9999-12-31" ? fmtShort(since, today) : null} selectedServices={selectedServices} />}
+      {railOn && <NewRail items={rail.items} since={since && since !== "9999-12-31" ? fmtShort(since, today) : null} selectedServices={selectedServices} trailers={trailers} />}
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}

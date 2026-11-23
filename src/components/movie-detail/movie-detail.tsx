@@ -5,6 +5,7 @@ import type { MovieDetail, MovieItem } from "@/lib/movies-query";
 import type { MovieExtras } from "@/lib/tmdb-extras";
 import { ArrowLeft, Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
 import { MovieCard } from "../movie-card";
+import { TrailerButton } from "../trailer-modal";
 import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
 import { PosterBox } from "./poster-box";
 import { ScoreRow } from "./score-row";
@@ -141,15 +142,15 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
           <ScoreRow movie={movie} />
           <div className="mt-5 flex flex-wrap gap-2.5 max-[700px]:grid max-[700px]:grid-cols-2">
             {extras?.trailerKey && (
-              <a
-                href={`https://www.youtube.com/watch?v=${extras.trailerKey}`}
-                target="_blank"
-                rel="noopener noreferrer"
+              <TrailerButton
+                videoKey={extras.trailerKey}
+                title={movie.title}
+                syncUrl
                 className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] bg-accent px-6 text-[15px] font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_8px_20px_-8px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition-[filter] hover:brightness-110 max-[700px]:h-12 max-[700px]:px-3"
               >
                 <Play className="size-4" />
                 Watch trailer
-              </a>
+              </TrailerButton>
             )}
             {movie.imdbId && (
               <a

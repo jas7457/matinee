@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { pickTrailerKey } from "./trailer";
 
 /** Extra details for the movie page, fetched live from TMDB and cached for a day (not stored in our DB). */
 export type MovieExtras = {
@@ -50,10 +51,6 @@ export async function getMovieExtras(id: number): Promise<MovieExtras | null> {
   const uniq = (xs: string[]) => [...new Set(xs)];
   const us = m.release_dates?.results?.find((r) => r.iso_3166_1 === "US")?.release_dates ?? [];
   const certification = us.map((r) => r.certification?.trim()).find((c) => !!c) ?? null;
-  const yt = (m.videos?.results ?? []).filter((v) => v.site === "YouTube");
-  const trailer =
-    yt.find((v) => v.type === "Trailer" && v.official) ?? yt.find((v) => v.type === "Trailer") ?? yt.find((v) => v.type === "Teaser");
-
   return {
     tagline: m.tagline?.trim() || null,
     certification,
@@ -63,7 +60,7 @@ export async function getMovieExtras(id: number): Promise<MovieExtras | null> {
       .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
       .slice(0, 12)
       .map((c) => ({ id: c.id, name: c.name, character: c.character?.trim() || null, profilePath: c.profile_path ?? null })),
-    trailerKey: trailer?.key ?? null,
+    trailerKey: pickTrailerKey(m.videos?.results),
     originalLanguage: m.original_language ?? null,
     originalTitle: m.original_title && m.original_title !== m.title ? m.original_title : null,
     studios: (m.production_companies ?? []).slice(0, 3).map((c) => c.name),
