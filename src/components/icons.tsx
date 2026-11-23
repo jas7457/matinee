@@ -3,7 +3,7 @@
  * Never accent-colored, except inside the primary button (Play) and on filled badges (a check on a brand tile).
  * Size with `className` (size-4 …). Brand logos and the score glyphs (tomato, popcorn, IMDb) are not icons; they live elsewhere.
  */
-import { ArrowUpRight, Check as LCheck, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Play as LPlay, Plus as LPlus, Search as LSearch, User as LUser, X as LX, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Bell as LBell, Bookmark as LBookmark, Check as LCheck, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, User as LUser, X as LX, type LucideIcon } from "lucide-react";
 
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -31,3 +31,11 @@ export const User = make(LUser);
 export const External = make(ArrowUpRight);
 /** Part of the primary button: takes the button's text color. */
 export const Play = make(LPlay, { fill: true, color: null });
+
+/** Account: the color comes from the parent (header buttons, menu rows). */
+export const Bell = make(LBell, { color: null });
+export const Bookmark = make(LBookmark, { color: null });
+/** Saved to the watchlist. */
+export const BookmarkFilled = make(LBookmark, { fill: true, color: null });
+export const Settings = make(LSettings);
+export const LogOut = make(LLogOut);

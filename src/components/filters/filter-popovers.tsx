@@ -87,11 +87,11 @@ export function GenrePop() {
 }
 
 export function LanguagePop() {
-  const { options, languages, toggleLang, set } = useFilters();
+  const { options, languages, toggleLang, set, clear } = useFilters();
   const isDefault = languages.length === 1 && languages[0] === "en";
   return (
     <>
-      <PopHead title="Original language" onClear={!isDefault ? () => set("lang", "en") : undefined} />
+      <PopHead title="Original language" onClear={!isDefault ? () => clear(["lang"]) : undefined} />
       <PopBody>
         <p className="mb-3 text-[13px] leading-snug text-fg-3">Only movies originally made in a ticked language are shown. English is on by default.</p>
         <div className="grid gap-0.5">

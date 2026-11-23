@@ -1,0 +1,80 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { connection } from "next/server";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { db } from "@/db";
+import { NotificationsMarker } from "@/components/account/notifications-marker";
+import { Bell } from "@/components/icons";
+import { Poster } from "@/components/poster";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import { homeChip } from "@/lib/format";
+import { listNotifications } from "@/lib/notifications";
+import { getSessionUser } from "@/lib/session";
+
+export const metadata: Metadata = { title: "Notifications · Matinee" };
+
+export default function NotificationsPage() {
+  return (
+    <>
+      <SiteHeader />
+      <main className="wrap flex-1 pb-10">
+        <h1 className="mb-6 mt-4 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:mt-6 min-[701px]:text-[30px]">Notifications</h1>
+        <Suspense fallback={<div className="skeleton h-24 max-w-[720px] rounded-2xl" />}>
+          <List />
+        </Suspense>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+async function List() {
+  await connection();
+  const user = await getSessionUser();
+  if (!user) redirect("/sign-in?next=/notifications");
+  const items = await listNotifications(db, user.id);
+  const unread = items.filter((n) => !n.read).length;
+
+  if (items.length === 0) {
+    return (
+      <div className="mx-auto max-w-[460px] px-5 pb-16 pt-14 text-center text-fg-2">
+        <Bell className="mx-auto mb-[18px] size-12 text-fg-3" strokeWidth={1.25} />
+        <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing yet</h2>
+        <p className="mb-6 leading-normal">Save a movie that isn’t streaming yet, and we’ll tell you here the day it is.</p>
+        <Link href="/" className="btn btn-primary">
+          Find a movie
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <NotificationsMarker unread={unread} />
+      <ul className="max-w-[720px] divide-y divide-line border-y border-line">
+        {items.map((n) => {
+          const where = n.payload.services.slice(0, 3).join(", ");
+          const more = n.payload.services.length - 3;
+          return (
+            <li key={n.id}>
+              <Link href={n.tmdbId ? `/movie/${n.tmdbId}` : "/"} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
+                <span className="relative h-[72px] w-12 shrink-0 overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10">
+                  <Poster title={n.payload.title} posterPath={n.payload.posterPath} size="w185" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] leading-snug">
+                    <b className="font-semibold">{n.payload.title}</b> is now streaming{where ? ` on ${where}${more > 0 ? ` +${more}` : ""}` : ""}.
+                  </span>
+                  <span className="mt-1 block text-[13px] text-fg-3">{homeChip(n.createdAt.toISOString().slice(0, 10)).label}</span>
+                </span>
+                {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}

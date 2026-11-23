@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
@@ -6,14 +5,18 @@ import { Controls } from "@/components/filters/controls";
 import { FiltersProvider } from "@/components/filters-provider";
 import { CardSkeleton, GRID } from "@/components/movie-card";
 import { MovieList } from "@/components/movie-list";
+import { SavedProvider } from "@/components/saved-provider";
 import { NewRail } from "@/components/new-rail";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { addDays, fmtShort, todayUS } from "@/lib/format";
+import { authEnabled } from "@/lib/auth-config";
+import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
-import { parsePrefs, PREFS_COOKIE } from "@/lib/prefs";
 import { RAIL_DAYS } from "@/lib/rail";
+import { getDefaults } from "@/lib/user-prefs";
+import { savedIds } from "@/lib/watchlist";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -33,15 +36,11 @@ export default function Home({ searchParams }: PageProps<"/">) {
 async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   // Always render at request time: the DB is never touched while prerendering.
   await connection();
-  const raw = await searchParams;
-  // Saved prefs (my services, thresholds) fill in whatever the URL doesn't set.
-  const prefs = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
-  // String-only effective params: for filtering, the controls, the endless-scroll action and the remount key.
-  const params: Record<string, string> = { ...prefs };
-  for (const [k, v] of Object.entries(raw)) {
-    const s = Array.isArray(v) ? v[0] : v;
-    if (s !== undefined) params[k] = s;
-  }
+  // What the URL explicitly says, on top of my defaults (profile if signed in, else the prefs cookie). Defaults never go into the URL.
+  const url = flattenParams(await searchParams);
+  const { prefs: defaults, user } = await getDefaults();
+  const params = effectiveParams(defaults, url);
+  const saved = user ? [...(await savedIds(db, user.id).catch(() => new Set<number>()))] : [];
   const filters = parseFilters(params);
   const today = todayUS();
   const cutoff = addDays(today, -RAIL_DAYS);
@@ -59,8 +58,8 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const since = railOn ? rail.items.reduce((a, m) => (m.homeReleaseDate && m.homeReleaseDate < a ? m.homeReleaseDate : a), "9999-12-31") : null;
   const selectedServices = filters.services;
 
-  return (
-    <FiltersProvider options={options} params={params} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total}>
+  const content = (
+    <FiltersProvider options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user}>
       <Controls />
       {railOn && <NewRail items={rail.items} since={since && since !== "9999-12-31" ? fmtShort(since, today) : null} selectedServices={selectedServices} />}
       <div className="wrap">
@@ -74,6 +73,13 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
         />
       </div>
     </FiltersProvider>
+  );
+  return authEnabled() ? (
+    <SavedProvider ids={saved} signedIn={!!user}>
+      {content}
+    </SavedProvider>
+  ) : (
+    content
   );
 }
 

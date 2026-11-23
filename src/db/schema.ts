@@ -9,6 +9,8 @@ import {
   real,
   text,
   timestamp,
+  uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 import type { PosterPalette } from "../lib/poster-color";
 
@@ -178,3 +180,160 @@ export const syncState = pgTable("sync_state", {
   value: jsonb("value"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ───────────────────────── accounts ─────────────────────────
+ * user / session / account / verification are Better Auth's tables (names and columns are what its Drizzle adapter expects;
+ * see https://www.better-auth.com/docs/concepts/database). Everything else in this section is ours and hangs off `user.id`
+ * with ON DELETE CASCADE, so deleting a user deletes all their data.
+ */
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  /** Display name (from Google / Apple, editable in Settings). */
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  /** Avatar URL (Google gives one; Apple doesn't). */
+  image: text("image"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_id_idx").on(t.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("account_user_id_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+/** Who can see a user's watchlist. Only "private" is used today; friends / public arrive with the social features. */
+export type WatchlistVisibility = "private" | "friends" | "public";
+
+/**
+ * A user's profile: the defaults for the home page filters (instead of the browser cookie) plus social-ready fields.
+ * One row per user, created the first time they save settings (or on first sign-in from their cookie prefs).
+ * A NULL column = "not set, use the built-in default"; `languages = '{}'` means "any language".
+ */
+export const userSettings = pgTable(
+  "user_settings",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Service keys (src/lib/services.ts / `services.key`), e.g. {netflix,hulu}. */
+    services: text("services").array(),
+    /** ISO 639-1 original languages; NULL = English only (built-in), empty = any language. */
+    languages: text("languages").array(),
+    minCritics: integer("min_critics"),
+    minAudience: integer("min_audience"),
+    minVotes: integer("min_votes"),
+    /** Unique public @handle for friends (lowercase). Not used yet. */
+    handle: text("handle").unique(),
+    /** Who may see this user's watchlist. Not used yet (always private). */
+    watchlistVisibility: text("watchlist_visibility").$type<WatchlistVisibility>().notNull().default("private"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+/**
+ * Saved movies. `tmdbId` is ANY TMDB movie id (not a foreign key to `movies`: movies that aren't streaming yet can be saved too);
+ * saving one also stores a `movies` row (is_listed = false when it isn't in our list) so it can be shown and the daily sync can check it.
+ * Removing = deleting the row (re-adding starts a new `added_at`).
+ */
+export const watchlist = pgTable(
+  "watchlist",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tmdbId: integer("tmdb_id").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+    /** It could already be watched at home when it was saved: then there is nothing to be notified about. */
+    availableAtAdd: boolean("available_at_add").notNull().default(false),
+    /** When we told the user it started streaming (a notification row was created). */
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.tmdbId] }),
+    index("watchlist_tmdb_idx").on(t.tmdbId),
+    index("watchlist_user_added_idx").on(t.userId, t.addedAt),
+  ],
+);
+
+export type NotificationType = "now_streaming";
+export type NowStreamingPayload = {
+  title: string;
+  posterPath: string | null;
+  /** Names of the services it is on (stream/free first, then rent/buy). */
+  services: string[];
+};
+
+/**
+ * In-app notifications, written by the daily sync. This table is also the outbox for future channels: a push / email sender
+ * can read rows it hasn't delivered yet and record that elsewhere (e.g. a `notification_deliveries` table), no change here.
+ * At most one per user, type and movie (`notifications_unique`), so reruns never double-notify (types without a movie would need
+ * their own dedupe key: NULL tmdb_ids are distinct in a unique index).
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: text("type").$type<NotificationType>().notNull(),
+    tmdbId: integer("tmdb_id"),
+    payload: jsonb("payload").$type<NowStreamingPayload>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("notifications_unique").on(t.userId, t.type, t.tmdbId),
+    index("notifications_user_created_idx").on(t.userId, t.createdAt),
+  ],
+);

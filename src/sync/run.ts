@@ -15,6 +15,7 @@ import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import { runLinksSync } from "./links";
+import { runWatchlistSync } from "./watchlist";
 import {
   extractAvailability,
   extractUsReleaseDates,
@@ -52,6 +53,9 @@ export interface SyncSummary {
   mdblistCallsToday: number;
   listed: number;
   available: number;
+  /** Saved movies re-checked this run, and "now streaming" notifications created. */
+  watchlistChecked: number;
+  watchlistNotified: number;
   elapsedMs: number;
 }
 
@@ -434,6 +438,17 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
   if (c.phase === "discover") await runDiscover(db, c, deadline);
   if (c.phase === "details") await runDetails(db, c, detailsDeadline);
 
+  // Saved movies that aren't streaming yet: re-check them and notify the people waiting. Never lets a failure here break the sync.
+  let watchlistChecked = 0;
+  let watchlistNotified = 0;
+  try {
+    const w = await runWatchlistSync(db, syncMovie, { deadline });
+    watchlistChecked = w.checked;
+    watchlistNotified = w.notified;
+  } catch (err) {
+    console.error("watchlist step failed:", err instanceof Error ? err.message : err);
+  }
+
   let ratingsMoreDue = false;
   if (Date.now() < deadline) {
     const r = await runRatings(db, deadline);
@@ -478,6 +493,8 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     mdblistCallsToday: usage.count,
     listed: counts.listed,
     available: counts.available,
+    watchlistChecked,
+    watchlistNotified,
     elapsedMs: Date.now() - t0,
   };
 }

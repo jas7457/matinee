@@ -1,5 +1,25 @@
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { db } from "@/db";
+import { authEnabled } from "@/lib/auth-config";
+import { unreadCount } from "@/lib/notifications";
+import { getSessionUser } from "@/lib/session";
+import { AccountMenu } from "./account/account-menu";
+import { SignInLink } from "./account/sign-in-link";
 import { Wordmark } from "./wordmark";
+
+/** Right side of the header: "Sign in" or the account menu. Renders nothing at all until sign-in is configured. */
+async function HeaderAccount() {
+  if (!authEnabled()) return null;
+  await connection();
+  const user = await getSessionUser();
+  if (!user) {
+    return <SignInLink className="ml-auto rounded-full px-3 py-2 text-sm font-medium text-fg-2 transition-colors hover:text-fg min-[701px]:text-[15px]" />;
+  }
+  const unread = await unreadCount(db, user.id).catch(() => 0);
+  return <AccountMenu name={user.name} email={user.email} image={user.image} unread={unread} />;
+}
 
 /**
  * `overlay`: sits on top of the page's hero artwork (movie page) with a soft dark gradient for legibility.
@@ -21,6 +41,9 @@ export function SiteHeader({ overlay = false, accent }: { overlay?: boolean; acc
             <small className="hidden rounded-md border border-line-2 px-1.5 py-1 text-xs font-medium leading-none min-[701px]:inline">Soon</small>
           </span>
         </nav>
+        <Suspense fallback={null}>
+          <HeaderAccount />
+        </Suspense>
       </div>
     </header>
   );

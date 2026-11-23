@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
 import { MovieDetailView, movieThemeOf } from "@/components/movie-detail/movie-detail";
+import { SavedProvider } from "@/components/saved-provider";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { authEnabled } from "@/lib/auth-config";
 import { parseFilters } from "@/lib/movie-filters";
 import { getMovieDetail, getSimilarMovies } from "@/lib/movies-query";
-import { parsePrefs, PREFS_COOKIE } from "@/lib/prefs";
 import { getMovieExtras } from "@/lib/tmdb-extras";
 import { getTmdbRelatedIds } from "@/lib/tmdb-similar";
+import { getDefaults } from "@/lib/user-prefs";
+import { savedIds } from "@/lib/watchlist";
 
 export const metadata: Metadata = { title: "Matinee" };
 
@@ -45,8 +47,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const id = Number(raw);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  // Same review-count thresholds as the list (saved prefs), so faded scores match.
-  const prefs = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
+  // Same review-count thresholds as the list (my defaults), so faded scores match.
+  const { prefs, user } = await getDefaults();
   const f = parseFilters(prefs);
   const [movie, extras, related] = await Promise.all([
     getMovieDetail(db, id, f),
@@ -57,12 +59,20 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
   const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8).catch(() => []);
 
-  // "My services" (saved prefs, or the URL) sort first in Where to watch.
+  const saved = user ? [...(await savedIds(db, user.id, [id, ...similar.map((m) => m.tmdbId)]).catch(() => new Set<number>()))] : [];
+  // "My services" (my defaults) sort first in Where to watch.
+  const view = <MovieDetailView movie={movie} extras={extras} similar={similar} mine={f.services} />;
   return (
     <>
       <SiteHeader overlay accent={movieThemeOf(movie).vars["--accent"]} />
       <main>
-        <MovieDetailView movie={movie} extras={extras} similar={similar} mine={f.services} />
+        {authEnabled() ? (
+          <SavedProvider ids={saved} signedIn={!!user}>
+            {view}
+          </SavedProvider>
+        ) : (
+          view
+        )}
       </main>
     </>
   );

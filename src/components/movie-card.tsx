@@ -2,6 +2,7 @@ import Link from "next/link";
 import { fmtDate, fmtRuntime, fmtShort } from "@/lib/format";
 import type { MovieItem } from "@/lib/movies-query";
 import { Poster } from "./poster";
+import { SaveCardButton } from "./saved-provider";
 import { PosterScores } from "./scores";
 import { ServiceLogo } from "./service-logo";
 import { TrailerPlay } from "./trailer-play";
@@ -70,14 +71,31 @@ export function ServiceLogos({ movie, selected = [], className = "", compact = f
 }
 
 /** One movie: poster with the home date (top left) and the scores (bottom), title, meta and where to watch. */
-export function MovieCard({ movie, sort, selectedServices = [], priority = false }: { movie: MovieItem; sort?: string; selectedServices?: string[]; priority?: boolean }) {
+export function MovieCard({
+  movie,
+  sort,
+  selectedServices = [],
+  priority = false,
+  chip,
+  note,
+}: {
+  movie: MovieItem;
+  sort?: string;
+  selectedServices?: string[];
+  priority?: boolean;
+  /** Replaces the poster's date chip (watchlist: "Now streaming"). `highlight` fills it with the accent. */
+  chip?: { label: string; highlight?: boolean };
+  /** Replaces the line under the title (watchlist: "Added Nov 20"). */
+  note?: string;
+}) {
   const runtime = fmtRuntime(movie.runtime);
   const sub =
-    sort === "theatrical"
+    note ??
+    (sort === "theatrical"
       ? movie.usTheatricalDate
         ? `In theaters ${fmtShort(movie.usTheatricalDate)}`
         : "Streaming only"
-      : [runtime, movie.genres[0]].filter(Boolean).join(" · ");
+      : [runtime, movie.genres[0]].filter(Boolean).join(" · "));
   return (
     <article className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
       <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
@@ -89,10 +107,10 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
         {/* home release date */}
         <span
           title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
-          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none text-fg"
+          className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none ${chip?.highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
         >
-          <i aria-hidden className="size-1.5 rounded-full bg-[var(--tone,#8f9bb3)]" />
-          {movie.homeLabel}
+          <i aria-hidden className={`size-1.5 rounded-full ${chip?.highlight ? "bg-on-accent" : "bg-[var(--tone,#8f9bb3)]"}`} />
+          {chip?.label ?? movie.homeLabel}
         </span>
 
         {/* scores */}
@@ -107,6 +125,8 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
         (a poster is 2:3, so its center is 75% of the card's width down; cqw = the card's width).
       */}
       <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="card" className="top-[75cqw] -translate-y-1/2" />
+
+      <SaveCardButton tmdbId={movie.tmdbId} title={movie.title} />
 
       <div className="px-0.5 pt-2.5">
         <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em] transition-colors duration-200 group-hover/card:text-[color-mix(in_srgb,var(--tone)_45%,white)]" title={movie.title}>

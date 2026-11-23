@@ -43,6 +43,13 @@
       "when": 1795416306171,
       "tag": "0005_sharp_sunfire",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795443584722,
+      "tag": "0006_parched_argent",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,7 @@ import type { MovieDetail, MovieItem } from "@/lib/movies-query";
 import type { MovieExtras } from "@/lib/tmdb-extras";
 import { ChevronRight, Play, User } from "../icons";
 import { MovieCard } from "../movie-card";
+import { SavePageButton } from "../saved-provider";
 import { TrailerButton } from "../trailer-modal";
 import { SideRest, WhereToWatch } from "./cards";
 import { PosterBox } from "./poster-box";
@@ -145,6 +146,7 @@ export function MovieDetailView({ movie, extras, similar: similarRaw, mine = [] 
                 Watch trailer
               </TrailerButton>
             )}
+            <SavePageButton tmdbId={movie.tmdbId} />
             {movie.imdbId && (
               <a href={`https://www.imdb.com/title/${movie.imdbId}/`} target="_blank" rel="noopener noreferrer" className="btn btn-text">
                 IMDb

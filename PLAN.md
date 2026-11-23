@@ -12,6 +12,7 @@ It starts with a "Home" page; a "Theaters" page comes later.
 - Filters: **services** (Netflix, Max, …), **how you watch** (subscription / free / rent / buy), **genres**, **min Tomatometer**, **min Popcornmeter**, **min IMDb**.
 - Scores on each movie: RT critics, RT audience, IMDb, plus Metacritic / Letterboxd where available, **each with its review/vote count** (e.g. "100% · 3 reviews").
 - **Minimum review counts** you set yourself, right on the main page (see "Review-count thresholds").
+- **Accounts (optional)**: sign in with Google or Apple to keep a **watchlist**, get an in-app notification when a saved movie starts streaming, and keep your services / language / minimums as your defaults (see "Accounts, watchlist & notifications"). Everything still works signed out.
 
 ## How it works
 
@@ -88,7 +89,9 @@ A movie is listed when **all** of these are true:
    - older → monthly
 4. Stays well under 1,000 MDBList calls/day. The first fill (likely a few hundred to ~1,500 movies for 2026) may take 1–2 days, newest first. It can also be run once from a laptop.
 
-5. **Direct watch links** (`src/sync/links.ts`, a step at the end of the sync; also `pnpm sync:links`). Spends a *daily allowance* of the monthly quota: `floor((granted − used − 50 reserve) / days until reset)`, capped at 150/day, stops on HTTP 429.
+5. **Watchlist** (`src/sync/watchlist.ts`, inside every `runSync` call): re-check saved movies that aren't streaming yet and create the `now_streaming` notifications (see "Accounts, watchlist & notifications").
+
+6. **Direct watch links** (`src/sync/links.ts`, a step at the end of the sync; also `pnpm sync:links`). Spends a *daily allowance* of the monthly quota: `floor((granted − used − 50 reserve) / days until reset)`, capped at 150/day, stops on HTTP 429.
    - **Bulk pass (at most weekly):** pages through the big subscription catalogs (Netflix, Prime, Hulu, Disney+, HBO Max, Apple TV, Peacock, Paramount+, Starz, AMC+, MUBI, Criterion; movies from 2026) at 20 movies per call and stores links for every movie we know. Each response lists all the movie's services, so one pass also fills Tubi, rent/buy links, etc.
    - **Per-movie lookups** (1 call each): listed movies with no links yet (newest home release first), then movies where TMDB lists a service we have no link for (retry every 14 days), then a refresh of everything every 30 days.
    - Their service ids and add-on channels ("HBO Max" inside Prime) are mapped onto our service keys in `src/lib/watch-links.ts`. In the UI each logo links to the matching offer type's link, else any link for that service, else TMDB's watch page.
@@ -97,7 +100,7 @@ The daily job runs on **GitHub Actions** (`.github/workflows/sync.yml`, 09:00 UT
 
 ## Pages
 
-- **`/` Home**: the list, with filters and sorting. Filters and sort are saved in the URL so you can share a link with friends. "My services" is remembered in the browser.
+- **`/` Home**: the list, with filters and sorting. The URL carries only the filters you changed on the page (so you can share a link); **your defaults** (services, language, review-count minimums) come from your profile (signed in) or the browser cookie (signed out) and are never written into the URL. "Reset" returns to your defaults; "Save as default" makes the page's current services / language / minimums your defaults.
   - **Sort options**: Newest (home release ↓, default) · Theatrical date ↓ · Tomatometer ↓ · Popcornmeter ↓ · IMDb ↓ · Title A–Z (ignores a leading "The", "A" or "An"). When sorting by a score, movies without that score go to the bottom; ties are broken by newest.
   - **Genre filter**: pick one or more genres; a movie matches if it has **any** of them (e.g. Horror or Thriller).
 - **`/movie/[id]`**: details, all scores, where to watch (direct links), cast, more like this, release timeline, links out.
@@ -105,15 +108,32 @@ The daily job runs on **GitHub Actions** (`.github/workflows/sync.yml`, 09:00 UT
 - **Search** (next): type-ahead in the header (movies + people via TMDB `/search/multi`, through our own server route so the key stays private; debounced, cached). Each result shows whether you can watch it tonight (in our list → services), it's in theaters, or it isn't out yet. Enter opens a full results page `/search?q=`. Movies not in our list open TMDB-backed details or link out.
 - **Not found**: a proper 404 page in the site's design (also for unknown movie/person ids).
 - **`/theaters`**: later. TMDB "now playing", same ratings. No showtimes (no good free source).
-- **Watchlist**: later. Saved in the browser; marks theater movies once they're streaming.
+- **`/sign-in`, `/watchlist`, `/settings`, `/notifications`**: accounts, see below.
 - Skipped: About page (credits stay in the footer), per-service/genre pages (filters + shareable URLs cover them).
 
 ## Review-count thresholds
 
 MDBList gives a count with every score (confirmed in its API: e.g. Jaws `tomatoes` 97% from 102 reviews).
 
-- A small bar on the Home page: **Min critic reviews** (RT), **Min audience ratings** (RT), **Min IMDb votes**. Starting values are guesses to tune: 20 / 500 / 1,000. Saved in the URL and remembered in the browser.
+- A small bar on the Home page: **Min critic reviews** (RT), **Min audience ratings** (RT), **Min IMDb votes**. Starting values are guesses to tune: 20 / 500 / 1,000. Your own values are your defaults (profile / cookie, see "Defaults vs. URL"); changing them on the page only affects that URL until you "Save as default".
 - A score **below its threshold is shown faded with its count** ("100% · 1 review") and is **treated as "no score"** by score filters and score sorting. So sorting by Tomatometer won't put a 1-review 100% at the top, but the movie still appears in the normal list.
+
+## Accounts, watchlist & notifications
+
+**Sign-in**: [Better Auth](https://www.better-auth.com) (the Auth.js team's recommendation for new projects) with the Drizzle adapter on our Postgres. **Google and Apple only**, no passwords, no allowlist. Route `src/app/api/auth/[...all]/route.ts`; server config `src/lib/auth.ts`; sessions are read in server components with `getSessionUser()` (`src/lib/session.ts`). Without `BETTER_AUTH_SECRET` and at least one provider's keys, accounts are off (no button, no session lookups, nothing breaks). Setup: `docs/oauth-setup.md`. Apple's client secret is a JWT we sign from the `.p8` key at runtime (no 6-month renewal).
+
+**Tables** (migration `0006`, additive): Better Auth's `user`, `session`, `account`, `verification`; and ours, all `ON DELETE CASCADE` from `user`:
+- `user_settings`: user_id, `services text[]`, `languages text[]` (NULL = built-in English, empty = any), `min_critics` / `min_audience` / `min_votes` (NULL = built-in), plus social-ready `handle` (unique) and `watchlist_visibility` (`private` | `friends` | `public`, always private for now), `updated_at`. The display name is `user.name`.
+- `watchlist`: (user_id, tmdb_id) primary key, `added_at`, `available_at_add`, `notified_at`. `tmdb_id` is **any TMDB movie id** (no foreign key to `movies`): saving a movie we don't know yet fetches it with the sync's `syncMovie`, which stores a normal `movies` row (`is_listed = false` when it isn't in our list). That row is what the watchlist page shows and what the daily sync re-checks. Removing deletes the row.
+- `notifications`: id, user_id, `type` (`now_streaming`), `tmdb_id`, `payload` jsonb (title, poster, service names), `created_at`, `read_at`; unique (user, type, movie) so reruns never double-notify.
+
+**Defaults vs. URL** (`src/lib/defaults.ts`, resolved on the server by `getDefaults()` in `src/lib/user-prefs.ts`): effective filters = built-ins < my defaults < the URL. My defaults = the profile if it has anything, else the `matinee_prefs` cookie. The first time a signed-in user has no profile but has cookie prefs, the cookie is copied into the profile. Changing a filter on the page writes only that change into the URL (and removes it again if it equals the default; "no services" under default services is an explicit `?services=`); defaults never leak into query params. Settings edits the profile; "Save as default" on the home page saves the page's pref filters to the profile (signed in) or the cookie (signed out).
+
+**Notifications** (`src/sync/watchlist.ts`, a step of every `runSync` call, so part of the daily GitHub Actions job): (1) every saved movie that isn't available yet and wasn't checked in the last ~20 h is re-fetched from TMDB (respecting the run's deadline); (2) every saved movie that is now available, wasn't when the user saved it (`available_at_add = false`) and hasn't been announced gets one `now_streaming` notification per user, and `watchlist.notified_at` is set. In the app: a bell with the unread count in the header (a dot on the avatar on phones), `/notifications` (opening it marks everything read).
+
+**UI**: header "Sign in" / avatar menu (Notifications, Watchlist, Settings, Sign out); `/sign-in` with the brand-guideline buttons; a bookmark on poster and rail cards (desktop hover only, like the trailer ▶) and next to "Watch trailer" on the movie page (optimistic; signed out → sign-in, then back); `/watchlist` (newest saved first, "Added Nov 20", a "Now streaming" badge for ones that became available since); `/settings` (display name, services with search, languages, review-count minimums, delete account).
+
+**Later**: *social*: friends and seeing friends' watchlists (`handle` and `watchlist_visibility` are already in the schema; a `friendships` table is the missing piece). *Push / email*: `notifications` is the outbox; a sender job reads rows not yet delivered on a channel and records that in a `notification_deliveries` table, plus a `push_subscriptions` table (Web Push) and the user's email (Apple relay addresses need the domain registered, see `docs/oauth-setup.md`). The Search and Theaters pages will add not-yet-streaming movies to the same watchlist.
 
 ## Stack
 
@@ -144,6 +164,8 @@ DATABASE_URL=...        # from Neon
 CRON_SECRET=...         # any long random string; protects the daily job
 STREAMING_AVAILABILITY_API_KEY=...  # Movie of the Night (developers.movieofthenight.com): direct watch links
 OMDB_API_KEY=...        # optional
+BETTER_AUTH_SECRET=...  # accounts: signs session cookies (openssl rand -base64 32); also set in Vercel
+GOOGLE_CLIENT_ID=...    # accounts: see docs/oauth-setup.md (also GOOGLE_CLIENT_SECRET, APPLE_*, BETTER_AUTH_URL)
 ```
 
 Put them in `.env.local` for local dev (never committed) and in Vercel → Project → Settings → Environment Variables.
@@ -171,3 +193,4 @@ Put them in `.env.local` for local dev (never committed) and in Vercel → Proje
 5. Deploy to Vercel, connect Neon, turn on the cron
 6. Tune the junk filter against real data
 7. Later: movie detail page, Theaters page
+8. Accounts: sign-in, watchlist, notifications, settings (done); social + push later

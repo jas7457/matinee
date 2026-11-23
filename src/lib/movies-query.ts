@@ -71,7 +71,7 @@ function scoreView(value: number | null, count: number | null, min: number): Sco
   return { value, count: count ?? null, faded: (count ?? 0) < min };
 }
 
-type Thresholds = { minCritics: number; minAudience: number; minVotes: number };
+export type Thresholds = { minCritics: number; minAudience: number; minVotes: number };
 
 /** "How you watch" → the availability types in the DB. */
 function dbTypesOf(f: MovieFilters) {
@@ -243,14 +243,14 @@ export async function countMovies(db: AnyDb, f: MovieFilters): Promise<number> {
   return r?.n ?? 0;
 }
 
-/** Listed movies by id, in the order given (ids that aren't listed are skipped). */
-export async function getMoviesByIds(db: AnyDb, ids: number[], t: Thresholds): Promise<MovieItem[]> {
+/** Listed movies by id, in the order given (ids that aren't listed are skipped, unless `includeUnlisted`: the watchlist). */
+export async function getMoviesByIds(db: AnyDb, ids: number[], t: Thresholds, opts: { includeUnlisted?: boolean } = {}): Promise<MovieItem[]> {
   if (!ids.length) return [];
   const rows = await db
     .select(ITEM_COLUMNS)
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-    .where(and(eq(movies.isListed, true), inArray(movies.tmdbId, ids)));
+    .where(and(opts.includeUnlisted ? undefined : eq(movies.isListed, true), inArray(movies.tmdbId, ids)));
   const order = new Map(ids.map((id, i) => [id, i]));
   rows.sort((a, b) => order.get(a.tmdbId)! - order.get(b.tmdbId)!);
   return toItems(db, rows, t);

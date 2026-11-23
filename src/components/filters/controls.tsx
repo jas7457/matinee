@@ -231,7 +231,7 @@ function Pill({ name, open, onOpen, active, children, className = "" }: PillProp
 }
 
 function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void }) {
-  const { options, params, csv, languages, total, otherLanguages, set, reset, anyActive } = useFilters();
+  const { options, params, csv, languages, total, otherLanguages, set, reset, anyActive, canSaveDefaults, saveAsDefault } = useFilters();
   const genres = csv("genres");
   const types = csv("types");
   const genreNames = genres.map((id) => options.genres.find((g) => String(g.id) === id)?.name ?? id);
@@ -264,6 +264,11 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
           {anyActive && (
             <button type="button" onClick={reset} className="h-9 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
               Reset
+            </button>
+          )}
+          {canSaveDefaults && (
+            <button type="button" onClick={saveAsDefault} title="Use these services, language and minimums every time you visit" className="h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
+              Save as default
             </button>
           )}
         </div>

@@ -2,9 +2,11 @@
 
 import { createContext, useContext, useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { saveDefaults } from "@/app/account-actions";
+import { applyChanges, effectiveParams, explicitParams, prefsFromParams } from "@/lib/defaults";
 import { DEFAULT_THRESHOLDS } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
-import { parsePrefs, PREF_KEYS, PREFS_COOKIE, writePrefs, type Prefs } from "@/lib/prefs";
+import { PREF_KEYS, writePrefs, type Prefs } from "@/lib/prefs";
 
 export type ThresholdKey = "critics" | "audience" | "votes";
 export const THRESHOLD_DEFAULTS: Record<ThresholdKey, number> = {
@@ -13,18 +15,9 @@ export const THRESHOLD_DEFAULTS: Record<ThresholdKey, number> = {
   votes: DEFAULT_THRESHOLDS.minVotes,
 };
 
-function readPrefs(): Prefs {
-  const m = document.cookie.match(new RegExp(`(?:^|; )${PREFS_COOKIE}=([^;]*)`));
-  try {
-    return parsePrefs(m ? decodeURIComponent(m[1]) : undefined);
-  } catch {
-    return {};
-  }
-}
-
 type Ctx = {
   options: FilterOptions;
-  /** Effective params (URL on top of saved prefs). Updates instantly on interaction, before the server answers. */
+  /** Effective params (the URL on top of my defaults). Updates instantly on interaction, before the server answers. */
   params: Record<string, string>;
   /** Matching movies / how many more match if every language were allowed. */
   total: number;
@@ -40,8 +33,12 @@ type Ctx = {
   /** Clear a set of keys at once (e.g. all "min score" sliders). */
   clear: (keys: string[]) => void;
   reset: () => void;
-  /** Anything differs from the defaults (shows Reset). */
+  /** The URL holds a change on top of my defaults (shows Reset). */
   anyActive: boolean;
+  /** Services / language / minimums on the page differ from my defaults (shows "Save as default"). */
+  canSaveDefaults: boolean;
+  /** Make the page's services / language / minimums my defaults (profile when signed in, else this browser's cookie). */
+  saveAsDefault: () => void;
 };
 
 const FiltersCtx = createContext<Ctx | null>(null);
@@ -52,96 +49,89 @@ export function useFilters() {
 }
 
 /**
- * Filter state lives in the URL (shareable) and, for services / language / review-count minimums, in a cookie
- * (so the server applies it on the next visit). Every change navigates; the server re-renders the results.
- * `params` are the effective filters computed on the server.
+ * Filter state lives in the URL (shareable), but the URL holds only what the visitor changed on the page. "My defaults"
+ * (services, language, review-count minimums) come from the server (profile, else the prefs cookie), are never written into
+ * the URL, and "Reset" goes back to them. Every change navigates; the server re-renders the results.
+ * `url` = the explicit params of this page, `defaults` = my defaults.
  */
 export function FiltersProvider({
   options,
-  params,
+  defaults,
+  url,
   total,
   otherLanguages,
+  signedIn,
   children,
 }: {
   options: FilterOptions;
-  params: Record<string, string>;
+  defaults: Prefs;
+  url: Record<string, string>;
   total: number;
   otherLanguages: number;
+  signedIn: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
   // Controls reflect a change immediately; they settle on the server's answer.
-  const [view, setView] = useOptimistic(params);
+  const [state, setState] = useOptimistic({ url, defaults });
 
   const value = useMemo<Ctx>(() => {
-    const csv = (k: string) => (view[k] ? view[k].split(",").filter(Boolean) : []);
-    const langParam = view.lang;
+    const { url: view, defaults: mine } = state;
+    const params = effectiveParams(mine, view);
+    const csv = (k: string) => (params[k] ? params[k].split(",").filter(Boolean) : []);
+    const langParam = params.lang;
     const languages = langParam === undefined ? ["en"] : langParam === "all" || langParam === "" ? [] : langParam.split(",").filter(Boolean);
 
-    function navigate(next: URLSearchParams) {
-      const qs = next.toString();
+    function navigate(nextUrl: Record<string, string>, nextDefaults: Prefs = mine, after?: Promise<unknown>) {
+      const qs = new URLSearchParams(nextUrl).toString();
       const target = qs ? `${pathname}?${qs}` : pathname;
-      // Same URL (e.g. only a cookie pref changed): replace() may not refetch, so refresh the server render.
+      // Same URL (e.g. only my defaults changed): replace() may not refetch, so refresh the server render.
       const same = target === window.location.pathname + window.location.search;
-      startTransition(() => {
-        setView(Object.fromEntries(next));
+      startTransition(async () => {
+        setState({ url: nextUrl, defaults: nextDefaults });
+        await after;
         if (same) router.refresh();
         else router.replace(target, { scroll: false });
       });
     }
 
-    function apply(changes: Record<string, string | null>) {
-      const next = new URLSearchParams(view);
-      const prefs = readPrefs();
-      let prefsChanged = false;
-      for (const [key, v] of Object.entries(changes)) {
-        if (v === null || v === "" || (key === "lang" && v === "en")) next.delete(key);
-        else next.set(key, v);
-        // Remember services + language + thresholds in this browser.
-        if ((PREF_KEYS as readonly string[]).includes(key)) {
-          const isDefault = key === "lang" ? v === "en" : key !== "services" && Number(v) === THRESHOLD_DEFAULTS[key as ThresholdKey];
-          if (v && !isDefault) prefs[key as keyof Prefs] = v;
-          else delete prefs[key as keyof Prefs];
-          prefsChanged = true;
-        }
-      }
-      if (prefsChanged) writePrefs(prefs);
-      navigate(next);
-    }
-
-    const activeCount =
-      csv("services").length +
-      csv("types").length +
-      csv("genres").length +
-      (langParam !== undefined ? 1 : 0) +
-      (["rt", "pop", "imdb"] as const).filter((k) => view[k]).length +
-      (["critics", "audience", "votes"] as const).filter((k) => view[k] !== undefined && Number(view[k]) !== THRESHOLD_DEFAULTS[k]).length;
+    const explicit = explicitParams(view, mine);
+    const anyActive = Object.keys(explicit).length > 0;
+    const effectivePrefs = prefsFromParams(params);
+    const canSaveDefaults = (PREF_KEYS as readonly string[]).some((k) => k in explicit);
 
     return {
       options,
-      params: view,
+      params,
       total,
       otherLanguages,
       pending,
       csv,
       languages,
-      threshold: (k) => (view[k] !== undefined && Number.isFinite(Number(view[k])) ? Number(view[k]) : THRESHOLD_DEFAULTS[k]),
-      set: (key, v) => apply({ [key]: v }),
-      toggle: (key, current, v) => apply({ [key]: (current.includes(v) ? current.filter((x) => x !== v) : [...current, v]).join(",") }),
+      threshold: (k) => (params[k] !== undefined && Number.isFinite(Number(params[k])) ? Number(params[k]) : THRESHOLD_DEFAULTS[k]),
+      set: (key, v) => navigate(applyChanges(view, mine, { [key]: v })),
+      toggle: (key, current, v) => navigate(applyChanges(view, mine, { [key]: (current.includes(v) ? current.filter((x) => x !== v) : [...current, v]).join(",") })),
       toggleLang: (code) => {
         const next = languages.includes(code) ? languages.filter((c) => c !== code) : [...languages, code];
-        apply({ lang: next.length === 0 ? "all" : next.join(",") });
+        navigate(applyChanges(view, mine, { lang: next.length === 0 ? "all" : next.join(",") }));
       },
-      clear: (keys) => apply(Object.fromEntries(keys.map((k) => [k, null]))),
-      reset: () => {
-        writePrefs({});
-        navigate(new URLSearchParams());
+      clear: (keys) => navigate(applyChanges(view, mine, Object.fromEntries(keys.map((k) => [k, null])))),
+      reset: () => navigate({}),
+      anyActive,
+      canSaveDefaults,
+      saveAsDefault: () => {
+        // The page's pref filters become my defaults, so they leave the URL.
+        const rest = Object.fromEntries(Object.entries(view).filter(([k]) => !(PREF_KEYS as readonly string[]).includes(k)));
+        if (signedIn) navigate(rest, effectivePrefs, saveDefaults(effectivePrefs));
+        else {
+          writePrefs(effectivePrefs);
+          navigate(rest, effectivePrefs);
+        }
       },
-      anyActive: activeCount > 0,
     };
-  }, [view, options, total, otherLanguages, pending, pathname, router, setView]);
+  }, [state, options, total, otherLanguages, pending, pathname, router, setState, signedIn]);
 
   return <FiltersCtx.Provider value={value}>{children}</FiltersCtx.Provider>;
 }
