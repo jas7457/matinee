@@ -23,10 +23,26 @@ export function fmtRuntime(min: number | null) {
 }
 
 const nf = new Intl.NumberFormat("en-US");
-export function fmtCount(n: number | null, noun: string) {
+/**
+ * Full count with its noun: "44 reviews", "585,220 votes".
+ * `bucketed`: the number is a lower bound (RT's audience count comes in buckets from 50 up), so it gets a "+".
+ */
+export function fmtCount(n: number | null, noun: string, bucketed = false) {
   if (n === null) return "";
-  return `${nf.format(n)} ${noun}${n === 1 ? "" : "s"}`;
+  return `${nf.format(n)}${bucketed ? "+" : ""} ${noun}${n === 1 ? "" : "s"}`;
 }
+
+/** Short count for tight spots: exact under 1,000 ("44", "516"), then "2.2K", "28K", "608K", "1.2M". */
+export function fmtCompact(n: number, bucketed = false) {
+  const plus = bucketed ? "+" : "";
+  if (n < 1000) return `${n}${plus}`;
+  const [div, unit] = n < 1_000_000 ? [1000, "K"] : [1_000_000, "M"];
+  const v = n / div;
+  return `${v < 10 ? Math.floor(v * 10) / 10 : Math.floor(v)}${unit}${plus}`;
+}
+
+/** RT reports audience counts as buckets (50, 100, 250, … 25,000) once there are 50+. */
+export const audienceIsBucketed = (n: number | null) => n !== null && n >= 50;
 
 /**
  * One score on the poster: icon + number, with a small tooltip (above the score row) on hover / focus / tap.
@@ -35,6 +51,7 @@ export function fmtCount(n: number | null, noun: string) {
 function ScorePill({
   icon,
   text,
+  sub,
   name,
   source,
   detail,
@@ -42,6 +59,8 @@ function ScorePill({
 }: {
   icon: React.ReactNode;
   text: string;
+  /** Second line: compact count ("516", "25K+", "608K"). */
+  sub: string | null;
   name: string;
   source: string;
   detail: string;
@@ -51,7 +70,10 @@ function ScorePill({
     <span tabIndex={0} className="group/score flex shrink-0 cursor-default items-center gap-1 outline-none">
       <span className={`flex items-center gap-1 ${faded ? "opacity-50" : ""}`}>
         {icon}
-        <span className="font-mono text-[11px] font-semibold tabular-nums tracking-tight text-white">{text}</span>
+        <span className="flex flex-col leading-none">
+          <span className="font-mono text-[12px] font-semibold tabular-nums tracking-tight text-white">{text}</span>
+          {sub && <span className="mt-0.5 font-mono text-[9.5px] tabular-nums tracking-tight text-white/60">{sub}</span>}
+        </span>
       </span>
       <span
         role="tooltip"
@@ -68,12 +90,15 @@ function ScorePill({
 
 function Scores({ movie }: { movie: MovieItem }) {
   const { tomatometer: t, popcornmeter: p, imdb: i } = movie;
-  const count = (n: number | null, noun: string) => (n === null ? "" : ` · ${fmtCount(n, noun)}`);
+  const count = (n: number | null, noun: string, bucketed = false) => (n === null ? "" : ` · ${fmtCount(n, noun, bucketed)}`);
+  const short = (n: number | null, bucketed = false) => (n === null ? null : fmtCompact(n, bucketed));
+  const popBucketed = audienceIsBucketed(p.count);
   const pills = [
     t.value !== null && {
       key: "rt",
       icon: <TomatoIcon fresh={t.value >= 60} className="size-4" />,
       text: `${t.value}%`,
+      sub: short(t.count),
       name: "Tomatometer",
       source: `Rotten Tomatoes critics · ${t.value >= 60 ? "Fresh" : "Rotten"}`,
       detail: `${t.value}%${count(t.count, "review")}`,
@@ -83,15 +108,17 @@ function Scores({ movie }: { movie: MovieItem }) {
       key: "pop",
       icon: <PopcornIcon full={p.value >= 60} className="size-4" />,
       text: `${p.value}%`,
+      sub: short(p.count, popBucketed),
       name: "Popcornmeter",
       source: "Rotten Tomatoes audience",
-      detail: `${p.value}%${count(p.count, "rating")}`,
+      detail: `${p.value}%${count(p.count, "rating", popBucketed)}`,
       faded: p.faded,
     },
     i.value !== null && {
       key: "imdb",
       icon: <ImdbIcon className="h-3.5" />,
       text: i.value.toFixed(1),
+      sub: short(i.count),
       name: "IMDb rating",
       source: "IMDb users",
       detail: `${i.value.toFixed(1)}/10${count(i.count, "vote")}`,
@@ -100,7 +127,7 @@ function Scores({ movie }: { movie: MovieItem }) {
   ].filter((x) => !!x);
   return (
     // Tooltips are positioned against this row (always fits inside the poster).
-    <div className="relative z-10 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+    <div className="relative z-10 flex flex-wrap items-center gap-x-2 gap-y-1.5">
       {pills.map(({ key, ...pill }) => (
         <ScorePill key={key} {...pill} />
       ))}
@@ -108,10 +135,23 @@ function Scores({ movie }: { movie: MovieItem }) {
   );
 }
 
-/** Every service it's on (stream/free/rent/buy merged), in the query's order. */
+/** Services that look identical on a poster (same brand logo): show only the first one. */
+const SAME_BRAND: Record<string, string> = {
+  "amazon-video": "prime-video",
+  "apple-tv-store": "apple-tv",
+};
+
+/** Every service it's on (stream/free/rent/buy merged, same-brand logos merged), in display order. */
 function uniqueServices(movie: MovieItem) {
   const seen = new Set<string>();
-  return movie.where.flatMap((g) => g.services).filter((s) => !seen.has(s.key) && !!seen.add(s.key));
+  return movie.where
+    .flatMap((g) => g.services)
+    .filter((s) => {
+      const brand = SAME_BRAND[s.key] ?? s.key;
+      if (seen.has(brand)) return false;
+      seen.add(brand);
+      return true;
+    });
 }
 
 function hue(s: string) {

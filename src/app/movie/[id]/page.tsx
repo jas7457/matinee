@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
-import { fmtCount, fmtDate, fmtRuntime, Poster, ServiceChip } from "@/components/movie-card";
+import { audienceIsBucketed, fmtCount, fmtDate, fmtRuntime, Poster, ServiceChip } from "@/components/movie-card";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "@/components/score-icons";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -198,12 +198,14 @@ function BigScore({
   name,
   score,
   noun,
+  bucketed = false,
 }: {
   icon: React.ReactNode;
   value: string;
   name: string;
   score: ScoreView;
   noun: string;
+  bucketed?: boolean;
 }) {
   return (
     <div className={`flex items-center gap-2.5 ${score.faded ? "opacity-55" : ""}`} title={score.faded ? "Too few to count in filters & sorting" : undefined}>
@@ -215,7 +217,7 @@ function BigScore({
           {score.count !== null && (
             <>
               <br />
-              {fmtCount(score.count, noun)}
+              {fmtCount(score.count, noun, bucketed)}
             </>
           )}
         </div>
@@ -233,7 +235,7 @@ function BigScores({ movie }: { movie: MovieDetail }) {
         <BigScore icon={<TomatoIcon fresh={t.value >= 60} className="size-9" />} value={`${t.value}%`} name="Tomatometer" score={t} noun="review" />
       )}
       {p.value !== null && (
-        <BigScore icon={<PopcornIcon full={p.value >= 60} className="size-9" />} value={`${p.value}%`} name="Popcornmeter" score={p} noun="rating" />
+        <BigScore icon={<PopcornIcon full={p.value >= 60} className="size-9" />} value={`${p.value}%`} name="Popcornmeter" score={p} noun="rating" bucketed={audienceIsBucketed(p.count)} />
       )}
       {i.value !== null && (
         <BigScore icon={<ImdbIcon className="h-7" />} value={i.value.toFixed(1)} name="IMDb" score={i} noun="vote" />
