@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matinee · At Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="mast">
+  <div class="wrap">
+    <a class="wordmark" href="index.html">Matinee</a>
+    <span class="tagline">2026 releases you can<br>watch at home tonight</span>
+    <nav aria-label="Sections">
+      <a href="index.html" aria-current="page">At Home</a>
+      <span class="soon" title="Coming soon">In Theaters<i>soon</i></span>
+    </nav>
+  </div>
+</header>
+
+<section class="builder">
+  <div class="wrap">
+    <h1 class="sentence" id="sentence" aria-live="polite"></h1>
+    <div class="status" id="status"></div>
+  </div>
+</section>
+
+<main class="list">
+  <div class="wrap"><div class="grid" id="grid"></div></div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Matinee</span>
+    <span>Movie data from TMDB · Streaming data provided by JustWatch · Scores via MDBList (Rotten Tomatoes, IMDb)</span>
+    <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+
+<script src="../data.js"></script>
+<script src="../icons.js"></script>
+<script src="core.js"></script>
+<script>
+(function () {
+  const C = Core, I = C.I, esc = C.esc, nf = C.nf;
+  const $ = (s, r = document) => r.querySelector(s);
+  const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const state = C.defaults();
+  C.tooltips('tip');
+
+  const icon = (kind, s) => kind === 'tomato' ? I.tomato(s.fresh) : kind === 'popcorn' ? C.popcorn(s.fresh) : I.imdb();
+  const list = (a, max, word) => {
+    if (a.length <= max) return a.length > 1 ? a.slice(0, -1).join(', ') + ' ' + word + ' ' + a[a.length - 1] : a[0];
+    return a.slice(0, max - 1).join(', ') + ' +' + (a.length - max + 1);
+  };
+  const isDefault = () => JSON.stringify(state) === JSON.stringify(C.defaults());
+
+  /* ── Sentence ───────────────────────── */
+  const tok = (key, text, cls) => `<button class="tok ${cls || ''}" data-pop="${key}" aria-haspopup="dialog" aria-expanded="${openKey === key}">${esc(text)}</button>`;
+  let openKey = null;
+
+  function renderSentence() {
+    const g = state.genres;
+    const genre = g.length ? tok('genre', list(g, 3, 'or')) + ' movies' : tok('genre', 'movies');
+    const lg = state.langs.map(C.langName);
+    const lang = lg.length ? tok('lang', list(lg, 3, 'and')) : tok('lang', 'any language');
+    const sv = state.services.map((k) => C.svcByKey[k].name);
+    const svc = sv.length ? tok('svc', list(sv, 3, 'or')) : tok('svc', 'any service');
+    const parts = [];
+    const lab = { tomato: ['a Tomatometer', (v) => v + '%'], popcorn: ['a Popcornmeter', (v) => v + '%'], imdb: ['an IMDb rating', (v) => v.toFixed(1)] };
+    for (const k of ['tomato', 'popcorn', 'imdb']) if (state.min[k]) parts.push(`${lab[k][0]} of at least ${tok('scores', lab[k][1](state.min[k]))}`);
+    const sc = parts.length ? (parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]) : tok('scores', 'any score');
+    const sort = C.SORTS.find((s) => s.key === state.sort);
+    $('#sentence').innerHTML = `New ${genre} in ${lang} on ${svc} with ${sc}, ${tok('sort', sort.phrase)}.`;
+  }
+
+  function renderStatus(results) {
+    const total = C.M.movies.length;
+    // How many are hidden purely by the language default?
+    const withoutLang = C.apply(Object.assign({}, state, { langs: [] })).length;
+    const hiddenLang = withoutLang - results.length;
+    let s = `<span><b>${results.length}</b> of ${total} movies</span>`;
+    if (state.langs.length === 1 && state.langs[0] === 'en' && hiddenLang > 0)
+      s += `<span>${hiddenLang} not originally in English are hidden. <button class="lnk" data-pop="lang">Add a language</button></span>`;
+    const t = state.trust;
+    s += `<span class="push"><span class="trust">Counting scores with ≥${t.critics} critic reviews, ≥${nf.format(t.audience)} audience ratings, ≥${nf.format(t.imdb)} IMDb votes <button class="lnk" data-pop="trust">Score trust</button></span>`;
+    if (!isDefault()) s += `<button class="lnk" id="reset">Reset</button>`;
+    s += `</span>`;
+    $('#status').innerHTML = s;
+    const r = $('#reset'); if (r) r.onclick = () => { Object.assign(state, C.defaults()); update(); };
+  }
+
+  /* ── Grid ───────────────────────────── */
+  const cards = new Map();
+  function cardFor(m) {
+    if (cards.has(m.id)) return cards.get(m.id);
+    const el = h('article', 'card');
+    el.innerHTML = `<div class="frame"><a class="poster" href="detail.html?id=${m.id}" aria-label="${esc(m.title)}"><img loading="lazy" decoding="async" alt="${esc(m.title)} poster" src="${C.img('w342', m.poster)}"></a><div class="scores"></div></div>
+      <a class="title" href="detail.html?id=${m.id}">${esc(m.title)}</a><p class="meta"></p><div class="svc"></div>`;
+    cards.set(m.id, el);
+    return el;
+  }
+  function fillCard(el, m) {
+    const sc = ['tomato', 'popcorn', 'imdb'].map((k) => C.score(m, k, state.trust)).filter((s) => s.value != null);
+    const box = $('.scores', el);
+    box.style.display = sc.length ? '' : 'none';
+    box.innerHTML = sc.map((s) => `<span class="sc ${s.trusted ? '' : 'low'}" tabindex="0" data-tip="${esc(s.tip)}"><i class="ic ${s.kind === 'imdb' ? 'imdb' : ''}">${icon(s.kind, s)}</i><span class="tx"><b>${s.kind === 'imdb' ? s.value.toFixed(1) : s.value}</b><small>${s.short}</small></span></span>`).join('');
+    const d = C.fmt(m.home, { month: 'short', day: 'numeric' });
+    $('.meta', el).innerHTML = [d, C.runtime(m.runtime)].filter(Boolean).map(esc).join('<s>·</s>') + (m.certification ? `<s class="cert">·</s><span class="cert">${esc(m.certification)}</span>` : '');
+    const sv = C.servicesFor(m, state), shown = sv.slice(0, 3);
+    $('.svc', el).innerHTML = shown.map((s) => `<img loading="lazy" alt="${esc(s.name)}" title="${esc(s.name)}" src="${C.img('w92', s.logo)}">`).join('') + (sv.length > 3 ? `<span title="${esc(sv.slice(3).map((s) => s.name).join(', '))}">+${sv.length - 3}</span>` : '');
+  }
+  function monthOf(m) {
+    const d = state.sort === 'theatrical' ? m.theatrical : m.home;
+    return d ? C.fmt(d, { month: 'long', year: 'numeric' }) : 'Not released in theaters';
+  }
+  function renderGrid(results) {
+    const grid = $('#grid');
+    grid.textContent = '';
+    if (!results.length) {
+      const e = h('div', 'empty');
+      const noLang = C.apply(Object.assign({}, state, { langs: [] })).length;
+      const hint = noLang && state.langs.length ? `Widening the language would show ${noLang}.` : 'Try lowering a score minimum or choosing fewer services.';
+      e.innerHTML = `<h3>Nothing in the programme tonight.</h3><p>No movie fits that sentence. ${hint}</p><a class="btn solid" href="#" id="e-reset">Start over</a><a class="btn" href="#" data-pop="scores">Loosen the scores</a>`;
+      grid.appendChild(e);
+      $('#e-reset').onclick = (ev) => { ev.preventDefault(); Object.assign(state, C.defaults()); update(); };
+      return;
+    }
+    const grouped = state.sort === 'home' || state.sort === 'theatrical';
+    let last = null;
+    const counts = {};
+    if (grouped) results.forEach((m) => { const k = monthOf(m); counts[k] = (counts[k] || 0) + 1; });
+    results.forEach((m) => {
+      if (grouped) {
+        const k = monthOf(m);
+        if (k !== last) { last = k; grid.appendChild(h('div', 'month', `<h2>${esc(k)}</h2><i></i><span>${counts[k]} ${counts[k] > 1 ? 'movies' : 'movie'}</span>`)); }
+      }
+      const el = cardFor(m); fillCard(el, m); grid.appendChild(el);
+    });
+  }
+
+  /* ── Popovers ───────────────────────── */
+  let pop = null, popAnchor = null;
+  const scrim = $('#scrim');
+  const toggle = (arr, v, on) => { const i = arr.indexOf(v); if (on && i < 0) arr.push(v); if (!on && i >= 0) arr.splice(i, 1); };
+  function row(role, name, sub, count, on, fn, extra) {
+    const b = h('button', 'row' + (extra || ''));
+    b.setAttribute('role', role); b.setAttribute('aria-checked', on);
+    b.innerHTML = `<i class="box"></i><span class="nm">${name}${sub ? `<em>${esc(sub)}</em>` : ''}</span>${count != null ? `<span class="ct">${count}</span>` : ''}`;
+    b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; if (role === 'radio') { b.parentNode.querySelectorAll('.row').forEach((x) => x.setAttribute('aria-checked', 'false')); } b.setAttribute('aria-checked', role === 'radio' ? true : v); fn(role === 'radio' ? true : v); };
+    return b;
+  }
+  const head = (title, onClear) => { const d = h('div', 'pop-h', `<h4>${title}</h4>`); if (onClear) { const c = h('button', 'clr', 'Clear'); c.onclick = onClear; d.appendChild(c); } return d; };
+
+  const builders = {
+    lang(p) {
+      p.appendChild(head('Original language'));
+      const body = h('div', 'pop-body'), rows = h('div', 'rows');
+      C.languages.forEach((c) => {
+        const nat = C.nativeName(c), nm = C.langName(c);
+        rows.appendChild(row('checkbox', esc(nm), nat && nat !== nm ? nat : '', C.langCounts[c], state.langs.includes(c), (v) => { toggle(state.langs, c, v); update(); }));
+      });
+      body.appendChild(rows); p.appendChild(body);
+      p.appendChild(h('p', 'pop-note', 'Matinee starts with English only, so movies originally in other languages stay hidden until you add them. Counts are movies in this list.'));
+    },
+    genre(p) {
+      p.appendChild(head('Genre', () => { state.genres = []; update(); rebuild(); }));
+      const body = h('div', 'pop-body'), rows = h('div', 'rows two');
+      C.genres.forEach((g) => rows.appendChild(row('checkbox', esc(g), '', C.genreCounts[g], state.genres.includes(g), (v) => { toggle(state.genres, g, v); update(); })));
+      body.appendChild(rows); p.appendChild(body);
+      p.appendChild(h('p', 'pop-note', 'Pick several to see movies in any of them.'));
+    },
+    svc(p) {
+      p.appendChild(head('Where you watch', () => { state.services = []; update(); rebuild(); }));
+      const body = h('div', 'pop-body');
+      body.appendChild(h('div', 'sub-h', '<span>Your services</span>'));
+      const tiles = h('div', 'tiles');
+      C.featured.forEach((s) => {
+        const t = h('button', 'tile', `<i class="tick"></i><img alt="" src="${C.img('w92', s.logo)}"><span>${esc(s.name)}</span>`);
+        t.setAttribute('aria-pressed', state.services.includes(s.key));
+        t.onclick = () => { const on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); toggle(state.services, s.key, on); update(); };
+        tiles.appendChild(t);
+      });
+      body.appendChild(tiles);
+      const det = h('details', 'more'); det.appendChild(h('summary', '', `More services <span style="font-weight:400;color:var(--ink-3)">${C.others.length}</span>`));
+      if (C.others.some((s) => state.services.includes(s.key))) det.open = true;
+      const rows = h('div', 'rows');
+      C.others.forEach((s) => {
+        const n = C.svcCounts[s.key] || 0;
+        const r = row('checkbox', `<img class="lg" alt="" style="display:inline-block;vertical-align:middle;margin-right:9px" src="${C.img('w92', s.logo)}">${esc(s.name)}`, '', n, state.services.includes(s.key), (v) => { toggle(state.services, s.key, v); update(); }, n ? '' : ' dim');
+        rows.appendChild(r);
+      });
+      det.appendChild(rows); body.appendChild(det); p.appendChild(body);
+      p.appendChild(h('p', 'pop-note', 'Matches a movie if it is on any selected service, whether included with a subscription or to rent or buy. No selection shows everything.'));
+    },
+    scores(p) {
+      p.appendChild(head('Minimum scores', () => { state.min = { tomato: 0, popcorn: 0, imdb: 0 }; update(); rebuild(); }));
+      const body = h('div', 'pop-body');
+      const defs = [['tomato', 'Tomatometer', 100, 5, (v) => v + '%', I.tomato(true), ''], ['popcorn', 'Popcornmeter', 100, 5, (v) => v + '%', C.popcorn(true), ''], ['imdb', 'IMDb rating', 9, 0.5, (v) => v.toFixed(1), I.imdb(), 'imdb']];
+      defs.forEach(([k, name, max, step, f, svg, cls]) => {
+        const s = h('div', 'slr');
+        s.innerHTML = `<div class="slr-top"><i class="ic ${cls}">${svg}</i><span>${name}</span><output></output></div><input type="range" min="0" max="${max}" step="${step}" aria-label="Minimum ${name}"><div class="ticks"><span>Any</span><span>${f(max)}</span></div>`;
+        const inp = $('input', s), out = $('output', s);
+        const paint = () => { const v = +inp.value; out.textContent = v ? 'at least ' + f(v) : 'Any'; out.className = v ? '' : 'any'; inp.style.setProperty('--p', (v / max * 100) + '%'); };
+        inp.value = state.min[k]; paint();
+        inp.oninput = () => { state.min[k] = +inp.value; paint(); update(true); };
+        body.appendChild(s);
+      });
+      p.appendChild(body);
+      p.appendChild(h('p', 'pop-note', 'Only scores that pass your Score trust minimums can satisfy these.'));
+    },
+    trust(p) {
+      p.appendChild(head('Score trust'));
+      const body = h('div', 'pop-body');
+      const defs = [['critics', 'Critic reviews', 'Tomatometer', [0, 10, 20, 50, 100]], ['audience', 'Audience ratings', 'Popcornmeter', [0, 100, 500, 1000, 2500]], ['imdb', 'IMDb votes', 'IMDb rating', [0, 500, 1000, 5000, 10000]]];
+      const cf = new Intl.NumberFormat('en-US', { notation: 'compact' });
+      defs.forEach(([k, name, sub, opts]) => {
+        const g = h('div', 'seg-group', `<label>${name}<span>${sub}</span></label>`);
+        const seg = h('div', 'seg');
+        opts.forEach((n) => {
+          const b = h('button', '', n ? cf.format(n) + '+' : 'Any'); b.type = 'button';
+          b.setAttribute('aria-pressed', state.trust[k] === n);
+          b.onclick = () => { state.trust[k] = n; seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); update(true); };
+          seg.appendChild(b);
+        });
+        g.appendChild(seg); body.appendChild(g);
+      });
+      p.appendChild(body);
+      p.appendChild(h('p', 'pop-note', 'A score from too few people isn’t worth much. Scores below these minimums are greyed out on the posters and ignored when filtering and sorting.'));
+    },
+    sort(p) {
+      p.appendChild(head('Order by'));
+      const body = h('div', 'pop-body'), rows = h('div', 'rows');
+      C.SORTS.forEach((s) => rows.appendChild(row('radio', esc(s.label), '', null, state.sort === s.key, () => { state.sort = s.key; update(); closePop(); })));
+      body.appendChild(rows); p.appendChild(body);
+    },
+  };
+
+  function openPop(key, anchor) {
+    closePop(true);
+    openKey = key; popAnchor = anchor;
+    pop = h('div', 'pop w-' + key); pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', key);
+    builders[key](pop);
+    const done = h('button', 'pop-done', 'Done'); done.onclick = closePop; pop.appendChild(done);
+    document.body.appendChild(pop);
+    scrim.classList.add('on');
+    renderSentence();
+    place(true);
+  }
+  function rebuild() { if (!pop) return; const k = openKey, a = pop; const n = h('div', a.className); n.setAttribute('role', 'dialog'); builders[k](n); const d = h('button', 'pop-done', 'Done'); d.onclick = closePop; n.appendChild(d); n.style.cssText = a.style.cssText; a.replaceWith(n); pop = n; }
+  function closePop(keep) {
+    if (pop) pop.remove();
+    pop = null; scrim.classList.remove('on');
+    if (openKey && keep !== true) { openKey = null; renderSentence(); }
+  }
+  function place(initial) {
+    if (!pop) return;
+    let a = document.querySelector(`#sentence [data-pop="${openKey}"]`);
+    if (!a || !a.isConnected) a = popAnchor && popAnchor.isConnected ? popAnchor : document.querySelector(`[data-pop="${openKey}"]`);
+    if (!a || innerWidth <= 640) return;
+    const r = a.getBoundingClientRect(), w = pop.offsetWidth;
+    // After the first placement keep the popover's left edge steady so controls don't slide under the cursor while the sentence reflows.
+    const left = initial === true || !pop.style.left ? Math.max(12, Math.min(innerWidth - w - 12, r.left + scrollX - 8)) : parseFloat(pop.style.left);
+    pop.style.left = left + 'px';
+    pop.style.top = r.bottom + scrollY + 12 + 'px';
+    pop.style.setProperty('--ax', Math.max(14, Math.min(w - 30, r.left + scrollX + r.width / 2 - left - 6)) + 'px');
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-pop]');
+    if (t) { e.preventDefault(); const k = t.getAttribute('data-pop'); if (pop && openKey === k) closePop(); else openPop(k, t); return; }
+    if (pop && !e.target.closest('.pop')) closePop();
+  });
+  scrim.addEventListener('click', closePop);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
+  addEventListener('resize', () => place(true));
+
+  /* ── Update ─────────────────────────── */
+  function update() {
+    const res = C.apply(state);
+    renderSentence(); renderStatus(res); renderGrid(res);
+    place();
+  }
+  update();
+  { const m = /^#pop-(\w+)$/.exec(location.hash); if (m && builders[m[1]]) openPop(m[1], null); }
+})();
+</script>
+</body>
+</html>

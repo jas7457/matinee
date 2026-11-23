@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Matinee · Design lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#141414; --mute:#6b6b6b; --line:#e4e2dd; --bg:#f6f5f2; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Hanken Grotesk", system-ui, sans-serif; }
+  header { max-width:1200px; margin:0 auto; padding:56px 24px 24px; }
+  h1 { font-size:44px; line-height:1.05; margin:0 0 12px; letter-spacing:-.02em; }
+  header p { color:var(--mute); max-width:60ch; margin:0; }
+  nav.toc { max-width:1200px; margin:0 auto; padding:8px 24px 0; display:flex; flex-wrap:wrap; gap:8px 20px; font-weight:600; }
+  nav.toc a { color:var(--ink); text-decoration:none; border-bottom:2px solid transparent; }
+  nav.toc a:hover { border-color:var(--ink); }
+  main { max-width:1200px; margin:0 auto; padding:24px; }
+  section { border-top:1px solid var(--line); padding:40px 0 56px; }
+  .head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:6px; }
+  h2 { font-size:30px; margin:0; letter-spacing:-.01em; }
+  .num { color:var(--mute); font-weight:500; margin-right:10px; }
+  .links { display:flex; gap:10px; }
+  .links a { font-weight:600; font-size:14px; color:var(--ink); border:1px solid var(--ink); border-radius:6px; padding:6px 12px; text-decoration:none; }
+  .links a:hover { background:var(--ink); color:var(--bg); }
+  .tagline { color:var(--mute); margin:0 0 20px; font-size:18px; }
+  .shots { display:grid; grid-template-columns: 1fr 220px; gap:16px; align-items:start; }
+  .shots a { display:block; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; }
+  .shots img { display:block; width:100%; height:auto; }
+  .shots .desk img { max-height:620px; object-fit:cover; object-position:top; }
+  .shots .mob img { max-height:620px; object-fit:cover; object-position:top; }
+  .detail-shot { display:block; margin-top:16px; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; position:relative; text-decoration:none; }
+  .detail-shot img { display:block; width:100%; max-height:360px; object-fit:cover; object-position:top; }
+  .detail-shot span { position:absolute; left:10px; top:10px; background:var(--ink); color:var(--bg); font-size:12px; font-weight:600; padding:3px 8px; border-radius:4px; }
+  .meta { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap:16px 32px; margin-top:20px; font-size:15px; }
+  .meta dt { font-weight:700; margin-bottom:2px; }
+  .meta dd { margin:0; color:#333; }
+  .swatches { display:flex; gap:4px; margin-top:4px; }
+  .swatches span { width:28px; height:28px; border-radius:4px; border:1px solid rgba(0,0,0,.12); }
+  .missing { padding:40px; color:var(--mute); text-align:center; }
+  @media (max-width: 720px) {
+    h1 { font-size:34px; }
+    .shots { grid-template-columns: 1fr 120px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Matinee design lab</h1>
+  <p>Six different directions for the site, each built with the same real movie data. The screenshots are taken at laptop width and phone width. Click a screenshot to see it full size, or open the live mock to try the filters and the movie page. The current design is at the bottom for comparison.</p>
+</header>
+<nav class="toc" id="toc"></nav>
+<main id="list"></main>
+<script>
+  const DIRECTIONS = ["programme", "marquee", "swiss", "ledger", "living-room", "night", "current"];
+  const CURRENT = {
+    name: "Current site", tagline: "What's live today, for comparison.",
+    fonts: ["Fraunces", "Geist", "Geist Mono"], palette: ["#0e0e10", "#16161a", "#f2ead8", "#e8b04b"],
+    filters: "A Filters button opens a wall of chips; sort is a dropdown; review-count minimums sit in a dashed box.",
+    why: "The starting point.",
+  };
+  const list = document.getElementById("list");
+  const toc = document.getElementById("toc");
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+  (async () => {
+    let n = 0;
+    for (const slug of DIRECTIONS) {
+      let notes = CURRENT;
+      if (slug !== "current") {
+        try { notes = await (await fetch(`${slug}/notes.json`, { cache: "no-store" })).json(); }
+        catch { continue; }
+      }
+      n++;
+      const live = slug === "current" ? "/" : `${slug}/index.html`;
+      const detail = slug === "current" ? null : `${slug}/detail.html`;
+      const desk = `shots/${slug}-desktop.jpg`, mob = `shots/${slug}-mobile.jpg`, det = `shots/${slug}-detail.jpg`;
+      const s = document.createElement("section");
+      s.id = slug;
+      s.innerHTML = `
+        <div class="head">
+          <h2><span class="num">${slug === "current" ? "·" : String(n).padStart(2, "0")}</span>${esc(notes.name)}</h2>
+          <div class="links">
+            <a href="${live}">Open live mock</a>
+            ${detail ? `<a href="${detail}">Movie page</a>` : ""}
+          </div>
+        </div>
+        <p class="tagline">${esc(notes.tagline)}</p>
+        <div class="shots">
+          <a class="desk" href="${desk}" target="_blank"><img loading="lazy" src="${desk}" alt="${esc(notes.name)} at laptop width" onerror="this.parentNode.innerHTML='<div class=missing>Screenshot coming</div>'"></a>
+          <a class="mob" href="${mob}" target="_blank"><img loading="lazy" src="${mob}" alt="${esc(notes.name)} on a phone" onerror="this.parentNode.innerHTML='<div class=missing>Phone shot coming</div>'"></a>
+        </div>
+        ${detail ? `<a class="detail-shot" href="${det}" target="_blank"><span>Movie page</span><img loading="lazy" src="${det}" alt="${esc(notes.name)} movie page" onerror="this.parentNode.remove()"></a>` : ""}
+        <dl class="meta">
+          <div><dt>Point of view</dt><dd>${esc(notes.why)}</dd></div>
+          <div><dt>Filters</dt><dd>${esc(notes.filters)}</dd></div>
+          <div><dt>Type</dt><dd>${(notes.fonts || []).map(esc).join(" + ")}</dd></div>
+          <div><dt>Colors</dt><dd class="swatches">${(notes.palette || []).map((c) => `<span title="${esc(c)}" style="background:${esc(c)}"></span>`).join("")}</dd></div>
+        </dl>`;
+      list.appendChild(s);
+      const a = document.createElement("a");
+      a.href = `#${slug}`;
+      a.textContent = notes.name;
+      toc.appendChild(a);
+    }
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "name": "Living Room",
+  "tagline": "A warm, friendly home screen for picking tonight's movie: paper-white light, real imagery, one terracotta accent.",
+  "fonts": ["Bricolage Grotesque (display: wordmark and headings)", "Figtree (UI and body)"],
+  "palette": ["#f5f0e8", "#fffdf9", "#2a231d", "#6b5f53", "#e5dccf", "#c2502a", "#f7e3d8"],
+  "filters": "A sticky bar leads with the six featured service logos you tap to toggle (selected ones get a ring and tick, the rest dim), a More popover for the other 18, a visible Language: English chip, a Sort menu, and a Filters button (badge shows active count) that opens a right-hand drawer on desktop and a bottom sheet on phones with genre, language, min-score segmented steppers and an Advanced review-count minimums section.",
+  "why": "Apple TV app and Airbnb polish: a warm mid-light background instead of black, restrained 10-16px corners, and depth that comes from posters and backdrops (soft warm shadows, a wide-card 'New this week' row) rather than decoration. Bricolage appears only where a brand voice helps; everything else is Figtree so the UI stays friendly but grown-up. Scores sit on the poster in a small dark chip, services live as logos underneath, and thin scores are dimmed with a tooltip that explains why."
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matinee · At Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="page">
+  <div class="bar" id="bar"></div>
+  <main>
+    <section class="featured" id="featured" aria-labelledby="fTitle">
+      <div class="sec-head">
+        <div><h2 id="fTitle">New this week</h2><p id="fsub"></p></div>
+        <div class="arrows"><button id="fprev" aria-label="Previous"></button><button id="fnext" aria-label="Next"></button></div>
+      </div>
+      <div class="frow" id="frow"></div>
+    </section>
+    <section class="results" aria-labelledby="title">
+      <div class="sec-head res-head">
+        <div class="res-title"><h2 id="title">At home</h2><span class="count" id="count"></span></div>
+        <div class="hint" id="hint"></div>
+      </div>
+      <div class="chips-row" id="chips" aria-label="Active filters"></div>
+      <div id="grid" class="grid"></div>
+      <div class="empty" id="empty" hidden></div>
+    </section>
+  </main>
+</div>
+<script src="../data.js"></script>
+<script src="../icons.js"></script>
+<script src="tones.js"></script>
+<script src="common.js"></script>
+<script src="home.js"></script>
+</body>
+</html>

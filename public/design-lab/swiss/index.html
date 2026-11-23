@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matinee — At Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=7">
+</head>
+<body>
+
+<header class="top">
+  <a class="mark" href="index.html">Matinee<span>.</span></a>
+  <nav class="nav" aria-label="Sections">
+    <a href="index.html" aria-current="page">At Home</a>
+    <span class="soon">In Theaters <sup>soon</sup></span>
+  </nav>
+  <p class="top-note">New 2026 films<br>United States</p>
+</header>
+
+<div class="layout">
+  <aside class="side">
+    <div class="count" aria-live="polite"><span id="count">36</span></div>
+    <p class="count-label" id="countLabel">films you can watch at home tonight</p>
+    <dl class="legend">
+      <div><dt data-ic="tomato"></dt><dd>Tomatometer<br><span>Rotten Tomatoes critics</span></dd></div>
+      <div><dt data-ic="pop"></dt><dd>Popcornmeter<br><span>Rotten Tomatoes audience</span></dd></div>
+      <div><dt data-ic="imdb"></dt><dd>IMDb rating<br><span>IMDb users</span></dd></div>
+    </dl>
+    <p class="legend-note">Greyed numbers have fewer reviews than your minimum and are ignored by the filters.</p>
+  </aside>
+
+  <main class="main">
+    <div class="toolbar" id="toolbar">
+      <div class="tb-filters" id="tbFilters">
+        <div class="dd" data-dd="services"><button class="tb" aria-haspopup="true" aria-expanded="false"><span class="tb-l">Services</span><span class="tb-n"></span></button><div class="menu menu-services" role="dialog" aria-label="Services"></div></div>
+        <div class="dd" data-dd="genres"><button class="tb" aria-haspopup="true" aria-expanded="false"><span class="tb-l">Genres</span><span class="tb-n"></span></button><div class="menu menu-genres" role="dialog" aria-label="Genres"></div></div>
+        <div class="dd" data-dd="language"><button class="tb" aria-haspopup="true" aria-expanded="false"><span class="tb-l">Language</span><span class="tb-n"></span></button><div class="menu menu-language" role="dialog" aria-label="Original language"></div></div>
+        <div class="dd" data-dd="scores"><button class="tb" aria-haspopup="true" aria-expanded="false"><span class="tb-l">Scores</span><span class="tb-n"></span></button><div class="menu menu-scores" role="dialog" aria-label="Minimum scores"></div></div>
+      </div>
+      <div class="tb-right">
+        <div class="dd dd-sort" data-dd="sort"><button class="tb" aria-haspopup="true" aria-expanded="false"><span class="tb-k">Sort</span> <span class="tb-l" id="sortLabel">Newest at home</span></button><div class="menu menu-sort" role="dialog" aria-label="Sort"></div></div>
+        <div class="views" role="group" aria-label="View">
+          <button class="vb" data-view="grid" aria-pressed="true">Grid</button>
+          <button class="vb" data-view="list" aria-pressed="false">List</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="summary" id="summary"></div>
+    <div id="results"></div>
+  </main>
+</div>
+
+<footer class="foot">
+  <p>Movie data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+  <p>Streaming data provided by JustWatch. Scores via MDBList: Rotten Tomatoes and IMDb.</p>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+<script src="../data.js"></script>
+<script src="../icons.js"></script>
+<script src="common.js?v=7"></script>
+<script src="list.js?v=7"></script>
+</body>
+</html>

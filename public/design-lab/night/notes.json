@@ -1,0 +1,8 @@
+{
+  "name": "Night",
+  "tagline": "A dense, quiet poster wall on blue-black ink; the posters supply the colour.",
+  "fonts": ["Instrument Sans (everything, 400-700)"],
+  "palette": ["#0a0c11", "#10131a", "#1e2330", "#eceef3", "#9ba2b3", "#666e82", "#d97463", "#5fc2de"],
+  "filters": "A slim sticky top bar of five popover menus: Services (logo tiles, featured six first), Genre, Language (English shown as the default), Scores (three sliders plus the review-count minimums in a 'trust' section) and Sort. Any menu that changes results fills solid white and summarises its value (mini logos, genre, 50%+), with a Reset at the end; on phones each menu becomes a bottom sheet with a live 'Show N movies' button.",
+  "why": "MUBI/Netflix-grade restraint: a cool ink background, one tight grotesque, and no accent colour of its own. Colour is borrowed from each poster's dominant tone (the date dot, the hover ring and title, the brand dot, the trailer button on the detail page), so the wall feels alive without a theme colour. 7+ posters across with scores and service logos always visible but low in contrast, and thin scores dim so nothing shouts."
+}

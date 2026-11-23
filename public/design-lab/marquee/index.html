@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matinee · Now showing at home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="logo" href="index.html" aria-label="Matinee, home">Matinee</a>
+    <span class="sub">New 2026 movies<br>to watch tonight</span>
+    <nav aria-label="Sections">
+      <a href="index.html" aria-current="page">At Home</a>
+      <span class="soon">In Theaters<i>Soon</i></span>
+    </nav>
+  </div>
+  <div class="stripes"></div>
+</header>
+
+<div class="shell">
+  <aside class="stub" id="stub" aria-label="Filters" aria-hidden="false">
+    <div class="stub-in">
+      <div class="stub-head">
+        <div><p class="adm">Admit one</p><h2>Your ticket</h2></div>
+        <div class="n"><b id="count">0</b><span>features</span></div>
+        <button class="x" id="close" aria-label="Close filters">✕</button>
+      </div>
+      <div class="stub-scroll" id="scroll">
+        <div class="sec" id="sec-lang">
+          <h3>Language <small>Original</small></h3>
+          <p class="hint">Only movies originally in these languages are shown.</p>
+          <div class="stamps" id="langs"></div>
+        </div>
+        <div class="perf"><i></i><i></i></div>
+        <div class="sec" id="sec-svc">
+          <h3>Where <small>Any service if none</small></h3>
+          <p class="hint">Included with a subscription, or to rent or buy.</p>
+          <div class="tiles" id="tiles"></div>
+          <button class="more-btn" id="moreBtn" aria-expanded="false"><span>More services</span><span>+</span></button>
+          <div class="more" id="more"><div class="stamps" id="others"></div></div>
+        </div>
+        <div class="perf"><i></i><i></i></div>
+        <div class="sec" id="sec-genre">
+          <h3>Genre <small>Any of</small></h3>
+          <div class="stamps" id="genres" style="margin-top:8px"></div>
+        </div>
+        <div class="perf"><i></i><i></i></div>
+        <div class="sec" id="sec-score">
+          <h3>Scores <small>At least</small></h3>
+          <div id="sliders" style="margin-top:8px"></div>
+        </div>
+        <div class="perf"><i></i><i></i></div>
+        <div class="sec">
+          <details class="fine" id="fine">
+            <summary><h3>Fine print <small id="trustSum"></small></h3><span class="plus"></span></summary>
+            <p class="hint">Score trust: a score only counts when enough people are behind it. Weaker scores are faded and ignored by the filters.</p>
+            <div id="trust"></div>
+          </details>
+        </div>
+      </div>
+      <div class="stub-foot">
+        <button id="reset">Tear up ticket</button>
+        <button class="cta" id="done">Show features</button>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="bar">
+      <div>
+        <p class="eyebrow">At home · United States</p>
+        <h1>Now showing</h1>
+        <p class="lede" id="lede"></p>
+      </div>
+      <div class="sort"><label for="sort">Order</label><select id="sort"></select></div>
+    </div>
+    <div class="active" id="active"></div>
+    <div class="grid" id="grid"></div>
+  </main>
+</div>
+
+<footer class="foot">
+  <b>Matinee</b>
+  <span>Movie data from TMDB · Streaming data provided by JustWatch · Scores via MDBList (Rotten Tomatoes, IMDb)</span>
+  <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+</footer>
+
+<button class="fab" id="open" aria-controls="stub">Filters <b id="fabN">0</b></button>
+<div class="scrim" id="scrim"></div>
+
+<script src="../data.js"></script>
+<script src="../icons.js"></script>
+<script src="core.js"></script>
+<script>
+(function () {
+  const C = Core, I = C.I, esc = C.esc, nf = C.nf;
+  const $ = (s, r = document) => r.querySelector(s);
+  const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const state = C.defaults();
+  C.tooltips('tip');
+  const ROT = [-2.2, 1.6, -1, 2.2, -1.8, 0.9, 1.9, -1.4];
+  const rot = (i) => `--r:${ROT[i % ROT.length]}deg`;
+  const icon = (kind, s) => kind === 'tomato' ? I.tomato(s.fresh) : kind === 'popcorn' ? C.popcorn(s.fresh) : I.imdb();
+  const toggle = (arr, v) => { const i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); };
+
+  /* ── Build the ticket ── */
+  const langs = $('#langs');
+  C.languages.forEach((c, i) => {
+    const b = h('button', 'stamp', `${esc(C.langName(c))}<em>${C.langCounts[c]}</em>`);
+    b.style.cssText = rot(i); b.dataset.k = 'lang'; b.dataset.v = c; langs.appendChild(b);
+  });
+  const tiles = $('#tiles');
+  C.featured.forEach((s, i) => {
+    const b = h('button', 'tile', `<img alt="" src="${C.img('w92', s.logo)}"><span>${esc(s.name.replace('Prime Video', 'Prime'))}</span>`);
+    b.style.cssText = rot(i + 3); b.dataset.k = 'svc'; b.dataset.v = s.key; b.title = s.name; tiles.appendChild(b);
+  });
+  const others = $('#others');
+  C.others.forEach((s, i) => {
+    const n = C.svcCounts[s.key] || 0;
+    const b = h('button', 'stamp sm svc', `<img class="lg" alt="" src="${C.img('w92', s.logo)}">${esc(s.name)}${n ? `<em>${n}</em>` : ''}`);
+    b.style.cssText = rot(i); b.dataset.k = 'svc'; b.dataset.v = s.key; others.appendChild(b);
+  });
+  const genres = $('#genres');
+  C.genres.forEach((g, i) => {
+    const b = h('button', 'stamp sm', `${esc(g)}<em>${C.genreCounts[g]}</em>`);
+    b.style.cssText = rot(i + 1); b.dataset.k = 'genre'; b.dataset.v = g; genres.appendChild(b);
+  });
+  const SL = [['tomato', 'Tomatometer', 100, 5, (v) => v + '%', I.tomato(true), ''], ['popcorn', 'Popcornmeter', 100, 5, (v) => v + '%', C.popcorn(true), ''], ['imdb', 'IMDb', 9, 0.5, (v) => v.toFixed(1), I.imdb(), 'imdb']];
+  const sliders = $('#sliders'), slEls = {};
+  SL.forEach(([k, name, max, step, f, svg, cls]) => {
+    const s = h('div', 'slr', `<div class="slr-top"><i class="ic ${cls}">${svg}</i><span class="nm">${name}</span><output></output></div><input type="range" min="0" max="${max}" step="${step}" aria-label="Minimum ${name}"><div class="rule-ticks"><span>Any</span><span>${f(max / 2)}</span><span>${f(max)}</span></div>`);
+    const inp = $('input', s);
+    inp.oninput = () => { state.min[k] = +inp.value; refresh(); };
+    slEls[k] = { inp, out: $('output', s), max, f };
+    sliders.appendChild(s);
+  });
+  const TR = [['critics', 'Critic reviews', 'Tomatometer', [0, 10, 20, 50, 100]], ['audience', 'Audience ratings', 'Popcornmeter', [0, 100, 500, 1000, 2500]], ['imdb', 'IMDb votes', 'IMDb', [0, 500, 1000, 5000, 10000]]];
+  const cf = new Intl.NumberFormat('en-US', { notation: 'compact' });
+  const trust = $('#trust');
+  TR.forEach(([k, name, sub, opts]) => {
+    const g = h('div', 'trust-row', `<label>${name}<span>${sub}</span></label>`);
+    const st = h('div', 'stamps');
+    opts.forEach((n, i) => { const b = h('button', 'stamp', n ? cf.format(n) + '+' : 'Any'); b.style.cssText = rot(i + 2); b.dataset.k = 'trust'; b.dataset.t = k; b.dataset.v = n; st.appendChild(b); });
+    g.appendChild(st); trust.appendChild(g);
+  });
+  const sort = $('#sort');
+  C.SORTS.forEach((s) => sort.appendChild(h('option', '', esc(s.label))).value = s.key);
+  sort.onchange = () => { state.sort = sort.value; refresh(); };
+
+  /* ── Events ── */
+  $('#stub').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const k = b.dataset.k, v = b.dataset.v;
+    if (k === 'lang') toggle(state.langs, v);
+    else if (k === 'svc') toggle(state.services, v);
+    else if (k === 'genre') toggle(state.genres, v);
+    else if (k === 'trust') state.trust[b.dataset.t] = +v;
+    refresh();
+  });
+  $('#moreBtn').onclick = () => setMore(!$('#more').classList.contains('open'));
+  function setMore(on) { $('#more').classList.toggle('open', on); $('#moreBtn').setAttribute('aria-expanded', on); $('#moreBtn span:last-child').textContent = on ? '–' : '+'; }
+  $('#reset').onclick = () => { Object.assign(state, C.defaults()); refresh(); };
+  const stub = $('#stub'), scrim = $('#scrim');
+  const openSheet = (on, focus) => {
+    stub.classList.toggle('open', on); scrim.classList.toggle('on', on); document.body.classList.toggle('lock', on && innerWidth <= 1020);
+    if (on && focus) { const t = $(focus); if (t) $('#scroll').scrollTo({ top: t.offsetTop - 8, behavior: 'smooth' }); }
+  };
+  $('#open').onclick = () => openSheet(true);
+  $('#close').onclick = $('#done').onclick = scrim.onclick = () => openSheet(false);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') openSheet(false); });
+  addEventListener('resize', () => { if (innerWidth > 1020) openSheet(false); });
+
+  /* ── Render ── */
+  const cards = new Map();
+  function cardFor(m) {
+    if (cards.has(m.id)) return cards.get(m.id);
+    const el = h('article', 'lobby');
+    const d = C.fmt(m.home, { month: 'short', day: 'numeric' });
+    el.innerHTML = `<div class="pic"><a href="detail.html?id=${m.id}" aria-label="${esc(m.title)}"><img loading="lazy" decoding="async" alt="${esc(m.title)} poster" src="${C.img('w342', m.poster)}"></a><span class="date">${d}</span><div class="scores"></div></div>
+      <div class="cap"><a class="ttl" href="detail.html?id=${m.id}">${esc(m.title)}</a><div class="cap-row"><span class="meta">${esc(C.runtime(m.runtime))}</span><div class="svc"></div></div></div>`;
+    cards.set(m.id, el);
+    return el;
+  }
+  function fillCard(el, m) {
+    const sc = ['tomato', 'popcorn', 'imdb'].map((k) => C.score(m, k, state.trust)).filter((s) => s.value != null);
+    const box = $('.scores', el);
+    box.style.display = sc.length ? '' : 'none';
+    box.innerHTML = sc.map((s) => `<span class="sc ${s.trusted ? '' : 'low'}" tabindex="0" data-tip="${esc(s.tip)}"><i class="ic ${s.kind === 'imdb' ? 'imdb' : ''}">${icon(s.kind, s)}</i><span class="tx"><b>${s.kind === 'imdb' ? s.value.toFixed(1) : s.value}</b><small>${s.short}</small></span></span>`).join('');
+    const sv = C.servicesFor(m, state), shown = sv.slice(0, 2);
+    $('.svc', el).innerHTML = shown.map((s) => `<img loading="lazy" alt="${esc(s.name)}" title="${esc(s.name)}" src="${C.img('w92', s.logo)}">`).join('') + (sv.length > 2 ? `<span title="${esc(sv.slice(2).map((s) => s.name).join(', '))}">+${sv.length - 2}</span>` : '');
+  }
+  const activeLabels = () => {
+    const a = [];
+    state.langs.forEach((c) => a.push(C.langName(c)));
+    state.services.forEach((k) => a.push(C.svcByKey[k].name));
+    state.genres.forEach((g) => a.push(g));
+    if (state.min.tomato) a.push('Tomatometer ' + state.min.tomato + '+');
+    if (state.min.popcorn) a.push('Popcornmeter ' + state.min.popcorn + '+');
+    if (state.min.imdb) a.push('IMDb ' + state.min.imdb.toFixed(1) + '+');
+    return a;
+  };
+  const isDefault = () => JSON.stringify(state) === JSON.stringify(C.defaults());
+
+  function refresh() {
+    const res = C.apply(state);
+    // ticket state
+    document.querySelectorAll('#stub [data-k]').forEach((b) => {
+      const k = b.dataset.k, v = b.dataset.v;
+      const on = k === 'lang' ? state.langs.includes(v) : k === 'svc' ? state.services.includes(v) : k === 'genre' ? state.genres.includes(v) : state.trust[b.dataset.t] === +v;
+      b.setAttribute('aria-pressed', on);
+    });
+    if ($('#others .stamp[aria-pressed="true"]') && !$('#more').classList.contains('open')) setMore(true);
+    SL.forEach(([k]) => { const e = slEls[k], v = state.min[k]; e.inp.value = v; e.inp.style.setProperty('--p', (v / e.max * 100) + '%'); e.out.textContent = v ? e.f(v) + '+' : 'Any'; e.out.className = v ? '' : 'any'; });
+    $('#trustSum').textContent = `${state.trust.critics} · ${nf.format(state.trust.audience)} · ${nf.format(state.trust.imdb)}`;
+    $('#count').textContent = res.length;
+    $('#fabN').textContent = Math.max(1, activeLabels().length);
+    $('#done').textContent = res.length ? `Show ${res.length} feature${res.length > 1 ? 's' : ''}` : 'Nothing matches';
+    sort.value = state.sort;
+    // lede
+    const withoutLang = C.apply(Object.assign({}, state, { langs: [] })).length;
+    const hidden = withoutLang - res.length;
+    const only = state.langs.length === 1 && state.langs[0] === 'en';
+    $('#lede').innerHTML = `<b>${res.length}</b> of ${C.M.movies.length} features, ${esc(C.SORTS.find((s) => s.key === state.sort).phrase)}.` +
+      (only && hidden > 0 ? ` English only for now: ${hidden} in other languages hidden. <button id="addLang">Add a language</button>` : '');
+    const al = $('#addLang'); if (al) al.onclick = () => (innerWidth <= 1020 ? openSheet(true, '#sec-lang') : $('#scroll').scrollTo({ top: 0, behavior: 'smooth' }));
+    // active chips (phone)
+    const ac = $('#active'); ac.innerHTML = '';
+    activeLabels().forEach((t, i) => { const b = h('button', '', esc(t)); b.style.cssText = rot(i); b.onclick = () => openSheet(true); ac.appendChild(b); });
+    renderGrid(res);
+  }
+  function renderGrid(res) {
+    const grid = $('#grid');
+    grid.textContent = '';
+    if (!res.length) {
+      const noLang = C.apply(Object.assign({}, state, { langs: [] })).length;
+      const e = h('div', 'empty');
+      e.innerHTML = `<h3>Sold out of matches</h3><p>No feature fits this ticket. ${noLang && state.langs.length ? `Adding more languages would bring up ${noLang}.` : 'Ease off a score minimum or drop a service.'}</p><button class="btn red" id="e-reset">Tear up ticket</button><button class="btn mus" id="e-open">Edit ticket</button>`;
+      grid.appendChild(e);
+      $('#e-reset').onclick = () => { Object.assign(state, C.defaults()); refresh(); };
+      $('#e-open').onclick = () => (innerWidth <= 1020 ? openSheet(true) : $('#scroll').scrollTo({ top: 0, behavior: 'smooth' }));
+      return;
+    }
+    res.forEach((m) => { const el = cardFor(m); fillCard(el, m); grid.appendChild(el); });
+  }
+  refresh();
+  if (location.hash === '#sheet') openSheet(true);
+})();
+</script>
+</body>
+</html>

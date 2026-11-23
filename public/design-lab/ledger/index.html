@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Matinee — At Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=7">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="mark" href="index.html" aria-label="Matinee home">
+    <svg class="mark-g" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5"/><path d="M5.5 8h13M5.5 12h9M5.5 16h11" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+    <span class="mark-t">Matinee</span>
+  </a>
+  <nav class="nav" aria-label="Sections">
+    <a href="index.html" aria-current="page">At Home</a>
+    <span class="soon" title="Coming soon">In Theaters</span>
+  </nav>
+  <label class="search">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <input id="q" type="search" placeholder="Find a title" autocomplete="off" aria-label="Find a title">
+    <kbd>/</kbd>
+  </label>
+  <button class="fbtn" id="openFilters"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M6 10h8M8.5 14.5h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>Filters<span class="fbtn-n" id="fbtnN"></span></button>
+</header>
+
+<div class="shell">
+  <aside class="filters" id="filters" aria-label="Filters">
+    <div class="f-top">
+      <div class="f-title">Filters</div>
+      <div class="f-count"><b id="fCount">30</b><span>/ 36</span></div>
+      <button class="link" id="reset">Reset</button>
+      <button class="f-close" id="closeFilters" aria-label="Close filters"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="f-scroll" id="fScroll"></div>
+    <div class="f-foot"><button class="show" id="showResults">Show <b id="fCount2">30</b> films</button></div>
+  </aside>
+
+  <main class="main">
+    <div class="head">
+      <h1>At Home</h1>
+      <p class="sub" id="sub"></p>
+      <label class="sortsel"><span>Sort</span><select id="sortSel" aria-label="Sort by"></select></label>
+    </div>
+    <div class="tags" id="tags"></div>
+    <div class="table" id="table">
+      <div class="thead" id="thead" role="row"></div>
+      <div class="tbody" id="tbody"></div>
+    </div>
+    <footer class="foot">
+      <p>Movie data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p>Streaming data provided by JustWatch. Scores via MDBList: Rotten Tomatoes and IMDb.</p>
+    </footer>
+  </main>
+</div>
+
+<script src="../data.js"></script>
+<script src="../icons.js"></script>
+<script src="common.js?v=7"></script>
+<script src="list.js?v=7"></script>
+</body>
+</html>
