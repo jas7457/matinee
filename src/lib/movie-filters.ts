@@ -1,0 +1,86 @@
+/** Filter/sort state for the Home page. Shared by server and client (no server-only imports). */
+
+export const SORTS = [
+  { key: "newest", label: "Newest at home" },
+  { key: "theatrical", label: "Theatrical date" },
+  { key: "tomatometer", label: "Tomatometer" },
+  { key: "popcornmeter", label: "Popcornmeter" },
+  { key: "imdb", label: "IMDb rating" },
+  { key: "title", label: "Title A–Z" },
+] as const;
+export type SortKey = (typeof SORTS)[number]["key"];
+
+export const WATCH_TYPES = [
+  { key: "subscription", label: "Subscription" },
+  { key: "free", label: "Free" },
+  { key: "rent", label: "Rent" },
+  { key: "buy", label: "Buy" },
+] as const;
+export type WatchType = (typeof WATCH_TYPES)[number]["key"];
+
+export const DEFAULT_THRESHOLDS = { minCritics: 20, minAudience: 500, minVotes: 1000 } as const;
+
+export type MovieFilters = {
+  services: string[];
+  types: WatchType[];
+  genres: number[];
+  minRt: number | null;
+  minPop: number | null;
+  minImdb: number | null;
+  minCritics: number;
+  minAudience: number;
+  minVotes: number;
+  sort: SortKey;
+};
+
+export const DEFAULT_FILTERS: MovieFilters = {
+  services: [],
+  types: [],
+  genres: [],
+  minRt: null,
+  minPop: null,
+  minImdb: null,
+  ...DEFAULT_THRESHOLDS,
+  sort: "newest",
+};
+
+/** Plain-object view of search params (Next's `searchParams` or `Object.fromEntries(URLSearchParams)`). */
+export type RawParams = Record<string, string | string[] | undefined>;
+
+function first(v: string | string[] | undefined): string | undefined {
+  return Array.isArray(v) ? v[0] : v;
+}
+
+function csv(v: string | string[] | undefined): string[] {
+  const s = first(v);
+  return s ? s.split(",").map((x) => x.trim()).filter(Boolean) : [];
+}
+
+function num(v: string | string[] | undefined, min: number, max: number): number | null {
+  const s = first(v);
+  if (s === undefined || s === "") return null;
+  const n = Number(s);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(max, Math.max(min, Math.round(n * 10) / 10));
+}
+
+/** Defensive parse: unknown or malformed values fall back to defaults. */
+export function parseFilters(raw: RawParams): MovieFilters {
+  const sort = first(raw.sort);
+  const typeKeys = WATCH_TYPES.map((t) => t.key as string);
+  return {
+    services: csv(raw.services).slice(0, 50),
+    types: csv(raw.types).filter((t): t is WatchType => typeKeys.includes(t)),
+    genres: csv(raw.genres)
+      .map(Number)
+      .filter((n) => Number.isInteger(n))
+      .slice(0, 30),
+    minRt: num(raw.rt, 0, 100),
+    minPop: num(raw.pop, 0, 100),
+    minImdb: num(raw.imdb, 0, 10),
+    minCritics: num(raw.critics, 0, 100000) ?? DEFAULT_THRESHOLDS.minCritics,
+    minAudience: num(raw.audience, 0, 10000000) ?? DEFAULT_THRESHOLDS.minAudience,
+    minVotes: num(raw.votes, 0, 10000000) ?? DEFAULT_THRESHOLDS.minVotes,
+    sort: SORTS.some((s) => s.key === sort) ? (sort as SortKey) : "newest",
+  };
+}

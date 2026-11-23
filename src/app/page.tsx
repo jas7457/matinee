@@ -1,69 +1,66 @@
-import Image from "next/image";
+import { cookies } from "next/headers";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { db } from "@/db";
+import { Controls } from "@/components/controls";
+import { CardSkeleton } from "@/components/movie-card";
+import { MovieList } from "@/components/movie-list";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import { parseFilters, type RawParams } from "@/lib/movie-filters";
+import { getFilterOptions, queryMovies } from "@/lib/movies-query";
+import { parsePrefs, PREFS_COOKIE } from "@/lib/prefs";
 
-export default function Home() {
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <>
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        {/* Everything below reads the DB / search params at request time. */}
+        <Suspense fallback={<HomeSkeleton />}>
+          <Results searchParams={searchParams} />
+        </Suspense>
       </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
+  // Always render at request time: the DB is never touched while prerendering.
+  await connection();
+  const raw = await searchParams;
+  // Saved prefs (my services, thresholds) fill in whatever the URL doesn't set.
+  const prefs = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
+  // String-only effective params: for filtering, the controls, the endless-scroll action and the remount key.
+  const params: Record<string, string> = { ...prefs };
+  for (const [k, v] of Object.entries(raw)) {
+    const s = Array.isArray(v) ? v[0] : v;
+    if (s !== undefined) params[k] = s;
+  }
+  const filters = parseFilters(params);
+  const [page, options] = await Promise.all([queryMovies(db, filters), getFilterOptions(db)]);
+
+  return (
+    <div className="space-y-8">
+      <Controls options={options} params={params} />
+      <MovieList key={JSON.stringify(params)} initialItems={page.items} initialHasMore={page.hasMore} params={params} />
+    </div>
+  );
+}
+
+function HomeSkeleton() {
+  return (
+    <div className="space-y-8">
+      <div className="space-y-3">
+        <div className="skeleton h-8 w-48 rounded-md" />
+        <div className="skeleton h-24 w-full rounded-lg" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+        {Array.from({ length: 10 }, (_, i) => (
+          <CardSkeleton key={i} />
+        ))}
+      </div>
     </div>
   );
 }
