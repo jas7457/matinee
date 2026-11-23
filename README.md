@@ -1,4 +1,4 @@
-# Watch Tonight
+# Matinee
 
 New movies you can watch at home tonight, with Rotten Tomatoes and IMDb scores. See `PLAN.md`.
 

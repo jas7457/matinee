@@ -1,4 +1,4 @@
-# Movie App: Plan
+# Matinee: Plan
 
 A personal site for me and friends: **new movies you can watch at home tonight**, with real ratings.
 It starts with a "Home" page; a "Theaters" page comes later.
