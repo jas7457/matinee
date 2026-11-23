@@ -1,6 +1,6 @@
 /** Everything tunable about the sync lives here. */
 export const SYNC_CONFIG = {
-  /** A movie needs a US theatrical/digital/physical release on or after this date. */
+  /** A movie's earliest US release (theatrical/digital/physical) must be on or after this date. */
   releaseCutoff: "2026-01-01",
 
   /** Junk filter (see PLAN.md). */

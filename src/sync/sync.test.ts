@@ -78,8 +78,13 @@ describe("junk filter", () => {
     expect(isListed({ ...ok, adult: true })).toBe(false);
     expect(isListed({ ...ok, runtime: 45 })).toBe(false);
   });
-  it("any US release type on/after the cutoff counts", () => {
-    expect(isListed({ ...ok, usTheatricalDate: "2025-06-01", usDigitalDate: "2026-01-10" })).toBe(true);
+  it("uses the FIRST US release of any type", () => {
+    // digital-only (streaming original) in 2026 counts
+    expect(isListed({ ...ok, usTheatricalDate: null, usDigitalDate: "2026-01-10" })).toBe(true);
+    // 2025 theatrical film that hit digital in 2026 is not new
+    expect(isListed({ ...ok, usTheatricalDate: "2025-06-01", usDigitalDate: "2026-01-10" })).toBe(false);
+    // old film with a new 2026 Blu-ray is not new
+    expect(isListed({ ...ok, usTheatricalDate: "2014-05-01", usPhysicalDate: "2026-03-01" })).toBe(false);
   });
   it("unknown runtime is allowed", () => expect(isListed({ ...ok, runtime: null })).toBe(true));
   it("needs TMDB votes >= 10 or IMDb votes >= 500", () => {

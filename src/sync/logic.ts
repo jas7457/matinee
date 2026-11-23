@@ -80,7 +80,10 @@ export interface ListingInput {
 /** Everything in the junk filter except the vote counts (decides whether ratings are worth fetching). */
 export function passesBaseFilter(m: Omit<ListingInput, "tmdbVoteCount" | "imdbVotes">, cfg = SYNC_CONFIG): boolean {
   const { junk, releaseCutoff } = cfg;
-  const hasNewRelease = [m.usTheatricalDate, m.usDigitalDate, m.usPhysicalDate].some((d) => !!d && d >= releaseCutoff);
+  // "New" = the movie's FIRST US release (theatrical, digital or physical) is on/after the cutoff.
+  // An old film with a new Blu-ray or a new streaming debut doesn't count.
+  const firstUs = [m.usTheatricalDate, m.usDigitalDate, m.usPhysicalDate].filter((d): d is string => !!d).sort()[0];
+  const hasNewRelease = !!firstUs && firstUs >= releaseCutoff;
   if (!hasNewRelease || !m.isAvailable || m.adult) return false;
   if (m.runtime === null || m.runtime === 0) return junk.allowUnknownRuntime;
   return m.runtime >= junk.minRuntime;
