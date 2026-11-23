@@ -5,7 +5,8 @@
  */
 export const PREFS_COOKIE = "matinee_prefs";
 export const PREF_KEYS = ["services", "lang", "critics", "audience", "votes"] as const;
-export type Prefs = Partial<Record<(typeof PREF_KEYS)[number], string>>;
+export type PrefKey = (typeof PREF_KEYS)[number];
+export type Prefs = Partial<Record<PrefKey, string>>;
 
 /** `raw` must already be URL-decoded (Next's cookies() does that; the browser reader decodes first). */
 export function parsePrefs(raw: string | undefined): Prefs {

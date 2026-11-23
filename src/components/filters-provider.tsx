@@ -3,10 +3,10 @@
 import { createContext, useContext, useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { saveDefaults } from "@/app/account-actions";
-import { applyChanges, effectiveParams, explicitParams, prefsFromParams } from "@/lib/defaults";
+import { applyChanges, BUILTIN_PREFS, effectiveParams, explicitParams, prefsFromParams } from "@/lib/defaults";
 import { DEFAULT_THRESHOLDS, type Scope } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
-import { PREF_KEYS, writePrefs, type Prefs } from "@/lib/prefs";
+import { PREF_KEYS, writePrefs, type PrefKey, type Prefs } from "@/lib/prefs";
 
 export type ThresholdKey = "critics" | "audience" | "votes";
 export const THRESHOLD_DEFAULTS: Record<ThresholdKey, number> = {
@@ -28,7 +28,12 @@ type Ctx = {
   csv: (key: string) => string[];
   /** English only unless `lang` says otherwise; [] = any language. */
   languages: string[];
+  /** The review-count minimum in effect (the page's choice, else my default). */
   threshold: (k: ThresholdKey) => number;
+  /** My default for a review-count minimum (profile / cookie, else built-in). */
+  defaultThreshold: (k: ThresholdKey) => number;
+  /** The page changed this filter away from my defaults (it is in the URL). */
+  changed: (key: string) => boolean;
   set: (key: string, value: string | null) => void;
   toggle: (key: string, current: string[], v: string) => void;
   toggleLang: (code: string) => void;
@@ -102,6 +107,10 @@ export function FiltersProvider({
     }
 
     const explicit = explicitParams(view, mine);
+    const defaultThreshold = (k: ThresholdKey) => {
+      const n = Number(mine[k as PrefKey] ?? BUILTIN_PREFS[k as PrefKey]);
+      return Number.isFinite(n) ? n : THRESHOLD_DEFAULTS[k];
+    };
     const anyActive = Object.keys(explicit).length > 0;
     const effectivePrefs = prefsFromParams(params);
     const canSaveDefaults = (PREF_KEYS as readonly string[]).some((k) => k in explicit);
@@ -115,7 +124,9 @@ export function FiltersProvider({
       pending,
       csv,
       languages,
-      threshold: (k) => (params[k] !== undefined && Number.isFinite(Number(params[k])) ? Number(params[k]) : THRESHOLD_DEFAULTS[k]),
+      threshold: (k) => (params[k] !== undefined && Number.isFinite(Number(params[k])) ? Number(params[k]) : defaultThreshold(k)),
+      defaultThreshold,
+      changed: (key) => key in explicit,
       set: (key, v) => navigate(applyChanges(view, mine, { [key]: v })),
       toggle: (key, current, v) => navigate(applyChanges(view, mine, { [key]: (current.includes(v) ? current.filter((x) => x !== v) : [...current, v]).join(",") })),
       toggleLang: (code) => {

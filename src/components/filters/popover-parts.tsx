@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check } from "../icons";
 
-/** Header row of a popover / sheet: title + optional Clear. */
-export function PopHead({ title, onClear }: { title: string; onClear?: () => void }) {
+/** Header row of a popover / sheet: title + optional Clear (or Reset). */
+export function PopHead({ title, onClear, clearLabel = "Clear" }: { title: string; onClear?: () => void; /** "Reset" where it goes back to my defaults. */ clearLabel?: string }) {
   return (
     <div className="flex flex-none items-center justify-between px-[18px] pb-1.5 pt-4">
       <b className="text-[15px] font-semibold">{title}</b>
       {onClear ? (
         <button type="button" onClick={onClear} className="-mr-2 rounded-lg px-2 py-[3px] text-[13px] text-fg-2 transition-colors hover:bg-s3 hover:text-fg">
-          Clear
+          {clearLabel}
         </button>
       ) : (
         <span />

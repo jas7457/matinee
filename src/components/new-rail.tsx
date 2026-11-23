@@ -59,7 +59,7 @@ function RailCard({ movie, selected, scope }: { movie: MovieItem; selected: stri
       >
         {theaters ? movie.theatersLabel : movie.homeLabel}
       </span>
-      <div className="flex items-center gap-[22px] px-1 pt-3 max-[700px]:justify-between max-[700px]:gap-3.5">
+      <div className="flex items-center gap-[22px] px-1 pt-3 max-[700px]:gap-3.5 max-[700px]:has-[>:nth-child(3)]:justify-between">
         <PosterScores movie={movie} />
       </div>
     </article>

@@ -113,8 +113,8 @@ export function MovieCard({
           {chip?.label ?? (theaters ? movie.theatersLabel : movie.homeLabel)}
         </span>
 
-        {/* scores */}
-        <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1 rounded-[10px] border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
+        {/* scores: three spread across the strip; one or two sit side by side from the left */}
+        <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-start gap-x-3.5 rounded-[10px] has-[>:nth-child(3)]:justify-between has-[>:nth-child(3)]:gap-x-1 border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
           <PosterScores movie={movie} sortKey={sort} />
         </div>
       </div>

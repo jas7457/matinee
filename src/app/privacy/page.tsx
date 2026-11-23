@@ -20,7 +20,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="text-fg">What you add:</strong> the movies you put on your shelves (want to watch, watching, watched) and when, your
-            ratings and reviews, your display name and handle, and your settings (services, languages, score minimums).
+            ratings and reviews, your display name and username, your friends and friend requests, and your settings (services, languages, score minimums).
           </li>
           <li>
             <strong className="text-fg">Technical data:</strong> a session cookie that keeps you signed in, a preferences cookie for your filter
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
         <h2>How we use it</h2>
         <ul>
           <li>To run your account: show your shelves, ratings, reviews and settings, and notify you when a movie you want to watch starts streaming.</li>
-          <li>Each review has a visibility you choose (only you, friends, or everyone). Until friends exist on the site, only you can see your reviews.</li>
+          <li>Each review has a visibility you choose (only you, friends, or everyone). Who can see your shelves and ratings is up to you too (Settings → Privacy).</li>
           <li>We don&apos;t sell your data, show ads, or use it for tracking or marketing.</li>
         </ul>
       </section>

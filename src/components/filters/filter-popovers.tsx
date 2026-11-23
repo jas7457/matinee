@@ -91,7 +91,7 @@ export function LanguagePop() {
   const isDefault = languages.length === 1 && languages[0] === "en";
   return (
     <>
-      <PopHead title="Original language" onClear={!isDefault ? () => clear(["lang"]) : undefined} />
+      <PopHead title="Original language" clearLabel="Reset" onClear={!isDefault ? () => clear(["lang"]) : undefined} />
       <PopBody>
         <p className="mb-3 text-[13px] leading-snug text-fg-3">Only movies originally made in a ticked language are shown. English is on by default.</p>
         <div className="grid gap-0.5">
@@ -119,12 +119,13 @@ const TRUST: { key: ThresholdKey; label: string; icon: React.ReactNode; opts: nu
 const kfmt = (n: number) => (n >= 1000 ? `${n / 1000}K` : String(n));
 
 export function ScoresPop() {
-  const { params, set, threshold, clear } = useFilters();
+  const { params, set, threshold, defaultThreshold, changed, clear } = useFilters();
   const val = (k: string) => (params[k] && Number.isFinite(Number(params[k])) ? Number(params[k]) : 0);
-  const active = SLIDERS.some((s) => val(s.param) > 0) || TRUST.some((t) => params[t.key] !== undefined);
+  // Reset = score minimums off, review-count minimums back to MY defaults (not the built-in ones).
+  const active = SLIDERS.some((s) => val(s.param) > 0) || TRUST.some((t) => changed(t.key));
   return (
     <>
-      <PopHead title="Minimum scores" onClear={active ? () => clear(["rt", "pop", "imdb", "critics", "audience", "votes"]) : undefined} />
+      <PopHead title="Minimum scores" clearLabel="Reset" onClear={active ? () => clear(["rt", "pop", "imdb", "critics", "audience", "votes"]) : undefined} />
       <PopBody>
         {SLIDERS.map((s) => (
           <MinSlider
@@ -145,7 +146,14 @@ export function ScoresPop() {
           </p>
           {TRUST.map((t) => (
             <div key={t.key} className="mb-3 grid gap-1.5">
-              <span className="inline-flex items-center gap-[9px] text-[13px] text-fg-2 [&_svg]:size-5">{t.icon}{t.label}</span>
+              <span className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-[9px] text-[13px] text-fg-2 [&_svg]:size-5">{t.icon}{t.label}</span>
+                {changed(t.key) && (
+                  <button type="button" onClick={() => clear([t.key])} className="-mr-1 rounded-md px-1 text-[12px] text-accent transition-colors hover:text-fg">
+                    Changed · default {defaultThreshold(t.key) === 0 ? "Any" : kfmt(defaultThreshold(t.key))}
+                  </button>
+                )}
+              </span>
               <Segmented label={`${t.label} minimum`} value={threshold(t.key)} onChange={(v) => set(t.key, String(v))} options={t.opts.map((n) => ({ value: n, label: n === 0 ? "Any" : kfmt(n) }))} />
             </div>
           ))}

@@ -7,7 +7,7 @@ import { langName } from "@/lib/format";
 import { pickedLabel, scoresPillLabel } from "@/lib/filter-labels";
 import { ChevronDown, Plus, Check } from "../icons";
 import { ServiceLogo } from "../service-logo";
-import { THRESHOLD_DEFAULTS, useFilters } from "../filters-provider";
+import { useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { GenrePop, HowPop, LanguagePop, MoreServices, ScoresPop, SortPop, type MenuName } from "./filter-popovers";
 
@@ -231,19 +231,19 @@ function Pill({ name, open, onOpen, active, children, className = "" }: PillProp
 }
 
 function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void }) {
-  const { scope, options, params, csv, languages, total, otherLanguages, set, reset, anyActive, canSaveDefaults, saveAsDefault } = useFilters();
+  const { scope, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed } = useFilters();
   const genres = csv("genres");
   const types = csv("types");
   const genreNames = genres.map((id) => options.genres.find((g) => String(g.id) === id)?.name ?? id);
   const langIsDefault = languages.length === 1 && languages[0] === "en";
   const langNames = languages.map(langName);
   const scoreMins = (["rt", "pop", "imdb"] as const).some((k) => Number(params[k]) > 0);
-  const customTrust = (["critics", "audience", "votes"] as const).some((k) => params[k] !== undefined && Number(params[k]) !== THRESHOLD_DEFAULTS[k]);
+  // Review-count minimums count as "changed" only when they differ from MY defaults (not the built-in ones).
+  const customTrust = (["critics", "audience", "votes"] as const).some((k) => changed(k));
   const sortKey = params.sort ?? "newest";
   const sortLabel = sortKey === "newest" ? "Newest" : (sortsFor(scope).find((s) => s.key === sortKey)?.label ?? "Newest");
   const typeLabels = types.map((t) => WATCH_TYPES.find((w) => w.key === t)?.label ?? t);
 
-  const hint = otherLanguages > 0 && languages.length > 0;
   return (
     <div className="sticky top-0 z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
@@ -275,15 +275,8 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
           )}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-4 whitespace-nowrap text-sm text-fg-3">
-          <span className="hidden items-center gap-3.5 min-[901px]:flex">
-            <span>
-              <b className="num font-semibold text-fg-2">{total}</b> {total === 1 ? "movie" : "movies"}
-            </span>
-            {hint && (
-              <button type="button" onClick={() => set("lang", "all")} className="underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg hover:decoration-accent">
-                +{otherLanguages} in other languages
-              </button>
-            )}
+          <span className="hidden min-[901px]:inline">
+            <b className="num font-semibold text-fg-2">{total}</b> {total === 1 ? "movie" : "movies"}
           </span>
           <Pill name="sort" open={open} onOpen={onOpen} active={false}>
             {sortLabel}
