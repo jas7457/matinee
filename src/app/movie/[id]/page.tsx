@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
-import { MovieDetailView } from "@/components/movie-detail/movie-detail";
+import { MovieDetailView, movieThemeOf } from "@/components/movie-detail/movie-detail";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { parseFilters } from "@/lib/movie-filters";
@@ -20,12 +20,19 @@ export default function MoviePage({ params }: PageProps<"/movie/[id]">) {
     <>
       {/* The header floats over the hero artwork. */}
       <div className="relative flex-1">
-        <SiteHeader overlay />
-        <main>
-          <Suspense fallback={<DetailSkeleton />}>
-            <Detail params={params} />
-          </Suspense>
-        </main>
+        {/* The header is inside the boundary so it can take the movie's accent (server-rendered, no flash of coral). While loading it is neutral. */}
+        <Suspense
+          fallback={
+            <>
+              <SiteHeader overlay accent="var(--fg-3)" />
+              <main>
+                <DetailSkeleton />
+              </main>
+            </>
+          }
+        >
+          <Detail params={params} />
+        </Suspense>
       </div>
       <SiteFooter />
     </>
@@ -51,7 +58,14 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8).catch(() => []);
 
   // "My services" (saved prefs, or the URL) sort first in Where to watch.
-  return <MovieDetailView movie={movie} extras={extras} similar={similar} mine={f.services} />;
+  return (
+    <>
+      <SiteHeader overlay accent={movieThemeOf(movie).vars["--accent"]} />
+      <main>
+        <MovieDetailView movie={movie} extras={extras} similar={similar} mine={f.services} />
+      </main>
+    </>
+  );
 }
 
 function DetailSkeleton() {

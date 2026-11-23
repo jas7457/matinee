@@ -38,6 +38,10 @@ function Fact({ label, children, sub, className = "" }: { label: string; childre
   );
 }
 
+/** The page's per-poster theme (CSS variables + resolved colors). The header uses its accent too. */
+export const movieThemeOf = (movie: Pick<MovieDetail, "posterPalette" | "posterColor">) =>
+  buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
+
 export function MovieDetailView({ movie, extras, similar: similarRaw, mine = [] }: { movie: MovieDetail; extras: MovieExtras | null; similar: MovieItem[]; mine?: string[] }) {
   // One date format in "More like this" (cards otherwise say "Jul 25" for this year and "Apr 8, 2025" for older ones).
   const similar = similarRaw.map((m) => ({ ...m, homeLabel: m.homeReleaseDate ? fmtDate(m.homeReleaseDate) : m.homeLabel }));
@@ -57,7 +61,7 @@ export function MovieDetailView({ movie, extras, similar: similarRaw, mine = [] 
   const spans6 = factSpans(facts.length);
   const spans2 = factSpans2(facts.length);
 
-  const theme = buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
+  const theme = movieThemeOf(movie);
   const t = theme.solid.dominant;
   const long = movie.title.length > 28 ? "text-[clamp(28px,3.4vw,50px)]" : movie.title.length > 18 ? "text-[clamp(34px,4.4vw,62px)]" : "text-[clamp(36px,5.4vw,76px)]";
 

@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { Wordmark } from "./wordmark";
 
-/** `overlay`: sits on top of the page's hero artwork (movie page) with a soft dark gradient for legibility. */
-export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
+/**
+ * `overlay`: sits on top of the page's hero artwork (movie page) with a soft dark gradient for legibility.
+ * `accent`: overrides the wordmark dot and the active-nav underline (the movie page passes its poster accent).
+ */
+export function SiteHeader({ overlay = false, accent }: { overlay?: boolean; accent?: string }) {
   return (
-    <header className={overlay ? "absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/65 via-black/30 to-transparent pb-5" : ""}>
+    <header style={accent ? ({ "--accent": accent } as React.CSSProperties) : undefined} className={overlay ? "absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/65 via-black/30 to-transparent pb-5" : ""}>
       <div className="wrap flex h-[60px] items-center gap-5 min-[701px]:h-[72px] min-[701px]:gap-9">
         <Link href="/" aria-label="Matinee home" className="pt-0.5">
           <Wordmark className="text-[32px] min-[701px]:text-4xl" />
