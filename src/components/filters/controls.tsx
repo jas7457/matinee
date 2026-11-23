@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { SORTS, WATCH_TYPES } from "@/lib/movie-filters";
+import { sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { langName } from "@/lib/format";
 import { pickedLabel, scoresPillLabel } from "@/lib/filter-labels";
 import { ChevronDown, Plus, Check } from "../icons";
@@ -77,7 +77,7 @@ export function Controls() {
   return (
     <>
       {f.pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
-      <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />
+      {f.scope === "home" && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
       <Toolbar open={open?.name ?? null} onOpen={openMenu} />
       {isClient &&
         open &&
@@ -231,7 +231,7 @@ function Pill({ name, open, onOpen, active, children, className = "" }: PillProp
 }
 
 function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void }) {
-  const { options, params, csv, languages, total, otherLanguages, set, reset, anyActive, canSaveDefaults, saveAsDefault } = useFilters();
+  const { scope, options, params, csv, languages, total, otherLanguages, set, reset, anyActive, canSaveDefaults, saveAsDefault } = useFilters();
   const genres = csv("genres");
   const types = csv("types");
   const genreNames = genres.map((id) => options.genres.find((g) => String(g.id) === id)?.name ?? id);
@@ -240,7 +240,7 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
   const scoreMins = (["rt", "pop", "imdb"] as const).some((k) => Number(params[k]) > 0);
   const customTrust = (["critics", "audience", "votes"] as const).some((k) => params[k] !== undefined && Number(params[k]) !== THRESHOLD_DEFAULTS[k]);
   const sortKey = params.sort ?? "newest";
-  const sortLabel = sortKey === "newest" ? "Newest" : (SORTS.find((s) => s.key === sortKey)?.label ?? "Newest");
+  const sortLabel = sortKey === "newest" ? "Newest" : (sortsFor(scope).find((s) => s.key === sortKey)?.label ?? "Newest");
   const typeLabels = types.map((t) => WATCH_TYPES.find((w) => w.key === t)?.label ?? t);
 
   const hint = otherLanguages > 0 && languages.length > 0;
@@ -258,9 +258,11 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
           <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
             {scoresPillLabel(params, customTrust)}
           </Pill>
-          <Pill name="how" open={open} onOpen={onOpen} active={types.length > 0}>
-            {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
-          </Pill>
+          {scope === "home" && (
+            <Pill name="how" open={open} onOpen={onOpen} active={types.length > 0}>
+              {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
+            </Pill>
+          )}
           {anyActive && (
             <button type="button" onClick={reset} className="h-9 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
               Reset

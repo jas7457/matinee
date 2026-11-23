@@ -132,6 +132,24 @@ export function discoverMovies(p: DiscoverParams) {
   });
 }
 
+/** TMDB's US "now playing" list (one page; ~20 movies). */
+export function nowPlayingMovies(page: number) {
+  return get<TmdbDiscoverPage>("/movie/now_playing", { region: "US", language: "en-US", page: Math.min(page, 500) });
+}
+
+/** US movies with a theatrical or limited release between two dates (catches wide and limited releases now_playing misses). */
+export function discoverTheatrical(p: { page: number; from: string; to: string }) {
+  return get<TmdbDiscoverPage>("/discover/movie", {
+    region: "US",
+    with_release_type: "2|3",
+    "release_date.gte": p.from,
+    "release_date.lte": p.to,
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    page: Math.min(p.page, 500),
+  });
+}
+
 export function getMovie(id: number) {
   return get<TmdbMovieDetails>(`/movie/${id}`, {
     append_to_response: "release_dates,watch/providers,external_ids,videos",

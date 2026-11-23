@@ -1,7 +1,7 @@
 # Matinee: Plan
 
 A personal site for me and friends: **new movies you can watch at home tonight**, with real ratings.
-It starts with a "Home" page; a "Theaters" page comes later.
+It has a "Home" page (movies you can watch at home) and an "In Theaters" page.
 
 ## Goals (Home page)
 
@@ -73,7 +73,7 @@ A movie is listed when **all** of these are true:
 
 - **genres**: TMDB genre id, name (Action, Comedy, Horror, …)
 - **movie_genres**: movie, genre (a movie can have several)
-- **movies**: TMDB id, IMDb id, title, year, poster, runtime, `us_theatrical_date`, `us_digital_date`, `us_physical_date`, `first_seen_available`, `home_release_date` (computed), `is_available`, timestamps
+- **movies**: TMDB id, IMDb id, title, year, poster, runtime, `us_theatrical_date`, `us_digital_date`, `us_physical_date`, `first_seen_available`, `home_release_date` (computed), `is_available`, `in_theaters` / `in_theaters_since` / `in_theaters_checked_at` (see the daily job, step 7), timestamps
 - **providers**: service id, name, logo
 - **availability**: movie, service, type (subscription / free / ads / rent / buy), last seen
 - **watch_links**: movie, our service key, type (flatrate / free / rent / buy), direct link, video link, fetched_at (movies also have `links_fetched_at` / `links_next_refresh_at`)
@@ -96,6 +96,13 @@ A movie is listed when **all** of these are true:
    - **Per-movie lookups** (1 call each): listed movies with no links yet (newest home release first), then movies where TMDB lists a service we have no link for (retry every 14 days), then a refresh of everything every 30 days.
    - Their service ids and add-on channels ("HBO Max" inside Prime) are mapped onto our service keys in `src/lib/watch-links.ts`. In the UI each logo links to the matching offer type's link, else any link for that service, else TMDB's watch page.
 
+7. **In theaters** (`src/sync/theaters.ts`, a step of every `runSync` call, before the watchlist step; also `pnpm sync:theaters`, which runs just this step plus ratings for in-theater movies). Resumable (state in `sync_state` key `theaters`), re-collects at most every 12 h:
+   - **Candidates:** TMDB `/movie/now_playing?region=US` (up to `theaters.maxPages` pages) plus `/discover/movie` with `region=US&with_release_type=2|3&release_date.gte=<today−60d>&release_date.lte=<today>` (sorted by popularity), which catches wide and limited releases now_playing misses.
+   - Each candidate goes through `syncMovie` (dates, palette, trailer, availability; skipped if the main sync refreshed it < 12 h ago), then the flag is set right away.
+   - **A movie is `in_theaters`** when it appeared in this run's lists, isn't adult, has runtime ≥ 60 (or unknown), has a US theatrical date no later than today and at most 75 days ago (30 days for movies only discover found: they may have left already), and passes the light junk filter (TMDB votes ≥ 10 **or** popularity ≥ 10; all knobs in `SYNC_CONFIG.theaters`). `in_theaters_since` = the day we first flagged it. When the queue is done, the flag is cleared on every movie that dropped out of the lists. The flag is independent of `is_listed`: a movie can be in theaters and at home.
+   - **Ratings:** in-theater movies are always "due for ratings" (even when not streaming), come first in the MDBList queue, and refresh every 2 days (`theaters.ratingsEveryDays`) because RT scores move fast in release weeks. Still batched 100 per call.
+   - **Want to watch:** theater movies are ordinary `movies` rows, so `src/sync/watchlist.ts` handles them: when one goes to digital/streaming (the theaters step re-syncs it daily), the "now streaming" notification is created.
+
 The daily job runs on **GitHub Actions** (`.github/workflows/sync.yml`, 09:00 UTC, plus a manual "Run workflow" button): it applies migrations, then runs `pnpm sync` to completion (no 60s limit). Secrets are repo secrets: DATABASE_URL, TMDB_READ_TOKEN, MDBLIST_API_KEY, STREAMING_AVAILABILITY_API_KEY. The `/api/cron/*` routes remain for manual, time-boxed runs (protected by CRON_SECRET); Vercel crons are off.
 
 ## Pages
@@ -107,7 +114,8 @@ The daily job runs on **GitHub Actions** (`.github/workflows/sync.yml`, 09:00 UT
 - **`/person/[id]`** (next): photo, bio, birthday/birthplace, known for; "Watch tonight" (their movies in our list, as normal cards); full filmography (TMDB `/person/{id}?append_to_response=movie_credits,external_ids`, cached a day). Cast, director and writers link here.
 - **Search** (next): type-ahead in the header (movies + people via TMDB `/search/multi`, through our own server route so the key stays private; debounced, cached). Each result shows whether you can watch it tonight (in our list → services), it's in theaters, or it isn't out yet. Enter opens a full results page `/search?q=`. Movies not in our list open TMDB-backed details or link out.
 - **Not found**: a proper 404 page in the site's design (also for unknown movie/person ids).
-- **`/theaters`**: later. TMDB "now playing", same ratings. No showtimes (no good free source).
+- **`/theaters` (In Theaters)**: US movies playing in theaters now, same design language and the same filter infrastructure as Home (`scope: "theaters"` in `src/lib/movies-query.ts`, `FiltersProvider`, `Controls`, `MovieList`). Header nav "In Theaters" is live. No services strip and no "How you watch" (those are about streaming). Filters: Genre, Original language (English by default), Minimum scores (and the review-count minimums), Sort. **Sorts** (`THEATER_SORTS` in `src/lib/movie-filters.ts`): Newest in theaters (US theatrical date ↓, default), Tomatometer, Popcornmeter, IMDb rating, Title A–Z, Most popular (TMDB popularity). URL/defaults behave exactly like Home (the URL holds only changes; defaults never leak in; `?sort=popular` is valid only here, `?sort=theatrical` only on Home). A rail on top, **"Opening this week"** (theatrical date in the last 7 days, same component as "New this week"), then the grid ("Earlier") with endless scroll for 3 pages and "Load more". Cards show the **theatrical** date on the poster chip ("Today", "3 days ago", "Opened Nov 20"; `theatricalChip` in `src/lib/format.ts`), the scores, and no service logos; a movie that is also streaming/for rent gets a small "Also at home" marker (it still appears on Home too). No showtimes (no good free source).
+- **Movie page, "In theaters" state** (`src/lib/movie-status.ts`, one helper): "In theaters now · opened Nov 20" at the top of *Where to watch*, with "Not at home yet." when nothing is available at home, or above the offers when it is also at home.
 - **`/sign-in`, `/library`, `/settings`, `/notifications`**: accounts, see below.
 - Skipped: About page (credits stay in the footer), per-service/genre pages (filters + shareable URLs cover them).
 
@@ -204,5 +212,5 @@ Put them in `.env.local` for local dev (never committed) and in Vercel → Proje
 4. Home page: list, filters, sorting, endless scroll
 5. Deploy to Vercel, connect Neon, turn on the cron
 6. Tune the junk filter against real data
-7. Later: movie detail page, Theaters page
+7. Later: movie detail page, Theaters page (done)
 8. Accounts: sign-in, shelves, ratings, reviews, notifications, settings, security headers (done); social, TV and push next

@@ -3,8 +3,8 @@ import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, isNull, lt, o
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { homeChip, todayUS } from "./format";
-import type { MovieFilters } from "./movie-filters";
+import { homeChip, theatricalChip, todayUS } from "./format";
+import type { MovieFilters, Scope } from "./movie-filters";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
 import { isYoutubeKey } from "./trailer";
 import { pickSimilar } from "./similar";
@@ -52,6 +52,10 @@ export type MovieItem = {
   homeReleaseDate: string | null;
   /** Poster chip text, computed on the server so it never disagrees with the browser's clock: "Today", "3 days ago", "Nov 20". */
   homeLabel: string;
+  /** Same, for the theatrical date (Theaters page): "Today", "3 days ago", "Opened Nov 20". */
+  theatersLabel: string;
+  /** Available on a US service right now (the Theaters page marks these "Also at home"). */
+  atHome: boolean;
   genres: string[];
   tomatometer: ScoreView;
   popcornmeter: ScoreView;
@@ -87,17 +91,19 @@ function dbTypesOf(f: MovieFilters) {
 }
 
 /** WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). */
-function filterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean } = {}): (SQL | undefined)[] {
+function filterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; scope?: Scope } = {}): (SQL | undefined)[] {
+  const theaters = opts.scope === "theaters";
   const critic = effective(ratings.rtCritic, ratings.rtCriticCount, f.minCritics);
   const audience = effective(ratings.rtAudience, ratings.rtAudienceCount, f.minAudience);
   const imdb = effective(ratings.imdbRating, ratings.imdbVotes, f.minVotes);
 
-  const conds: (SQL | undefined)[] = [eq(movies.isListed, true)];
+  // Theaters: what the theaters step flagged (no services / "how you watch" there).
+  const conds: (SQL | undefined)[] = [theaters ? eq(movies.inTheaters, true) : eq(movies.isListed, true)];
 
   // Availability: services and "how you watch" must match the same offer.
   const dbTypes = dbTypesOf(f);
   const svcs = opts.skipServices ? [] : f.services;
-  if (svcs.length || dbTypes.size) {
+  if (!theaters && (svcs.length || dbTypes.size)) {
     conds.push(
       exists(
         db
@@ -142,6 +148,7 @@ const ITEM_COLUMNS = {
   runtime: movies.runtime,
   usTheatricalDate: movies.usTheatricalDate,
   homeReleaseDate: movies.homeReleaseDate,
+  isAvailable: movies.isAvailable,
   rtCritic: ratings.rtCritic,
   rtCriticCount: ratings.rtCriticCount,
   rtAudience: ratings.rtAudience,
@@ -170,6 +177,8 @@ async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds): Promise<Movie
     usTheatricalDate: r.usTheatricalDate,
     homeReleaseDate: r.homeReleaseDate,
     homeLabel: homeChip(r.homeReleaseDate, today).label,
+    theatersLabel: theatricalChip(r.usTheatricalDate, today).label,
+    atHome: !!r.isAvailable,
     genres: genresBy.get(r.tmdbId) ?? [],
     tomatometer: scoreView(r.rtCritic, r.rtCriticCount, t.minCritics),
     popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, t.minAudience),
@@ -184,9 +193,11 @@ export async function queryMovies(
   opts: {
     offset?: number;
     limit?: number;
-    /** Only movies at home since this date (inclusive): the "New this week" rail. */
+    /** Which page: "home" (default) or "theaters". */
+    scope?: Scope;
+    /** Only movies at home since this date (inclusive): the "New this week" rail. On the Theaters page: opened since (US theatrical date): "Opening this week". */
     homeSince?: string;
-    /** Only movies at home before this date (or with no date): the grid under the rail. */
+    /** Only movies at home before this date (or with no date): the grid under the rail. On the Theaters page: opened before. */
     homeBefore?: string;
   } = {},
 ): Promise<MoviePage> {
@@ -197,14 +208,18 @@ export async function queryMovies(
   const audience = effective(ratings.rtAudience, ratings.rtAudienceCount, f.minAudience);
   const imdb = effective(ratings.imdbRating, ratings.imdbVotes, f.minVotes);
 
-  const conds = filterConds(db, f);
-  if (opts.homeSince) conds.push(gte(movies.homeReleaseDate, opts.homeSince));
-  if (opts.homeBefore) conds.push(or(isNull(movies.homeReleaseDate), lt(movies.homeReleaseDate, opts.homeBefore)));
+  const scope = opts.scope ?? "home";
+  const dateCol = scope === "theaters" ? movies.usTheatricalDate : movies.homeReleaseDate;
+  const conds = filterConds(db, f, { scope });
+  if (opts.homeSince) conds.push(gte(dateCol, opts.homeSince));
+  if (opts.homeBefore) conds.push(or(isNull(dateCol), lt(dateCol, opts.homeBefore)));
 
-  const byNewest = sql`${movies.homeReleaseDate} desc nulls last`;
+  const byNewest = sql`${dateCol} desc nulls last`;
   const tie = desc(movies.tmdbId);
   const orderBy: SQL[] = (() => {
     switch (f.sort) {
+      case "popular":
+        return [sql`${movies.tmdbPopularity} desc nulls last`, tie];
       case "theatrical":
         return [sql`${movies.usTheatricalDate} desc nulls last`, byNewest, tie];
       case "tomatometer":
@@ -234,12 +249,12 @@ export async function queryMovies(
 }
 
 /** How many listed movies match the filters (sorting is irrelevant). */
-export async function countMovies(db: AnyDb, f: MovieFilters): Promise<number> {
+export async function countMovies(db: AnyDb, f: MovieFilters, scope: Scope = "home"): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-    .where(and(...filterConds(db, f)));
+    .where(and(...filterConds(db, f, { scope })));
   return r?.n ?? 0;
 }
 
@@ -394,13 +409,18 @@ export type FilterOptions = {
 };
 
 /** Services that have listed movies (featured first, then most movies) and genres, for the filter controls. */
-export async function getFilterOptions(db: AnyDb, f?: MovieFilters): Promise<FilterOptions> {
+export async function getFilterOptions(db: AnyDb, f?: MovieFilters, scope: Scope = "home"): Promise<FilterOptions> {
   const movieCount = sql<number>`count(distinct ${movies.tmdbId})::int`;
   const langCount = sql<number>`count(*)::int`;
-  const otherConds = f ? filterConds(db, f, { skipServices: true }) : [eq(movies.isListed, true)];
+  const theaters = scope === "theaters";
+  /** The movies this page lists. */
+  const inScope = theaters ? eq(movies.inTheaters, true) : eq(movies.isListed, true);
+  const otherConds = f ? filterConds(db, f, { skipServices: true, scope }) : [inScope];
   const dbTypes = f ? dbTypesOf(f) : new Set<string>();
+  const none = <T,>() => Promise.resolve([] as T[]);
   const [svc, matches, gen, langs] = await Promise.all([
-    db
+    // No services on the Theaters page.
+    theaters ? none<{ key: string; name: string; logoPath: string | null; isFeatured: boolean; brandColor: string | null; movieCount: number }>() : db
       .select({
         key: services.key,
         name: services.name,
@@ -416,7 +436,7 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters): Promise<Fil
       .groupBy(services.key, services.name, services.logoPath, services.isFeatured, services.brandColor, services.sortOrder)
       .orderBy(desc(services.isFeatured), asc(services.sortOrder), desc(movieCount), asc(services.name)),
     // Per service: movies that pass every other filter (and are offered the chosen way, if "how you watch" is set).
-    db
+    theaters ? none<{ key: string | null; n: number }>() : db
       .select({ key: providers.serviceKey, n: movieCount })
       .from(providers)
       .innerJoin(
@@ -431,13 +451,13 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters): Promise<Fil
       .select({ id: genres.id, name: genres.name, movieCount })
       .from(genres)
       .innerJoin(movieGenres, eq(movieGenres.genreId, genres.id))
-      .innerJoin(movies, and(eq(movies.tmdbId, movieGenres.movieId), eq(movies.isListed, true)))
+      .innerJoin(movies, and(eq(movies.tmdbId, movieGenres.movieId), inScope))
       .groupBy(genres.id, genres.name)
       .orderBy(asc(genres.name)),
     db
       .select({ code: movies.originalLanguage, count: langCount })
       .from(movies)
-      .where(and(eq(movies.isListed, true), sql`${movies.originalLanguage} is not null`))
+      .where(and(inScope, sql`${movies.originalLanguage} is not null`))
       .groupBy(movies.originalLanguage)
       .orderBy(desc(langCount)),
   ]);
@@ -464,6 +484,10 @@ export type MovieDetail = {
   usTheatricalDate: string | null;
   homeReleaseDate: string | null;
   isListed: boolean;
+  /** Playing in US theaters now (set by the daily theaters step). */
+  inTheaters: boolean;
+  /** Available on a US service now. */
+  isAvailable: boolean;
   genres: string[];
   genreIds: number[];
   where: WhereGroup[];
@@ -507,6 +531,8 @@ export async function getMovieDetail(
     usTheatricalDate: m.usTheatricalDate,
     homeReleaseDate: m.homeReleaseDate,
     isListed: m.isListed,
+    inTheaters: m.inTheaters,
+    isAvailable: m.isAvailable,
     genres: genresBy.get(id) ?? [],
     genreIds,
     where: whereFor(id),

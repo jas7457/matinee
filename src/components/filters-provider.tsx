@@ -4,7 +4,7 @@ import { createContext, useContext, useMemo, useOptimistic, useTransition, type 
 import { usePathname, useRouter } from "next/navigation";
 import { saveDefaults } from "@/app/account-actions";
 import { applyChanges, effectiveParams, explicitParams, prefsFromParams } from "@/lib/defaults";
-import { DEFAULT_THRESHOLDS } from "@/lib/movie-filters";
+import { DEFAULT_THRESHOLDS, type Scope } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
 import { PREF_KEYS, writePrefs, type Prefs } from "@/lib/prefs";
 
@@ -16,6 +16,8 @@ export const THRESHOLD_DEFAULTS: Record<ThresholdKey, number> = {
 };
 
 type Ctx = {
+  /** Which page: At Home (default) or In Theaters (no services, no "how you watch", its own sorts). */
+  scope: Scope;
   options: FilterOptions;
   /** Effective params (the URL on top of my defaults). Updates instantly on interaction, before the server answers. */
   params: Record<string, string>;
@@ -55,6 +57,7 @@ export function useFilters() {
  * `url` = the explicit params of this page, `defaults` = my defaults.
  */
 export function FiltersProvider({
+  scope = "home",
   options,
   defaults,
   url,
@@ -63,6 +66,7 @@ export function FiltersProvider({
   signedIn,
   children,
 }: {
+  scope?: Scope;
   options: FilterOptions;
   defaults: Prefs;
   url: Record<string, string>;
@@ -103,6 +107,7 @@ export function FiltersProvider({
     const canSaveDefaults = (PREF_KEYS as readonly string[]).some((k) => k in explicit);
 
     return {
+      scope,
       options,
       params,
       total,
@@ -131,7 +136,7 @@ export function FiltersProvider({
         }
       },
     };
-  }, [state, options, total, otherLanguages, pending, pathname, router, setState, signedIn]);
+  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn]);
 
   return <FiltersCtx.Provider value={value}>{children}</FiltersCtx.Provider>;
 }

@@ -52,6 +52,18 @@ export function homeChip(d: string | null, today: string = todayUS()): { label: 
   return { label: fmtShort(d, today), recent: false };
 }
 
+/**
+ * The poster chip on the Theaters page: the US theatrical date. "Today", "Yesterday", "3 days ago" for the last week,
+ * otherwise "Opened Nov 20"; a date still ahead reads "Opens Nov 29". `recent` = opened within the last 7 days.
+ */
+export function theatricalChip(d: string | null, today: string = todayUS()): { label: string; recent: boolean } {
+  if (!d) return { label: "Date TBA", recent: false };
+  const ago = daysBetween(d, today);
+  if (ago < 0) return { label: ago === -1 ? "Opens tomorrow" : `Opens ${fmtShort(d, today)}`, recent: false };
+  if (ago <= 7) return { label: homeChip(d, today).label, recent: true };
+  return { label: `Opened ${fmtShort(d, today)}`, recent: false };
+}
+
 /** Release timeline: US theatrical date → home release date. */
 export type Timeline =
   | { kind: "both"; theatrical: string; home: string; days: number }

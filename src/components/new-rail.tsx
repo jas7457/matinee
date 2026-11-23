@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtDate, fmtRuntime } from "@/lib/format";
+import type { Scope } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
 import { ChevronLeft, ChevronRight } from "./icons";
 import { ServiceLogos } from "./movie-card";
@@ -17,7 +18,8 @@ const IMG = "https://image.tmdb.org/t/p";
  * under it. No card box, border or glow. The backdrop block is a grid (not positioned) on purpose: the title's stretched link
  * and the ▶ then share the article's stacking context, so the whole card opens the movie and only the ▶ opens the trailer.
  */
-function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] }) {
+function RailCard({ movie, selected, scope }: { movie: MovieItem; selected: string[]; scope: Scope }) {
+  const theaters = scope === "theaters";
   const meta = [fmtRuntime(movie.runtime), movie.genres.slice(0, 2).join(", ")].filter(Boolean).join(" · ");
   return (
     <article
@@ -40,7 +42,11 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
           </h3>
           <div className="mt-1 flex items-center justify-between gap-3">
             {meta && <p className="min-w-0 truncate text-[13px] text-white/75 [text-shadow:0_1px_2px_rgb(0_0_0/0.5)]">{meta}</p>}
-            <ServiceLogos movie={movie} selected={selected} compact className="relative ml-auto shrink-0" />
+            {theaters ? (
+              movie.atHome && <span className="ml-auto shrink-0 text-xs font-medium text-white/80 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">Also at home</span>
+            ) : (
+              <ServiceLogos movie={movie} selected={selected} compact className="relative ml-auto shrink-0" />
+            )}
           </div>
         </div>
       </div>
@@ -48,10 +54,10 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
       <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="rc" size="lg" className="top-[28.125cqw]" />
       <CardShelfButton tmdbId={movie.tmdbId} title={movie.title} group="rc" className="right-3 top-3" />
       <span
-        title={`At home ${fmtDate(movie.homeReleaseDate)}`}
+        title={theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)}`}
         className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center rounded-lg bg-[rgb(10_12_24/0.45)] px-2.5 text-[13px] font-semibold text-white backdrop-blur-[14px] backdrop-saturate-[1.4]"
       >
-        {movie.homeLabel}
+        {theaters ? movie.theatersLabel : movie.homeLabel}
       </span>
       <div className="flex items-center gap-[22px] px-1 pt-3 max-[700px]:justify-between max-[700px]:gap-3.5">
         <PosterScores movie={movie} />
@@ -60,8 +66,8 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
   );
 }
 
-/** "New this week": wide backdrop cards, scrollable, with arrows on desktop. */
-export function NewRail({ items, since, selectedServices }: { items: MovieItem[]; since: string | null; selectedServices: string[] }) {
+/** "New this week" (At Home) / "Opening this week" (In Theaters): wide backdrop cards, scrollable, with arrows on desktop. */
+export function NewRail({ items, since, selectedServices, scope = "home" }: { items: MovieItem[]; since: string | null; selectedServices: string[]; scope?: Scope }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ start: true, end: false });
 
@@ -85,10 +91,10 @@ export function NewRail({ items, since, selectedServices }: { items: MovieItem[]
     <section aria-labelledby="new-this-week">
       <div className="wrap mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px]">
         <h2 id="new-this-week" className="whitespace-nowrap text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] min-[701px]:text-[22px]">
-          New this week
+          {scope === "theaters" ? "Opening this week" : "New this week"}
         </h2>
         <span className="hidden pb-[3px] text-sm text-fg-3 min-[701px]:inline">
-          <b className="num font-medium text-fg-3">{items.length}</b> landed at home{since ? ` since ${since}` : ""}
+          <b className="num font-medium text-fg-3">{items.length}</b> {scope === "theaters" ? "opened" : "landed at home"}{since ? ` since ${since}` : ""}
         </span>
         <div className="ml-auto hidden items-center gap-2 min-[701px]:flex">
           {([-1, 1] as const).map((dir) => (
@@ -108,7 +114,7 @@ export function NewRail({ items, since, selectedServices }: { items: MovieItem[]
       <div ref={scroller} onScroll={measure} className="rail-scroll no-scrollbar flex snap-x snap-mandatory overflow-x-auto pb-5 pt-1 min-[701px]:[--rail-gap:18px]">
         <div aria-hidden className="rail-gutter" />
         {items.map((m) => (
-          <RailCard key={m.tmdbId} movie={m} selected={selectedServices} />
+          <RailCard key={m.tmdbId} movie={m} selected={selectedServices} scope={scope} />
         ))}
         <div aria-hidden className="rail-gutter" />
       </div>

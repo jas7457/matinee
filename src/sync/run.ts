@@ -15,6 +15,7 @@ import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import { runLinksSync } from "./links";
+import { runTheatersSync } from "./theaters";
 import { runWatchlistSync } from "./watchlist";
 import {
   extractAvailability,
@@ -53,6 +54,10 @@ export interface SyncSummary {
   mdblistCallsToday: number;
   listed: number;
   available: number;
+  /** Movies the theaters step looked at this cycle, and how many candidates are still waiting. */
+  theatersRemaining: number;
+  /** Movies in US theaters right now. */
+  inTheaters: number;
   /** Saved movies re-checked this run, and "now streaming" notifications created. */
   watchlistChecked: number;
   watchlistNotified: number;
@@ -266,31 +271,36 @@ async function mdblistUsage(db: SyncDb) {
 }
 
 /** Movies worth rating (everything in the junk filter except vote counts) that are missing or due. */
-async function dueForRatings(db: SyncDb, limit: number) {
+async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: boolean } = {}) {
   const now = new Date();
   const cutoff = CFG.releaseCutoff;
+  const home = and(
+    eq(movies.isAvailable, true),
+    or(
+      sql`${movies.usTheatricalDate} >= ${cutoff}`,
+      sql`${movies.usDigitalDate} >= ${cutoff}`,
+      sql`${movies.usPhysicalDate} >= ${cutoff}`,
+    ),
+  );
   return db
-    .select({ id: movies.tmdbId, home: movies.homeReleaseDate })
+    .select({ id: movies.tmdbId, home: movies.homeReleaseDate, inTheaters: movies.inTheaters })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(
       and(
-        eq(movies.isAvailable, true),
         eq(movies.adult, false),
-        or(
-          sql`${movies.usTheatricalDate} >= ${cutoff}`,
-          sql`${movies.usDigitalDate} >= ${cutoff}`,
-          sql`${movies.usPhysicalDate} >= ${cutoff}`,
-        ),
+        // Movies at home that are new enough, and movies in theaters (also when not streaming).
+        opts.theatersOnly ? eq(movies.inTheaters, true) : or(home, eq(movies.inTheaters, true)),
         or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
       ),
     )
-    .orderBy(sql`${movies.homeReleaseDate} desc nulls last`, desc(movies.tmdbId))
+    // In-theater movies first (their scores move fastest), then newest at home.
+    .orderBy(desc(movies.inTheaters), sql`${movies.homeReleaseDate} desc nulls last`, desc(movies.tmdbId))
     .limit(limit);
 }
 
 /** Fetch ratings in batches until the budget/daily cap runs out. Returns movies rated and calls used. */
-async function runRatings(db: SyncDb, deadline: number): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
+export async function runRatings(db: SyncDb, deadline: number, opts: { theatersOnly?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
   let usage = await mdblistUsage(db);
   let fetched = 0;
   let calls = 0;
@@ -299,7 +309,7 @@ async function runRatings(db: SyncDb, deadline: number): Promise<{ fetched: numb
     if (usage.count >= CFG.mdblistDailyCap || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
       return { fetched, calls, moreDue: false }; // out of budget today; leftovers wait for the next cycle
     }
-    const batch = await dueForRatings(db, batchSize);
+    const batch = await dueForRatings(db, batchSize, opts);
     if (!batch.length) return { fetched, calls, moreDue: false };
     let items;
     const reqBefore = mdbState.requests;
@@ -329,7 +339,7 @@ async function runRatings(db: SyncDb, deadline: number): Promise<{ fetched: numb
     const now = new Date();
     for (const b of batch) {
       const r = parsed.get(b.id); // not found → empty ratings row so we don't re-ask until the next refresh
-      const row = { ...(r ?? parseRatings([])), fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now) };
+      const row = { ...(r ?? parseRatings([])), fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now, CFG, b.inTheaters) };
       await db.insert(ratings).values({ movieId: b.id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
       const dd = digital.get(b.id);
       if (dd) await db.update(movies).set({ mdblistDigitalDate: dd }).where(eq(movies.tmdbId, b.id));
@@ -438,6 +448,16 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
   if (c.phase === "discover") await runDiscover(db, c, deadline);
   if (c.phase === "details") await runDetails(db, c, detailsDeadline);
 
+  // Movies in US theaters (own candidate lists; resumable). Runs before the watchlist step so a theater movie that just went
+  // to digital is seen as available in time for "now streaming" notifications. A failure never breaks the sync.
+  let theatersRemaining = 0;
+  try {
+    const th = await runTheatersSync(db, syncMovie, { deadline: t0 + budget * CFG.theatersBudgetShare });
+    theatersRemaining = th.remaining;
+  } catch (err) {
+    console.error("theaters step failed:", err instanceof Error ? err.message : err);
+  }
+
   // Saved movies that aren't streaming yet: re-check them and notify the people waiting. Never lets a failure here break the sync.
   let watchlistChecked = 0;
   let watchlistNotified = 0;
@@ -464,7 +484,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
       console.error("links step failed:", err instanceof Error ? err.message : err);
     }
   }
-  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue;
+  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue && theatersRemaining === 0;
   if (finished) {
     c.phase = "done";
     await setState(db, "sync", c);
@@ -477,6 +497,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     .select({
       listed: sql<number>`count(*) filter (where ${movies.isListed})`.mapWith(Number),
       available: sql<number>`count(*) filter (where ${movies.isAvailable})`.mapWith(Number),
+      inTheaters: sql<number>`count(*) filter (where ${movies.inTheaters})`.mapWith(Number),
     })
     .from(movies);
   const usage = await mdblistUsage(db);
@@ -493,6 +514,8 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     mdblistCallsToday: usage.count,
     listed: counts.listed,
     available: counts.available,
+    theatersRemaining,
+    inTheaters: counts.inTheaters,
     watchlistChecked,
     watchlistNotified,
     elapsedMs: Date.now() - t0,

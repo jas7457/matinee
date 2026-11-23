@@ -27,6 +27,8 @@ export const SYNC_CONFIG = {
   /** Share of the budget details may use before ratings get their turn. */
   detailsBudgetShare: 0.65,
   detailsConcurrency: 8,
+  /** The theaters step may use the run up to this share of the budget (it runs after details, before ratings). */
+  theatersBudgetShare: 0.85,
   /** Don't start a new discovery cycle sooner than this after the last one began. */
   minCycleGapMs: 6 * 3_600_000,
   /** An unfinished cycle older than this is abandoned and discovery restarts. */
@@ -57,6 +59,31 @@ export const SYNC_CONFIG = {
     /** Re-ask about a movie where TMDB lists a service we have no link for, at most this often (days). */
     gapRetryDays: 14,
     concurrency: 4,
+  },
+
+  /**
+   * "In theaters" (src/sync/theaters.ts). A movie counts when TMDB lists it for the US this run (now playing, or a US
+   * theatrical/limited release in the discover window) and passes the checks below.
+   */
+  theaters: {
+    /** Now-playing movies: US theatrical date at most this many days ago. */
+    windowDays: 75,
+    /** Movies found only by discover (not in now playing): must have opened within this many days (they may have left already). */
+    discoverOnlyDays: 30,
+    /** Discover looks back this far. */
+    discoverWindowDays: 60,
+    /** Max pages read per list (20 movies each). Discover is sorted by popularity, so the tail is the junk. */
+    maxPages: 15,
+    /** Light junk filter: enough TMDB votes OR enough popularity. */
+    minTmdbVotes: 10,
+    minPopularity: 10,
+    minRuntime: 60,
+    /** Collect candidates again at most this often (ms). */
+    recheckGapMs: 12 * 3_600_000,
+    /** Skip re-fetching a movie's details when the main sync fetched them this recently (ms). */
+    freshDetailsMs: 12 * 3_600_000,
+    /** Ratings refresh while in theaters (RT scores move fast in release weeks). */
+    ratingsEveryDays: 2,
   },
 
   /** Discover passes: release types × monetization groups. */

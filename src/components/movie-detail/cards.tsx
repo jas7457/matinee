@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { fmtCount, fmtDate, releaseCells, releaseTimeline, todayUS } from "@/lib/format";
 import type { MovieDetail, WhereGroup } from "@/lib/movies-query";
+import { theatersLine } from "@/lib/movie-status";
 import { mergeOffers } from "@/lib/offers";
 import { External } from "../icons";
 import { ServiceLogo } from "../service-logo";
@@ -28,12 +29,14 @@ const CREDIT = (
  * One row per service (rent and buy folded together), the whole row a link: straight to the service when we have its page,
  * else TMDB's watch page. Services picked in "My services" come first with a "Your service" label.
  */
-export function WhereToWatch({ where, homeDate, mine = [], first = true, credit = false }: { where: WhereGroup[]; homeDate: string | null; mine?: string[]; first?: boolean; credit?: boolean }) {
+export function WhereToWatch({ where, homeDate, mine = [], first = true, credit = false, theaters = null }: { where: WhereGroup[]; homeDate: string | null; mine?: string[]; first?: boolean; credit?: boolean; theaters?: { inTheaters: boolean; usTheatricalDate: string | null } | null }) {
   const offers = mergeOffers(where, mine);
+  const inTheaters = theaters ? theatersLine(theaters) : null;
   return (
     <Section title="Where to watch" first={first}>
+      {inTheaters && <p className={`text-sm font-medium text-accent ${offers.length ? "mb-3" : ""}`}>{inTheaters}</p>}
       {offers.length === 0 ? (
-        <p className="text-sm text-fg-3">{homeDate && homeDate > todayUS() ? `Coming to home on ${fmtDate(homeDate)}.` : "Not available on any US service right now."}</p>
+        <p className={`text-sm text-fg-3 ${inTheaters ? "mt-1" : ""}`}>{inTheaters ? "Not at home yet." : homeDate && homeDate > todayUS() ? `Coming to home on ${fmtDate(homeDate)}.` : "Not available on any US service right now."}</p>
       ) : (
         <ul className="-mx-2.5 -my-1">
           {offers.map((s) => (

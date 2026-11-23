@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadMoreMovies } from "@/app/actions";
 import { loadsOnScroll } from "@/lib/paging";
+import type { Scope } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
 import { Film } from "./icons";
 import { useFilters } from "./filters-provider";
@@ -19,12 +20,14 @@ export function MovieList({
   params,
   heading,
   count,
+  scope = "home",
 }: {
   initialItems: MovieItem[];
   initialHasMore: boolean;
   params: Record<string, string>;
   heading: string;
   count: number;
+  scope?: Scope;
 }) {
   const { reset, otherLanguages, languages, set } = useFilters();
   const [items, setItems] = useState(initialItems);
@@ -45,7 +48,7 @@ export function MovieList({
     setLoading(true);
     setFailed(false);
     try {
-      const page = await loadMoreMovies(params, offset.current);
+      const page = await loadMoreMovies(params, offset.current, scope);
       offset.current += page.items.length;
       setItems((prev) => {
         const seen = new Set(prev.map((m) => m.tmdbId));
@@ -59,7 +62,7 @@ export function MovieList({
       busy.current = false;
       setLoading(false);
     }
-  }, [params]);
+  }, [params, scope]);
 
   useEffect(() => {
     const el = sentinel.current;
@@ -80,7 +83,9 @@ export function MovieList({
         <p className="mb-[22px] leading-normal">
           {allLangs
             ? `${otherLanguages} ${otherLanguages === 1 ? "movie matches" : "movies match"} if you include other original languages.`
-            : "No movie passes every filter at once. Try fewer services, a lower score, or lower review-count minimums."}
+            : scope === "theaters"
+              ? "No movie in theaters passes every filter at once. Try a lower score or lower review-count minimums."
+              : "No movie passes every filter at once. Try fewer services, a lower score, or lower review-count minimums."}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           {allLangs && (
@@ -108,7 +113,7 @@ export function MovieList({
       </div>
       <div className={GRID}>
         {items.map((m, i) => (
-          <MovieCard key={m.tmdbId} movie={m} sort={params.sort} selectedServices={selected} priority={i < 6} />
+          <MovieCard key={m.tmdbId} movie={m} sort={params.sort} selectedServices={selected} priority={i < 6} scope={scope} />
         ))}
         {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
       </div>

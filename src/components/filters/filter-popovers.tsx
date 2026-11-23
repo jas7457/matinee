@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SORTS, WATCH_TYPES } from "@/lib/movie-filters";
+import { sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { langName } from "@/lib/format";
 import { Check, CheckMark, Search } from "../icons";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
@@ -180,12 +180,12 @@ export function HowPop() {
 }
 
 export function SortPop({ onPick }: { onPick: () => void }) {
-  const { params, set } = useFilters();
+  const { params, set, scope } = useFilters();
   const current = params.sort ?? "newest";
   return (
     <PopBody className="!p-2">
       <div role="radiogroup" className="grid gap-0.5">
-        {SORTS.map((s) => (
+        {sortsFor(scope).map((s) => (
           <button
             key={s.key}
             type="button"

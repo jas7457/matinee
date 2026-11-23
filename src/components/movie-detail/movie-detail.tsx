@@ -159,7 +159,7 @@ export function MovieDetailView({ movie, extras, similar: similarRaw, mine = [] 
 
         {/* Below 1180px the sidebar column is gone: "where to watch" comes right after the buttons, before the overview. */}
         <div className="st-where min-[1180px]:hidden">
-          <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} mine={mine} credit />
+          <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} mine={mine} credit theaters={movie} />
         </div>
 
         <div className="st-main space-y-10">
@@ -215,7 +215,7 @@ export function MovieDetailView({ movie, extras, similar: similarRaw, mine = [] 
         <aside className="st-side">
           <div className="[@media(min-width:1180px)_and_(min-height:900px)]:sticky [@media(min-width:1180px)_and_(min-height:900px)]:top-6">
             <div className="max-[1179px]:hidden">
-              <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} mine={mine} />
+              <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} mine={mine} theaters={movie} />
             </div>
             <SideRest movie={movie} homepage={extras?.homepage ?? null} />
           </div>

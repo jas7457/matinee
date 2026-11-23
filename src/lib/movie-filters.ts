@@ -8,7 +8,21 @@ export const SORTS = [
   { key: "imdb", label: "IMDb rating" },
   { key: "title", label: "Title A–Z" },
 ] as const;
-export type SortKey = (typeof SORTS)[number]["key"];
+
+/** The Theaters page: `newest` there means newest US theatrical date. Same keys where they mean the same thing. */
+export const THEATER_SORTS = [
+  { key: "newest", label: "Newest in theaters" },
+  { key: "tomatometer", label: "Tomatometer" },
+  { key: "popcornmeter", label: "Popcornmeter" },
+  { key: "imdb", label: "IMDb rating" },
+  { key: "title", label: "Title A–Z" },
+  { key: "popular", label: "Most popular" },
+] as const;
+export type SortKey = (typeof SORTS)[number]["key"] | (typeof THEATER_SORTS)[number]["key"];
+
+/** Which page's list: "home" (At Home) or "theaters" (In Theaters). */
+export type Scope = "home" | "theaters";
+export const sortsFor = (scope: Scope): readonly { key: SortKey; label: string }[] => (scope === "theaters" ? THEATER_SORTS : SORTS);
 
 export const WATCH_TYPES = [
   { key: "subscription", label: "Subscription" },
@@ -72,7 +86,7 @@ function num(v: string | string[] | undefined, min: number, max: number): number
 }
 
 /** Defensive parse: unknown or malformed values fall back to defaults. */
-export function parseFilters(raw: RawParams): MovieFilters {
+export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilters {
   const sort = first(raw.sort);
   const typeKeys = WATCH_TYPES.map((t) => t.key as string);
   return {
@@ -89,7 +103,7 @@ export function parseFilters(raw: RawParams): MovieFilters {
     minCritics: num(raw.critics, 0, 100000) ?? DEFAULT_THRESHOLDS.minCritics,
     minAudience: num(raw.audience, 0, 10000000) ?? DEFAULT_THRESHOLDS.minAudience,
     minVotes: num(raw.votes, 0, 10000000) ?? DEFAULT_THRESHOLDS.minVotes,
-    sort: SORTS.some((s) => s.key === sort) ? (sort as SortKey) : "newest",
+    sort: sortsFor(scope).some((s) => s.key === sort) ? (sort as SortKey) : "newest",
   };
 }
 
