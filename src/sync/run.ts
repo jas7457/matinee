@@ -84,6 +84,20 @@ export async function refreshMeta(db: SyncDb) {
       .onConflictDoUpdate({ target: genres.id, set: { name: sql`excluded.name` } });
   }
   await upsertProviders(db, providerList);
+  // Re-map providers first seen via movie details too (not in TMDB's global list), so SERVICES edits apply to all.
+  const known = new Set(providerList.map((p) => p.provider_id));
+  const others = await db.select().from(providers);
+  for (const p of others) {
+    if (known.has(p.id)) continue;
+    const s = mapProvider({ provider_id: p.id, provider_name: p.name });
+    if (s.key !== p.serviceKey) {
+      await db
+        .insert(services)
+        .values({ key: s.key, name: s.name, logoPath: p.logoPath, sortOrder: s.sortOrder, isFeatured: s.isFeatured })
+        .onConflictDoNothing();
+      await db.update(providers).set({ serviceKey: s.key }).where(eq(providers.id, p.id));
+    }
+  }
   // Drop services no provider maps to any more (after editing SERVICES in src/lib/services.ts).
   await db.execute(sql`delete from services s where not exists (select 1 from providers p where p.service_key = s.key)`);
 }

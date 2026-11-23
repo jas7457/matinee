@@ -99,7 +99,7 @@ for (const s of SERVICES) {
 }
 
 /** "Apple TV Amazon Channel" etc. is the Apple TV *subscription* sold inside another platform, not the store. */
-const APPLE_TV_CHANNEL = /^apple tv( plus| \+)? (amazon|roku premium) channel$/i;
+const APPLE_TV_CHANNEL = /^apple tv( plus|\+| \+)? (amazon|roku premium) channel$/i;
 
 export function mapProvider(provider: { provider_id: number; provider_name: string }): MappedService {
   if (APPLE_TV_CHANNEL.test(provider.provider_name.trim())) {

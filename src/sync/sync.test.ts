@@ -45,6 +45,8 @@ describe("home release date", () => {
     expect(homeReleaseDate({ ...base, usTheatricalDate: "2026-11-01", firstSeenAvailable: "2026-11-25" })).toBe("2026-11-25");
     // seen at home before the digital date → capped at first seen
     expect(homeReleaseDate({ ...base, usDigitalDate: "2026-12-01", firstSeenAvailable: "2026-11-23" })).toBe("2026-11-23");
+    // streamed before a later theatrical date → the day we saw it wins
+    expect(homeReleaseDate({ ...base, usTheatricalDate: "2026-12-05", usDigitalDate: "2026-11-24", firstSeenAvailable: "2026-11-24" })).toBe("2026-11-24");
     // never before theatrical
     expect(homeReleaseDate({ ...base, mdblistDigitalDate: "2025-10-01" })).toBe("2026-02-06");
     expect(homeReleaseDate({ ...base, usTheatricalDate: null })).toBeNull();
@@ -75,6 +77,7 @@ describe("availability + service mapping", () => {
     expect(mapProvider({ provider_id: 2303, provider_name: "Paramount Plus Premium" }).key).toBe("paramount-plus");
     expect(mapProvider({ provider_id: 2616, provider_name: "Paramount Plus Essential" }).key).toBe("paramount-plus");
     expect(mapProvider({ provider_id: 2243, provider_name: "Apple TV Amazon Channel" }).key).toBe("apple-tv");
+    expect(mapProvider({ provider_id: 2244, provider_name: "Apple TV+ Amazon Channel" }).key).toBe("apple-tv");
     expect(mapProvider({ provider_id: 528, provider_name: "AMC+ Amazon Channel" }).name).toBe("AMC+");
   });
   it("auto-creates services for unmapped providers", () => {
@@ -90,6 +93,7 @@ describe("pre-orders", () => {
   it("buy-only right after theatrical release is a pre-order", () => expect(looksLikePreorder(d, "2026-11-23")).toBe(true));
   it("rent available = real home release", () => expect(looksLikePreorder({ ...d, types: ["rent", "buy"] }, "2026-11-23")).toBe(false));
   it("has a digital date = real", () => expect(looksLikePreorder({ ...d, usDigitalDate: "2026-11-22" }, "2026-11-23")).toBe(false));
+  it("buy-only before opening day is a pre-order", () => expect(looksLikePreorder(d, "2026-11-10")).toBe(true));
   it("old enough = real", () => expect(looksLikePreorder(d, "2026-12-30")).toBe(false));
 });
 

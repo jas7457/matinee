@@ -38,7 +38,7 @@ export interface HomeDateInput {
  * 1. earliest of the known home dates: digital (TMDB, else MDBList), physical,
  *    and the day we first saw it on a service (only if that was after tracking started);
  * 2. otherwise its US theatrical date (best guess for movies already at home when tracking began);
- * capped at firstSeenAvailable (we saw it at home then, so it can't be later) and never before the theatrical date.
+ * never before the theatrical date, and finally capped at firstSeenAvailable (we saw it at home then).
  */
 export function homeReleaseDate(d: HomeDateInput): string | null {
   const trustedFirstSeen =
@@ -47,8 +47,9 @@ export function homeReleaseDate(d: HomeDateInput): string | null {
     minDate([d.usDigitalDate ?? d.mdblistDigitalDate ?? null, d.usPhysicalDate, trustedFirstSeen]) ??
     d.usTheatricalDate ??
     d.firstSeenAvailable;
-  if (home && d.firstSeenAvailable && d.firstSeenAvailable < home) home = d.firstSeenAvailable;
   if (home && d.usTheatricalDate && home < d.usTheatricalDate) home = d.usTheatricalDate;
+  // Last: we saw it at home on firstSeenAvailable, so it can't be later than that.
+  if (home && d.firstSeenAvailable && d.firstSeenAvailable < home) home = d.firstSeenAvailable;
   return home;
 }
 
@@ -64,7 +65,8 @@ export function looksLikePreorder(
   if (d.usDigitalDate || !d.usTheatricalDate || d.types.length === 0) return false;
   if (!d.types.every((t) => t === "buy")) return false;
   const days = (Date.parse(today + "T00:00:00Z") - Date.parse(d.usTheatricalDate + "T00:00:00Z")) / 86_400_000;
-  return days >= 0 && days < cfg.preorderWindowDays;
+  // Negative = offered before opening day: also a pre-order.
+  return days < cfg.preorderWindowDays;
 }
 
 export function sortTitle(title: string): string {
