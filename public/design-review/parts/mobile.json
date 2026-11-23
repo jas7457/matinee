@@ -1,0 +1,82 @@
+{
+ "id": "mobile",
+ "order": 6,
+ "title": "Phone layout",
+ "problem": "On a phone the movie page stacks everything in one column and the sidebar goes last, so \"Where to watch\", the most useful part, lands about three screens down, after the overview, the fact boxes and twelve cast boxes. On the home page the filter bar is two-line boxes about 132px wide each, so only Genre and Language fit; Min scores is cut off and Sort and How you watch are hidden off-screen.",
+ "where": "Phone (390px): movie page and home filter bar",
+ "options": [
+  {
+   "id": "current",
+   "title": "Current",
+   "description": "Where to watch is at the very bottom of the movie page (shown full length). The home filter bar shows Genre, Language and half of Min scores.",
+   "mobile": "shots/mobile--current--mobile.jpg",
+   "extra": [
+    {
+     "label": "Movie page, first screen",
+     "src": "shots/mobile--current--first-screen.jpg"
+    },
+    {
+     "label": "Steps, first 1600px",
+     "src": "shots/mobile--current--steps.jpg"
+    },
+    {
+     "label": "Home filter bar",
+     "src": "shots/mobile--current--filters.jpg"
+    },
+    {
+     "label": "Home filter bar, filters on",
+     "src": "shots/mobile--current--active.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "watch-first",
+   "title": "Watch first",
+   "description": "On phones and tablets Where to watch moves directly under the buttons (rent and buy merged into one list so it stays short). Release, Ratings and Links stay at the end. The cast becomes a swipeable row of round photos instead of twelve boxes. Desktop is unchanged.",
+   "mobile": "shots/mobile--watch-first--mobile.jpg",
+   "extra": [
+    {
+     "label": "Steps (Netflix), first 1600px",
+     "src": "shots/mobile--watch-first--steps.jpg"
+    }
+   ],
+   "recommended": true
+  },
+  {
+   "id": "sticky-watch-bar",
+   "title": "Sticky watch bar",
+   "description": "A frosted bar stays pinned to the bottom of the phone screen with the best service's logo and a big \"Rent on Amazon Video\" / \"Watch on Netflix\" button, plus \"All options\" that opens a bottom sheet listing every service. The page itself is unchanged, so the answer is one tap away at any scroll position. (Shot scrolled partway down.)",
+   "mobile": "shots/mobile--sticky-watch-bar--mobile.jpg",
+   "extra": [
+    {
+     "label": "First screen",
+     "src": "shots/mobile--sticky-watch-bar--first-screen.jpg"
+    },
+    {
+     "label": "All options sheet",
+     "src": "shots/mobile--sticky-watch-bar--sheet.jpg"
+    },
+    {
+     "label": "Steps (one service, no \"All options\")",
+     "src": "shots/mobile--sticky-watch-bar--steps.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "compact-filters",
+   "title": "Compact filter pills",
+   "description": "The home filter bar becomes a row of single-line pills: Genre, English, Scores, Watch, with Sort (\"Newest\") pinned on the right. A pill shows its category until you use it, then it turns white and shows your choice (\"Comedy +1\"). The row swipes sideways, with a fade at the edge. Desktop unchanged.",
+   "mobile": "shots/mobile--compact-filters--mobile.jpg",
+   "extra": [
+    {
+     "label": "Filters on",
+     "src": "shots/mobile--compact-filters--active.jpg"
+    }
+   ],
+   "recommended": false
+  }
+ ],
+ "tip": "“Watch first” (movie page) and “Compact filters” (home) don't conflict; you can pick one and ask for both in the note."
+}

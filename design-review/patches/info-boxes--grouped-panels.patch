@@ -1,0 +1,121 @@
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..865f24e 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -2,7 +2,7 @@ import { fmtRuntime, fmtUsd, langName } from "@/lib/format";
+ import { buildMovieTheme } from "@/lib/movie-theme";
+ import type { MovieDetail, MovieItem } from "@/lib/movies-query";
+ import type { MovieExtras } from "@/lib/tmdb-extras";
+-import { Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
++import { External, Play, User } from "../icons";
+ import { MovieCard } from "../movie-card";
+ import { TrailerButton } from "../trailer-modal";
+ import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
+@@ -20,17 +20,21 @@ function SectionTitle({ children, note }: { children: React.ReactNode; note?: st
+   );
+ }
+ 
+-function Fact({ icon, label, children, sub }: { icon: React.ReactNode; label: string; children: React.ReactNode; sub?: string }) {
++/** iOS "inset grouped": one translucent panel (it takes whatever color is behind it), rows split by hairlines inset 16px. */
++const PANEL = "overflow-hidden rounded-2xl bg-[color-mix(in_srgb,var(--fg)_5%,transparent)]";
++/** One row: hairline on top except in the first row of each column (2 columns from 701px up, 1 below). */
++const ROW = "min-w-0 px-4 [&:not(:first-child)>*]:border-t [&:not(:first-child)>*]:border-[color-mix(in_srgb,var(--fg)_9%,transparent)] min-[701px]:[&:nth-child(2)>*]:border-t-0";
++
++function Fact({ label, children, sub }: { label: string; children: React.ReactNode; sub?: string }) {
+   return (
+-    <div className="min-w-0 rounded-2xl border border-line bg-s1 px-[18px] pb-4 pt-[15px] shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+-      <dt className="flex items-center gap-1.5 text-[12.5px] text-fg-3 [&_svg]:size-3.5">
+-        <span className="text-accent">{icon}</span>
+-        {label}
+-      </dt>
+-      <dd className="mt-1.5 text-[15.5px] font-medium leading-snug">
+-        {children}
+-        {sub && <small className="mt-0.5 block text-[12.5px] font-normal text-fg-3">{sub}</small>}
+-      </dd>
++    <div className={ROW}>
++      <div className="flex items-baseline justify-between gap-5 py-3.5">
++        <dt className="shrink-0 text-[13px] text-fg-3">{label}</dt>
++        <dd className="min-w-0 text-right text-[15px] font-medium leading-snug">
++          {children}
++          {sub && <small className="mt-0.5 block text-[13px] font-normal text-fg-3">{sub}</small>}
++        </dd>
++      </div>
+     </div>
+   );
+ }
+@@ -42,12 +46,12 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+   const metaBits = [year, runtime, lang ? langName(lang) : null].filter(Boolean);
+ 
+   const facts = [
+-    extras?.directors.length ? { key: "dir", icon: <User />, label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
+-    extras?.writers.length ? { key: "wri", icon: <Pen />, label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
+-    extras?.studios.length ? { key: "stu", icon: <Building />, label: "Studio", value: extras.studios.join(", ") } : null,
+-    lang ? { key: "lang", icon: <Globe />, label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
+-    extras?.budget ? { key: "bud", icon: <Wallet />, label: "Budget", value: fmtUsd(extras.budget) } : null,
+-    extras?.revenue ? { key: "rev", icon: <Ticket />, label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
++    extras?.directors.length ? { key: "dir", label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
++    extras?.writers.length ? { key: "wri", label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
++    extras?.studios.length ? { key: "stu", label: "Studio", value: extras.studios.join(", ") } : null,
++    lang ? { key: "lang", label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
++    extras?.budget ? { key: "bud", label: "Budget", value: fmtUsd(extras.budget) } : null,
++    extras?.revenue ? { key: "rev", label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
+   ].filter((f): f is NonNullable<typeof f> => !!f);
+ 
+   const theme = buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
+@@ -123,7 +127,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+           {movie.genres.length > 0 && (
+             <ul className="mt-3.5 flex flex-wrap gap-2">
+               {movie.genres.map((g) => (
+-                <li key={g} className="rounded-[9px] border border-line-2 bg-bg/70 px-3 py-1.5 text-[13.5px] font-medium">
++                <li key={g} className="inline-flex h-7 items-center rounded-full bg-white/10 px-3.5 text-[13px] font-medium backdrop-blur-[12px]">
+                   {g}
+                 </li>
+               ))}
+@@ -169,9 +173,9 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+ 
+           {facts.length > 0 && (
+             <section aria-label="Facts">
+-              <dl className="grid grid-cols-2 gap-2.5 min-[701px]:grid-cols-3">
++              <dl className={`grid min-[701px]:grid-cols-2 min-[701px]:gap-x-4 ${PANEL}`}>
+                 {facts.map((f) => (
+-                  <Fact key={f.key} icon={f.icon} label={f.label} sub={f.sub}>
++                  <Fact key={f.key} label={f.label} sub={f.sub}>
+                     {f.value}
+                   </Fact>
+                 ))}
+@@ -182,20 +186,22 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+           {extras && extras.cast.length > 0 && (
+             <section>
+               <SectionTitle note={`${extras.cast.length} billed`}>Cast</SectionTitle>
+-              <ul className="grid gap-2.5 min-[701px]:grid-cols-2">
++              <ul className={`grid min-[701px]:grid-cols-2 min-[701px]:gap-x-4 ${PANEL}`}>
+                 {extras.cast.map((c) => (
+-                  <li key={c.id} className="flex items-center gap-3.5 rounded-2xl border border-line bg-s1 p-[9px] transition-[background-color,border-color,transform] duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-line-2 hover:bg-s2">
+-                    <div className="grid h-[78px] w-[62px] shrink-0 place-items-center overflow-hidden rounded-[10px] bg-s3 text-fg-3 shadow-[0_0_0_1px_rgb(255_255_255/0.08)]">
+-                      {c.profilePath ? (
+-                        // eslint-disable-next-line @next/next/no-img-element
+-                        <img src={`${IMG}/w185${c.profilePath}`} alt={c.name} loading="lazy" className="size-full object-cover [object-position:center_20%]" />
+-                      ) : (
+-                        <User className="size-6" />
+-                      )}
+-                    </div>
+-                    <div className="min-w-0">
+-                      <b className="block text-[15px] font-semibold leading-tight">{c.name}</b>
+-                      {c.character && <span className="mt-[3px] block text-[13px] leading-snug text-fg-3">{c.character}</span>}
++                  <li key={c.id} className={ROW}>
++                    <div className="flex items-center gap-3.5 py-2.5">
++                      <div className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-s3 text-fg-3">
++                        {c.profilePath ? (
++                          // eslint-disable-next-line @next/next/no-img-element
++                          <img src={`${IMG}/w185${c.profilePath}`} alt={c.name} loading="lazy" className="size-full object-cover [object-position:center_20%]" />
++                        ) : (
++                          <User className="size-5" />
++                        )}
++                      </div>
++                      <div className="min-w-0">
++                        <b className="block text-[15px] font-semibold leading-tight">{c.name}</b>
++                        {c.character && <span className="mt-[3px] block text-[13px] leading-snug text-fg-3">{c.character}</span>}
++                      </div>
+                     </div>
+                   </li>
+                 ))}

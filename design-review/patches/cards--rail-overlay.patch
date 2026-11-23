@@ -1,0 +1,128 @@
+diff --git a/src/components/movie-card.tsx b/src/components/movie-card.tsx
+index ac521fc..e7f7bd0 100644
+--- a/src/components/movie-card.tsx
++++ b/src/components/movie-card.tsx
+@@ -31,12 +31,13 @@ export const GRID = "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4
+ const MAX_LOGOS = 5;
+ 
+ /** Logos of the services a movie is on; each opens that service (above the card's stretched link). */
+-export function ServiceLogos({ movie, selected = [], className = "" }: { movie: Pick<MovieItem, "where">; selected?: string[]; className?: string }) {
++export function ServiceLogos({ movie, selected = [], className = "", compact = false }: { movie: Pick<MovieItem, "where">; selected?: string[]; className?: string; compact?: boolean }) {
+   const svcs = uniqueServices(movie);
+   // Services you picked come first.
+   const ordered = [...svcs.filter((s) => selected.includes(s.key)), ...svcs.filter((s) => !selected.includes(s.key))];
+-  const extra = ordered.length - MAX_LOGOS;
+-  const shown = ordered.slice(0, extra > 0 ? MAX_LOGOS - 1 : MAX_LOGOS);
++  // compact: at most 3 logos, then a plain "+N".
++  const extra = compact ? ordered.length - 3 : ordered.length - MAX_LOGOS;
++  const shown = compact ? ordered.slice(0, 3) : ordered.slice(0, extra > 0 ? MAX_LOGOS - 1 : MAX_LOGOS);
+   if (!ordered.length) return null;
+   return (
+     <div className={`z-10 flex items-center gap-1 ${className}`}>
+@@ -50,10 +51,15 @@ export function ServiceLogos({ movie, selected = [], className = "" }: { movie:
+           title={`Watch on ${s.name}`}
+           className={`rounded-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent-hi ${selected.includes(s.key) ? "ring-[1.5px] ring-fg" : ""}`}
+         >
+-          <ServiceLogo name={s.name} logoPath={s.logoPath} />
++          <ServiceLogo name={s.name} logoPath={s.logoPath} className={compact ? "size-5 rounded-[6px]" : undefined} />
+         </a>
+       ))}
+-      {extra > 0 && (
++      {extra > 0 && compact && (
++        <span title={ordered.slice(3).map((s) => s.name).join(", ")} className="ml-0.5 text-xs font-medium text-white/80 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
++          +{extra}
++        </span>
++      )}
++      {extra > 0 && !compact && (
+         <span title={ordered.slice(MAX_LOGOS - 1).map((s) => s.name).join(", ")} className="grid size-[21px] place-items-center rounded-md bg-s3 text-[10px] font-semibold text-fg-2">
+           +{extra + 1}
+         </span>
+diff --git a/src/components/new-rail.tsx b/src/components/new-rail.tsx
+index a3899bd..b180cef 100644
+--- a/src/components/new-rail.tsx
++++ b/src/components/new-rail.tsx
+@@ -4,7 +4,7 @@ import Link from "next/link";
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { fmtDate, fmtRuntime } from "@/lib/format";
+ import type { MovieItem } from "@/lib/movies-query";
+-import { ArrowLeft, ArrowRight, Calendar } from "./icons";
++import { ArrowLeft, ArrowRight } from "./icons";
+ import { ServiceLogos } from "./movie-card";
+ import { PosterScores } from "./scores";
+ import { TrailerPlay } from "./trailer-play";
+@@ -12,48 +12,42 @@ import { TrailerPlay } from "./trailer-play";
+ const IMG = "https://image.tmdb.org/t/p";
+ 
+ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] }) {
+-  const meta = [fmtRuntime(movie.runtime), movie.genres.slice(0, 3).join(", ")].filter(Boolean).join(" · ");
++  const meta = [fmtRuntime(movie.runtime), movie.genres.slice(0, 2).join(", ")].filter(Boolean).join(" · ");
+   return (
+     <article
+-      className="poster-card group/rc @container/card relative flex w-[min(310px,82vw)] shrink-0 snap-start flex-col overflow-hidden rounded-[18px] border bg-s1 transition-[transform,border-color,box-shadow] duration-300 ease-out-soft hover:-translate-y-1 min-[701px]:w-[380px] min-[1181px]:w-[420px] min-[701px]:rounded-[20px]"
+-      style={{
+-        "--tone": movie.posterColor ?? undefined,
+-        borderColor: "color-mix(in srgb, var(--tone) 24%, var(--line-2))",
+-        boxShadow: "0 12px 28px -16px color-mix(in srgb, var(--tone) 55%, transparent), 0 6px 14px -8px rgb(0 0 0 / 0.7)",
+-      } as React.CSSProperties}
++      className="poster-card group/rc @container/card relative flex w-[min(310px,82vw)] shrink-0 snap-start flex-col min-[701px]:w-[380px] min-[1181px]:w-[420px]"
++      style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}
+     >
+-      <div className="relative aspect-video overflow-hidden bg-s2">
++      <div className="relative aspect-video overflow-hidden rounded-2xl bg-s2 transition-transform duration-300 ease-out-soft group-hover/rc:-translate-y-0.5">
+         {movie.backdropPath ? (
+           // eslint-disable-next-line @next/next/no-img-element
+           <img src={`${IMG}/w780${movie.backdropPath}`} alt="" loading="lazy" decoding="async" className="size-full object-cover transition-transform duration-700 ease-out-soft group-hover/rc:scale-[1.04]" />
+         ) : (
+           <div className="size-full" style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--tone) 40%, #000), var(--s1))" }} />
+         )}
+-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-transparent to-40%" />
++        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 via-45% to-transparent to-75%" />
+         <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="rc" size="lg" />
+         <span
+           title={`At home ${fmtDate(movie.homeReleaseDate)}`}
+-          className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-line-2 bg-bg/85 pl-2 pr-2.5 text-[13px] font-semibold"
++          className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center rounded-lg bg-[rgb(10_12_24/0.45)] px-2.5 text-[13px] font-semibold text-white backdrop-blur-[14px] backdrop-saturate-[1.4]"
+         >
+-          <Calendar className="size-3.5 text-[var(--tone,#8f9bb3)]" />
+           {movie.homeLabel}
+         </span>
+-        <ServiceLogos movie={movie} selected={selected} className="absolute right-3 top-3 rounded-[11px] border border-line-2 bg-bg/85 p-1 [&_a>*]:size-6 [&>span]:size-6" />
+-      </div>
+-      <div className="flex flex-1 flex-col gap-1 px-4 pb-4 pt-3.5 min-[701px]:px-[18px]">
+-        <h3 className="truncate font-serif text-[26px] leading-[1.05] tracking-[-0.005em] min-[701px]:text-[30px]" title={movie.title}>
+-          <Link href={`/movie/${movie.tmdbId}`} className="outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">
+-            {movie.title}
+-          </Link>
+-        </h3>
+-        {movie.overview && <p className="mt-0.5 line-clamp-2 text-[13.5px] leading-[1.4] text-fg-2">{movie.overview}</p>}
+-        {meta && <p className="mt-1 truncate text-[13px] text-fg-3">{meta}</p>}
+-        <div className="mt-auto pt-3">
+-          <div className="flex items-center gap-[22px] border-t border-line pt-3 max-[700px]:justify-between max-[700px]:gap-3.5">
+-            <PosterScores movie={movie} />
++        <div className="pointer-events-none absolute inset-x-4 bottom-3.5">
++          <h3 className="truncate text-[22px] font-semibold leading-[1.15] tracking-[-0.01em] text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.45)]" title={movie.title}>
++            <Link href={`/movie/${movie.tmdbId}`} className="pointer-events-auto outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">
++              {movie.title}
++            </Link>
++          </h3>
++          <div className="mt-1 flex items-center justify-between gap-3">
++            {meta && <p className="min-w-0 truncate text-[13px] text-white/75 [text-shadow:0_1px_2px_rgb(0_0_0/0.5)]">{meta}</p>}
++            <ServiceLogos movie={movie} selected={selected} compact className="pointer-events-auto relative ml-auto shrink-0" />
+           </div>
+         </div>
+       </div>
++      <div className="flex items-center gap-[22px] px-1 pt-3 max-[700px]:justify-between max-[700px]:gap-3.5">
++        <PosterScores movie={movie} />
++      </div>
+     </article>
+   );
+ }
+@@ -86,7 +80,7 @@ export function NewRail({ items, since, selectedServices }: { items: MovieItem[]
+           New this week
+         </h2>
+         <span className="hidden pb-[3px] text-sm text-fg-3 min-[701px]:inline">
+-          <b className="font-medium text-accent-2">{items.length}</b> landed at home{since ? ` since ${since}` : ""}
++          <b className="font-medium text-fg-3">{items.length}</b> landed at home{since ? ` since ${since}` : ""}
+         </span>
+         <div className="ml-auto hidden items-center gap-2 min-[701px]:flex">
+           {([-1, 1] as const).map((dir) => (

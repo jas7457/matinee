@@ -1,0 +1,395 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e418efe..c2efe8e 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -54,7 +54,7 @@
+   --color-accent-2: var(--accent-2);
+   --color-on-accent: var(--on-accent);
+   --color-pop: var(--pop);
+-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
++  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), system-ui, sans-serif;
+   --font-serif: var(--font-instrument-serif), "Times New Roman", serif;
+   --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+   --breakpoint-3xl: 90rem; /* 1440px: six posters across */
+@@ -74,6 +74,11 @@ body {
+   background-repeat: no-repeat;
+   color: var(--fg);
+   font-family: var(--font-sans);
++  font-optical-sizing: auto;
++}
++
++/* Tabular figures only where numbers line up (scores, counts), not in prose. */
++.num {
+   font-feature-settings: "tnum" 1;
+ }
+ 
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 6d4dfb0..6c33b35 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -1,9 +1,10 @@
+ import type { Metadata, Viewport } from "next";
+-import { Geist, Instrument_Serif } from "next/font/google";
++import { Inter, Instrument_Serif } from "next/font/google";
+ import { ScoreTips } from "@/components/score-tips";
+ import "./globals.css";
+ 
+-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
++// Fallback for non-Apple devices; on Mac / iPhone / iPad the stack below resolves to the real SF Pro.
++const inter = Inter({ variable: "--font-inter", subsets: ["latin"], axes: ["opsz"] });
+ const instrumentSerif = Instrument_Serif({ variable: "--font-instrument-serif", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
+ 
+ export const metadata: Metadata = {
+@@ -15,8 +16,8 @@ export const viewport: Viewport = { themeColor: "#090d20", colorScheme: "dark" }
+ 
+ export default function RootLayout({ children }: LayoutProps<"/">) {
+   return (
+-    <html lang="en" className={`${geistSans.variable} ${instrumentSerif.variable} antialiased`}>
+-      <body className="flex min-h-screen flex-col text-[15px] leading-[1.45]">
++    <html lang="en" className={`${inter.variable} ${instrumentSerif.variable} antialiased`}>
++      <body className="flex min-h-screen flex-col text-[15px] leading-[1.5]">
+         {children}
+         <ScoreTips />
+       </body>
+diff --git a/src/app/not-found.tsx b/src/app/not-found.tsx
+index 7c54772..d6bd442 100644
+--- a/src/app/not-found.tsx
++++ b/src/app/not-found.tsx
+@@ -7,7 +7,7 @@ export default function NotFound() {
+     <>
+       <SiteHeader />
+       <main className="wrap flex flex-1 flex-col items-center justify-center py-24 text-center">
+-        <h1 className="font-serif text-6xl leading-none">Cut.</h1>
++        <h1 className="text-6xl font-bold leading-none tracking-[-0.03em]">Cut.</h1>
+         <p className="mt-4 max-w-sm text-fg-2">That movie isn’t in our reel. It may never have been listed, or it left every service.</p>
+         <Link href="/" className="mt-7 inline-flex h-[46px] items-center rounded-[13px] bg-accent px-5 font-semibold text-on-accent transition-[filter] hover:brightness-110">
+           Back to what’s on
+diff --git a/src/components/filters/filter-popovers.tsx b/src/components/filters/filter-popovers.tsx
+index ddd10b2..8106b0f 100644
+--- a/src/components/filters/filter-popovers.tsx
++++ b/src/components/filters/filter-popovers.tsx
+@@ -141,7 +141,7 @@ export function ScoresPop() {
+         <div className="mt-4 border-t border-line pt-3.5">
+           <p className="mb-3">
+             <b className="block text-sm font-semibold">Only trust scores with at least</b>
+-            <span className="mt-[3px] block text-[12.5px] leading-snug text-fg-3">Thinner scores are dimmed, and skipped when filtering or sorting.</span>
++            <span className="mt-[3px] block text-[13px] leading-snug text-fg-3">Thinner scores are dimmed, and skipped when filtering or sorting.</span>
+           </p>
+           {TRUST.map((t) => (
+             <div key={t.key} className="mb-3 grid gap-1.5">
+@@ -195,7 +195,7 @@ export function SortPop({ onPick }: { onPick: () => void }) {
+               set("sort", s.key === "newest" ? null : s.key);
+               onPick();
+             }}
+-            className={`flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-left text-[14.5px] transition-colors hover:bg-s3 max-[700px]:py-3.5 ${current === s.key ? "bg-s3 font-semibold" : ""}`}
++            className={`flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-left text-[15px] transition-colors hover:bg-s3 max-[700px]:py-3.5 ${current === s.key ? "bg-s3 font-semibold" : ""}`}
+           >
+             <span className="flex-1">{s.label}</span>
+             {current === s.key && <Check className="size-4 text-accent-hi" />}
+diff --git a/src/components/filters/popover-parts.tsx b/src/components/filters/popover-parts.tsx
+index c7f6ecf..a0a2fd8 100644
+--- a/src/components/filters/popover-parts.tsx
++++ b/src/components/filters/popover-parts.tsx
+@@ -26,7 +26,7 @@ export function PopBody({ children, className = "" }: { children: ReactNode; cla
+ /** Checkbox row (genres, languages, how you watch). */
+ export function CheckRow({ on, onClick, label, count, tag, hint }: { on: boolean; onClick: () => void; label: string; count?: number; tag?: string; hint?: string }) {
+   return (
+-    <button type="button" role="checkbox" aria-checked={on} onClick={onClick} className="flex items-center gap-[11px] rounded-[11px] px-2.5 py-2 text-left text-[14.5px] transition-colors hover:bg-s3">
++    <button type="button" role="checkbox" aria-checked={on} onClick={onClick} className="flex items-center gap-[11px] rounded-[11px] px-2.5 py-2 text-left text-[15px] transition-colors hover:bg-s3">
+       <i
+         className={`grid size-[19px] shrink-0 place-items-center rounded-md border-[1.5px] not-italic shadow-[inset_0_1px_2px_rgb(0_0_0/0.4)] transition-colors ${on ? "border-accent bg-accent text-on-accent" : "border-line-3 text-transparent"}`}
+       >
+@@ -37,7 +37,7 @@ export function CheckRow({ on, onClick, label, count, tag, hint }: { on: boolean
+         {hint && <span className="block text-xs text-fg-3">{hint}</span>}
+       </span>
+       {tag && <em className="shrink-0 rounded-md border border-line-2 px-1.5 py-1 text-[11px] font-medium not-italic leading-none text-fg-3">{tag}</em>}
+-      {count !== undefined && <small className="text-[12.5px] tabular-nums text-fg-3">{count}</small>}
++      {count !== undefined && <small className="text-[13px] tabular-nums text-fg-3">{count}</small>}
+     </button>
+   );
+ }
+diff --git a/src/components/movie-card.tsx b/src/components/movie-card.tsx
+index ac521fc..48f06ab 100644
+--- a/src/components/movie-card.tsx
++++ b/src/components/movie-card.tsx
+@@ -82,7 +82,7 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
+         {/* home release date */}
+         <span
+           title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+-          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-[11.5px] font-semibold leading-none text-fg"
++          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-[12px] font-semibold leading-none text-fg"
+         >
+           <i aria-hidden className="size-1.5 rounded-full bg-[var(--tone,#8f9bb3)]" />
+           {movie.homeLabel}
+diff --git a/src/components/movie-detail/cards.tsx b/src/components/movie-detail/cards.tsx
+index 9ee1344..716ab7e 100644
+--- a/src/components/movie-detail/cards.tsx
++++ b/src/components/movie-detail/cards.tsx
+@@ -7,8 +7,8 @@ import { ServiceLogo } from "../service-logo";
+ export function Card({ title, sub, children, className = "" }: { title: string; sub?: string; children: ReactNode; className?: string }) {
+   return (
+     <section aria-label={title} className={`overflow-hidden rounded-[20px] border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_18px_36px_-22px_rgb(0_0_0/0.9)] ${className}`}>
+-      <h2 className="px-5 pb-1 pt-[18px] font-serif text-[30px] font-normal leading-none text-[var(--heading)]">{title}</h2>
+-      {sub && <p className="px-5 pb-1 pt-1.5 text-[13.5px] text-fg-3">{sub}</p>}
++      <h2 className="px-5 pb-1 pt-[18px] text-[15px] font-semibold leading-none text-[var(--heading)]">{title}</h2>
++      {sub && <p className="px-5 pb-1 pt-1.5 text-[13px] text-fg-3">{sub}</p>}
+       {children}
+     </section>
+   );
+@@ -49,7 +49,7 @@ export function WhereToWatch({ where, homeDate }: { where: WhereGroup[]; homeDat
+                       <ServiceLogo name={s.name} logoPath={s.logoPath} w="w154" className="size-[42px] rounded-[11px] shadow-[0_4px_10px_rgb(0_0_0/0.4)]" />
+                       <span className="min-w-0 flex-1">
+                         <b className="block truncate text-[15px] font-semibold">{s.name}</b>
+-                        <small className="mt-0.5 block text-[12.5px] text-fg-3">{s.direct ? GROUPS[g.type].sub : `${GROUPS[g.type].sub} · via TMDB`}</small>
++                        <small className="mt-0.5 block text-[13px] text-fg-3">{s.direct ? GROUPS[g.type].sub : `${GROUPS[g.type].sub} · via TMDB`}</small>
+                       </span>
+                       <External className="size-3.5 text-fg-3 transition-colors group-hover/w:text-accent-hi" />
+                     </a>
+@@ -60,7 +60,7 @@ export function WhereToWatch({ where, homeDate }: { where: WhereGroup[]; homeDat
+           ))}
+         </div>
+       )}
+-      <p className="border-t border-line bg-black/20 px-5 py-3 text-[12.5px] text-fg-3">
++      <p className="border-t border-line bg-black/20 px-5 py-3 text-[13px] text-fg-3">
+         Streaming data provided by{" "}
+         <a href="https://www.justwatch.com" target="_blank" rel="noopener noreferrer" className="text-fg-2 underline decoration-line-3 underline-offset-[3px] hover:text-fg">
+           JustWatch
+@@ -85,16 +85,16 @@ export function ReleaseTimeline({ theatrical, home }: { theatrical: string | nul
+             <div className="relative mx-2 mt-7 h-0.5 rounded-full bg-gradient-to-r from-line-3 to-accent">
+               <i className="absolute -left-1.5 -top-[5px] size-3 rounded-full border-2 border-s1 bg-fg" />
+               <i className="absolute -right-1.5 -top-[5px] size-3 rounded-full border-2 border-s1 bg-accent" />
+-              <span className="absolute left-1/2 top-[-11px] -translate-x-1/2 bg-s1 px-2 text-[12.5px] font-semibold text-fg-2">{t.days} days</span>
++              <span className="absolute left-1/2 top-[-11px] -translate-x-1/2 bg-s1 px-2 text-[13px] font-semibold text-fg-2">{t.days} days</span>
+             </div>
+             <div className="mt-3.5 flex justify-between gap-3">
+               <div className="leading-snug">
+                 <b className="block text-[15px] font-semibold">{fmtDate(t.theatrical)}</b>
+-                <small className="text-[12.5px] text-fg-3">In theaters</small>
++                <small className="text-[13px] text-fg-3">In theaters</small>
+               </div>
+               <div className="text-right leading-snug">
+                 <b className="block text-[15px] font-semibold">{fmtDate(t.home)}</b>
+-                <small className="text-[12.5px] text-fg-3">At home</small>
++                <small className="text-[13px] text-fg-3">At home</small>
+               </div>
+             </div>
+             <p className="mt-4 text-[13px] leading-snug text-fg-3">
+@@ -106,18 +106,18 @@ export function ReleaseTimeline({ theatrical, home }: { theatrical: string | nul
+             <div className="flex items-start justify-between gap-3">
+               <div className="leading-snug">
+                 <b className="block text-[15px] font-semibold">{fmtDate(t.home)}</b>
+-                <small className="text-[12.5px] text-fg-3">At home</small>
++                <small className="text-[13px] text-fg-3">At home</small>
+               </div>
+               <div className="text-right leading-snug">
+                 {t.kind === "same-day" ? (
+                   <>
+                     <b className="block text-[15px] font-semibold">{fmtDate(t.theatrical)}</b>
+-                    <small className="text-[12.5px] text-fg-3">In theaters</small>
++                    <small className="text-[13px] text-fg-3">In theaters</small>
+                   </>
+                 ) : (
+                   <>
+                     <b className="block text-[15px] font-semibold">Never in theaters</b>
+-                    <small className="text-[12.5px] text-fg-3">Straight to streaming</small>
++                    <small className="text-[13px] text-fg-3">Straight to streaming</small>
+                   </>
+                 )}
+               </div>
+@@ -136,14 +136,14 @@ function RatingRow({ mark, name, sub, value }: { mark: ReactNode; name: string;
+       {mark}
+       <div className="min-w-0">
+         <b className="block text-[15px] font-semibold">{name}</b>
+-        <small className="mt-px block text-[12.5px] text-fg-3">{sub}</small>
++        <small className="mt-px block text-[13px] text-fg-3">{sub}</small>
+       </div>
+-      <span className="ml-auto font-serif text-[28px] leading-none">{value}</span>
++      <span className="num ml-auto whitespace-nowrap text-[20px] font-semibold leading-none tracking-[-0.02em]">{value}</span>
+     </div>
+   );
+ }
+ 
+-const dim = "font-sans text-[13px] text-fg-3";
++const dim = "text-[13px] font-normal text-fg-3";
+ 
+ /** Metacritic, Letterboxd and TMDB scores (the ones not in the headline strip). */
+ export function MoreRatings({ movie }: { movie: Pick<MovieDetail, "metacritic" | "letterboxd" | "tmdb"> }) {
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..21b7abe 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -13,7 +13,7 @@ const IMG = "https://image.tmdb.org/t/p";
+ 
+ function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
+   return (
+-    <h2 className="mb-4 flex items-baseline gap-3 font-serif text-[30px] font-normal leading-none text-[var(--heading)] min-[701px]:text-[34px]">
++    <h2 className="mb-4 flex items-baseline gap-3 text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] min-[701px]:text-[24px] text-[var(--heading)]">
+       {children}
+       {note && <small className="font-sans text-sm font-normal text-fg-3">{note}</small>}
+     </h2>
+@@ -23,13 +23,13 @@ function SectionTitle({ children, note }: { children: React.ReactNode; note?: st
+ function Fact({ icon, label, children, sub }: { icon: React.ReactNode; label: string; children: React.ReactNode; sub?: string }) {
+   return (
+     <div className="min-w-0 rounded-2xl border border-line bg-s1 px-[18px] pb-4 pt-[15px] shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+-      <dt className="flex items-center gap-1.5 text-[12.5px] text-fg-3 [&_svg]:size-3.5">
++      <dt className="flex items-center gap-1.5 text-[13px] font-medium text-fg-3 [&_svg]:size-3.5">
+         <span className="text-accent">{icon}</span>
+         {label}
+       </dt>
+-      <dd className="mt-1.5 text-[15.5px] font-medium leading-snug">
++      <dd className="mt-1.5 text-[15px] font-medium leading-snug">
+         {children}
+-        {sub && <small className="mt-0.5 block text-[12.5px] font-normal text-fg-3">{sub}</small>}
++        {sub && <small className="mt-0.5 block text-[13px] font-normal text-fg-3">{sub}</small>}
+       </dd>
+     </div>
+   );
+@@ -52,7 +52,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+ 
+   const theme = buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
+   const t = theme.solid.dominant;
+-  const long = movie.title.length > 28 ? "text-[clamp(28px,3.4vw,50px)]" : movie.title.length > 18 ? "text-[clamp(34px,4.4vw,62px)]" : "text-[clamp(36px,5.4vw,76px)]";
++  const long = movie.title.length > 28 ? "text-[clamp(26px,3vw,44px)]" : movie.title.length > 18 ? "text-[clamp(32px,4vw,56px)]" : "text-[clamp(36px,5vw,68px)]";
+ 
+   return (
+     <article style={{ ...theme.vars, "--tone": t } as React.CSSProperties} className="relative isolate overflow-clip">
+@@ -102,12 +102,12 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+         </div>
+ 
+         <div className="st-title">
+-          <h1 className={`text-balance font-serif font-normal leading-[0.96] tracking-[-0.012em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[34px] ${long}`}>{movie.title}</h1>
+-          {extras?.tagline && <p className="mt-2.5 font-serif text-[19px] italic leading-[1.2] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3 min-[701px]:text-[26px]">{extras.tagline}</p>}
++          <h1 className={`text-balance font-bold leading-none tracking-[-0.03em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[30px] ${long}`}>{movie.title}</h1>
++          {extras?.tagline && <p className="mt-3 text-[17px] font-normal leading-[1.3] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-4 min-[701px]:text-[19px]">{extras.tagline}</p>}
+         </div>
+ 
+         <div className="st-meta">
+-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[14.5px] font-medium min-[701px]:text-[15.5px]">
++          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[15px] font-medium min-[701px]:text-[15px]">
+             {extras?.certification && (
+               <span title="MPA rating" className="rounded-[5px] border-[1.5px] border-fg-2 px-2 py-[5px] text-[13px] font-bold leading-none">
+                 {extras.certification}
+@@ -123,7 +123,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+           {movie.genres.length > 0 && (
+             <ul className="mt-3.5 flex flex-wrap gap-2">
+               {movie.genres.map((g) => (
+-                <li key={g} className="rounded-[9px] border border-line-2 bg-bg/70 px-3 py-1.5 text-[13.5px] font-medium">
++                <li key={g} className="rounded-[9px] border border-line-2 bg-bg/70 px-3 py-1.5 text-[13px] font-medium">
+                   {g}
+                 </li>
+               ))}
+diff --git a/src/components/movie-detail/score-row.tsx b/src/components/movie-detail/score-row.tsx
+index 8a6b752..502ab9a 100644
+--- a/src/components/movie-detail/score-row.tsx
++++ b/src/components/movie-detail/score-row.tsx
+@@ -22,7 +22,7 @@ export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "
+           <span data-tip-icon className="[filter:drop-shadow(0_1px_6px_rgb(0_0_0/0.65))]">
+             <ScoreIcon spec={s} className={s.key === "imdb" ? "h-[18px] w-9 min-[701px]:h-[22px] min-[701px]:w-11" : "size-7 min-[701px]:size-8"} />
+           </span>
+-          <span className="font-serif text-[32px] leading-none tracking-[-0.01em] [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_18px_rgb(0_0_0/0.65)] min-[701px]:text-[38px]">{s.text}</span>
++          <span className="num text-[26px] font-semibold leading-none tracking-[-0.02em] [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_18px_rgb(0_0_0/0.65)] min-[701px]:text-[30px]">{s.text}</span>
+         </li>
+       ))}
+     </ul>
+diff --git a/src/components/movie-list.tsx b/src/components/movie-list.tsx
+index 7a43019..592168d 100644
+--- a/src/components/movie-list.tsx
++++ b/src/components/movie-list.tsx
+@@ -70,7 +70,7 @@ export function MovieList({
+     return (
+       <div className="mx-auto max-w-[460px] px-5 pb-20 pt-[70px] text-center text-fg-2">
+         <Film className="mx-auto mb-[18px] size-14 text-fg-3" />
+-        <h3 className="mb-2 font-serif text-[32px] font-normal leading-[1.1] text-fg">Nothing in the dark matches</h3>
++        <h3 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing in the dark matches</h3>
+         <p className="mb-[22px] leading-normal">
+           {allLangs
+             ? `${otherLanguages} ${otherLanguages === 1 ? "movie matches" : "movies match"} if you include other original languages.`
+@@ -93,7 +93,7 @@ export function MovieList({
+   return (
+     <section aria-labelledby="all-at-home">
+       <div className="mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px]">
+-        <h2 id="all-at-home" className="whitespace-nowrap font-serif text-[30px] font-normal leading-none min-[701px]:text-[34px]">
++        <h2 id="all-at-home" className="whitespace-nowrap text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] min-[701px]:text-[24px]">
+           {heading}
+         </h2>
+         <span className="pb-[3px] text-sm text-fg-3">
+diff --git a/src/components/new-rail.tsx b/src/components/new-rail.tsx
+index a3899bd..4a95e46 100644
+--- a/src/components/new-rail.tsx
++++ b/src/components/new-rail.tsx
+@@ -41,12 +41,12 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
+         <ServiceLogos movie={movie} selected={selected} className="absolute right-3 top-3 rounded-[11px] border border-line-2 bg-bg/85 p-1 [&_a>*]:size-6 [&>span]:size-6" />
+       </div>
+       <div className="flex flex-1 flex-col gap-1 px-4 pb-4 pt-3.5 min-[701px]:px-[18px]">
+-        <h3 className="truncate font-serif text-[26px] leading-[1.05] tracking-[-0.005em] min-[701px]:text-[30px]" title={movie.title}>
++        <h3 className="truncate text-[20px] font-semibold leading-[1.15] tracking-[-0.01em]" title={movie.title}>
+           <Link href={`/movie/${movie.tmdbId}`} className="outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">
+             {movie.title}
+           </Link>
+         </h3>
+-        {movie.overview && <p className="mt-0.5 line-clamp-2 text-[13.5px] leading-[1.4] text-fg-2">{movie.overview}</p>}
++        {movie.overview && <p className="mt-0.5 line-clamp-2 text-[13px] leading-[1.4] text-fg-2">{movie.overview}</p>}
+         {meta && <p className="mt-1 truncate text-[13px] text-fg-3">{meta}</p>}
+         <div className="mt-auto pt-3">
+           <div className="flex items-center gap-[22px] border-t border-line pt-3 max-[700px]:justify-between max-[700px]:gap-3.5">
+@@ -82,7 +82,7 @@ export function NewRail({ items, since, selectedServices }: { items: MovieItem[]
+   return (
+     <section aria-labelledby="new-this-week">
+       <div className="wrap mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px]">
+-        <h2 id="new-this-week" className="whitespace-nowrap font-serif text-[30px] font-normal leading-none min-[701px]:text-[34px]">
++        <h2 id="new-this-week" className="whitespace-nowrap text-[20px] font-semibold leading-[1.2] tracking-[-0.02em] min-[701px]:text-[24px]">
+           New this week
+         </h2>
+         <span className="hidden pb-[3px] text-sm text-fg-3 min-[701px]:inline">
+diff --git a/src/components/score-tips.tsx b/src/components/score-tips.tsx
+index 6b86688..c73099e 100644
+--- a/src/components/score-tips.tsx
++++ b/src/components/score-tips.tsx
+@@ -90,7 +90,7 @@ export function ScoreTips() {
+       ref={box}
+       role="tooltip"
+       style={{ transform: `translate(${pos?.x ?? 0}px, ${pos?.y ?? 0}px)`, opacity: pos ? 1 : 0 }}
+-      className="pointer-events-none fixed left-0 top-0 z-[100] flex max-w-[280px] flex-col gap-0.5 rounded-xl border border-line-3 bg-pop px-3 py-2.5 text-[12.5px] leading-snug text-fg-2 shadow-[0_14px_30px_-8px_rgb(0_0_0/0.8)] transition-opacity duration-100"
++      className="pointer-events-none fixed left-0 top-0 z-[100] flex max-w-[280px] flex-col gap-0.5 rounded-xl border border-line-3 bg-pop px-3 py-2.5 text-[13px] leading-snug text-fg-2 shadow-[0_14px_30px_-8px_rgb(0_0_0/0.8)] transition-opacity duration-100"
+     >
+       <span className="flex items-center gap-2">
+         <i aria-hidden className="block [&_svg]:size-4 [&_svg[viewBox='0_0_40_20']]:h-[14px] [&_svg[viewBox='0_0_40_20']]:w-7" dangerouslySetInnerHTML={{ __html: tip.icon }} />
+diff --git a/src/components/scores.tsx b/src/components/scores.tsx
+index 0af8689..141cc3e 100644
+--- a/src/components/scores.tsx
++++ b/src/components/scores.tsx
+@@ -115,7 +115,7 @@ export function PosterScores({ movie, sortKey }: { movie: ScoreMovie; sortKey?:
+           </i>
+           <span className="flex min-w-0 flex-col gap-[3px] leading-none">
+             <b
+-              className={`text-[12px] font-semibold tracking-[-0.01em] @[190px]/card:text-[13px] ${sortKey === s.key ? "text-fg underline decoration-accent decoration-2 underline-offset-[3px]" : ""}`}
++              className={`num text-[12px] font-semibold tracking-[-0.01em] @[190px]/card:text-[13px] ${sortKey === s.key ? "text-fg underline decoration-accent decoration-2 underline-offset-[3px]" : ""}`}
+             >
+               {s.text}
+             </b>
+diff --git a/src/components/site-footer.tsx b/src/components/site-footer.tsx
+index b0698da..ed48cb9 100644
+--- a/src/components/site-footer.tsx
++++ b/src/components/site-footer.tsx
+@@ -4,7 +4,7 @@ const link = "text-fg-2 underline decoration-line-3 underline-offset-[3px] trans
+ 
+ export function SiteFooter() {
+   return (
+-    <footer className="wrap mt-14 border-t border-line py-8 text-[12.5px] leading-relaxed text-fg-3 min-[701px]:mt-16 min-[701px]:pb-12">
++    <footer className="wrap mt-14 border-t border-line py-8 text-[13px] leading-relaxed text-fg-3 min-[701px]:mt-16 min-[701px]:pb-12">
+       <div className="flex flex-col items-start gap-3.5 min-[701px]:flex-row min-[701px]:items-center min-[701px]:gap-7">
+         <Wordmark className="text-[26px] text-fg-2" dot="size-1.5" />
+         <div className="flex max-w-[900px] flex-col gap-2.5 min-[701px]:flex-row min-[701px]:items-center min-[701px]:gap-[18px]">
+diff --git a/src/components/trailer-modal.tsx b/src/components/trailer-modal.tsx
+index bb251ad..b881541 100644
+--- a/src/components/trailer-modal.tsx
++++ b/src/components/trailer-modal.tsx
+@@ -130,7 +130,7 @@ export function TrailerButton({
+           >
+             <div className="w-full max-w-[1100px]">
+               <div className="mb-3 flex items-center gap-3">
+-                <h2 className="min-w-0 flex-1 truncate font-serif text-[22px] leading-none text-fg min-[701px]:text-[26px]">{title}</h2>
++                <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold leading-none tracking-[-0.01em] text-fg min-[701px]:text-[20px]">{title}</h2>
+                 <a
+                   data-trailer-focus
+                   href={watchUrl(videoKey)}

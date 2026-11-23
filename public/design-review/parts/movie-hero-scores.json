@@ -1,0 +1,113 @@
+{
+ "id": "movie-hero-scores",
+ "order": 8,
+ "title": "Hero hierarchy & scores",
+ "problem": "The top of the movie page stacks six things of similar weight: title, a big italic tagline, a meta row, navy genre boxes, three large thin-serif scores and two buttons. The scores show no names or review counts (only in a tooltip), and low-review scores are faded to 60% on top of busy artwork.",
+ "where": "Movie page hero, title down to the buttons (The Odyssey, Crawlers, Steps; laptop and phone)",
+ "options": [
+  {
+   "id": "current",
+   "title": "Current",
+   "description": "Serif title, 26px italic tagline, meta row, navy genre boxes, big thin serif scores with no labels or counts, then two buttons.",
+   "desktop": "shots/movie-hero-scores--current--desktop.jpg",
+   "mobile": "shots/movie-hero-scores--current--mobile.jpg",
+   "extra": [
+    {
+     "label": "Crawlers (maroon poster)",
+     "src": "shots/movie-hero-scores--current--crawlers.jpg"
+    },
+    {
+     "label": "Steps (fewer reviews)",
+     "src": "shots/movie-hero-scores--current--steps.jpg"
+    },
+    {
+     "label": "Phone · Crawlers",
+     "src": "shots/movie-hero-scores--current--mobile-crawlers.jpg"
+    },
+    {
+     "label": "Phone · Steps",
+     "src": "shots/movie-hero-scores--current--mobile-steps.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "apple-tv-block",
+   "title": "Apple TV block",
+   "description": "Five layers become four: title, a quieter tagline, one meta line with the genres as plain text, then scores (bold sans number with the review count under it), then buttons. Calm and closest to the Apple TV app.",
+   "desktop": "shots/movie-hero-scores--apple-tv-block--desktop.jpg",
+   "mobile": "shots/movie-hero-scores--apple-tv-block--mobile.jpg",
+   "extra": [
+    {
+     "label": "Crawlers (maroon poster)",
+     "src": "shots/movie-hero-scores--apple-tv-block--crawlers.jpg"
+    },
+    {
+     "label": "Steps (fewer reviews)",
+     "src": "shots/movie-hero-scores--apple-tv-block--steps.jpg"
+    },
+    {
+     "label": "Phone · Crawlers",
+     "src": "shots/movie-hero-scores--apple-tv-block--mobile-crawlers.jpg"
+    },
+    {
+     "label": "Phone · Steps",
+     "src": "shots/movie-hero-scores--apple-tv-block--mobile-steps.jpg"
+    }
+   ],
+   "recommended": true
+  },
+  {
+   "id": "score-strip",
+   "title": "Score strip",
+   "description": "The scores become a three-column strip split by hairlines. Each column names its source (Tomatometer, Popcornmeter, IMDb), shows a large number with its glyph and the review count. Reads like the App Store ratings header and needs no tooltip.",
+   "desktop": "shots/movie-hero-scores--score-strip--desktop.jpg",
+   "mobile": "shots/movie-hero-scores--score-strip--mobile.jpg",
+   "extra": [
+    {
+     "label": "Crawlers (maroon poster)",
+     "src": "shots/movie-hero-scores--score-strip--crawlers.jpg"
+    },
+    {
+     "label": "Steps (fewer reviews)",
+     "src": "shots/movie-hero-scores--score-strip--steps.jpg"
+    },
+    {
+     "label": "Phone · Crawlers",
+     "src": "shots/movie-hero-scores--score-strip--mobile-crawlers.jpg"
+    },
+    {
+     "label": "Phone · Steps",
+     "src": "shots/movie-hero-scores--score-strip--mobile-steps.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "refined",
+   "title": "Refined",
+   "description": "Keeps today's layout. Tagline smaller, genres become frosted pills instead of navy boxes, scores switch to a bigger bold sans number with the count beneath, and low-review scores are muted by color rather than made see-through.",
+   "desktop": "shots/movie-hero-scores--refined--desktop.jpg",
+   "mobile": "shots/movie-hero-scores--refined--mobile.jpg",
+   "extra": [
+    {
+     "label": "Crawlers (maroon poster)",
+     "src": "shots/movie-hero-scores--refined--crawlers.jpg"
+    },
+    {
+     "label": "Steps (fewer reviews)",
+     "src": "shots/movie-hero-scores--refined--steps.jpg"
+    },
+    {
+     "label": "Phone · Crawlers",
+     "src": "shots/movie-hero-scores--refined--mobile-crawlers.jpg"
+    },
+    {
+     "label": "Phone · Steps",
+     "src": "shots/movie-hero-scores--refined--mobile-steps.jpg"
+    }
+   ],
+   "recommended": false
+  }
+ ]
+}

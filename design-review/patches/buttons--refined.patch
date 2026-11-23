@@ -1,0 +1,185 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e418efe..de5ca6a 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -35,6 +35,8 @@
+   --heading: var(--fg);
+   --glow-1: rgb(255 77 125 / 0.14);
+   --glow-2: rgb(63 224 197 / 0.1);
++  --control-h: 44px; /* every button */
++  --r-control: 12px; /* every button and control corner */
+ }
+ 
+ @theme inline {
+diff --git a/src/app/not-found.tsx b/src/app/not-found.tsx
+index 7c54772..0382c29 100644
+--- a/src/app/not-found.tsx
++++ b/src/app/not-found.tsx
+@@ -9,7 +9,7 @@ export default function NotFound() {
+       <main className="wrap flex flex-1 flex-col items-center justify-center py-24 text-center">
+         <h1 className="font-serif text-6xl leading-none">Cut.</h1>
+         <p className="mt-4 max-w-sm text-fg-2">That movie isn’t in our reel. It may never have been listed, or it left every service.</p>
+-        <Link href="/" className="mt-7 inline-flex h-[46px] items-center rounded-[13px] bg-accent px-5 font-semibold text-on-accent transition-[filter] hover:brightness-110">
++        <Link href="/" className="mt-7 inline-flex h-[var(--control-h)] rounded-[var(--r-control)] items-center bg-accent px-5 font-semibold text-on-accent transition-colors hover:bg-accent-hi">
+           Back to what’s on
+         </Link>
+       </main>
+diff --git a/src/components/filters/controls.tsx b/src/components/filters/controls.tsx
+index 9733b77..b22a8cf 100644
+--- a/src/components/filters/controls.tsx
++++ b/src/components/filters/controls.tsx
+@@ -87,7 +87,7 @@ export function Controls() {
+                   "--mh": `${Math.max(260, window.innerHeight - (rect?.bottom ?? 0) - 26)}px`,
+                 } as React.CSSProperties
+               }
+-              className="fixed z-[60] flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5),inset_0_1px_0_rgb(255_255_255/0.06)] max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:max-h-[86vh] min-[701px]:left-[var(--l)] min-[701px]:top-[var(--t)] min-[701px]:max-h-[min(660px,var(--mh))] min-[701px]:w-[var(--w)] min-[701px]:rounded-[20px] min-[701px]:border-b"
++              className="fixed z-[60] flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)] max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:max-h-[86vh] min-[701px]:left-[var(--l)] min-[701px]:top-[var(--t)] min-[701px]:max-h-[min(660px,var(--mh))] min-[701px]:w-[var(--w)] min-[701px]:rounded-[20px] min-[701px]:border-b"
+             >
+               <div className="mx-auto mt-2.5 h-1 w-[38px] flex-none rounded-full bg-line-3 min-[701px]:hidden" />
+               {open.name === "more" && <MoreServices />}
+@@ -99,7 +99,7 @@ export function Controls() {
+               <button
+                 type="button"
+                 onClick={close}
+-                className="mx-4 mb-[18px] mt-1.5 flex h-[52px] flex-none items-center justify-center rounded-2xl bg-accent text-base font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.28)] active:brightness-90 min-[701px]:hidden"
++                className="mx-4 mb-[18px] mt-1.5 flex h-[var(--control-h)] flex-none items-center justify-center rounded-[var(--r-control)] bg-accent text-base font-semibold text-on-accent transition-colors hover:bg-accent-hi active:bg-accent-hi min-[701px]:hidden"
+               >
+                 Show {f.total} {f.total === 1 ? "movie" : "movies"}
+               </button>
+@@ -150,7 +150,7 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
+               onClick={() => toggle("services", selected, s.key)}
+               style={brandStyle(s.brandColor)}
+               className={`group/svc relative flex shrink-0 items-center gap-[11px] rounded-[18px] border text-left transition-[transform,background-color,border-color,box-shadow,opacity] duration-200 ease-out-soft hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.975] max-[700px]:aspect-square max-[700px]:basis-[calc((100vw-32px-6*8px)/6.4)] max-[700px]:justify-center max-[700px]:p-1.5 min-[701px]:h-[68px] min-[701px]:p-2.5 max-[900px]:min-[701px]:h-auto max-[900px]:min-[701px]:flex-col max-[900px]:min-[701px]:justify-center max-[900px]:min-[701px]:gap-[7px] max-[900px]:min-[701px]:p-2 ${
+-                on ? BRAND_ON : `border-line bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)] hover:border-line-2 hover:bg-s2 hover:shadow-[0_10px_22px_-8px_rgb(0_0_0/0.7)] ${selected.length ? "opacity-65 hover:opacity-100" : ""}`
++                on ? BRAND_ON : `border-line bg-s1 shadow-[0_1px_2px_rgb(0_0_0/0.4)] hover:border-line-2 hover:bg-s2 hover:shadow-[0_10px_22px_-8px_rgb(0_0_0/0.7)] ${selected.length ? "opacity-65 hover:opacity-100" : ""}`
+               }`}
+             >
+               <ServiceLogo name={s.name} logoPath={s.logoPath} className="size-11 rounded-xl shadow-[0_4px_10px_rgb(0_0_0/0.45)] transition-transform group-hover/svc:scale-105 max-[700px]:size-full max-[700px]:rounded-[11px]" w="w154" />
+@@ -237,7 +237,7 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
+     <div className="sticky top-0 z-40 border-y border-line bg-bg">
+       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[68px]">
+         <div role="toolbar" aria-label="Filters and sort" className="no-scrollbar -mx-4 flex min-w-0 items-center gap-2.5 overflow-x-auto px-4 py-1 min-[701px]:mx-0 min-[701px]:px-0 min-[701px]:py-0 max-[700px]:w-[calc(100%+32px)] max-[700px]:scroll-px-4">
+-          <div className="flex shrink-0 divide-x divide-line overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
++          <div className="flex shrink-0 divide-x divide-line overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[0_1px_2px_rgb(0_0_0/0.4)]">
+             <Seg name="genre" open={open} onOpen={onOpen} icon={<GenreIcon className="size-[18px]" />} label="Genre" active={genres.length > 0}>
+               {genres.length === 0 ? "All genres" : genres.length === 1 ? genreNames[0] : `${genreNames[0]} +${genres.length - 1}`}
+             </Seg>
+@@ -264,7 +264,7 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
+               {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
+             </Seg>
+           </div>
+-          <div className="flex shrink-0 overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
++          <div className="flex shrink-0 overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[0_1px_2px_rgb(0_0_0/0.4)]">
+             <Seg name="sort" open={open} onOpen={onOpen} icon={<SortIcon className="size-[18px]" />} label="Sort by" active={false} className="min-w-[176px]">
+               {sortLabel}
+             </Seg>
+diff --git a/src/components/filters/popover-parts.tsx b/src/components/filters/popover-parts.tsx
+index c7f6ecf..8b36a61 100644
+--- a/src/components/filters/popover-parts.tsx
++++ b/src/components/filters/popover-parts.tsx
+@@ -53,7 +53,7 @@ export function Segmented({ label, options, value, onChange }: { label: string;
+           role="radio"
+           aria-checked={o.value === value}
+           onClick={() => onChange(o.value)}
+-          className={`h-[30px] flex-1 rounded-[9px] text-[13px] font-medium tabular-nums transition-colors ${o.value === value ? "bg-s3 text-fg shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_1px_3px_rgb(0_0_0/0.55),0_0_0_1px_var(--line-2)]" : "text-fg-2 hover:text-fg"}`}
++          className={`h-[30px] flex-1 rounded-[9px] text-[13px] font-medium tabular-nums transition-colors ${o.value === value ? "bg-s3 text-fg shadow-[0_1px_3px_rgb(0_0_0/0.55),0_0_0_1px_var(--line-2)]" : "text-fg-2 hover:text-fg"}`}
+         >
+           {o.label}
+         </button>
+diff --git a/src/components/movie-detail/cards.tsx b/src/components/movie-detail/cards.tsx
+index 9ee1344..1d71b83 100644
+--- a/src/components/movie-detail/cards.tsx
++++ b/src/components/movie-detail/cards.tsx
+@@ -6,7 +6,7 @@ import { ServiceLogo } from "../service-logo";
+ 
+ export function Card({ title, sub, children, className = "" }: { title: string; sub?: string; children: ReactNode; className?: string }) {
+   return (
+-    <section aria-label={title} className={`overflow-hidden rounded-[20px] border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_18px_36px_-22px_rgb(0_0_0/0.9)] ${className}`}>
++    <section aria-label={title} className={`overflow-hidden rounded-[20px] border border-line-2 bg-s1 shadow-[0_18px_36px_-22px_rgb(0_0_0/0.9)] ${className}`}>
+       <h2 className="px-5 pb-1 pt-[18px] font-serif text-[30px] font-normal leading-none text-[var(--heading)]">{title}</h2>
+       {sub && <p className="px-5 pb-1 pt-1.5 text-[13.5px] text-fg-3">{sub}</p>}
+       {children}
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..f755d78 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -22,7 +22,7 @@ function SectionTitle({ children, note }: { children: React.ReactNode; note?: st
+ 
+ function Fact({ icon, label, children, sub }: { icon: React.ReactNode; label: string; children: React.ReactNode; sub?: string }) {
+   return (
+-    <div className="min-w-0 rounded-2xl border border-line bg-s1 px-[18px] pb-4 pt-[15px] shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
++    <div className="min-w-0 rounded-2xl border border-line bg-s1 px-[18px] pb-4 pt-[15px] ">
+       <dt className="flex items-center gap-1.5 text-[12.5px] text-fg-3 [&_svg]:size-3.5">
+         <span className="text-accent">{icon}</span>
+         {label}
+@@ -139,7 +139,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+                 videoKey={extras.trailerKey}
+                 title={movie.title}
+                 syncUrl
+-                className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] bg-accent px-6 text-[15px] font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_8px_20px_-8px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition-[filter] hover:brightness-110 max-[700px]:h-12 max-[700px]:px-3"
++                className="inline-flex h-[var(--control-h)] rounded-[var(--r-control)] items-center justify-center gap-2.5 bg-accent px-6 text-[15px] font-semibold text-on-accent transition-colors hover:bg-accent-hi max-[700px]:px-3"
+               >
+                 <Play className="size-4" />
+                 Watch trailer
+@@ -150,7 +150,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+                 href={`https://www.imdb.com/title/${movie.imdbId}/`}
+                 target="_blank"
+                 rel="noopener noreferrer"
+-                className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] border border-line-2 bg-s2 px-6 text-[15px] font-semibold transition-colors hover:border-line-3 hover:bg-s3 max-[700px]:h-12 max-[700px]:px-3"
++                className="inline-flex h-[var(--control-h)] rounded-[var(--r-control)] items-center justify-center gap-2.5 border border-line-2 bg-s2 px-6 text-[15px] font-semibold transition-colors hover:border-line-3 hover:bg-s3 max-[700px]:px-3"
+               >
+                 IMDb page
+                 <External className="size-3.5" />
+diff --git a/src/components/movie-list.tsx b/src/components/movie-list.tsx
+index 7a43019..45e4f16 100644
+--- a/src/components/movie-list.tsx
++++ b/src/components/movie-list.tsx
+@@ -78,11 +78,11 @@ export function MovieList({
+         </p>
+         <div className="flex flex-wrap justify-center gap-2.5">
+           {allLangs && (
+-            <button type="button" onClick={() => set("lang", "all")} className="inline-flex h-[46px] items-center rounded-[13px] border border-line-2 bg-s2 px-5 font-semibold text-fg transition-colors hover:border-line-3 hover:bg-s3">
++            <button type="button" onClick={() => set("lang", "all")} className="inline-flex h-[var(--control-h)] rounded-[var(--r-control)] items-center border border-line-2 bg-s2 px-5 font-semibold text-fg transition-colors hover:border-line-3 hover:bg-s3">
+               Include all languages
+             </button>
+           )}
+-          <button type="button" onClick={reset} className="inline-flex h-[46px] items-center rounded-[13px] bg-accent px-5 font-semibold text-on-accent transition-[filter] hover:brightness-110">
++          <button type="button" onClick={reset} className="inline-flex h-[var(--control-h)] rounded-[var(--r-control)] items-center bg-accent px-5 font-semibold text-on-accent transition-colors hover:bg-accent-hi">
+             Reset filters
+           </button>
+         </div>
+diff --git a/src/components/new-rail.tsx b/src/components/new-rail.tsx
+index a3899bd..d33445c 100644
+--- a/src/components/new-rail.tsx
++++ b/src/components/new-rail.tsx
+@@ -96,7 +96,7 @@ export function NewRail({ items, since, selectedServices }: { items: MovieItem[]
+               onClick={() => scrollBy(dir)}
+               disabled={dir === -1 ? edge.start : edge.end}
+               aria-label={dir === -1 ? "Scroll back" : "Scroll forward"}
+-              className="grid size-10 place-items-center rounded-xl border border-line-2 bg-s1 transition-colors hover:border-line-3 hover:bg-s2 disabled:pointer-events-none disabled:opacity-35"
++              className="grid size-[var(--control-h)] place-items-center rounded-[var(--r-control)] border border-line-2 bg-s1 transition-colors hover:border-line-3 hover:bg-s2 disabled:pointer-events-none disabled:opacity-35"
+             >
+               {dir === -1 ? <ArrowLeft className="size-[18px]" /> : <ArrowRight className="size-[18px]" />}
+             </button>
+diff --git a/src/components/trailer-modal.tsx b/src/components/trailer-modal.tsx
+index bb251ad..987fde8 100644
+--- a/src/components/trailer-modal.tsx
++++ b/src/components/trailer-modal.tsx
+@@ -136,7 +136,7 @@ export function TrailerButton({
+                   href={watchUrl(videoKey)}
+                   target="_blank"
+                   rel="noopener noreferrer"
+-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line-2 bg-s1/80 px-3 text-sm font-medium text-fg-2 transition-colors hover:border-line-3 hover:text-fg"
++                  className="inline-flex h-[var(--control-h)] shrink-0 items-center gap-1.5 rounded-[var(--r-control)] border border-line-2 bg-s1/80 px-3 text-sm font-medium text-fg-2 transition-colors hover:border-line-3 hover:text-fg"
+                 >
+                   Watch on YouTube
+                   <External className="size-3.5" />
+@@ -147,7 +147,7 @@ export function TrailerButton({
+                   type="button"
+                   onClick={closeIt}
+                   aria-label="Close trailer"
+-                  className="grid size-10 shrink-0 place-items-center rounded-xl border border-line-2 bg-s1/80 text-fg transition-colors hover:border-accent hover:text-accent-hi"
++                  className="grid size-[var(--control-h)] shrink-0 place-items-center rounded-[var(--r-control)] border border-line-2 bg-s1/80 text-fg transition-colors hover:border-accent hover:text-accent-hi"
+                 >
+                   <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                     <path d="M6 6l12 12M18 6 6 18" />

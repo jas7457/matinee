@@ -1,0 +1,77 @@
+{
+ "id": "icons",
+ "order": 9,
+ "title": "Icons",
+ "problem": "Icons don't follow a rule. Every filter segment has one (and the Genre icon looks like a calendar), the same release date shows a calendar icon on one card style and a colored dot on another, fact labels carry tiny pink icons, and an arrow-out icon is repeated on about 15 links per movie page. The thin line icons also compete with the full-color service logos and score glyphs next to them.",
+ "where": "Home filter bar and date chips, movie page facts and Where to watch",
+ "options": [
+  {
+   "id": "current",
+   "title": "Current",
+   "description": "Line icons on every filter segment and fact label (in the accent color), a calendar icon on rail date chips but a colored dot on grid chips, and an arrow-out icon on every outbound link (about 15 on one movie page).",
+   "desktop": "shots/icons--current--desktop.jpg",
+   "extra": [
+    {
+     "label": "Movie page: facts and Where to watch",
+     "src": "shots/icons--current--facts-watch.jpg"
+    },
+    {
+     "label": "Poster grid date chips",
+     "src": "shots/icons--current--grid-chips.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "actions-only",
+   "title": "Actions only",
+   "description": "Icons only where they mean something: play, scores, brand logos, chevrons, check, search, close, plus. Filter segments, fact labels and date chips lose their icons; outbound links lose the arrow icon (the IMDb button and Links chips end in a small ↗ text mark instead, and Where to watch rows rely on hover). The cleanest and most consistent.",
+   "desktop": "shots/icons--actions-only--desktop.jpg",
+   "extra": [
+    {
+     "label": "Movie page: facts and Where to watch",
+     "src": "shots/icons--actions-only--facts-watch.jpg"
+    },
+    {
+     "label": "Poster grid date chips",
+     "src": "shots/icons--actions-only--grid-chips.jpg"
+    }
+   ],
+   "recommended": true
+  },
+  {
+   "id": "consistent-set",
+   "title": "One icon family",
+   "description": "Keeps icons in the filter bar and the fact labels but redraws them all in one set (Lucide, thin 1.5 line, 16px, soft grey instead of accent). This also fixes the Genre icon, which looked like a calendar. The arrow-out icon only appears on hover (not visible in a still screenshot). Adds the lucide-react dependency.",
+   "desktop": "shots/icons--consistent-set--desktop.jpg",
+   "extra": [
+    {
+     "label": "Movie page: facts and Where to watch",
+     "src": "shots/icons--consistent-set--facts-watch.jpg"
+    },
+    {
+     "label": "Poster grid date chips",
+     "src": "shots/icons--consistent-set--grid-chips.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "refined",
+   "title": "Refined (minimal)",
+   "description": "Smallest change: remove the arrow-out icons and the little accent icons on the fact labels, and make the rail date chips use the same colored dot as the poster grid. Filter-bar icons stay as they are.",
+   "desktop": "shots/icons--refined--desktop.jpg",
+   "extra": [
+    {
+     "label": "Movie page: facts and Where to watch",
+     "src": "shots/icons--refined--facts-watch.jpg"
+    },
+    {
+     "label": "Poster grid date chips",
+     "src": "shots/icons--refined--grid-chips.jpg"
+    }
+   ],
+   "recommended": false
+  }
+ ]
+}

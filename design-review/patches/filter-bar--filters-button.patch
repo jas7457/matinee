@@ -1,0 +1,230 @@
+diff --git a/src/components/filters/controls.tsx b/src/components/filters/controls.tsx
+index 9733b77..f420897 100644
+--- a/src/components/filters/controls.tsx
++++ b/src/components/filters/controls.tsx
+@@ -4,15 +4,14 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
+ import { createPortal } from "react-dom";
+ import { SORTS, WATCH_TYPES } from "@/lib/movie-filters";
+ import { langName } from "@/lib/format";
+-import { ChevronDown, GenreIcon, Globe, Plus, Reset, Check, Sliders, SortIcon } from "../icons";
+-import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
++import { ChevronDown, Plus, Check } from "../icons";
+ import { ServiceLogo } from "../service-logo";
+ import { THRESHOLD_DEFAULTS, useFilters } from "../filters-provider";
+ import { BRAND_ON, brandStyle, tickColor } from "./brand";
+-import { GenrePop, HowPop, LanguagePop, MoreServices, ScoresPop, SortPop, type MenuName } from "./filter-popovers";
++import { FiltersSheet, GenrePop, HowPop, LanguagePop, MoreServices, ScoresPop, SortPop, type MenuName } from "./filter-popovers";
+ 
+-const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, scores: 420, how: 320, sort: 250 };
+-const LABEL: Record<MenuName, string> = { more: "More services", genre: "Genre", language: "Original language", scores: "Minimum scores", how: "How you watch", sort: "Sort by" };
++const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, scores: 420, how: 320, sort: 250, filters: 820 };
++const LABEL: Record<MenuName, string> = { more: "More services", genre: "Genre", language: "Original language", scores: "Minimum scores", how: "How you watch", sort: "Sort by", filters: "Filters" };
+ const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
+ 
+ type Open = { name: MenuName; anchor: HTMLElement } | null;
+@@ -96,6 +95,7 @@ export function Controls() {
+               {open.name === "scores" && <ScoresPop />}
+               {open.name === "how" && <HowPop />}
+               {open.name === "sort" && <SortPop onPick={close} />}
++              {open.name === "filters" && <FiltersSheet />}
+               <button
+                 type="button"
+                 onClick={close}
+@@ -189,13 +189,10 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
+ 
+ /* ───────────────────────── toolbar ───────────────────────── */
+ 
+-type SegProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; icon: React.ReactNode; label: string; active: boolean; children: React.ReactNode; className?: string };
++type PillProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; active: boolean; children: React.ReactNode; className?: string };
+ 
+-/**
+- * One control of the filter bar: a small label over its current value, with a chevron.
+- * Active (non-default) controls get an accent bar on top and an accent icon.
+- */
+-function Seg({ name, open, onOpen, icon, label, active, children, className = "" }: SegProps) {
++/** One pill of the bar (the "Filters" capsule and Sort): a single line, no icon. */
++function Pill({ name, open, onOpen, active, children, className = "", chevron = true }: PillProps & { chevron?: boolean }) {
+   const isOpen = open === name;
+   return (
+     <button
+@@ -203,88 +200,73 @@ function Seg({ name, open, onOpen, icon, label, active, children, className = ""
+       aria-haspopup="dialog"
+       aria-expanded={isOpen}
+       onClick={(e) => onOpen(name, e.currentTarget)}
+-      className={`group/seg relative flex h-14 min-w-[148px] shrink-0 items-center gap-3 px-4 text-left transition-colors duration-150 hover:bg-s2 max-[700px]:min-w-[132px] max-[700px]:px-3.5 ${isOpen ? "bg-s2" : ""} ${className}`}
++      className={`flex h-9 shrink-0 items-center gap-2 rounded-full pl-4 text-sm font-medium transition-colors duration-150 ${chevron ? "pr-3" : "pr-4"} ${
++        active ? "bg-white/[0.12] text-fg hover:bg-white/[0.16]" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"
++      } ${className}`}
+     >
+-      <span aria-hidden className={`absolute inset-x-3 top-0 h-[3px] rounded-b-full transition-[transform,opacity] duration-200 ${active ? "bg-accent opacity-100" : "scale-x-50 bg-accent opacity-0"}`} />
+-      <span className={`transition-colors ${active ? "text-accent-hi" : "text-fg-3 group-hover/seg:text-fg-2"}`}>{icon}</span>
+-      <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+-        <span className="text-xs leading-none text-fg-3">{label}</span>
+-        <span className={`flex items-center gap-2 truncate text-sm font-medium leading-tight ${active ? "text-fg" : "text-fg-2"}`}>{children}</span>
+-      </span>
+-      <ChevronDown className={`size-3.5 text-fg-3 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
++      <span className="flex items-center gap-2 whitespace-nowrap">{children}</span>
++      {chevron && <ChevronDown className={`size-3 text-fg-3 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />}
+     </button>
+   );
+ }
+ 
+ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void }) {
+-  const { options, params, csv, languages, total, otherLanguages, set, reset, anyActive } = useFilters();
++  const { options, params, csv, languages, total, otherLanguages, set, clear, reset, anyActive } = useFilters();
+   const genres = csv("genres");
+   const types = csv("types");
+   const genreNames = genres.map((id) => options.genres.find((g) => String(g.id) === id)?.name ?? id);
+   const langIsDefault = languages.length === 1 && languages[0] === "en";
+   const langNames = languages.map(langName);
+-  const mins = ([
+-    ["rt", <TomatoIcon key="rt" fresh className="size-3.5" />, params.rt],
+-    ["pop", <PopcornIcon key="pop" full className="size-3.5" />, params.pop],
+-    ["imdb", <ImdbIcon key="imdb" className="h-[10px] w-5" />, params.imdb],
+-  ] as const).filter(([, , v]) => v && Number(v) > 0);
++  const mins = (["rt", "pop", "imdb"] as const).filter((k) => params[k] && Number(params[k]) > 0);
+   const customTrust = (["critics", "audience", "votes"] as const).some((k) => params[k] !== undefined && Number(params[k]) !== THRESHOLD_DEFAULTS[k]);
+-  const sortLabel = SORTS.find((s) => s.key === (params.sort ?? "newest"))?.label ?? "Newest at home";
++  const sortKey = params.sort ?? "newest";
++  const sortLabel = sortKey === "newest" ? "Newest" : (SORTS.find((s) => s.key === sortKey)?.label ?? "Newest");
+   const typeLabels = types.map((t) => WATCH_TYPES.find((w) => w.key === t)?.label ?? t);
+ 
++  // What is switched on, as removable chips next to the "Filters" button.
++  const chips: { key: string; label: string; off: () => void }[] = [];
++  if (genres.length) chips.push({ key: "genres", label: genres.length === 1 ? genreNames[0] : `${genreNames[0]} +${genres.length - 1}`, off: () => set("genres", null) });
++  if (!langIsDefault) chips.push({ key: "lang", label: languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", "), off: () => set("lang", "en") });
++  if (mins.length || customTrust) chips.push({ key: "scores", label: mins.length ? "Min scores" : "Custom minimums", off: () => clear(["rt", "pop", "imdb", "critics", "audience", "votes"]) });
++  if (types.length) chips.push({ key: "types", label: typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", "), off: () => set("types", null) });
++
+   const hint = otherLanguages > 0 && languages.length > 0;
+   return (
+-    <div className="sticky top-0 z-40 border-y border-line bg-bg">
+-      <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[68px]">
+-        <div role="toolbar" aria-label="Filters and sort" className="no-scrollbar -mx-4 flex min-w-0 items-center gap-2.5 overflow-x-auto px-4 py-1 min-[701px]:mx-0 min-[701px]:px-0 min-[701px]:py-0 max-[700px]:w-[calc(100%+32px)] max-[700px]:scroll-px-4">
+-          <div className="flex shrink-0 divide-x divide-line overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
+-            <Seg name="genre" open={open} onOpen={onOpen} icon={<GenreIcon className="size-[18px]" />} label="Genre" active={genres.length > 0}>
+-              {genres.length === 0 ? "All genres" : genres.length === 1 ? genreNames[0] : `${genreNames[0]} +${genres.length - 1}`}
+-            </Seg>
+-            <Seg name="language" open={open} onOpen={onOpen} icon={<Globe className="size-[18px]" />} label="Language" active={!langIsDefault}>
+-              {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
+-            </Seg>
+-            <Seg name="scores" open={open} onOpen={onOpen} icon={<Sliders className="size-[18px]" />} label="Min scores" active={mins.length > 0 || customTrust}>
+-              {mins.length ? (
+-                <span className="flex items-center gap-2.5">
+-                  {mins.map(([k, icon, v]) => (
+-                    <span key={k} className="inline-flex items-center gap-1 text-[13px]">
+-                      {icon}
+-                      {v}+
+-                    </span>
+-                  ))}
+-                </span>
+-              ) : customTrust ? (
+-                "Custom review minimums"
+-              ) : (
+-                "Any score"
+-              )}
+-            </Seg>
+-            <Seg name="how" open={open} onOpen={onOpen} icon={<TicketLike />} label="How you watch" active={types.length > 0}>
+-              {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
+-            </Seg>
+-          </div>
+-          <div className="flex shrink-0 overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
+-            <Seg name="sort" open={open} onOpen={onOpen} icon={<SortIcon className="size-[18px]" />} label="Sort by" active={false} className="min-w-[176px]">
+-              {sortLabel}
+-            </Seg>
+-          </div>
+-          {anyActive && (
+-            <button type="button" onClick={reset} className="inline-flex h-10 shrink-0 items-center gap-[7px] rounded-xl px-3 text-sm font-medium text-fg-2 transition-colors hover:bg-s2 hover:text-fg">
+-              <Reset className="size-3.5" />
++    <div className="sticky top-0 z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
++      <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
++        <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:pr-6 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
++          <Pill name="filters" open={open} onOpen={onOpen} active={chips.length > 0} chevron={false}>
++            Filters
++            {chips.length > 0 && <span className="grid size-5 place-items-center rounded-full bg-accent text-xs font-semibold tabular-nums text-on-accent">{chips.length}</span>}
++          </Pill>
++          {chips.map((c) => (
++            <button key={c.key} type="button" onClick={c.off} aria-label={`Remove filter: ${c.label}`} className="group/chip flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-fg pl-3.5 pr-2.5 text-sm font-medium text-bg transition-colors hover:bg-fg-2">
++              {c.label}
++              <svg viewBox="0 0 12 12" className="size-2.5 opacity-60 transition-opacity group-hover/chip:opacity-100" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
++                <path d="m2.5 2.5 7 7m0-7-7 7" />
++              </svg>
++            </button>
++          ))}
++          {anyActive && chips.length === 0 && (
++            <button type="button" onClick={reset} className="h-9 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
+               Reset
+             </button>
+           )}
+         </div>
+-        <div className="ml-auto hidden items-center gap-3.5 whitespace-nowrap text-sm text-fg-2 min-[901px]:flex">
+-          <span>
+-            <b className="font-semibold tabular-nums text-fg">{total}</b> {total === 1 ? "movie" : "movies"}
++        <div className="ml-auto flex shrink-0 items-center gap-4 whitespace-nowrap text-sm text-fg-3">
++          <span className="flex items-center gap-3.5">
++            <span>
++              <b className="font-semibold tabular-nums text-fg-2">{total}</b> {total === 1 ? "movie" : "movies"}
++            </span>
++            {hint && (
++              <button type="button" onClick={() => set("lang", "all")} className="hidden underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg hover:decoration-accent min-[901px]:block">
++                +{otherLanguages} in other languages
++              </button>
++            )}
+           </span>
+-          {hint && (
+-            <button type="button" onClick={() => set("lang", "all")} className="text-fg-2 underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg hover:decoration-accent">
+-              +{otherLanguages} in other languages
+-            </button>
+-          )}
++          <Pill name="sort" open={open} onOpen={onOpen} active={false}>
++            {sortLabel}
++          </Pill>
+         </div>
+       </div>
+     </div>
+diff --git a/src/components/filters/filter-popovers.tsx b/src/components/filters/filter-popovers.tsx
+index ddd10b2..6945b30 100644
+--- a/src/components/filters/filter-popovers.tsx
++++ b/src/components/filters/filter-popovers.tsx
+@@ -10,7 +10,7 @@ import { type ThresholdKey, useFilters } from "../filters-provider";
+ import { BRAND_ON, brandStyle, tickColor } from "./brand";
+ import { CheckRow, MinSlider, PopBody, PopHead, Segmented } from "./popover-parts";
+ 
+-export type MenuName = "more" | "genre" | "language" | "scores" | "how" | "sort";
++export type MenuName = "more" | "genre" | "language" | "scores" | "how" | "sort" | "filters";
+ 
+ export function MoreServices() {
+   const { options, csv, toggle, set } = useFilters();
+@@ -205,3 +205,32 @@ export function SortPop({ onPick }: { onPick: () => void }) {
+     </PopBody>
+   );
+ }
++
++/** All four filters in one sheet: the same section bodies as the single popovers, two columns on desktop. */
++export function FiltersSheet() {
++  const { reset, anyActive } = useFilters();
++  return (
++    <>
++      <div className="flex flex-none items-center justify-between px-[18px] pb-1 pt-4">
++        <b className="text-[17px] font-semibold">Filters</b>
++        {anyActive && (
++          <button type="button" onClick={reset} className="-mr-2 rounded-lg px-2 py-[3px] text-[13px] text-fg-2 transition-colors hover:bg-s3 hover:text-fg">
++            Reset all
++          </button>
++        )}
++      </div>
++      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2 [scrollbar-color:var(--s3)_transparent] [scrollbar-width:thin] min-[701px]:grid min-[701px]:grid-cols-2 min-[701px]:items-start min-[701px]:gap-x-2 min-[701px]:px-1">
++        <div>
++          <GenrePop />
++          <div className="mx-[18px] border-t border-line min-[701px]:mt-2" />
++          <HowPop />
++        </div>
++        <div>
++          <ScoresPop />
++          <div className="mx-[18px] border-t border-line min-[701px]:mt-2" />
++          <LanguagePop />
++        </div>
++      </div>
++    </>
++  );
++}

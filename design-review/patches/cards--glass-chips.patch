@@ -1,0 +1,69 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e418efe..9206d1e 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -210,7 +210,6 @@ input[type="range"].range {
+   --tone: #8f9bb3;
+ }
+ .poster-frame {
+-  border: 1px solid color-mix(in srgb, var(--tone) 24%, var(--line-2));
+   box-shadow:
+     0 6px 16px -8px rgb(0 0 0 / 0.8),
+     0 14px 22px -16px color-mix(in srgb, var(--tone) 55%, transparent);
+@@ -221,7 +220,6 @@ input[type="range"].range {
+ }
+ .poster-card:hover .poster-frame {
+   transform: translateY(-4px);
+-  border-color: color-mix(in srgb, var(--tone) 70%, var(--line-3));
+   box-shadow:
+     0 0 0 1px color-mix(in srgb, var(--tone) 55%, transparent),
+     0 24px 36px -14px color-mix(in srgb, var(--tone) 55%, transparent),
+diff --git a/src/components/movie-card.tsx b/src/components/movie-card.tsx
+index ac521fc..b9018d7 100644
+--- a/src/components/movie-card.tsx
++++ b/src/components/movie-card.tsx
+@@ -82,14 +82,13 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
+         {/* home release date */}
+         <span
+           title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+-          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-[11.5px] font-semibold leading-none text-fg"
++          className="pointer-events-none absolute left-2 top-2 inline-flex items-center rounded-lg bg-[rgb(10_12_24/0.45)] px-2.5 py-[6px] text-[11.5px] font-semibold leading-none text-white backdrop-blur-[14px] backdrop-saturate-[1.4]"
+         >
+-          <i aria-hidden className="size-1.5 rounded-full bg-[var(--tone,#8f9bb3)]" />
+           {movie.homeLabel}
+         </span>
+ 
+         {/* scores */}
+-        <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1 rounded-[10px] border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
++        <div className="pointer-events-none absolute bottom-2 left-2 inline-flex max-w-[calc(100%-16px)] items-center gap-3 rounded-lg bg-[rgb(10_12_24/0.45)] px-2.5 py-1.5 backdrop-blur-[14px] backdrop-saturate-[1.4]">
+           <PosterScores movie={movie} sortKey={sort} />
+         </div>
+       </div>
+diff --git a/src/components/new-rail.tsx b/src/components/new-rail.tsx
+index a3899bd..f295050 100644
+--- a/src/components/new-rail.tsx
++++ b/src/components/new-rail.tsx
+@@ -4,7 +4,7 @@ import Link from "next/link";
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { fmtDate, fmtRuntime } from "@/lib/format";
+ import type { MovieItem } from "@/lib/movies-query";
+-import { ArrowLeft, ArrowRight, Calendar } from "./icons";
++import { ArrowLeft, ArrowRight } from "./icons";
+ import { ServiceLogos } from "./movie-card";
+ import { PosterScores } from "./scores";
+ import { TrailerPlay } from "./trailer-play";
+@@ -33,12 +33,11 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
+         <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="rc" size="lg" />
+         <span
+           title={`At home ${fmtDate(movie.homeReleaseDate)}`}
+-          className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-line-2 bg-bg/85 pl-2 pr-2.5 text-[13px] font-semibold"
++          className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center gap-1.5 rounded-lg bg-[rgb(10_12_24/0.45)] px-2.5 text-[13px] font-semibold text-white backdrop-blur-[14px] backdrop-saturate-[1.4]"
+         >
+-          <Calendar className="size-3.5 text-[var(--tone,#8f9bb3)]" />
+           {movie.homeLabel}
+         </span>
+-        <ServiceLogos movie={movie} selected={selected} className="absolute right-3 top-3 rounded-[11px] border border-line-2 bg-bg/85 p-1 [&_a>*]:size-6 [&>span]:size-6" />
++        <ServiceLogos movie={movie} selected={selected} className="absolute right-3 top-3 rounded-[11px] bg-[rgb(10_12_24/0.45)] p-1 backdrop-blur-[14px] backdrop-saturate-[1.4] [&_a>*]:size-6 [&>span]:size-6" />
+       </div>
+       <div className="flex flex-1 flex-col gap-1 px-4 pb-4 pt-3.5 min-[701px]:px-[18px]">
+         <h3 className="truncate font-serif text-[26px] leading-[1.05] tracking-[-0.005em] min-[701px]:text-[30px]" title={movie.title}>

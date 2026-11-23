@@ -1,0 +1,100 @@
+{
+ "id": "filter-bar",
+ "order": 7,
+ "title": "Filter bar and services",
+ "problem": "The filter bar looks like an old dashboard toolbar: tall two-line boxes (a small label over the value), an icon in each, dividers, and a second identical box for sorting. When a filter is on, the only hint is a thin colored line on top. In the services strip, selecting one fades all the others so they look disabled, adds a badge hanging off the corner, and the whole strip jumps when “Clear” appears.",
+ "where": "Home: top of the page (services strip and filter bar)",
+ "options": [
+  {
+   "id": "current",
+   "title": "Current",
+   "description": "Today's bar: two-line segments with icons inside bordered boxes, and large service tiles with name and movie count.",
+   "desktop": "shots/filter-bar--current--desktop.jpg",
+   "mobile": "shots/filter-bar--current--mobile.jpg",
+   "extra": [
+    {
+     "label": "With filters on (Netflix + Comedy)",
+     "src": "shots/filter-bar--current--active.jpg"
+    },
+    {
+     "label": "Popover open",
+     "src": "shots/filter-bar--current--popover.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "pill-row",
+   "title": "Pill row",
+   "description": "Single-line pills with no icons (“All genres ▾”, “English ▾”…), a Sort pill on the right, and a translucent bar that blurs the page behind it. A pill that is switched on turns light with dark text (“Comedy”), so it's obvious at a glance. On phones the pills scroll sideways with Sort pinned right.",
+   "desktop": "shots/filter-bar--pill-row--desktop.jpg",
+   "mobile": "shots/filter-bar--pill-row--mobile.jpg",
+   "extra": [
+    {
+     "label": "With filters on (Netflix + Comedy)",
+     "src": "shots/filter-bar--pill-row--active.jpg"
+    },
+    {
+     "label": "Popover open",
+     "src": "shots/filter-bar--pill-row--popover.jpg"
+    }
+   ],
+   "recommended": true
+  },
+  {
+   "id": "segmented-track",
+   "title": "Segmented track",
+   "description": "Keeps one grouped control but makes it a calm one-line track (“Genre  All”, “Language  English”) with no icons or dividers. A small accent dot marks a filter that's on. Sort is a second small track.",
+   "desktop": "shots/filter-bar--segmented-track--desktop.jpg",
+   "mobile": "shots/filter-bar--segmented-track--mobile.jpg",
+   "extra": [
+    {
+     "label": "With filters on (Netflix + Comedy)",
+     "src": "shots/filter-bar--segmented-track--active.jpg"
+    },
+    {
+     "label": "Popover open",
+     "src": "shots/filter-bar--segmented-track--popover.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "filters-button",
+   "title": "Filters button",
+   "description": "The most minimal: one “Filters” button (with a count badge) opens a single panel with genre, scores, how you watch and language together; Sort stays separate. Active filters show as removable chips next to the button. Risk: filters are one tap further away.",
+   "desktop": "shots/filter-bar--filters-button--desktop.jpg",
+   "mobile": "shots/filter-bar--filters-button--mobile.jpg",
+   "extra": [
+    {
+     "label": "With filters on (Netflix + Comedy)",
+     "src": "shots/filter-bar--filters-button--active.jpg"
+    },
+    {
+     "label": "Popover open",
+     "src": "shots/filter-bar--filters-button--popover.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "services-logo-only",
+   "title": "Logo-only services",
+   "description": "Only the services strip changes (the filter bar stays as today): plain 52px logos with the name underneath, no tile boxes, no counts, no hover lift. A selected service gets a white ring and a small check, and the others stay at full strength. “Clear” keeps its space so nothing jumps.",
+   "desktop": "shots/filter-bar--services-logo-only--desktop.jpg",
+   "mobile": "shots/filter-bar--services-logo-only--mobile.jpg",
+   "extra": [
+    {
+     "label": "With filters on (Netflix + Comedy)",
+     "src": "shots/filter-bar--services-logo-only--active.jpg"
+    },
+    {
+     "label": "Popover open",
+     "src": "shots/filter-bar--services-logo-only--popover.jpg"
+    }
+   ],
+   "recommended": false
+  }
+ ],
+ "tip": "Pairs well with “Services logo only” for the strip above it; say so in the note if you want both."
+}

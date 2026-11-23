@@ -1,0 +1,109 @@
+diff --git a/src/components/filters/controls.tsx b/src/components/filters/controls.tsx
+index 9733b77..de5b81e 100644
+--- a/src/components/filters/controls.tsx
++++ b/src/components/filters/controls.tsx
+@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
+ import { createPortal } from "react-dom";
+ import { SORTS, WATCH_TYPES } from "@/lib/movie-filters";
+ import { langName } from "@/lib/format";
+-import { ChevronDown, GenreIcon, Globe, Plus, Reset, Check, Sliders, SortIcon } from "../icons";
++import { ChevronDown, Plus, Check } from "../icons";
+ import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
+ import { ServiceLogo } from "../service-logo";
+ import { THRESHOLD_DEFAULTS, useFilters } from "../filters-provider";
+@@ -189,13 +189,12 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
+ 
+ /* ───────────────────────── toolbar ───────────────────────── */
+ 
+-type SegProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; icon: React.ReactNode; label: string; active: boolean; children: React.ReactNode; className?: string };
++type SegProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; label: string; active: boolean; children: React.ReactNode; className?: string };
+ 
+ /**
+- * One control of the filter bar: a small label over its current value, with a chevron.
+- * Active (non-default) controls get an accent bar on top and an accent icon.
++ * One segment of the filter track: "Label  Value" on one line, no icon. Active (non-default) segments show a small accent dot.
+  */
+-function Seg({ name, open, onOpen, icon, label, active, children, className = "" }: SegProps) {
++function Seg({ name, open, onOpen, label, active, children, className = "" }: SegProps) {
+   const isOpen = open === name;
+   return (
+     <button
+@@ -203,15 +202,14 @@ function Seg({ name, open, onOpen, icon, label, active, children, className = ""
+       aria-haspopup="dialog"
+       aria-expanded={isOpen}
+       onClick={(e) => onOpen(name, e.currentTarget)}
+-      className={`group/seg relative flex h-14 min-w-[148px] shrink-0 items-center gap-3 px-4 text-left transition-colors duration-150 hover:bg-s2 max-[700px]:min-w-[132px] max-[700px]:px-3.5 ${isOpen ? "bg-s2" : ""} ${className}`}
++      className={`flex h-9 shrink-0 items-center gap-2 rounded-lg px-3.5 text-left text-sm transition-colors duration-150 ${isOpen ? "bg-white/[0.1]" : "hover:bg-white/[0.07]"} ${className}`}
+     >
+-      <span aria-hidden className={`absolute inset-x-3 top-0 h-[3px] rounded-b-full transition-[transform,opacity] duration-200 ${active ? "bg-accent opacity-100" : "scale-x-50 bg-accent opacity-0"}`} />
+-      <span className={`transition-colors ${active ? "text-accent-hi" : "text-fg-3 group-hover/seg:text-fg-2"}`}>{icon}</span>
+-      <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+-        <span className="text-xs leading-none text-fg-3">{label}</span>
+-        <span className={`flex items-center gap-2 truncate text-sm font-medium leading-tight ${active ? "text-fg" : "text-fg-2"}`}>{children}</span>
++      <span className="text-fg-3">{label}</span>
++      <span className={`flex items-center gap-1.5 whitespace-nowrap font-medium ${active ? "text-fg" : "text-fg-2"}`}>
++        {active && <i aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />}
++        {children}
+       </span>
+-      <ChevronDown className={`size-3.5 text-fg-3 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
++      <ChevronDown className={`size-3 text-fg-3 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
+     </button>
+   );
+ }
+@@ -235,16 +233,16 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
+   const hint = otherLanguages > 0 && languages.length > 0;
+   return (
+     <div className="sticky top-0 z-40 border-y border-line bg-bg">
+-      <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[68px]">
+-        <div role="toolbar" aria-label="Filters and sort" className="no-scrollbar -mx-4 flex min-w-0 items-center gap-2.5 overflow-x-auto px-4 py-1 min-[701px]:mx-0 min-[701px]:px-0 min-[701px]:py-0 max-[700px]:w-[calc(100%+32px)] max-[700px]:scroll-px-4">
+-          <div className="flex shrink-0 divide-x divide-line overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
+-            <Seg name="genre" open={open} onOpen={onOpen} icon={<GenreIcon className="size-[18px]" />} label="Genre" active={genres.length > 0}>
+-              {genres.length === 0 ? "All genres" : genres.length === 1 ? genreNames[0] : `${genreNames[0]} +${genres.length - 1}`}
++      <div className="wrap flex h-[68px] items-center gap-3">
++        <div role="toolbar" aria-label="Filters and sort" className="no-scrollbar -mx-4 flex min-w-0 items-center gap-2.5 overflow-x-auto px-4 py-1 min-[701px]:mx-0 min-[701px]:px-0 max-[700px]:w-[calc(100%+32px)] max-[700px]:scroll-px-4">
++          <div className="flex shrink-0 items-center gap-1 rounded-xl bg-white/[0.05] p-1">
++            <Seg name="genre" open={open} onOpen={onOpen} label="Genre" active={genres.length > 0}>
++              {genres.length === 0 ? "All" : genres.length === 1 ? genreNames[0] : `${genreNames[0]} +${genres.length - 1}`}
+             </Seg>
+-            <Seg name="language" open={open} onOpen={onOpen} icon={<Globe className="size-[18px]" />} label="Language" active={!langIsDefault}>
+-              {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
++            <Seg name="language" open={open} onOpen={onOpen} label="Language" active={!langIsDefault}>
++              {languages.length === 0 ? "Any" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
+             </Seg>
+-            <Seg name="scores" open={open} onOpen={onOpen} icon={<Sliders className="size-[18px]" />} label="Min scores" active={mins.length > 0 || customTrust}>
++            <Seg name="scores" open={open} onOpen={onOpen} label="Scores" active={mins.length > 0 || customTrust}>
+               {mins.length ? (
+                 <span className="flex items-center gap-2.5">
+                   {mins.map(([k, icon, v]) => (
+@@ -255,23 +253,22 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
+                   ))}
+                 </span>
+               ) : customTrust ? (
+-                "Custom review minimums"
++                "Custom"
+               ) : (
+-                "Any score"
++                "Any"
+               )}
+             </Seg>
+-            <Seg name="how" open={open} onOpen={onOpen} icon={<TicketLike />} label="How you watch" active={types.length > 0}>
+-              {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
++            <Seg name="how" open={open} onOpen={onOpen} label="How you watch" active={types.length > 0}>
++              {types.length === 0 ? "Any" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
+             </Seg>
+           </div>
+-          <div className="flex shrink-0 overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
+-            <Seg name="sort" open={open} onOpen={onOpen} icon={<SortIcon className="size-[18px]" />} label="Sort by" active={false} className="min-w-[176px]">
+-              {sortLabel}
++          <div className="flex shrink-0 items-center rounded-xl bg-white/[0.05] p-1">
++            <Seg name="sort" open={open} onOpen={onOpen} label="Sort" active={false}>
++              {sortLabel.replace(" at home", "")}
+             </Seg>
+           </div>
+           {anyActive && (
+-            <button type="button" onClick={reset} className="inline-flex h-10 shrink-0 items-center gap-[7px] rounded-xl px-3 text-sm font-medium text-fg-2 transition-colors hover:bg-s2 hover:text-fg">
+-              <Reset className="size-3.5" />
++            <button type="button" onClick={reset} className="inline-flex h-9 shrink-0 items-center rounded-lg px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
+               Reset
+             </button>
+           )}

@@ -1,0 +1,100 @@
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..cb840c5 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -39,7 +39,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+   const runtime = fmtRuntime(movie.runtime);
+   const year = (movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4);
+   const lang = extras?.originalLanguage ?? movie.originalLanguage;
+-  const metaBits = [year, runtime, lang ? langName(lang) : null].filter(Boolean);
++  const metaBits = [year, runtime, movie.genres.length ? movie.genres.join(", ") : null].filter(Boolean);
+ 
+   const facts = [
+     extras?.directors.length ? { key: "dir", icon: <User />, label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
+@@ -103,32 +103,18 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+ 
+         <div className="st-title">
+           <h1 className={`text-balance font-serif font-normal leading-[0.96] tracking-[-0.012em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[34px] ${long}`}>{movie.title}</h1>
+-          {extras?.tagline && <p className="mt-2.5 font-serif text-[19px] italic leading-[1.2] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3 min-[701px]:text-[26px]">{extras.tagline}</p>}
++          {extras?.tagline && <p className="mt-2.5 font-serif text-[17px] italic leading-[1.2] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3">{extras.tagline}</p>}
+         </div>
+ 
+         <div className="st-meta">
+-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[14.5px] font-medium min-[701px]:text-[15.5px]">
++          <p className="text-[15px] font-medium leading-[1.9] text-fg-2 [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]">
+             {extras?.certification && (
+-              <span title="MPA rating" className="rounded-[5px] border-[1.5px] border-fg-2 px-2 py-[5px] text-[13px] font-bold leading-none">
++              <span title="MPA rating" className="mr-3 inline-block rounded-[4px] border border-fg-3 px-1.5 py-1 align-[1px] text-[12px] font-semibold leading-none">
+                 {extras.certification}
+               </span>
+             )}
+-            {metaBits.map((b, i) => (
+-              <span key={i} className="inline-flex items-center gap-3">
+-                {i > 0 && <i aria-hidden className="size-[3px] rounded-full bg-fg-3" />}
+-                {b}
+-              </span>
+-            ))}
+-          </div>
+-          {movie.genres.length > 0 && (
+-            <ul className="mt-3.5 flex flex-wrap gap-2">
+-              {movie.genres.map((g) => (
+-                <li key={g} className="rounded-[9px] border border-line-2 bg-bg/70 px-3 py-1.5 text-[13.5px] font-medium">
+-                  {g}
+-                </li>
+-              ))}
+-            </ul>
+-          )}
++            {metaBits.join("\u00A0\u00A0·\u2002")}
++          </p>
+         </div>
+ 
+         <div className="st-actions">
+diff --git a/src/components/movie-detail/score-row.tsx b/src/components/movie-detail/score-row.tsx
+index 8a6b752..79631f2 100644
+--- a/src/components/movie-detail/score-row.tsx
++++ b/src/components/movie-detail/score-row.tsx
+@@ -1,15 +1,17 @@
+ import type { MovieDetail } from "@/lib/movies-query";
+ import { ScoreIcon, scoreSpecs, tipAttrs } from "../scores";
+ 
++const NOUN = { tomatometer: "reviews", popcornmeter: "ratings", imdb: "votes" } as const;
++
+ /**
+- * The headline scores, bare: icon + number in one row, straight on the artwork. Names, sources and review counts live in
+- * the same hover / focus / tap tooltip as the poster cards. Dimmed only when the score has too few reviews to count.
++ * The headline scores: glyph + number, with the review count right under it. Names and sources stay in the same
++ * hover / focus / tap tooltip as the poster cards. Dimmed only when the score has too few reviews to count.
+  */
+ export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "popcornmeter" | "imdb"> }) {
+   const specs = scoreSpecs(movie);
+   if (!specs.length) return <p className="text-sm text-fg-2 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]">No scores yet</p>;
+   return (
+-    <ul className="flex flex-wrap items-center gap-x-7 gap-y-3 min-[701px]:gap-x-9">
++    <ul className="grid grid-cols-3 items-start gap-x-2 min-[701px]:flex min-[701px]:flex-wrap min-[701px]:gap-x-10 min-[701px]:gap-y-4">
+       {specs.map((s) => (
+         <li
+           key={s.key}
+@@ -17,12 +19,19 @@ export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "
+           role="img"
+           aria-label={`${s.name} ${s.text}`}
+           {...tipAttrs(s)}
+-          className={`flex cursor-default items-center gap-2.5 rounded-lg outline-none ${s.faded ? "opacity-60" : ""}`}
++          className={`flex cursor-default items-start gap-2.5 rounded-lg outline-none ${s.faded ? "opacity-60" : ""}`}
+         >
+-          <span data-tip-icon className="[filter:drop-shadow(0_1px_6px_rgb(0_0_0/0.65))]">
+-            <ScoreIcon spec={s} className={s.key === "imdb" ? "h-[18px] w-9 min-[701px]:h-[22px] min-[701px]:w-11" : "size-7 min-[701px]:size-8"} />
++          <span data-tip-icon className="mt-0.5 [filter:drop-shadow(0_1px_6px_rgb(0_0_0/0.65))]">
++            <ScoreIcon spec={s} className={s.key === "imdb" ? "h-[18px] w-9" : "size-5"} />
++          </span>
++          <span className="flex flex-col gap-1.5">
++            <span className="text-[24px] font-semibold leading-none tracking-[-0.02em] tabular-nums [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_18px_rgb(0_0_0/0.65)]">{s.text}</span>
++            {s.sub && (
++              <span className="text-[12px] leading-none text-fg-3 [text-shadow:0_1px_8px_rgb(0_0_0/0.7)]">
++                {s.sub} {NOUN[s.key]}
++              </span>
++            )}
+           </span>
+-          <span className="font-serif text-[32px] leading-none tracking-[-0.01em] [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_18px_rgb(0_0_0/0.65)] min-[701px]:text-[38px]">{s.text}</span>
+         </li>
+       ))}
+     </ul>

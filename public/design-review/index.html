@@ -36,6 +36,8 @@
   .tab { border:1px solid var(--line); background:var(--s1); color:var(--text); font:inherit; font-weight:600; font-size:14px; padding:9px 14px; border-radius:10px; cursor:pointer; display:flex; align-items:center; gap:8px; }
   .tab:hover { border-color:#3a4260; }
   .tab[aria-selected="true"] { background:var(--text); color:var(--bg); border-color:var(--text); }
+  .tab .rec { font-size:11px; font-weight:700; color:var(--ok); border:1px solid currentColor; border-radius:6px; padding:1px 5px; }
+  .tab[aria-selected="true"] .rec { color:#0a7f6c; }
   .tab .chosen { width:8px; height:8px; border-radius:50%; background:var(--ok); }
   .opt { display:none; }
   .opt.on { display:block; }
@@ -64,6 +66,7 @@
 <header>
   <h1>Design review</h1>
   <p>Each section names one part of the site that could look cleaner, then shows a few options built on the real site with real data. Flip through them, pick one (or keep the current look), and add a note if you like. Your picks are saved automatically, and I'll build the winners.</p>
+  <p>“Recommended” marks the designers' pick. Options from different sections can be mixed freely; within a section, use the note to ask for a combination. Click any screenshot to open it full size. Small bugs found during the review (Letterboxd score wrapping, the Release card flipping order, gaps in the facts grid, cast photos that lift but don't link, unreachable footer credits on the home page) will be fixed regardless.</p>
   <p class="progress" id="progress"></p>
 </header>
 <nav class="toc"><div id="toc"></div></nav>
@@ -95,7 +98,8 @@
           <span class="picked">${chosen ? "Picked: " + esc((opts.find((o) => o.id === chosen.option) || { title: chosen.option === "current" ? "Keep current" : chosen.option }).title) : ""}</span></div>
         <p class="problem">${esc(a.problem)}</p>
         ${a.where ? `<p class="where">Where: ${esc(a.where)}</p>` : ""}
-        <div class="tabs" role="tablist">${opts.map((o, j) => `<button class="tab" role="tab" data-j="${j}" aria-selected="${j === 0}">${chosen && chosen.option === o.id ? '<span class="chosen"></span>' : ""}${esc(o.title)}</button>`).join("")}</div>
+        ${a.tip ? `<p class="where">Tip: ${esc(a.tip)}</p>` : ""}
+        <div class="tabs" role="tablist">${opts.map((o, j) => `<button class="tab" role="tab" data-j="${j}" aria-selected="${j === 0}">${chosen && chosen.option === o.id ? '<span class="chosen"></span>' : ""}${esc(o.title)}${o.recommended ? ' <span class="rec">Recommended</span>' : ""}</button>`).join("")}</div>
         ${opts.map((o, j) => `
           <div class="opt ${j === 0 ? "on" : ""}" data-j="${j}">
             <p class="desc">${esc(o.description)}</p>

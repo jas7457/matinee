@@ -1,0 +1,250 @@
+diff --git a/src/components/filters/controls.tsx b/src/components/filters/controls.tsx
+index 9733b77..c4a2867 100644
+--- a/src/components/filters/controls.tsx
++++ b/src/components/filters/controls.tsx
+@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
+ import { createPortal } from "react-dom";
+ import { SORTS, WATCH_TYPES } from "@/lib/movie-filters";
+ import { langName } from "@/lib/format";
+-import { ChevronDown, GenreIcon, Globe, Plus, Reset, Check, Sliders, SortIcon } from "../icons";
++import { ChevronDown, Plus, Check } from "../icons";
+ import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
+ import { ServiceLogo } from "../service-logo";
+ import { THRESHOLD_DEFAULTS, useFilters } from "../filters-provider";
+@@ -189,13 +189,13 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
+ 
+ /* ───────────────────────── toolbar ───────────────────────── */
+ 
+-type SegProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; icon: React.ReactNode; label: string; active: boolean; children: React.ReactNode; className?: string };
++type SegProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; label: string; active: boolean; children: React.ReactNode; className?: string };
+ 
+ /**
+  * One control of the filter bar: a small label over its current value, with a chevron.
+  * Active (non-default) controls get an accent bar on top and an accent icon.
+  */
+-function Seg({ name, open, onOpen, icon, label, active, children, className = "" }: SegProps) {
++function Seg({ name, open, onOpen, label, active, children, className = "" }: SegProps) {
+   const isOpen = open === name;
+   return (
+     <button
+@@ -203,10 +203,9 @@ function Seg({ name, open, onOpen, icon, label, active, children, className = ""
+       aria-haspopup="dialog"
+       aria-expanded={isOpen}
+       onClick={(e) => onOpen(name, e.currentTarget)}
+-      className={`group/seg relative flex h-14 min-w-[148px] shrink-0 items-center gap-3 px-4 text-left transition-colors duration-150 hover:bg-s2 max-[700px]:min-w-[132px] max-[700px]:px-3.5 ${isOpen ? "bg-s2" : ""} ${className}`}
++      className={`group/seg relative flex h-14 min-w-[132px] shrink-0 items-center gap-3 px-4 text-left transition-colors duration-150 hover:bg-s2 max-[700px]:min-w-[132px] max-[700px]:px-3.5 ${isOpen ? "bg-s2" : ""} ${className}`}
+     >
+       <span aria-hidden className={`absolute inset-x-3 top-0 h-[3px] rounded-b-full transition-[transform,opacity] duration-200 ${active ? "bg-accent opacity-100" : "scale-x-50 bg-accent opacity-0"}`} />
+-      <span className={`transition-colors ${active ? "text-accent-hi" : "text-fg-3 group-hover/seg:text-fg-2"}`}>{icon}</span>
+       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+         <span className="text-xs leading-none text-fg-3">{label}</span>
+         <span className={`flex items-center gap-2 truncate text-sm font-medium leading-tight ${active ? "text-fg" : "text-fg-2"}`}>{children}</span>
+@@ -238,13 +237,13 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
+       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[68px]">
+         <div role="toolbar" aria-label="Filters and sort" className="no-scrollbar -mx-4 flex min-w-0 items-center gap-2.5 overflow-x-auto px-4 py-1 min-[701px]:mx-0 min-[701px]:px-0 min-[701px]:py-0 max-[700px]:w-[calc(100%+32px)] max-[700px]:scroll-px-4">
+           <div className="flex shrink-0 divide-x divide-line overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
+-            <Seg name="genre" open={open} onOpen={onOpen} icon={<GenreIcon className="size-[18px]" />} label="Genre" active={genres.length > 0}>
++            <Seg name="genre" open={open} onOpen={onOpen} label="Genre" active={genres.length > 0}>
+               {genres.length === 0 ? "All genres" : genres.length === 1 ? genreNames[0] : `${genreNames[0]} +${genres.length - 1}`}
+             </Seg>
+-            <Seg name="language" open={open} onOpen={onOpen} icon={<Globe className="size-[18px]" />} label="Language" active={!langIsDefault}>
++            <Seg name="language" open={open} onOpen={onOpen} label="Language" active={!langIsDefault}>
+               {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
+             </Seg>
+-            <Seg name="scores" open={open} onOpen={onOpen} icon={<Sliders className="size-[18px]" />} label="Min scores" active={mins.length > 0 || customTrust}>
++            <Seg name="scores" open={open} onOpen={onOpen} label="Min scores" active={mins.length > 0 || customTrust}>
+               {mins.length ? (
+                 <span className="flex items-center gap-2.5">
+                   {mins.map(([k, icon, v]) => (
+@@ -260,18 +259,17 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
+                 "Any score"
+               )}
+             </Seg>
+-            <Seg name="how" open={open} onOpen={onOpen} icon={<TicketLike />} label="How you watch" active={types.length > 0}>
++            <Seg name="how" open={open} onOpen={onOpen} label="How you watch" active={types.length > 0}>
+               {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
+             </Seg>
+           </div>
+           <div className="flex shrink-0 overflow-hidden rounded-2xl border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_1px_2px_rgb(0_0_0/0.4)]">
+-            <Seg name="sort" open={open} onOpen={onOpen} icon={<SortIcon className="size-[18px]" />} label="Sort by" active={false} className="min-w-[176px]">
++            <Seg name="sort" open={open} onOpen={onOpen} label="Sort by" active={false} className="min-w-[176px]">
+               {sortLabel}
+             </Seg>
+           </div>
+           {anyActive && (
+-            <button type="button" onClick={reset} className="inline-flex h-10 shrink-0 items-center gap-[7px] rounded-xl px-3 text-sm font-medium text-fg-2 transition-colors hover:bg-s2 hover:text-fg">
+-              <Reset className="size-3.5" />
++            <button type="button" onClick={reset} className="inline-flex h-10 shrink-0 items-center rounded-xl px-3 text-sm font-medium text-fg-2 transition-colors hover:bg-s2 hover:text-fg">
+               Reset
+             </button>
+           )}
+@@ -290,14 +288,3 @@ function Toolbar({ open, onOpen }: { open: MenuName | null; onOpen: (n: MenuName
+     </div>
+   );
+ }
+-
+-function TicketLike() {
+-  // "how you watch": a play-in-screen glyph
+-  return (
+-    <svg viewBox="0 0 24 24" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+-      <rect x="3.5" y="5" width="17" height="11.5" rx="2.2" />
+-      <path d="m10.5 8.6 3.6 2.15-3.6 2.15Z" />
+-      <path d="M9 20h6M12 16.5V20" />
+-    </svg>
+-  );
+-}
+diff --git a/src/components/movie-card.tsx b/src/components/movie-card.tsx
+index ac521fc..a3b98f0 100644
+--- a/src/components/movie-card.tsx
++++ b/src/components/movie-card.tsx
+@@ -82,9 +82,8 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
+         {/* home release date */}
+         <span
+           title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+-          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-[11.5px] font-semibold leading-none text-fg"
++          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] px-2.5 text-[11.5px] font-semibold leading-none text-fg"
+         >
+-          <i aria-hidden className="size-1.5 rounded-full bg-[var(--tone,#8f9bb3)]" />
+           {movie.homeLabel}
+         </span>
+ 
+diff --git a/src/components/movie-detail/cards.tsx b/src/components/movie-detail/cards.tsx
+index 9ee1344..ba0ca26 100644
+--- a/src/components/movie-detail/cards.tsx
++++ b/src/components/movie-detail/cards.tsx
+@@ -1,7 +1,6 @@
+ import type { ReactNode } from "react";
+ import { daysBetween, fmtCount, fmtDate, releaseTimeline, todayUS } from "@/lib/format";
+ import type { MovieDetail, WhereGroup } from "@/lib/movies-query";
+-import { External } from "../icons";
+ import { ServiceLogo } from "../service-logo";
+ 
+ export function Card({ title, sub, children, className = "" }: { title: string; sub?: string; children: ReactNode; className?: string }) {
+@@ -51,7 +50,6 @@ export function WhereToWatch({ where, homeDate }: { where: WhereGroup[]; homeDat
+                         <b className="block truncate text-[15px] font-semibold">{s.name}</b>
+                         <small className="mt-0.5 block text-[12.5px] text-fg-3">{s.direct ? GROUPS[g.type].sub : `${GROUPS[g.type].sub} · via TMDB`}</small>
+                       </span>
+-                      <External className="size-3.5 text-fg-3 transition-colors group-hover/w:text-accent-hi" />
+                     </a>
+                   </li>
+                 ))}
+@@ -205,7 +203,7 @@ export function LinksCard({ movie, homepage }: { movie: Pick<MovieDetail, "rtUrl
+           <li key={l.label}>
+             <a href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-[10px] border border-accent/30 bg-s2 px-3 py-1.5 text-fg transition-colors hover:border-accent hover:text-accent-hi">
+               {l.label}
+-              <External className="size-3 text-fg-3" />
++              <span aria-hidden className="text-[12px] leading-none text-fg-3">↗</span>
+             </a>
+           </li>
+         ))}
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..7dfa5be 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -2,7 +2,7 @@ import { fmtRuntime, fmtUsd, langName } from "@/lib/format";
+ import { buildMovieTheme } from "@/lib/movie-theme";
+ import type { MovieDetail, MovieItem } from "@/lib/movies-query";
+ import type { MovieExtras } from "@/lib/tmdb-extras";
+-import { Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
++import { Play, User } from "../icons";
+ import { MovieCard } from "../movie-card";
+ import { TrailerButton } from "../trailer-modal";
+ import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
+@@ -20,13 +20,10 @@ function SectionTitle({ children, note }: { children: React.ReactNode; note?: st
+   );
+ }
+ 
+-function Fact({ icon, label, children, sub }: { icon: React.ReactNode; label: string; children: React.ReactNode; sub?: string }) {
++function Fact({ label, children, sub }: { label: string; children: React.ReactNode; sub?: string }) {
+   return (
+     <div className="min-w-0 rounded-2xl border border-line bg-s1 px-[18px] pb-4 pt-[15px] shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+-      <dt className="flex items-center gap-1.5 text-[12.5px] text-fg-3 [&_svg]:size-3.5">
+-        <span className="text-accent">{icon}</span>
+-        {label}
+-      </dt>
++      <dt className="text-[12.5px] text-fg-3">{label}</dt>
+       <dd className="mt-1.5 text-[15.5px] font-medium leading-snug">
+         {children}
+         {sub && <small className="mt-0.5 block text-[12.5px] font-normal text-fg-3">{sub}</small>}
+@@ -42,12 +39,12 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+   const metaBits = [year, runtime, lang ? langName(lang) : null].filter(Boolean);
+ 
+   const facts = [
+-    extras?.directors.length ? { key: "dir", icon: <User />, label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
+-    extras?.writers.length ? { key: "wri", icon: <Pen />, label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
+-    extras?.studios.length ? { key: "stu", icon: <Building />, label: "Studio", value: extras.studios.join(", ") } : null,
+-    lang ? { key: "lang", icon: <Globe />, label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
+-    extras?.budget ? { key: "bud", icon: <Wallet />, label: "Budget", value: fmtUsd(extras.budget) } : null,
+-    extras?.revenue ? { key: "rev", icon: <Ticket />, label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
++    extras?.directors.length ? { key: "dir", label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
++    extras?.writers.length ? { key: "wri", label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
++    extras?.studios.length ? { key: "stu", label: "Studio", value: extras.studios.join(", ") } : null,
++    lang ? { key: "lang", label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
++    extras?.budget ? { key: "bud", label: "Budget", value: fmtUsd(extras.budget) } : null,
++    extras?.revenue ? { key: "rev", label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
+   ].filter((f): f is NonNullable<typeof f> => !!f);
+ 
+   const theme = buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
+@@ -153,7 +150,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+                 className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] border border-line-2 bg-s2 px-6 text-[15px] font-semibold transition-colors hover:border-line-3 hover:bg-s3 max-[700px]:h-12 max-[700px]:px-3"
+               >
+                 IMDb page
+-                <External className="size-3.5" />
++                <span aria-hidden className="text-[12px] leading-none text-fg-3">↗</span>
+               </a>
+             )}
+           </div>
+@@ -171,7 +168,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+             <section aria-label="Facts">
+               <dl className="grid grid-cols-2 gap-2.5 min-[701px]:grid-cols-3">
+                 {facts.map((f) => (
+-                  <Fact key={f.key} icon={f.icon} label={f.label} sub={f.sub}>
++                  <Fact key={f.key} label={f.label} sub={f.sub}>
+                     {f.value}
+                   </Fact>
+                 ))}
+diff --git a/src/components/new-rail.tsx b/src/components/new-rail.tsx
+index a3899bd..c9aad3b 100644
+--- a/src/components/new-rail.tsx
++++ b/src/components/new-rail.tsx
+@@ -4,7 +4,7 @@ import Link from "next/link";
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { fmtDate, fmtRuntime } from "@/lib/format";
+ import type { MovieItem } from "@/lib/movies-query";
+-import { ArrowLeft, ArrowRight, Calendar } from "./icons";
++import { ArrowLeft, ArrowRight } from "./icons";
+ import { ServiceLogos } from "./movie-card";
+ import { PosterScores } from "./scores";
+ import { TrailerPlay } from "./trailer-play";
+@@ -33,9 +33,8 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
+         <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="rc" size="lg" />
+         <span
+           title={`At home ${fmtDate(movie.homeReleaseDate)}`}
+-          className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-line-2 bg-bg/85 pl-2 pr-2.5 text-[13px] font-semibold"
++          className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-line-2 bg-bg/85 px-2.5 text-[13px] font-semibold"
+         >
+-          <Calendar className="size-3.5 text-[var(--tone,#8f9bb3)]" />
+           {movie.homeLabel}
+         </span>
+         <ServiceLogos movie={movie} selected={selected} className="absolute right-3 top-3 rounded-[11px] border border-line-2 bg-bg/85 p-1 [&_a>*]:size-6 [&>span]:size-6" />
+diff --git a/src/components/trailer-modal.tsx b/src/components/trailer-modal.tsx
+index bb251ad..85b1c3d 100644
+--- a/src/components/trailer-modal.tsx
++++ b/src/components/trailer-modal.tsx
+@@ -3,7 +3,6 @@
+ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+ import { createPortal } from "react-dom";
+ import { embedUrl, isYoutubeKey, watchUrl } from "@/lib/trailer";
+-import { External } from "./icons";
+ 
+ const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
+ /** Theme variables the overlay copies from the page (the movie page tints them per poster; the portal sits outside that). */
+@@ -139,7 +138,7 @@ export function TrailerButton({
+                   className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line-2 bg-s1/80 px-3 text-sm font-medium text-fg-2 transition-colors hover:border-line-3 hover:text-fg"
+                 >
+                   Watch on YouTube
+-                  <External className="size-3.5" />
++                  <span aria-hidden className="text-[12px] leading-none text-fg-3">↗</span>
+                 </a>
+                 <button
+                   ref={closeBtn}

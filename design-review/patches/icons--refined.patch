@@ -1,0 +1,138 @@
+diff --git a/src/components/movie-detail/cards.tsx b/src/components/movie-detail/cards.tsx
+index 9ee1344..091350b 100644
+--- a/src/components/movie-detail/cards.tsx
++++ b/src/components/movie-detail/cards.tsx
+@@ -1,7 +1,6 @@
+ import type { ReactNode } from "react";
+ import { daysBetween, fmtCount, fmtDate, releaseTimeline, todayUS } from "@/lib/format";
+ import type { MovieDetail, WhereGroup } from "@/lib/movies-query";
+-import { External } from "../icons";
+ import { ServiceLogo } from "../service-logo";
+ 
+ export function Card({ title, sub, children, className = "" }: { title: string; sub?: string; children: ReactNode; className?: string }) {
+@@ -51,7 +50,6 @@ export function WhereToWatch({ where, homeDate }: { where: WhereGroup[]; homeDat
+                         <b className="block truncate text-[15px] font-semibold">{s.name}</b>
+                         <small className="mt-0.5 block text-[12.5px] text-fg-3">{s.direct ? GROUPS[g.type].sub : `${GROUPS[g.type].sub} · via TMDB`}</small>
+                       </span>
+-                      <External className="size-3.5 text-fg-3 transition-colors group-hover/w:text-accent-hi" />
+                     </a>
+                   </li>
+                 ))}
+@@ -205,7 +203,6 @@ export function LinksCard({ movie, homepage }: { movie: Pick<MovieDetail, "rtUrl
+           <li key={l.label}>
+             <a href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-[10px] border border-accent/30 bg-s2 px-3 py-1.5 text-fg transition-colors hover:border-accent hover:text-accent-hi">
+               {l.label}
+-              <External className="size-3 text-fg-3" />
+             </a>
+           </li>
+         ))}
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..c269707 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -2,7 +2,7 @@ import { fmtRuntime, fmtUsd, langName } from "@/lib/format";
+ import { buildMovieTheme } from "@/lib/movie-theme";
+ import type { MovieDetail, MovieItem } from "@/lib/movies-query";
+ import type { MovieExtras } from "@/lib/tmdb-extras";
+-import { Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
++import { Play, User } from "../icons";
+ import { MovieCard } from "../movie-card";
+ import { TrailerButton } from "../trailer-modal";
+ import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
+@@ -20,13 +20,10 @@ function SectionTitle({ children, note }: { children: React.ReactNode; note?: st
+   );
+ }
+ 
+-function Fact({ icon, label, children, sub }: { icon: React.ReactNode; label: string; children: React.ReactNode; sub?: string }) {
++function Fact({ label, children, sub }: { label: string; children: React.ReactNode; sub?: string }) {
+   return (
+     <div className="min-w-0 rounded-2xl border border-line bg-s1 px-[18px] pb-4 pt-[15px] shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]">
+-      <dt className="flex items-center gap-1.5 text-[12.5px] text-fg-3 [&_svg]:size-3.5">
+-        <span className="text-accent">{icon}</span>
+-        {label}
+-      </dt>
++      <dt className="text-[12.5px] text-fg-3">{label}</dt>
+       <dd className="mt-1.5 text-[15.5px] font-medium leading-snug">
+         {children}
+         {sub && <small className="mt-0.5 block text-[12.5px] font-normal text-fg-3">{sub}</small>}
+@@ -42,12 +39,12 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+   const metaBits = [year, runtime, lang ? langName(lang) : null].filter(Boolean);
+ 
+   const facts = [
+-    extras?.directors.length ? { key: "dir", icon: <User />, label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
+-    extras?.writers.length ? { key: "wri", icon: <Pen />, label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
+-    extras?.studios.length ? { key: "stu", icon: <Building />, label: "Studio", value: extras.studios.join(", ") } : null,
+-    lang ? { key: "lang", icon: <Globe />, label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
+-    extras?.budget ? { key: "bud", icon: <Wallet />, label: "Budget", value: fmtUsd(extras.budget) } : null,
+-    extras?.revenue ? { key: "rev", icon: <Ticket />, label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
++    extras?.directors.length ? { key: "dir", label: extras.directors.length > 1 ? "Directors" : "Director", value: extras.directors.join(", ") } : null,
++    extras?.writers.length ? { key: "wri", label: extras.writers.length > 1 ? "Writers" : "Writer", value: extras.writers.join(", ") } : null,
++    extras?.studios.length ? { key: "stu", label: "Studio", value: extras.studios.join(", ") } : null,
++    lang ? { key: "lang", label: "Original language", value: langName(lang), sub: extras?.originalTitle ?? undefined } : null,
++    extras?.budget ? { key: "bud", label: "Budget", value: fmtUsd(extras.budget) } : null,
++    extras?.revenue ? { key: "rev", label: "Box office", value: fmtUsd(extras.revenue), sub: extras.budget ? `${(extras.revenue / extras.budget).toFixed(1)}× its budget` : undefined } : null,
+   ].filter((f): f is NonNullable<typeof f> => !!f);
+ 
+   const theme = buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
+@@ -153,7 +150,6 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+                 className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] border border-line-2 bg-s2 px-6 text-[15px] font-semibold transition-colors hover:border-line-3 hover:bg-s3 max-[700px]:h-12 max-[700px]:px-3"
+               >
+                 IMDb page
+-                <External className="size-3.5" />
+               </a>
+             )}
+           </div>
+@@ -171,7 +167,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+             <section aria-label="Facts">
+               <dl className="grid grid-cols-2 gap-2.5 min-[701px]:grid-cols-3">
+                 {facts.map((f) => (
+-                  <Fact key={f.key} icon={f.icon} label={f.label} sub={f.sub}>
++                  <Fact key={f.key} label={f.label} sub={f.sub}>
+                     {f.value}
+                   </Fact>
+                 ))}
+diff --git a/src/components/new-rail.tsx b/src/components/new-rail.tsx
+index a3899bd..85a5d63 100644
+--- a/src/components/new-rail.tsx
++++ b/src/components/new-rail.tsx
+@@ -4,7 +4,7 @@ import Link from "next/link";
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { fmtDate, fmtRuntime } from "@/lib/format";
+ import type { MovieItem } from "@/lib/movies-query";
+-import { ArrowLeft, ArrowRight, Calendar } from "./icons";
++import { ArrowLeft, ArrowRight } from "./icons";
+ import { ServiceLogos } from "./movie-card";
+ import { PosterScores } from "./scores";
+ import { TrailerPlay } from "./trailer-play";
+@@ -33,9 +33,9 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
+         <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="rc" size="lg" />
+         <span
+           title={`At home ${fmtDate(movie.homeReleaseDate)}`}
+-          className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-line-2 bg-bg/85 pl-2 pr-2.5 text-[13px] font-semibold"
++          className="pointer-events-none absolute left-3 top-3 inline-flex h-7 items-center gap-1.5 rounded-[9px] border border-line-2 bg-bg/85 pl-2.5 pr-3 text-[13px] font-semibold"
+         >
+-          <Calendar className="size-3.5 text-[var(--tone,#8f9bb3)]" />
++          <i aria-hidden className="size-1.5 rounded-full bg-[var(--tone,#8f9bb3)]" />
+           {movie.homeLabel}
+         </span>
+         <ServiceLogos movie={movie} selected={selected} className="absolute right-3 top-3 rounded-[11px] border border-line-2 bg-bg/85 p-1 [&_a>*]:size-6 [&>span]:size-6" />
+diff --git a/src/components/trailer-modal.tsx b/src/components/trailer-modal.tsx
+index bb251ad..6105a6b 100644
+--- a/src/components/trailer-modal.tsx
++++ b/src/components/trailer-modal.tsx
+@@ -3,7 +3,6 @@
+ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+ import { createPortal } from "react-dom";
+ import { embedUrl, isYoutubeKey, watchUrl } from "@/lib/trailer";
+-import { External } from "./icons";
+ 
+ const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
+ /** Theme variables the overlay copies from the page (the movie page tints them per poster; the portal sits outside that). */
+@@ -139,7 +138,6 @@ export function TrailerButton({
+                   className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line-2 bg-s1/80 px-3 text-sm font-medium text-fg-2 transition-colors hover:border-line-3 hover:text-fg"
+                 >
+                   Watch on YouTube
+-                  <External className="size-3.5" />
+                 </a>
+                 <button
+                   ref={closeBtn}

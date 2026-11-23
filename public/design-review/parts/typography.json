@@ -1,0 +1,99 @@
+{
+ "id": "typography",
+ "order": 1,
+ "title": "Typography",
+ "problem": "One condensed serif font does too many jobs: the movie title, every section heading, the sidebar card titles, the poster titles in the rail and even the big score numbers. Because it's everywhere, the movie title no longer feels special, the sidebar headings are as loud as the page headings, and the thin serif numbers are harder to read than the sans numbers elsewhere. The sans text also uses about 27 slightly different sizes, which adds noise nobody can see.",
+ "where": "Home and movie pages",
+ "options": [
+  {
+   "id": "current",
+   "title": "Current",
+   "description": "Instrument Serif for the title, all headings, sidebar titles and score numbers; Geist for everything else.",
+   "desktop": "shots/typography--current--desktop.jpg",
+   "mobile": "shots/typography--current--mobile.jpg",
+   "extra": [
+    {
+     "label": "Movie page",
+     "src": "shots/typography--current--movie.jpg"
+    },
+    {
+     "label": "Movie page, lower",
+     "src": "shots/typography--current--movie-lower.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "serif-titles-only",
+   "title": "Serif for titles only",
+   "description": "The serif is kept only for the wordmark, the movie title and its tagline. Section headings, sidebar titles and rail titles become clean Geist, and every number (scores, ratings) is Geist. The title becomes the one place the serif shines. Smallest change.",
+   "desktop": "shots/typography--serif-titles-only--desktop.jpg",
+   "mobile": "shots/typography--serif-titles-only--mobile.jpg",
+   "extra": [
+    {
+     "label": "Movie page",
+     "src": "shots/typography--serif-titles-only--movie.jpg"
+    },
+    {
+     "label": "Movie page, lower",
+     "src": "shots/typography--serif-titles-only--movie-lower.jpg"
+    }
+   ],
+   "recommended": true
+  },
+  {
+   "id": "all-geist",
+   "title": "All Geist",
+   "description": "No serif except the wordmark. The movie title becomes a bold, tight Geist headline and the tagline is plain, not italic. Like the Apple TV app: one family, hierarchy from weight and size.",
+   "desktop": "shots/typography--all-geist--desktop.jpg",
+   "mobile": "shots/typography--all-geist--mobile.jpg",
+   "extra": [
+    {
+     "label": "Movie page",
+     "src": "shots/typography--all-geist--movie.jpg"
+    },
+    {
+     "label": "Movie page, lower",
+     "src": "shots/typography--all-geist--movie-lower.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "system-sf",
+   "title": "Apple system font",
+   "description": "Same single-family look as All Geist, but set in the device's own font: real San Francisco on iPhone, iPad and Mac (Inter on Windows and Android). It feels native to Apple devices. These screenshots were taken on a Mac, so you're seeing SF.",
+   "desktop": "shots/typography--system-sf--desktop.jpg",
+   "mobile": "shots/typography--system-sf--mobile.jpg",
+   "extra": [
+    {
+     "label": "Movie page",
+     "src": "shots/typography--system-sf--movie.jpg"
+    },
+    {
+     "label": "Movie page, lower",
+     "src": "shots/typography--system-sf--movie-lower.jpg"
+    }
+   ],
+   "recommended": false
+  },
+  {
+   "id": "newsreader",
+   "title": "Newsreader serif",
+   "description": "Keeps the editorial serif voice but swaps the condensed Instrument Serif for Newsreader, which is more readable and has real weights. Headings and the title are medium weight, the tagline is italic, and the numbers move to Geist. The wordmark keeps its current font.",
+   "desktop": "shots/typography--newsreader--desktop.jpg",
+   "mobile": "shots/typography--newsreader--mobile.jpg",
+   "extra": [
+    {
+     "label": "Movie page",
+     "src": "shots/typography--newsreader--movie.jpg"
+    },
+    {
+     "label": "Movie page, lower",
+     "src": "shots/typography--newsreader--movie-lower.jpg"
+    }
+   ],
+   "recommended": false
+  }
+ ]
+}

@@ -1,0 +1,148 @@
+diff --git a/src/app/movie/[id]/page.tsx b/src/app/movie/[id]/page.tsx
+index 8c886b8..95acfcb 100644
+--- a/src/app/movie/[id]/page.tsx
++++ b/src/app/movie/[id]/page.tsx
+@@ -50,7 +50,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
+   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
+   const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8).catch(() => []);
+ 
+-  return <MovieDetailView movie={movie} extras={extras} similar={similar} />;
++  return <MovieDetailView movie={movie} extras={extras} similar={similar} mine={f.services} />;
+ }
+ 
+ function DetailSkeleton() {
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..dc2669f 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -7,6 +7,7 @@ import { MovieCard } from "../movie-card";
+ import { TrailerButton } from "../trailer-modal";
+ import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
+ import { PosterBox } from "./poster-box";
++import { WatchBar } from "./watch-bar";
+ import { ScoreRow } from "./score-row";
+ 
+ const IMG = "https://image.tmdb.org/t/p";
+@@ -35,7 +36,7 @@ function Fact({ icon, label, children, sub }: { icon: React.ReactNode; label: st
+   );
+ }
+ 
+-export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail; extras: MovieExtras | null; similar: MovieItem[] }) {
++export function MovieDetailView({ movie, extras, similar, mine = [] }: { movie: MovieDetail; extras: MovieExtras | null; similar: MovieItem[]; mine?: string[] }) {
+   const runtime = fmtRuntime(movie.runtime);
+   const year = (movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4);
+   const lang = extras?.originalLanguage ?? movie.originalLanguage;
+@@ -55,7 +56,8 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+   const long = movie.title.length > 28 ? "text-[clamp(28px,3.4vw,50px)]" : movie.title.length > 18 ? "text-[clamp(34px,4.4vw,62px)]" : "text-[clamp(36px,5.4vw,76px)]";
+ 
+   return (
+-    <article style={{ ...theme.vars, "--tone": t } as React.CSSProperties} className="relative isolate overflow-clip">
++    <article style={{ ...theme.vars, "--tone": t } as React.CSSProperties} className="relative isolate overflow-clip max-[700px]:pb-[calc(64px+env(safe-area-inset-bottom))]">
++      <WatchBar where={movie.where} mine={mine} />
+       {/* Page-wide wash: the poster, blurred to a mood and darkened, dissolving into the page color as you scroll down. */}
+       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[min(1700px,100%)] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_0%,rgb(0_0_0/0.6)_42%,transparent_100%)]">
+         {movie.posterPath && (
+diff --git a/src/components/movie-detail/watch-bar.tsx b/src/components/movie-detail/watch-bar.tsx
+new file mode 100644
+index 0000000..d7e54b4
+--- /dev/null
++++ b/src/components/movie-detail/watch-bar.tsx
+@@ -0,0 +1,98 @@
++"use client";
++
++import { useEffect, useState } from "react";
++import type { WhereGroup } from "@/lib/movies-query";
++import { ServiceLogo } from "../service-logo";
++
++type Offer = WhereGroup["services"][number] & { kinds: WhereGroup["type"][]; label: string };
++
++function merge(where: WhereGroup[]): Offer[] {
++  const by = new Map<string, Offer>();
++  for (const g of where)
++    for (const s of g.services) {
++      const cur = by.get(s.key);
++      if (cur) cur.kinds.push(g.type);
++      else by.set(s.key, { ...s, kinds: [g.type], label: "" });
++    }
++  return [...by.values()].map((o) => ({
++    ...o,
++    label: o.kinds.includes("stream") ? "Subscription" : o.kinds.includes("free") ? "Free" : o.kinds.includes("rent") && o.kinds.includes("buy") ? "Rent · Buy" : o.kinds.includes("rent") ? "Rent" : "Buy",
++  }));
++}
++
++/**
++ * Phone only: a bar pinned to the bottom with the best way to watch ("Watch on Netflix") and an "All options" sheet.
++ * Best = a service you picked in "My services", else the first subscription, else free, else the first rent / buy.
++ */
++export function WatchBar({ where, mine = [] }: { where: WhereGroup[]; mine?: string[] }) {
++  const [open, setOpen] = useState(false);
++  // Mockup: #all opens the sheet (used for the review screenshot).
++  useEffect(() => {
++    if (window.location.hash !== "#all") return;
++    const t = setTimeout(() => setOpen(true), 0);
++    return () => clearTimeout(t);
++  }, []);
++  useEffect(() => {
++    if (!open) return;
++    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
++    window.addEventListener("keydown", key);
++    return () => window.removeEventListener("keydown", key);
++  }, [open]);
++
++  const offers = merge(where);
++  const best = offers.find((o) => mine.includes(o.key)) ?? offers.find((o) => o.kinds.includes("stream")) ?? offers.find((o) => o.kinds.includes("free")) ?? offers[0];
++  if (!best) return null;
++  const verb = best.kinds.includes("stream") ? "Watch on" : best.kinds.includes("free") ? "Watch free on" : best.kinds.includes("rent") ? "Rent on" : "Buy on";
++
++  return (
++    <>
++      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[rgb(9_13_32/0.75)] pb-[env(safe-area-inset-bottom)] backdrop-blur-[20px] backdrop-saturate-150 min-[701px]:hidden">
++        <div className="flex h-16 items-center gap-3 px-4">
++          <ServiceLogo name={best.name} logoPath={best.logoPath} w="w154" className="size-7 rounded-lg" />
++          <a
++            href={best.url}
++            target="_blank"
++            rel="noopener noreferrer"
++            className="flex h-11 min-w-0 flex-1 items-center justify-center rounded-full bg-accent px-4 text-[15px] font-semibold text-on-accent transition-colors hover:bg-accent-hi active:scale-[0.98]"
++          >
++            <span className="truncate">
++              {verb} {best.name}
++            </span>
++          </a>
++          {offers.length > 1 && (
++            <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="h-11 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
++              All options
++            </button>
++          )}
++        </div>
++      </div>
++
++      {open && (
++        <div className="fixed inset-0 z-[60] min-[701px]:hidden">
++          <div onClick={() => setOpen(false)} className="absolute inset-0 bg-[rgb(6_4_14/0.6)]" />
++          <div role="dialog" aria-label="Where to watch" className="absolute inset-x-0 bottom-0 flex max-h-[86%] flex-col rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_-30px_70px_-16px_rgb(0_0_0/0.8)]">
++            <div className="mx-auto mt-2.5 h-1 w-[38px] flex-none rounded-full bg-line-3" />
++            <h2 className="px-5 pb-2 pt-4 text-[17px] font-semibold">Where to watch</h2>
++            <ul className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
++              {offers.map((s) => (
++                <li key={s.key}>
++                  <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl px-2 py-2.5 active:bg-white/[0.06]">
++                    <ServiceLogo name={s.name} logoPath={s.logoPath} w="w154" className="size-10 rounded-[10px]" />
++                    <b className="min-w-0 flex-1 truncate text-[15px] font-medium">{s.name}</b>
++                    <span className="shrink-0 text-[13px] text-fg-3">{s.label}</span>
++                  </a>
++                </li>
++              ))}
++            </ul>
++            <p className="px-5 pb-1 pt-1 text-xs text-fg-3">
++              Streaming data provided by <span className="text-fg-2">JustWatch</span>
++            </p>
++            <button type="button" onClick={() => setOpen(false)} className="mx-4 mb-[18px] mt-3 flex h-12 flex-none items-center justify-center rounded-full bg-white/[0.12] text-[15px] font-semibold">
++              Done
++            </button>
++          </div>
++        </div>
++      )}
++    </>
++  );
++}

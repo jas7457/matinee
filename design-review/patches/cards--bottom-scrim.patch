@@ -1,0 +1,103 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e418efe..9206d1e 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -210,7 +210,6 @@ input[type="range"].range {
+   --tone: #8f9bb3;
+ }
+ .poster-frame {
+-  border: 1px solid color-mix(in srgb, var(--tone) 24%, var(--line-2));
+   box-shadow:
+     0 6px 16px -8px rgb(0 0 0 / 0.8),
+     0 14px 22px -16px color-mix(in srgb, var(--tone) 55%, transparent);
+@@ -221,7 +220,6 @@ input[type="range"].range {
+ }
+ .poster-card:hover .poster-frame {
+   transform: translateY(-4px);
+-  border-color: color-mix(in srgb, var(--tone) 70%, var(--line-3));
+   box-shadow:
+     0 0 0 1px color-mix(in srgb, var(--tone) 55%, transparent),
+     0 24px 36px -14px color-mix(in srgb, var(--tone) 55%, transparent),
+diff --git a/src/components/movie-card.tsx b/src/components/movie-card.tsx
+index ac521fc..b0907b9 100644
+--- a/src/components/movie-card.tsx
++++ b/src/components/movie-card.tsx
+@@ -1,5 +1,5 @@
+ import Link from "next/link";
+-import { fmtDate, fmtRuntime, fmtShort } from "@/lib/format";
++import { fmtRuntime, fmtShort } from "@/lib/format";
+ import type { MovieItem } from "@/lib/movies-query";
+ import { Poster } from "./poster";
+ import { PosterScores } from "./scores";
+@@ -67,10 +67,8 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
+   const runtime = fmtRuntime(movie.runtime);
+   const sub =
+     sort === "theatrical"
+-      ? movie.usTheatricalDate
+-        ? `In theaters ${fmtShort(movie.usTheatricalDate)}`
+-        : "Streaming only"
+-      : [runtime, movie.genres[0]].filter(Boolean).join(" · ");
++      ? [movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only", runtime, movie.genres[0]].filter(Boolean).join(" · ")
++      : [movie.homeLabel, runtime, movie.genres[0]].filter(Boolean).join(" · ");
+   return (
+     <article className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
+       <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
+@@ -79,18 +77,10 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
+         </div>
+         <div className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]" />
+ 
+-        {/* home release date */}
+-        <span
+-          title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+-          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-[11.5px] font-semibold leading-none text-fg"
+-        >
+-          <i aria-hidden className="size-1.5 rounded-full bg-[var(--tone,#8f9bb3)]" />
+-          {movie.homeLabel}
+-        </span>
+-
+-        {/* scores */}
+-        <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1 rounded-[10px] border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
+-          <PosterScores movie={movie} sortKey={sort} />
++        {/* scores, straight on the art over a scrim (no box) */}
++        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/80 to-transparent" />
++        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2.5 px-3 pb-2.5">
++          <PosterScores movie={movie} sortKey={sort} inline onArt />
+         </div>
+       </div>
+ 
+diff --git a/src/components/scores.tsx b/src/components/scores.tsx
+index 0af8689..c0b953e 100644
+--- a/src/components/scores.tsx
++++ b/src/components/scores.tsx
+@@ -96,9 +96,29 @@ export function tipAttrs(s: ScoreSpec) {
+  * The scores on a poster: icon + score, compact count under it. Sized by the card's width (container queries),
+  * so all three always fit. Hover, focus or tap shows the full text.
+  */
+-export function PosterScores({ movie, sortKey }: { movie: ScoreMovie; sortKey?: string }) {
++export function PosterScores({ movie, sortKey, inline = false, onArt = false }: { movie: ScoreMovie; sortKey?: string; inline?: boolean; onArt?: boolean }) {
+   const specs = scoreSpecs(movie);
+-  if (!specs.length) return <span className="mx-auto py-0.5 text-xs text-fg-3">No scores yet</span>;
++  if (!specs.length) return <span className={inline ? "text-xs text-fg-3" : "mx-auto py-0.5 text-xs text-fg-3"}>No scores yet</span>;
++  if (inline)
++    return (
++      <>
++        {specs.map((s) => (
++          <span
++            key={s.key}
++            tabIndex={0}
++            role="img"
++            aria-label={`${s.name} ${s.text}`}
++            {...tipAttrs(s)}
++            className={`pointer-events-auto relative z-10 flex min-w-0 cursor-default items-center gap-1 rounded-md text-xs tabular-nums outline-none transition-opacity ${onArt ? "font-semibold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]" : "font-medium"} ${s.faded ? "opacity-60 hover:opacity-90 focus-visible:opacity-90" : ""} ${sortKey === s.key ? "underline decoration-accent decoration-2 underline-offset-[3px]" : ""} ${!onArt && sortKey !== s.key ? "text-fg-2" : ""} ${!onArt && sortKey === s.key ? "text-fg" : ""}`}
++          >
++            <i data-tip-icon className="not-italic">
++              <ScoreIcon spec={s} className={s.key === "imdb" ? "h-[9px] w-[18px]" : "size-3"} />
++            </i>
++            {s.text}
++          </span>
++        ))}
++      </>
++    );
+   return (
+     <>
+       {specs.map((s) => (

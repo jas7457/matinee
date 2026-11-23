@@ -1,0 +1,71 @@
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..c965088 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -103,7 +103,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+ 
+         <div className="st-title">
+           <h1 className={`text-balance font-serif font-normal leading-[0.96] tracking-[-0.012em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[34px] ${long}`}>{movie.title}</h1>
+-          {extras?.tagline && <p className="mt-2.5 font-serif text-[19px] italic leading-[1.2] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3 min-[701px]:text-[26px]">{extras.tagline}</p>}
++          {extras?.tagline && <p className="mt-2.5 font-serif text-[19px] italic leading-[1.2] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3">{extras.tagline}</p>}
+         </div>
+ 
+         <div className="st-meta">
+@@ -123,7 +123,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+           {movie.genres.length > 0 && (
+             <ul className="mt-3.5 flex flex-wrap gap-2">
+               {movie.genres.map((g) => (
+-                <li key={g} className="rounded-[9px] border border-line-2 bg-bg/70 px-3 py-1.5 text-[13.5px] font-medium">
++                <li key={g} className="inline-flex h-7 items-center rounded-full bg-white/10 px-3.5 text-[13px] font-medium backdrop-blur-[12px]">
+                   {g}
+                 </li>
+               ))}
+diff --git a/src/components/movie-detail/score-row.tsx b/src/components/movie-detail/score-row.tsx
+index 8a6b752..d200725 100644
+--- a/src/components/movie-detail/score-row.tsx
++++ b/src/components/movie-detail/score-row.tsx
+@@ -1,15 +1,17 @@
+ import type { MovieDetail } from "@/lib/movies-query";
+ import { ScoreIcon, scoreSpecs, tipAttrs } from "../scores";
+ 
++const NOUN = { tomatometer: "reviews", popcornmeter: "ratings", imdb: "votes" } as const;
++
+ /**
+- * The headline scores, bare: icon + number in one row, straight on the artwork. Names, sources and review counts live in
+- * the same hover / focus / tap tooltip as the poster cards. Dimmed only when the score has too few reviews to count.
++ * The headline scores: glyph + a bigger sans number with the review count under it, straight on the artwork. Names and
++ * sources live in the hover / focus / tap tooltip. Scores with too few reviews to count are muted, not see-through.
+  */
+ export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "popcornmeter" | "imdb"> }) {
+   const specs = scoreSpecs(movie);
+   if (!specs.length) return <p className="text-sm text-fg-2 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]">No scores yet</p>;
+   return (
+-    <ul className="flex flex-wrap items-center gap-x-7 gap-y-3 min-[701px]:gap-x-9">
++    <ul className="flex items-start gap-x-5 min-[701px]:gap-x-10">
+       {specs.map((s) => (
+         <li
+           key={s.key}
+@@ -17,12 +19,19 @@ export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "
+           role="img"
+           aria-label={`${s.name} ${s.text}`}
+           {...tipAttrs(s)}
+-          className={`flex cursor-default items-center gap-2.5 rounded-lg outline-none ${s.faded ? "opacity-60" : ""}`}
++          className={`flex cursor-default items-start gap-2 rounded-lg outline-none min-[701px]:gap-2.5 ${s.faded ? "text-fg-3" : ""}`}
+         >
+-          <span data-tip-icon className="[filter:drop-shadow(0_1px_6px_rgb(0_0_0/0.65))]">
+-            <ScoreIcon spec={s} className={s.key === "imdb" ? "h-[18px] w-9 min-[701px]:h-[22px] min-[701px]:w-11" : "size-7 min-[701px]:size-8"} />
++          <span data-tip-icon className="mt-[3px] [filter:drop-shadow(0_1px_6px_rgb(0_0_0/0.65))]">
++            <ScoreIcon spec={s} className={s.key === "imdb" ? "h-[18px] w-9 min-[701px]:h-5 min-[701px]:w-10" : "size-6 min-[701px]:size-7"} />
++          </span>
++          <span className="flex flex-col gap-1.5">
++            <span className="text-[28px] font-semibold leading-none tracking-[-0.02em] tabular-nums [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_18px_rgb(0_0_0/0.65)] min-[701px]:text-[32px]">{s.text}</span>
++            {s.sub && (
++              <span className="whitespace-nowrap text-[12px] leading-none text-fg-3 [text-shadow:0_1px_8px_rgb(0_0_0/0.7)]">
++                {s.sub} {NOUN[s.key]}
++              </span>
++            )}
+           </span>
+-          <span className="font-serif text-[32px] leading-none tracking-[-0.01em] [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_18px_rgb(0_0_0/0.65)] min-[701px]:text-[38px]">{s.text}</span>
+         </li>
+       ))}
+     </ul>

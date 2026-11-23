@@ -1,0 +1,207 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e418efe..f86c5a9 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -55,7 +55,8 @@
+   --color-on-accent: var(--on-accent);
+   --color-pop: var(--pop);
+   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+-  --font-serif: var(--font-instrument-serif), "Times New Roman", serif;
++  --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
++  --font-wordmark: var(--font-instrument-serif), "Times New Roman", serif; /* the wordmark keeps its own face */
+   --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+   --breakpoint-3xl: 90rem; /* 1440px: six posters across */
+ }
+@@ -74,6 +75,9 @@ body {
+   background-repeat: no-repeat;
+   color: var(--fg);
+   font-family: var(--font-sans);
++}
++
++.num {
+   font-feature-settings: "tnum" 1;
+ }
+ 
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index 6d4dfb0..b3d7eaf 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -1,10 +1,11 @@
+ import type { Metadata, Viewport } from "next";
+-import { Geist, Instrument_Serif } from "next/font/google";
++import { Geist, Instrument_Serif, Newsreader } from "next/font/google";
+ import { ScoreTips } from "@/components/score-tips";
+ import "./globals.css";
+ 
+ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+ const instrumentSerif = Instrument_Serif({ variable: "--font-instrument-serif", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
++const newsreader = Newsreader({ variable: "--font-newsreader", subsets: ["latin"], axes: ["opsz"], style: ["normal", "italic"] });
+ 
+ export const metadata: Metadata = {
+   title: "Matinee",
+@@ -15,7 +16,7 @@ export const viewport: Viewport = { themeColor: "#090d20", colorScheme: "dark" }
+ 
+ export default function RootLayout({ children }: LayoutProps<"/">) {
+   return (
+-    <html lang="en" className={`${geistSans.variable} ${instrumentSerif.variable} antialiased`}>
++    <html lang="en" className={`${geistSans.variable} ${instrumentSerif.variable} ${newsreader.variable} antialiased`}>
+       <body className="flex min-h-screen flex-col text-[15px] leading-[1.45]">
+         {children}
+         <ScoreTips />
+diff --git a/src/components/movie-detail/cards.tsx b/src/components/movie-detail/cards.tsx
+index 9ee1344..31c35ae 100644
+--- a/src/components/movie-detail/cards.tsx
++++ b/src/components/movie-detail/cards.tsx
+@@ -7,7 +7,7 @@ import { ServiceLogo } from "../service-logo";
+ export function Card({ title, sub, children, className = "" }: { title: string; sub?: string; children: ReactNode; className?: string }) {
+   return (
+     <section aria-label={title} className={`overflow-hidden rounded-[20px] border border-line-2 bg-s1 shadow-[inset_0_1px_0_rgb(255_255_255/0.05),0_18px_36px_-22px_rgb(0_0_0/0.9)] ${className}`}>
+-      <h2 className="px-5 pb-1 pt-[18px] font-serif text-[30px] font-normal leading-none text-[var(--heading)]">{title}</h2>
++      <h2 className="px-5 pb-1 pt-[18px] font-serif text-[24px] font-medium leading-none tracking-[-0.01em] text-[var(--heading)]">{title}</h2>
+       {sub && <p className="px-5 pb-1 pt-1.5 text-[13.5px] text-fg-3">{sub}</p>}
+       {children}
+     </section>
+@@ -138,12 +138,12 @@ function RatingRow({ mark, name, sub, value }: { mark: ReactNode; name: string;
+         <b className="block text-[15px] font-semibold">{name}</b>
+         <small className="mt-px block text-[12.5px] text-fg-3">{sub}</small>
+       </div>
+-      <span className="ml-auto font-serif text-[28px] leading-none">{value}</span>
++      <span className="num ml-auto whitespace-nowrap text-[20px] font-semibold leading-none tracking-[-0.02em]">{value}</span>
+     </div>
+   );
+ }
+ 
+-const dim = "font-sans text-[13px] text-fg-3";
++const dim = "text-[13px] font-normal text-fg-3";
+ 
+ /** Metacritic, Letterboxd and TMDB scores (the ones not in the headline strip). */
+ export function MoreRatings({ movie }: { movie: Pick<MovieDetail, "metacritic" | "letterboxd" | "tmdb"> }) {
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..bc0d393 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -13,7 +13,7 @@ const IMG = "https://image.tmdb.org/t/p";
+ 
+ function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
+   return (
+-    <h2 className="mb-4 flex items-baseline gap-3 font-serif text-[30px] font-normal leading-none text-[var(--heading)] min-[701px]:text-[34px]">
++    <h2 className="mb-4 flex items-baseline gap-3 font-serif text-[28px] font-medium leading-none tracking-[-0.015em] min-[701px]:text-[32px] text-[var(--heading)]">
+       {children}
+       {note && <small className="font-sans text-sm font-normal text-fg-3">{note}</small>}
+     </h2>
+@@ -52,7 +52,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+ 
+   const theme = buildMovieTheme(movie.posterPalette ?? (movie.posterColor ? { dominant: movie.posterColor, accent: movie.posterColor, shadow: "#141827" } : null));
+   const t = theme.solid.dominant;
+-  const long = movie.title.length > 28 ? "text-[clamp(28px,3.4vw,50px)]" : movie.title.length > 18 ? "text-[clamp(34px,4.4vw,62px)]" : "text-[clamp(36px,5.4vw,76px)]";
++  const long = movie.title.length > 28 ? "text-[clamp(26px,3vw,44px)]" : movie.title.length > 18 ? "text-[clamp(32px,3.8vw,54px)]" : "text-[clamp(34px,4.6vw,66px)]";
+ 
+   return (
+     <article style={{ ...theme.vars, "--tone": t } as React.CSSProperties} className="relative isolate overflow-clip">
+@@ -102,8 +102,8 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+         </div>
+ 
+         <div className="st-title">
+-          <h1 className={`text-balance font-serif font-normal leading-[0.96] tracking-[-0.012em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[34px] ${long}`}>{movie.title}</h1>
+-          {extras?.tagline && <p className="mt-2.5 font-serif text-[19px] italic leading-[1.2] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3 min-[701px]:text-[26px]">{extras.tagline}</p>}
++          <h1 className={`text-balance font-serif font-medium leading-[1] tracking-[-0.025em] [text-shadow:0_2px_24px_rgb(0_0_0/0.5)] max-[700px]:text-[34px] ${long}`}>{movie.title}</h1>
++          {extras?.tagline && <p className="mt-2.5 font-serif text-[18px] font-normal italic leading-[1.25] text-fg-2 [text-shadow:0_1px_14px_rgb(0_0_0/0.6)] min-[701px]:mt-3 min-[701px]:text-[24px]">{extras.tagline}</p>}
+         </div>
+ 
+         <div className="st-meta">
+diff --git a/src/components/movie-detail/score-row.tsx b/src/components/movie-detail/score-row.tsx
+index 8a6b752..502ab9a 100644
+--- a/src/components/movie-detail/score-row.tsx
++++ b/src/components/movie-detail/score-row.tsx
+@@ -22,7 +22,7 @@ export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "
+           <span data-tip-icon className="[filter:drop-shadow(0_1px_6px_rgb(0_0_0/0.65))]">
+             <ScoreIcon spec={s} className={s.key === "imdb" ? "h-[18px] w-9 min-[701px]:h-[22px] min-[701px]:w-11" : "size-7 min-[701px]:size-8"} />
+           </span>
+-          <span className="font-serif text-[32px] leading-none tracking-[-0.01em] [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_18px_rgb(0_0_0/0.65)] min-[701px]:text-[38px]">{s.text}</span>
++          <span className="num text-[26px] font-semibold leading-none tracking-[-0.02em] [text-shadow:0_1px_3px_rgb(0_0_0/0.6),0_2px_18px_rgb(0_0_0/0.65)] min-[701px]:text-[30px]">{s.text}</span>
+         </li>
+       ))}
+     </ul>
+diff --git a/src/components/movie-list.tsx b/src/components/movie-list.tsx
+index 7a43019..1dd4dea 100644
+--- a/src/components/movie-list.tsx
++++ b/src/components/movie-list.tsx
+@@ -70,7 +70,7 @@ export function MovieList({
+     return (
+       <div className="mx-auto max-w-[460px] px-5 pb-20 pt-[70px] text-center text-fg-2">
+         <Film className="mx-auto mb-[18px] size-14 text-fg-3" />
+-        <h3 className="mb-2 font-serif text-[32px] font-normal leading-[1.1] text-fg">Nothing in the dark matches</h3>
++        <h3 className="mb-2 font-serif text-[30px] font-medium leading-[1.1] tracking-[-0.015em] text-fg">Nothing in the dark matches</h3>
+         <p className="mb-[22px] leading-normal">
+           {allLangs
+             ? `${otherLanguages} ${otherLanguages === 1 ? "movie matches" : "movies match"} if you include other original languages.`
+@@ -93,7 +93,7 @@ export function MovieList({
+   return (
+     <section aria-labelledby="all-at-home">
+       <div className="mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px]">
+-        <h2 id="all-at-home" className="whitespace-nowrap font-serif text-[30px] font-normal leading-none min-[701px]:text-[34px]">
++        <h2 id="all-at-home" className="whitespace-nowrap font-serif text-[28px] font-medium leading-none tracking-[-0.015em] min-[701px]:text-[32px]">
+           {heading}
+         </h2>
+         <span className="pb-[3px] text-sm text-fg-3">
+diff --git a/src/components/new-rail.tsx b/src/components/new-rail.tsx
+index a3899bd..3e00820 100644
+--- a/src/components/new-rail.tsx
++++ b/src/components/new-rail.tsx
+@@ -41,7 +41,7 @@ function RailCard({ movie, selected }: { movie: MovieItem; selected: string[] })
+         <ServiceLogos movie={movie} selected={selected} className="absolute right-3 top-3 rounded-[11px] border border-line-2 bg-bg/85 p-1 [&_a>*]:size-6 [&>span]:size-6" />
+       </div>
+       <div className="flex flex-1 flex-col gap-1 px-4 pb-4 pt-3.5 min-[701px]:px-[18px]">
+-        <h3 className="truncate font-serif text-[26px] leading-[1.05] tracking-[-0.005em] min-[701px]:text-[30px]" title={movie.title}>
++        <h3 className="truncate font-serif text-[24px] font-medium leading-[1.1] tracking-[-0.015em] min-[701px]:text-[26px]" title={movie.title}>
+           <Link href={`/movie/${movie.tmdbId}`} className="outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">
+             {movie.title}
+           </Link>
+@@ -82,7 +82,7 @@ export function NewRail({ items, since, selectedServices }: { items: MovieItem[]
+   return (
+     <section aria-labelledby="new-this-week">
+       <div className="wrap mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px]">
+-        <h2 id="new-this-week" className="whitespace-nowrap font-serif text-[30px] font-normal leading-none min-[701px]:text-[34px]">
++        <h2 id="new-this-week" className="whitespace-nowrap font-serif text-[28px] font-medium leading-none tracking-[-0.015em] min-[701px]:text-[32px]">
+           New this week
+         </h2>
+         <span className="hidden pb-[3px] text-sm text-fg-3 min-[701px]:inline">
+diff --git a/src/components/scores.tsx b/src/components/scores.tsx
+index 0af8689..141cc3e 100644
+--- a/src/components/scores.tsx
++++ b/src/components/scores.tsx
+@@ -115,7 +115,7 @@ export function PosterScores({ movie, sortKey }: { movie: ScoreMovie; sortKey?:
+           </i>
+           <span className="flex min-w-0 flex-col gap-[3px] leading-none">
+             <b
+-              className={`text-[12px] font-semibold tracking-[-0.01em] @[190px]/card:text-[13px] ${sortKey === s.key ? "text-fg underline decoration-accent decoration-2 underline-offset-[3px]" : ""}`}
++              className={`num text-[12px] font-semibold tracking-[-0.01em] @[190px]/card:text-[13px] ${sortKey === s.key ? "text-fg underline decoration-accent decoration-2 underline-offset-[3px]" : ""}`}
+             >
+               {s.text}
+             </b>
+diff --git a/src/components/trailer-modal.tsx b/src/components/trailer-modal.tsx
+index bb251ad..1e88d5e 100644
+--- a/src/components/trailer-modal.tsx
++++ b/src/components/trailer-modal.tsx
+@@ -130,7 +130,7 @@ export function TrailerButton({
+           >
+             <div className="w-full max-w-[1100px]">
+               <div className="mb-3 flex items-center gap-3">
+-                <h2 className="min-w-0 flex-1 truncate font-serif text-[22px] leading-none text-fg min-[701px]:text-[26px]">{title}</h2>
++                <h2 className="min-w-0 flex-1 truncate font-serif text-[22px] font-medium leading-none text-fg min-[701px]:text-[24px]">{title}</h2>
+                 <a
+                   data-trailer-focus
+                   href={watchUrl(videoKey)}
+diff --git a/src/components/wordmark.tsx b/src/components/wordmark.tsx
+index 65e1e00..cb9d983 100644
+--- a/src/components/wordmark.tsx
++++ b/src/components/wordmark.tsx
+@@ -1,7 +1,7 @@
+ /** "Matinee" with the accent dot. */
+ export function Wordmark({ className = "text-4xl", dot = "size-[7.5px]" }: { className?: string; dot?: string }) {
+   return (
+-    <span className={`inline-flex items-baseline font-serif leading-none tracking-[-0.012em] ${className}`}>
++    <span className={`inline-flex items-baseline font-[family-name:var(--font-wordmark)] leading-none tracking-[-0.012em] ${className}`}>
+       Matinee
+       <i aria-hidden className={`ml-0.5 inline-block shrink-0 rounded-full bg-accent ${dot}`} />
+     </span>

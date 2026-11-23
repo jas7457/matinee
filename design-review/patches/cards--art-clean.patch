@@ -1,0 +1,162 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e418efe..9af9282 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -210,10 +210,7 @@ input[type="range"].range {
+   --tone: #8f9bb3;
+ }
+ .poster-frame {
+-  border: 1px solid color-mix(in srgb, var(--tone) 24%, var(--line-2));
+-  box-shadow:
+-    0 6px 16px -8px rgb(0 0 0 / 0.8),
+-    0 14px 22px -16px color-mix(in srgb, var(--tone) 55%, transparent);
++  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+   transition:
+     transform 0.28s var(--ease-out-soft),
+     border-color 0.28s,
+@@ -221,7 +218,6 @@ input[type="range"].range {
+ }
+ .poster-card:hover .poster-frame {
+   transform: translateY(-4px);
+-  border-color: color-mix(in srgb, var(--tone) 70%, var(--line-3));
+   box-shadow:
+     0 0 0 1px color-mix(in srgb, var(--tone) 55%, transparent),
+     0 24px 36px -14px color-mix(in srgb, var(--tone) 55%, transparent),
+diff --git a/src/components/movie-card.tsx b/src/components/movie-card.tsx
+index ac521fc..ee48522 100644
+--- a/src/components/movie-card.tsx
++++ b/src/components/movie-card.tsx
+@@ -1,5 +1,5 @@
+ import Link from "next/link";
+-import { fmtDate, fmtRuntime, fmtShort } from "@/lib/format";
++import { fmtRuntime, fmtShort } from "@/lib/format";
+ import type { MovieItem } from "@/lib/movies-query";
+ import { Poster } from "./poster";
+ import { PosterScores } from "./scores";
+@@ -31,12 +31,13 @@ export const GRID = "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4
+ const MAX_LOGOS = 5;
+ 
+ /** Logos of the services a movie is on; each opens that service (above the card's stretched link). */
+-export function ServiceLogos({ movie, selected = [], className = "" }: { movie: Pick<MovieItem, "where">; selected?: string[]; className?: string }) {
++export function ServiceLogos({ movie, selected = [], className = "", compact = false }: { movie: Pick<MovieItem, "where">; selected?: string[]; className?: string; compact?: boolean }) {
+   const svcs = uniqueServices(movie);
+   // Services you picked come first.
+   const ordered = [...svcs.filter((s) => selected.includes(s.key)), ...svcs.filter((s) => !selected.includes(s.key))];
+-  const extra = ordered.length - MAX_LOGOS;
+-  const shown = ordered.slice(0, extra > 0 ? MAX_LOGOS - 1 : MAX_LOGOS);
++  // compact: at most 3 small logos, then a plain "+N".
++  const extra = compact ? ordered.length - 3 : ordered.length - MAX_LOGOS;
++  const shown = compact ? ordered.slice(0, 3) : ordered.slice(0, extra > 0 ? MAX_LOGOS - 1 : MAX_LOGOS);
+   if (!ordered.length) return null;
+   return (
+     <div className={`z-10 flex items-center gap-1 ${className}`}>
+@@ -48,12 +49,17 @@ export function ServiceLogos({ movie, selected = [], className = "" }: { movie:
+           rel="noopener noreferrer"
+           aria-label={`Watch on ${s.name}`}
+           title={`Watch on ${s.name}`}
+-          className={`rounded-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent-hi ${selected.includes(s.key) ? "ring-[1.5px] ring-fg" : ""}`}
++          className={`${compact ? "rounded-[5px]" : "rounded-md"} outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-accent-hi ${selected.includes(s.key) ? "ring-[1.5px] ring-fg" : ""}`}
+         >
+-          <ServiceLogo name={s.name} logoPath={s.logoPath} />
++          <ServiceLogo name={s.name} logoPath={s.logoPath} className={compact ? "size-[18px] rounded-[5px]" : undefined} />
+         </a>
+       ))}
+-      {extra > 0 && (
++      {extra > 0 && compact && (
++        <span title={ordered.slice(3).map((s) => s.name).join(", ")} className="ml-0.5 text-xs text-fg-3">
++          +{extra}
++        </span>
++      )}
++      {extra > 0 && !compact && (
+         <span title={ordered.slice(MAX_LOGOS - 1).map((s) => s.name).join(", ")} className="grid size-[21px] place-items-center rounded-md bg-s3 text-[10px] font-semibold text-fg-2">
+           +{extra + 1}
+         </span>
+@@ -67,31 +73,14 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
+   const runtime = fmtRuntime(movie.runtime);
+   const sub =
+     sort === "theatrical"
+-      ? movie.usTheatricalDate
+-        ? `In theaters ${fmtShort(movie.usTheatricalDate)}`
+-        : "Streaming only"
+-      : [runtime, movie.genres[0]].filter(Boolean).join(" · ");
++      ? [movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only", runtime, movie.genres[0]].filter(Boolean).join(" · ")
++      : [movie.homeLabel, runtime, movie.genres[0]].filter(Boolean).join(" · ");
+   return (
+     <article className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
+-      <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
++      <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-[10px] bg-s2">
+         <div className="size-full transition-transform duration-500 ease-out-soft group-hover/card:scale-[1.035]">
+           <Poster title={movie.title} posterPath={movie.posterPath} priority={priority} />
+         </div>
+-        <div className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]" />
+-
+-        {/* home release date */}
+-        <span
+-          title={`At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+-          className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border border-line-2 bg-bg/85 py-[5px] pl-2 pr-2.5 text-[11.5px] font-semibold leading-none text-fg"
+-        >
+-          <i aria-hidden className="size-1.5 rounded-full bg-[var(--tone,#8f9bb3)]" />
+-          {movie.homeLabel}
+-        </span>
+-
+-        {/* scores */}
+-        <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1 rounded-[10px] border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
+-          <PosterScores movie={movie} sortKey={sort} />
+-        </div>
+       </div>
+ 
+       {/*
+@@ -104,12 +93,15 @@ export function MovieCard({ movie, sort, selectedServices = [], priority = false
+       <div className="px-0.5 pt-2.5">
+         <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em] transition-colors duration-200 group-hover/card:text-[color-mix(in_srgb,var(--tone)_45%,white)]" title={movie.title}>
+           {/* Stretched link: the whole card opens the movie page; scores and service logos sit above it. */}
+-          <Link href={`/movie/${movie.tmdbId}`} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">
++          <Link href={`/movie/${movie.tmdbId}`} className="outline-none after:absolute after:inset-0 after:rounded-[10px] focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">
+             {movie.title}
+           </Link>
+         </h3>
+         {sub && <p className="mt-1 truncate text-xs text-fg-3">{sub}</p>}
+-        <ServiceLogos movie={movie} selected={selectedServices} className="relative mt-2" />
++        <div className="pointer-events-none relative mt-2 flex items-center gap-2.5">
++          <PosterScores movie={movie} sortKey={sort} inline />
++        </div>
++        <ServiceLogos movie={movie} selected={selectedServices} compact className="relative mt-2.5" />
+       </div>
+     </article>
+   );
+diff --git a/src/components/scores.tsx b/src/components/scores.tsx
+index 0af8689..1ff870f 100644
+--- a/src/components/scores.tsx
++++ b/src/components/scores.tsx
+@@ -96,9 +96,29 @@ export function tipAttrs(s: ScoreSpec) {
+  * The scores on a poster: icon + score, compact count under it. Sized by the card's width (container queries),
+  * so all three always fit. Hover, focus or tap shows the full text.
+  */
+-export function PosterScores({ movie, sortKey }: { movie: ScoreMovie; sortKey?: string }) {
++export function PosterScores({ movie, sortKey, inline = false }: { movie: ScoreMovie; sortKey?: string; inline?: boolean }) {
+   const specs = scoreSpecs(movie);
+-  if (!specs.length) return <span className="mx-auto py-0.5 text-xs text-fg-3">No scores yet</span>;
++  if (!specs.length) return <span className={inline ? "text-xs text-fg-3" : "mx-auto py-0.5 text-xs text-fg-3"}>No scores yet</span>;
++  if (inline)
++    return (
++      <>
++        {specs.map((s) => (
++          <span
++            key={s.key}
++            tabIndex={0}
++            role="img"
++            aria-label={`${s.name} ${s.text}`}
++            {...tipAttrs(s)}
++            className={`pointer-events-auto relative z-10 flex min-w-0 cursor-default items-center gap-1 rounded-md text-xs font-medium tabular-nums outline-none transition-opacity ${s.faded ? "opacity-55 hover:opacity-90 focus-visible:opacity-90" : ""} ${sortKey === s.key ? "text-fg underline decoration-accent decoration-2 underline-offset-[3px]" : "text-fg-2"}`}
++          >
++            <i data-tip-icon className="not-italic">
++              <ScoreIcon spec={s} className={s.key === "imdb" ? "h-[9px] w-[18px]" : "size-3"} />
++            </i>
++            {s.text}
++          </span>
++        ))}
++      </>
++    );
+   return (
+     <>
+       {specs.map((s) => (

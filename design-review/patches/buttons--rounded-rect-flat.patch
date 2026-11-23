@@ -1,0 +1,168 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e418efe..e5600fc 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -91,6 +91,33 @@ select:focus-visible {
+   border-radius: 8px;
+ }
+ 
++/* ───────── buttons: flat rounded rectangles, one height ───────── */
++.btn {
++  display: inline-flex;
++  height: 44px;
++  flex: none;
++  align-items: center;
++  justify-content: center;
++  gap: 8px;
++  border-radius: 12px;
++  padding: 0 22px;
++  font-size: 15px;
++  font-weight: 600;
++  line-height: 1;
++  white-space: nowrap;
++  transition: background-color 0.15s, transform 0.1s;
++}
++.btn:active { transform: scale(0.98); }
++.btn-primary { background: var(--accent); color: var(--on-accent); }
++.btn-primary:hover { background: var(--accent-hi); }
++.btn-secondary {
++  border: 1px solid var(--line-3);
++  background: transparent;
++  color: var(--fg);
++}
++.btn-secondary:hover { background: rgb(255 255 255 / 0.06); }
++.btn-circle { width: 36px; height: 36px; padding: 0; border-radius: 10px; }
++
+ .no-scrollbar {
+   scrollbar-width: none;
+ }
+diff --git a/src/app/not-found.tsx b/src/app/not-found.tsx
+index 7c54772..2b6a314 100644
+--- a/src/app/not-found.tsx
++++ b/src/app/not-found.tsx
+@@ -9,7 +9,7 @@ export default function NotFound() {
+       <main className="wrap flex flex-1 flex-col items-center justify-center py-24 text-center">
+         <h1 className="font-serif text-6xl leading-none">Cut.</h1>
+         <p className="mt-4 max-w-sm text-fg-2">That movie isn’t in our reel. It may never have been listed, or it left every service.</p>
+-        <Link href="/" className="mt-7 inline-flex h-[46px] items-center rounded-[13px] bg-accent px-5 font-semibold text-on-accent transition-[filter] hover:brightness-110">
++        <Link href="/" className="mt-7 btn btn-primary">
+           Back to what’s on
+         </Link>
+       </main>
+diff --git a/src/components/filters/controls.tsx b/src/components/filters/controls.tsx
+index 9733b77..588c2f1 100644
+--- a/src/components/filters/controls.tsx
++++ b/src/components/filters/controls.tsx
+@@ -99,7 +99,7 @@ export function Controls() {
+               <button
+                 type="button"
+                 onClick={close}
+-                className="mx-4 mb-[18px] mt-1.5 flex h-[52px] flex-none items-center justify-center rounded-2xl bg-accent text-base font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.28)] active:brightness-90 min-[701px]:hidden"
++                className="btn btn-primary mx-4 mb-[18px] mt-1.5 !h-[50px] min-[701px]:hidden"
+               >
+                 Show {f.total} {f.total === 1 ? "movie" : "movies"}
+               </button>
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..81abd8b 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -2,7 +2,7 @@ import { fmtRuntime, fmtUsd, langName } from "@/lib/format";
+ import { buildMovieTheme } from "@/lib/movie-theme";
+ import type { MovieDetail, MovieItem } from "@/lib/movies-query";
+ import type { MovieExtras } from "@/lib/tmdb-extras";
+-import { Building, External, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
++import { Building, Globe, Pen, Play, Ticket, User, Wallet } from "../icons";
+ import { MovieCard } from "../movie-card";
+ import { TrailerButton } from "../trailer-modal";
+ import { LinksCard, MoreRatings, ReleaseTimeline, WhereToWatch } from "./cards";
+@@ -139,9 +139,9 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+                 videoKey={extras.trailerKey}
+                 title={movie.title}
+                 syncUrl
+-                className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] bg-accent px-6 text-[15px] font-semibold text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_8px_20px_-8px_color-mix(in_srgb,var(--accent)_70%,transparent)] transition-[filter] hover:brightness-110 max-[700px]:h-12 max-[700px]:px-3"
++                className="btn btn-primary max-[700px]:px-3"
+               >
+-                <Play className="size-4" />
++                <Play className="size-3.5" />
+                 Watch trailer
+               </TrailerButton>
+             )}
+@@ -150,10 +150,9 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+                 href={`https://www.imdb.com/title/${movie.imdbId}/`}
+                 target="_blank"
+                 rel="noopener noreferrer"
+-                className="inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[13px] border border-line-2 bg-s2 px-6 text-[15px] font-semibold transition-colors hover:border-line-3 hover:bg-s3 max-[700px]:h-12 max-[700px]:px-3"
++                className="btn btn-secondary max-[700px]:px-3"
+               >
+                 IMDb page
+-                <External className="size-3.5" />
+               </a>
+             )}
+           </div>
+diff --git a/src/components/movie-list.tsx b/src/components/movie-list.tsx
+index 7a43019..10eeec2 100644
+--- a/src/components/movie-list.tsx
++++ b/src/components/movie-list.tsx
+@@ -78,11 +78,11 @@ export function MovieList({
+         </p>
+         <div className="flex flex-wrap justify-center gap-2.5">
+           {allLangs && (
+-            <button type="button" onClick={() => set("lang", "all")} className="inline-flex h-[46px] items-center rounded-[13px] border border-line-2 bg-s2 px-5 font-semibold text-fg transition-colors hover:border-line-3 hover:bg-s3">
++            <button type="button" onClick={() => set("lang", "all")} className="btn btn-secondary">
+               Include all languages
+             </button>
+           )}
+-          <button type="button" onClick={reset} className="inline-flex h-[46px] items-center rounded-[13px] bg-accent px-5 font-semibold text-on-accent transition-[filter] hover:brightness-110">
++          <button type="button" onClick={reset} className="btn btn-primary">
+             Reset filters
+           </button>
+         </div>
+diff --git a/src/components/new-rail.tsx b/src/components/new-rail.tsx
+index a3899bd..4a2251a 100644
+--- a/src/components/new-rail.tsx
++++ b/src/components/new-rail.tsx
+@@ -96,9 +96,9 @@ export function NewRail({ items, since, selectedServices }: { items: MovieItem[]
+               onClick={() => scrollBy(dir)}
+               disabled={dir === -1 ? edge.start : edge.end}
+               aria-label={dir === -1 ? "Scroll back" : "Scroll forward"}
+-              className="grid size-10 place-items-center rounded-xl border border-line-2 bg-s1 transition-colors hover:border-line-3 hover:bg-s2 disabled:pointer-events-none disabled:opacity-35"
++              className="btn btn-secondary btn-circle disabled:invisible"
+             >
+-              {dir === -1 ? <ArrowLeft className="size-[18px]" /> : <ArrowRight className="size-[18px]" />}
++              {dir === -1 ? <ArrowLeft className="size-4" /> : <ArrowRight className="size-4" />}
+             </button>
+           ))}
+         </div>
+diff --git a/src/components/trailer-modal.tsx b/src/components/trailer-modal.tsx
+index bb251ad..afd47e2 100644
+--- a/src/components/trailer-modal.tsx
++++ b/src/components/trailer-modal.tsx
+@@ -3,7 +3,6 @@
+ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+ import { createPortal } from "react-dom";
+ import { embedUrl, isYoutubeKey, watchUrl } from "@/lib/trailer";
+-import { External } from "./icons";
+ 
+ const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
+ /** Theme variables the overlay copies from the page (the movie page tints them per poster; the portal sits outside that). */
+@@ -136,10 +135,9 @@ export function TrailerButton({
+                   href={watchUrl(videoKey)}
+                   target="_blank"
+                   rel="noopener noreferrer"
+-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line-2 bg-s1/80 px-3 text-sm font-medium text-fg-2 transition-colors hover:border-line-3 hover:text-fg"
++                  className="btn btn-secondary !h-10 !px-4 !text-sm"
+                 >
+                   Watch on YouTube
+-                  <External className="size-3.5" />
+                 </a>
+                 <button
+                   ref={closeBtn}
+@@ -147,7 +145,7 @@ export function TrailerButton({
+                   type="button"
+                   onClick={closeIt}
+                   aria-label="Close trailer"
+-                  className="grid size-10 shrink-0 place-items-center rounded-xl border border-line-2 bg-s1/80 text-fg transition-colors hover:border-accent hover:text-accent-hi"
++                  className="btn btn-secondary btn-circle !size-10"
+                 >
+                   <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                     <path d="M6 6l12 12M18 6 6 18" />

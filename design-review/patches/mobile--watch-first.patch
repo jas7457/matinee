@@ -1,0 +1,155 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index e418efe..98021e5 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -283,7 +283,9 @@ input[type="range"].range {
+ }
+ /* Text sits above the poster's glow, which spills outside the poster. */
+ .st-left > .st-poster { grid-area: poster; position: relative; z-index: 0; }
+-.st-left > .st-title, .st-left > .st-meta, .st-left > .st-actions, .st-left > .st-main { position: relative; z-index: 1; }
++.st-left > .st-title, .st-left > .st-meta, .st-left > .st-actions, .st-left > .st-where, .st-left > .st-main { position: relative; z-index: 1; }
++/* Below 1180px "where to watch" moves up between the buttons and the overview (it is hidden when the sidebar column exists). */
++.st-left > .st-where { grid-area: side; min-width: 0; padding-top: 32px; }
+ .st-left > .st-title { grid-area: title; align-self: end; min-width: 0; padding-bottom: 20px; }
+ .st-left > .st-meta { grid-area: meta; min-width: 0; }
+ .st-left > .st-actions { grid-area: actions; min-width: 0; padding-top: 22px; }
+@@ -292,7 +294,17 @@ input[type="range"].range {
+ .st-side { min-width: 0; margin-top: 330px; }
+ @media (max-width: 1179px) {
+   .stage { grid-template-columns: minmax(0, 1fr); margin-top: -230px; }
+-  .st-left { grid-template-columns: 240px minmax(0, 1fr); column-gap: 36px; }
++  .st-left {
++    grid-template-columns: 240px minmax(0, 1fr);
++    column-gap: 36px;
++    grid-template-rows: minmax(0, 1fr) auto auto auto auto;
++    grid-template-areas:
++      "poster title"
++      "poster meta"
++      "poster actions"
++      "side side"
++      "main main";
++  }
+   .st-side { margin-top: 36px; }
+ }
+ @media (max-width: 700px) {
+@@ -304,6 +316,7 @@ input[type="range"].range {
+       "poster title"
+       "meta meta"
+       "actions actions"
++      "side side"
+       "main main";
+     column-gap: 16px;
+   }
+@@ -311,6 +324,7 @@ input[type="range"].range {
+   .st-left > .st-meta { padding-top: 16px; }
+   .st-left > .st-actions { padding-top: 16px; }
+   .st-left > .st-main { padding-top: 30px; }
++  .st-left > .st-where { padding-top: 24px; }
+ }
+ 
+ /* ───────── movie page: box-art poster ───────── */
+diff --git a/src/components/movie-detail/cards.tsx b/src/components/movie-detail/cards.tsx
+index 9ee1344..f8d72f7 100644
+--- a/src/components/movie-detail/cards.tsx
++++ b/src/components/movie-detail/cards.tsx
+@@ -14,6 +14,16 @@ export function Card({ title, sub, children, className = "" }: { title: string;
+   );
+ }
+ 
++/** Rent and buy often list the same services: show them once, as one "Rent · Buy" group. */
++function mergeRentBuy(where: WhereGroup[]): WhereGroup[] {
++  const rent = where.find((g) => g.type === "rent");
++  const buy = where.find((g) => g.type === "buy");
++  if (!rent || !buy) return where;
++  const merged = new Map<string, WhereGroup["services"][number]>();
++  for (const s of [...rent.services, ...buy.services]) if (!merged.has(s.key)) merged.set(s.key, s);
++  return [...where.filter((g) => g.type !== "rent" && g.type !== "buy"), { type: "rent", services: [...merged.values()] }];
++}
++
+ const GROUPS: Record<WhereGroup["type"], { label: string; sub: string }> = {
+   stream: { label: "Stream", sub: "Included with subscription" },
+   free: { label: "Free", sub: "Free to watch" },
+@@ -22,18 +32,20 @@ const GROUPS: Record<WhereGroup["type"], { label: string; sub: string }> = {
+ };
+ 
+ /** Stream / free / rent / buy groups; every service is a link (direct to the service when we know the page, else TMDB's watch page). */
+-export function WhereToWatch({ where, homeDate }: { where: WhereGroup[]; homeDate: string | null }) {
++export function WhereToWatch({ where, homeDate, compact = false }: { where: WhereGroup[]; homeDate: string | null; compact?: boolean }) {
++  // compact (phone, above the overview): one row per service, rent and buy merged, so the list stays short.
++  const groups = compact ? mergeRentBuy(where) : where;
+   return (
+     <Card title="Where to watch" sub={where.length ? "Available now in the United States" : undefined}>
+       {where.length === 0 ? (
+         <p className="px-5 pb-5 pt-2 text-sm text-fg-3">{homeDate && homeDate > todayUS() ? `Coming to home on ${fmtDate(homeDate)}.` : "Not available on any US service right now."}</p>
+       ) : (
+         <div className="px-3 pb-2 pt-1.5">
+-          {where.map((g, i) => (
++          {groups.map((g, i) => (
+             <div key={g.type} className={i > 0 ? "mt-1.5 border-t border-line pt-1.5" : ""}>
+               <h3 className="flex items-center gap-2 px-2 pb-1.5 pt-2 text-[13px] font-semibold text-fg-2">
+-                {GROUPS[g.type].label}
+-                <small className="font-normal text-fg-3">{g.services.length}</small>
++                {compact && g.type === "rent" && where.some((x) => x.type === "buy") ? "Rent · Buy" : GROUPS[g.type].label}
++                {!compact && <small className="font-normal text-fg-3">{g.services.length}</small>}
+               </h3>
+               <ul>
+                 {g.services.map((s) => (
+@@ -49,7 +61,7 @@ export function WhereToWatch({ where, homeDate }: { where: WhereGroup[]; homeDat
+                       <ServiceLogo name={s.name} logoPath={s.logoPath} w="w154" className="size-[42px] rounded-[11px] shadow-[0_4px_10px_rgb(0_0_0/0.4)]" />
+                       <span className="min-w-0 flex-1">
+                         <b className="block truncate text-[15px] font-semibold">{s.name}</b>
+-                        <small className="mt-0.5 block text-[12.5px] text-fg-3">{s.direct ? GROUPS[g.type].sub : `${GROUPS[g.type].sub} · via TMDB`}</small>
++                        <small className="mt-0.5 block text-[12.5px] text-fg-3">{compact ? GROUPS[g.type].sub : s.direct ? GROUPS[g.type].sub : `${GROUPS[g.type].sub} · via TMDB`}</small>
+                       </span>
+                       <External className="size-3.5 text-fg-3 transition-colors group-hover/w:text-accent-hi" />
+                     </a>
+diff --git a/src/components/movie-detail/movie-detail.tsx b/src/components/movie-detail/movie-detail.tsx
+index 6a21b6d..f2f90e5 100644
+--- a/src/components/movie-detail/movie-detail.tsx
++++ b/src/components/movie-detail/movie-detail.tsx
+@@ -159,6 +159,11 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+           </div>
+         </div>
+ 
++        {/* Below 1180px the sidebar column is gone: show "where to watch" right after the buttons instead of after the cast. */}
++        <div className="st-where min-[1180px]:hidden">
++          <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} compact />
++        </div>
++
+         <div className="st-main space-y-10">
+           {movie.overview && (
+             <section>
+@@ -182,7 +187,23 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+           {extras && extras.cast.length > 0 && (
+             <section>
+               <SectionTitle note={`${extras.cast.length} billed`}>Cast</SectionTitle>
+-              <ul className="grid gap-2.5 min-[701px]:grid-cols-2">
++              <ul className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-1 min-[701px]:hidden">
++                {extras.cast.map((c) => (
++                  <li key={c.id} className="w-[76px] shrink-0 text-center">
++                    <div className="mx-auto grid size-[72px] place-items-center overflow-hidden rounded-full bg-s3 text-fg-3">
++                      {c.profilePath ? (
++                        // eslint-disable-next-line @next/next/no-img-element
++                        <img src={`${IMG}/w185${c.profilePath}`} alt={c.name} loading="lazy" className="size-full object-cover [object-position:center_20%]" />
++                      ) : (
++                        <User className="size-6" />
++                      )}
++                    </div>
++                    <b className="mt-2 line-clamp-2 block text-xs font-medium leading-tight">{c.name}</b>
++                    {c.character && <span className="mt-0.5 line-clamp-1 block text-xs leading-tight text-fg-3">{c.character}</span>}
++                  </li>
++                ))}
++              </ul>
++              <ul className="grid gap-2.5 max-[700px]:hidden min-[701px]:grid-cols-2">
+                 {extras.cast.map((c) => (
+                   <li key={c.id} className="flex items-center gap-3.5 rounded-2xl border border-line bg-s1 p-[9px] transition-[background-color,border-color,transform] duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-line-2 hover:bg-s2">
+                     <div className="grid h-[78px] w-[62px] shrink-0 place-items-center overflow-hidden rounded-[10px] bg-s3 text-fg-3 shadow-[0_0_0_1px_rgb(255_255_255/0.08)]">
+@@ -206,7 +227,7 @@ export function MovieDetailView({ movie, extras, similar }: { movie: MovieDetail
+        </div>
+ 
+         <aside className="st-side grid gap-[18px] min-[701px]:max-[1179px]:grid-cols-2 min-[701px]:max-[1179px]:items-start">
+-          <div className="min-[701px]:max-[1179px]:col-span-2">
++          <div className="max-[1179px]:hidden">
+             <WhereToWatch where={movie.where} homeDate={movie.homeReleaseDate} />
+           </div>
+           <ReleaseTimeline theatrical={movie.usTheatricalDate} home={movie.homeReleaseDate} />
