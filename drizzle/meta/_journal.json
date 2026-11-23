@@ -57,6 +57,13 @@
       "when": 1795444773800,
       "tag": "0007_ambitious_master_chief",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795450338106,
+      "tag": "0008_medical_vision",
+      "breakpoints": true
     }
   ]
 }

@@ -89,6 +89,13 @@ export const movies = pgTable(
     /** Passes the junk filter (see PLAN.md). Only these are listed. */
     isListed: boolean("is_listed").notNull().default(false),
 
+    /** Playing in US theaters right now (set by the daily theaters step, src/sync/theaters.ts; independent of is_listed). */
+    inTheaters: boolean("in_theaters").notNull().default(false),
+    /** The day our sync first flagged it as in theaters (cleared when it drops out). */
+    inTheatersSince: date("in_theaters_since"),
+    /** When the theaters step last looked at it. */
+    inTheatersCheckedAt: timestamp("in_theaters_checked_at", { withTimezone: true }),
+
     detailsFetchedAt: timestamp("details_fetched_at", { withTimezone: true }),
     /** When we last asked the Streaming Availability API for this movie's direct links (see src/sync/links.ts). */
     linksFetchedAt: timestamp("links_fetched_at", { withTimezone: true }),
@@ -99,6 +106,7 @@ export const movies = pgTable(
   (t) => [
     index("movies_listed_home_idx").on(t.isListed, t.homeReleaseDate),
     index("movies_imdb_idx").on(t.imdbId),
+    index("movies_in_theaters_idx").on(t.inTheaters, t.usTheatricalDate),
   ],
 );
 
