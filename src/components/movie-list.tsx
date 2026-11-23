@@ -115,8 +115,8 @@ export function MovieList({
             ? `${otherLanguages} ${otherLanguages === 1 ? "movie matches" : "movies match"} if you include other original languages.`
             : soon
               ? scope === "home"
-                ? "No announced release passes every filter at once. Home dates are usually announced one to two weeks ahead, so try fewer services or genres."
-                : "No upcoming release passes every filter at once. Try another genre."
+                ? "No announced release passes every filter at once. Home dates are usually announced one to two weeks ahead, so try fewer services, a lower score, or another way to watch."
+                : "No upcoming release passes every filter at once. Try another genre or a lower score."
               : scope === "theaters"
               ? "No movie in theaters passes every filter at once. Try a lower score or lower review-count minimums."
               : "No movie passes every filter at once. Try fewer services, a lower score, or lower review-count minimums."}

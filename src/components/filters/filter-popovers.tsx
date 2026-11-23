@@ -164,19 +164,27 @@ export function ScoresPop() {
 }
 
 export function HowPop() {
-  const { csv, toggle, set } = useFilters();
+  const { csv, toggle, set, when } = useFilters();
   const types = csv("types");
-  const hints: Record<string, string> = {
-    subscription: "Included with a subscription",
-    free: "Free, with or without ads",
-    rent: "Pay per title, 48 hours",
-    buy: "Pay once, keep it",
-  };
+  // Coming soon: the kind of arrival (a streaming premiere, or a digital release to rent or buy).
+  const hints: Record<string, string> = when === "soon"
+    ? {
+        subscription: "A premiere on a streaming service",
+        free: "A premiere on a free service",
+        rent: "A digital release, pay per title",
+        buy: "A digital release, pay once",
+      }
+    : {
+        subscription: "Included with a subscription",
+        free: "Free, with or without ads",
+        rent: "Pay per title, 48 hours",
+        buy: "Pay once, keep it",
+      };
   return (
     <>
       <PopHead title="How you watch" onClear={types.length ? () => set("types", null) : undefined} />
       <PopBody>
-        <p className="mb-3 text-[13px] leading-snug text-fg-3">Narrow to movies available a certain way. Combines with your services.</p>
+        <p className="mb-3 text-[13px] leading-snug text-fg-3">{when === "soon" ? "Narrow to the kind of arrival. Combines with your services." : "Narrow to movies available a certain way. Combines with your services."}</p>
         <div className="grid gap-0.5">
           {WATCH_TYPES.map((t) => (
             <CheckRow key={t.key} on={types.includes(t.key)} onClick={() => toggle("types", types, t.key)} label={t.label} hint={hints[t.key]} />

@@ -7,6 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { movies, ratings, syncState } from "../db/schema";
 import { fetchSingle, MdbListRateLimitError, parseRatings } from "../lib/mdblist";
 import { relist, syncMovie, type SyncDb } from "./run";
+import { todayUS } from "../lib/format";
 import { nextRefreshAt } from "./logic";
 
 
@@ -94,11 +95,14 @@ export async function fetchRatingsOnDemand(db: SyncDb, id: number, opts: { reser
     if (!(err instanceof MdbListRateLimitError)) console.error(`on-demand ratings failed for ${id}:`, err instanceof Error ? err.message : err);
     return "failed";
   }
-  const [m] = await db.select({ home: movies.homeReleaseDate }).from(movies).where(eq(movies.tmdbId, id));
+  const [m] = await db
+    .select({ home: movies.homeReleaseDate, upcoming: sql<boolean>`coalesce(${movies.upcomingTheatricalDate} > ${todayUS()} or ${movies.upcomingHomeDate} > ${todayUS()}, false)` })
+    .from(movies)
+    .where(eq(movies.tmdbId, id));
   if (!m) return "failed";
   const now = new Date();
   // Unknown to MDBList: an empty row, so we don't ask again until the next refresh.
-  const row = { ...parseRatings(item?.ratings), fetchedAt: now, nextRefreshAt: nextRefreshAt(m.home, now) };
+  const row = { ...parseRatings(item?.ratings), fetchedAt: now, nextRefreshAt: nextRefreshAt(m.home, now, undefined, false, m.upcoming) };
   await db.insert(ratings).values({ movieId: id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
   if (typeof item?.released_digital === "string" && /^\d{4}-\d{2}-\d{2}/.test(item.released_digital)) {
     await db.update(movies).set({ mdblistDigitalDate: item.released_digital.slice(0, 10) }).where(eq(movies.tmdbId, id));

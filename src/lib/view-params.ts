@@ -20,8 +20,8 @@ export const MAX_VIEW_NAME = 40;
 
 /**
  * Filter keys a view can hold, per page. Home has services and "how you watch"; Theaters doesn't. `when` is the page's view:
- * a view remembers whether it's for Now or Coming soon (only "soon" is written; no `when` = Now). On Coming soon the score
- * filters and "how you watch" don't exist, so they're left out of the view.
+ * a view remembers whether it's for Now or Coming soon (only "soon" is written; no `when` = Now). Every other filter
+ * is valid in both views, so a Coming soon view stores them all.
  */
 const COMMON_KEYS = ["when", "lang", "genres", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
 export const VIEW_KEYS: Record<Scope, readonly string[]> = {
@@ -48,14 +48,14 @@ export function canonicalParams(raw: Record<string, unknown>, scope: Scope): Rec
   if (scope === "home") {
     if (f.services.length) out.services = csvSorted(f.services);
     const types = WATCH_TYPES.map((t) => t.key).filter((t) => f.types.includes(t));
-    if (types.length && !soon) out.types = types.join(",");
+    if (types.length) out.types = types.join(",");
   }
   const genres = [...new Set(f.genres.filter((g) => g > 0 && g < 1_000_000))].sort((a, b) => a - b);
   if (genres.length) out.genres = genres.join(",");
   out.lang = f.languages.length ? csvSorted(f.languages) : "all";
-  if (f.minRt && !soon) out.rt = String(f.minRt);
-  if (f.minPop && !soon) out.pop = String(f.minPop);
-  if (f.minImdb && !soon) out.imdb = String(f.minImdb);
+  if (f.minRt) out.rt = String(f.minRt);
+  if (f.minPop) out.pop = String(f.minPop);
+  if (f.minImdb) out.imdb = String(f.minImdb);
   out.critics = String(f.minCritics);
   out.audience = String(f.minAudience);
   out.votes = String(f.minVotes);

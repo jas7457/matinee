@@ -4,7 +4,7 @@
  *
  * Cycle: meta (genres/services) → discover candidates → per-movie details → ratings → done.
  */
-import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
@@ -291,7 +291,7 @@ async function mdblistUsage(db: SyncDb) {
 }
 
 /** Movies worth rating (everything in the junk filter except vote counts) that are missing or due. */
-export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: boolean } = {}) {
+export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: boolean; upcomingOnly?: boolean } = {}) {
   const now = new Date();
   const todayET = todayUS(now);
   const cutoff = CFG.releaseCutoff;
@@ -303,17 +303,18 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersO
       sql`${movies.usPhysicalDate} >= ${cutoff}`,
     ),
   );
+  // An announced theatrical or home date that is still ahead (the same rule as the Coming soon lists).
+  const upcoming = or(gt(movies.upcomingTheatricalDate, todayET), gt(movies.upcomingHomeDate, todayET));
   return db
-    .select({ id: movies.tmdbId, home: movies.homeReleaseDate, inTheaters: movies.inTheaters })
+    .select({ id: movies.tmdbId, home: movies.homeReleaseDate, inTheaters: movies.inTheaters, upcoming: sql<boolean>`coalesce(${upcoming}, false)` })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(
       and(
         eq(movies.adult, false),
-        // "Coming soon": a movie that hasn't opened yet has no scores; don't spend MDBList calls on it until its date arrives.
-        or(isNull(movies.upcomingTheatricalDate), lte(movies.upcomingTheatricalDate, todayET)),
-        // Movies at home that are new enough, and movies in theaters (also when not streaming).
-        opts.theatersOnly ? eq(movies.inTheaters, true) : or(home, eq(movies.inTheaters, true)),
+        // Movies at home that are new enough, movies in theaters (also when not streaming), and "Coming soon" movies
+        // (festival / press screenings give early scores). `theatersOnly` is the in-theaters step's own pass.
+        opts.theatersOnly ? eq(movies.inTheaters, true) : opts.upcomingOnly ? upcoming : or(home, eq(movies.inTheaters, true), upcoming),
         or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
       ),
     )
@@ -323,7 +324,7 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersO
 }
 
 /** Fetch ratings in batches until the budget/daily cap runs out. Returns movies rated and calls used. */
-export async function runRatings(db: SyncDb, deadline: number, opts: { theatersOnly?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
+export async function runRatings(db: SyncDb, deadline: number, opts: { theatersOnly?: boolean; upcomingOnly?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
   let usage = await mdblistUsage(db);
   let fetched = 0;
   let calls = 0;
@@ -362,7 +363,7 @@ export async function runRatings(db: SyncDb, deadline: number, opts: { theatersO
     const now = new Date();
     for (const b of batch) {
       const r = parsed.get(b.id); // not found → empty ratings row so we don't re-ask until the next refresh
-      const row = { ...(r ?? parseRatings([])), fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now, CFG, b.inTheaters) };
+      const row = { ...(r ?? parseRatings([])), fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now, CFG, b.inTheaters, b.upcoming) };
       await db.insert(ratings).values({ movieId: b.id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
       const dd = digital.get(b.id);
       if (dd) await db.update(movies).set({ mdblistDigitalDate: dd }).where(eq(movies.tmdbId, b.id));

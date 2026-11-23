@@ -74,7 +74,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}
-          heading={soon ? (newestFirst ? "Opening soon" : "Most anticipated") : newestFirst && railOn ? "Earlier" : "In theaters"}
+          heading={soon ? (newestFirst ? "Opening soon" : filters.sort === "popular" ? "Most anticipated" : "Coming soon") : newestFirst && railOn ? "Earlier" : "In theaters"}
           count={newestFirst && !soon ? total - rail.items.length : total}
         />
       </div>

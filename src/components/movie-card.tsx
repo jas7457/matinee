@@ -97,7 +97,7 @@ export function MovieCard({
   hideScores?: boolean;
 }) {
   const theaters = scope === "theaters";
-  // Coming soon: the announced date is the chip, there are no scores yet, and at home the service is named when TMDB names one.
+  // Coming soon: the announced date is the chip, scores show as on Now, and at home the service is named when TMDB names one.
   const soon = movie.soon ?? null;
   const runtime = fmtRuntime(movie.runtime);
   const meta = [runtime, movie.genres[0]].filter(Boolean).join(" · ");
@@ -121,7 +121,7 @@ export function MovieCard({
         </span>
 
         {/* scores: three spread across the strip; one or two sit side by side from the left */}
-        {!hideScores && !soon && (
+        {!hideScores && (
           <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-start gap-x-3.5 rounded-[10px] has-[>:nth-child(3)]:justify-between has-[>:nth-child(3)]:gap-x-1 border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
             <PosterScores movie={movie} sortKey={sort} />
           </div>

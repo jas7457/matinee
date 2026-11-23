@@ -18,10 +18,14 @@ export const THEATER_SORTS = [
   { key: "title", label: "Title A–Z" },
   { key: "popular", label: "Most popular" },
 ] as const;
-/** "Coming soon" on either page: soonest first (the default key `newest`), or by TMDB popularity ("Most anticipated"). */
+/** "Coming soon" on either page: soonest first (the default key `newest`), by TMDB popularity ("Most anticipated"), or by score (early press / festival scores). */
 export const SOON_SORTS = [
   { key: "newest", label: "Soonest" },
   { key: "popular", label: "Most anticipated" },
+  { key: "tomatometer", label: "Tomatometer" },
+  { key: "popcornmeter", label: "Popcornmeter" },
+  { key: "imdb", label: "IMDb rating" },
+  { key: "title", label: "Title A–Z" },
 ] as const;
 export type SortKey = (typeof SORTS)[number]["key"] | (typeof THEATER_SORTS)[number]["key"] | (typeof SOON_SORTS)[number]["key"];
 

@@ -6,12 +6,12 @@ const COPY: Record<Scope, { title: string; now: string; soon: string }> = {
   theaters: {
     title: "In theaters",
     now: "What’s playing in US theaters now, with real scores. No showtimes.",
-    soon: "Opening in US theaters in the coming months, soonest first. Trailers, no scores yet.",
+    soon: "Opening in US theaters in the coming months, soonest first. Trailers and early scores.",
   },
   home: {
     title: "At home",
     now: "New movies you can watch tonight, with real scores.",
-    soon: "Announced US home dates only: streaming premieres and digital releases.",
+    soon: "Announced US home dates only: streaming premieres and digital releases, with early scores.",
   },
 };
 

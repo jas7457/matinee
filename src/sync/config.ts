@@ -87,8 +87,8 @@ export const SYNC_CONFIG = {
   },
 
   /**
-   * "Coming soon" (src/sync/upcoming.ts, rules in src/sync/upcoming-logic.ts). TMDB only: no MDBList / Streaming Availability
-   * calls for movies that have no scores yet.
+   * "Coming soon" (src/sync/upcoming.ts, rules in src/sync/upcoming-logic.ts). TMDB for the dates; upcoming movies join the MDBList
+   * ratings queue (early scores), and no Streaming Availability calls.
    */
   upcoming: {
     /** A US theatrical date this far ahead counts (discover reads the same window). */
@@ -110,6 +110,11 @@ export const SYNC_CONFIG = {
     freshDetailsMs: 6 * 3_600_000,
     /** The upcoming step may use the run up to this share of the budget. */
     budgetShare: 0.9,
+    /**
+     * Ratings refresh for upcoming movies (festival / press screenings give early scores that appear and move before release).
+     * ~140 movies = 2 MDBList calls per refresh (100 ids per call), so this is cheap.
+     */
+    ratingsEveryDays: 3,
   },
 
   /** Discover passes: release types × monetization groups. */

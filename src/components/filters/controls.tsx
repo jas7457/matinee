@@ -318,13 +318,10 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
           <Pill name="language" open={open} onOpen={onOpen} active={!langIsDefault}>
             {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
           </Pill>
-          {/* Coming soon has no scores yet, and nothing to rent or buy yet. */}
-          {!soon && (
-            <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
-              {scoresPillLabel(params, customTrust)}
-            </Pill>
-          )}
-          {scope === "home" && !soon && (
+          <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
+            {scoresPillLabel(params, customTrust)}
+          </Pill>
+          {scope === "home" && (
             <Pill name="how" open={open} onOpen={onOpen} active={types.length > 0}>
               {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
             </Pill>

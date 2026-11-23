@@ -51,6 +51,9 @@ export const SERVICES: ServiceDef[] = [
   { key: "roku-channel", name: "The Roku Channel", providerIds: [207], names: ["the roku channel", "roku channel"] },
 ];
 
+/** Services whose offers are free (with ads): "Free" in "How you watch", also on Coming soon premieres. */
+export const FREE_SERVICE_KEYS = ["tubi", "pluto-tv", "roku-channel"] as const;
+
 /**
  * Brand colors for selected service tiles ("#rrggbb", tuned for the dark page). Hand-picked here for the featured six;
  * every other service gets a color extracted from its TMDB logo at sync time (services.brand_color). Entries here win.

@@ -1,15 +1,15 @@
 import "server-only";
-import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { homeChip, theatricalChip, todayUS } from "./format";
 import { soonChip, weekLabel } from "./coming-soon";
-import type { MovieFilters, Scope } from "./movie-filters";
+import type { MovieFilters, Scope, WatchType } from "./movie-filters";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
 import { isYoutubeKey } from "./trailer";
 import { pickSimilar } from "./similar";
-import { brandColorFor } from "./services";
+import { brandColorFor, FREE_SERVICE_KEYS } from "./services";
 import { pickWatchUrl } from "./watch-links";
 
 const { movies, ratings, availability, providers, services, genres, movieGenres, watchLinks } = schema;
@@ -109,9 +109,24 @@ function dbTypesOf(f: MovieFilters) {
 const soonDateCol = (scope: Scope) => (scope === "theaters" ? movies.upcomingTheatricalDate : movies.upcomingHomeDate);
 
 /**
- * Coming soon: movies with an announced date after today (the sync stores one only for notable movies). Genre and language
- * apply; scores don't exist yet. On At Home the services filter applies when the service is known (a streaming premiere);
- * a plain digital date shows for everyone.
+ * "How you watch" on At Home → Coming soon: the kind of arrival. A streaming premiere on a known subscription service is
+ * Subscription; one on a free service (Tubi, Pluto TV, The Roku Channel) is Free; a plain digital release (no service named) is
+ * Rent / Buy. Several chosen types match any of them.
+ */
+export function soonTypeCond(types: WatchType[]): SQL | undefined {
+  if (!types.length) return undefined;
+  const parts: SQL[] = [];
+  if (types.includes("subscription")) parts.push(and(isNotNull(movies.upcomingHomeService), notInArray(movies.upcomingHomeService, [...FREE_SERVICE_KEYS]))!);
+  if (types.includes("free")) parts.push(inArray(movies.upcomingHomeService, [...FREE_SERVICE_KEYS]));
+  if (types.includes("rent") || types.includes("buy")) parts.push(isNull(movies.upcomingHomeService));
+  return or(...parts);
+}
+
+/**
+ * Coming soon: movies with an announced date after today (the sync stores one only for notable movies). The same filters as
+ * Now apply: genre, language, scores (early festival / press scores, with the review-count minimums). On At Home the services
+ * filter applies when the service is known (a streaming premiere; a plain digital date shows for everyone) and "how you watch"
+ * maps to the kind of arrival (see `soonTypeCond`).
  */
 function soonConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; scope?: Scope }): (SQL | undefined)[] {
   const scope = opts.scope ?? "home";
@@ -119,10 +134,14 @@ function soonConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; s
   if (scope === "home" && !opts.skipServices && f.services.length) {
     conds.push(or(isNull(movies.upcomingHomeService), inArray(movies.upcomingHomeService, f.services)));
   }
+  if (scope === "home") conds.push(soonTypeCond(f.types));
   if (f.genres.length) {
     conds.push(exists(db.select({ one: sql`1` }).from(movieGenres).where(and(eq(movieGenres.movieId, movies.tmdbId), inArray(movieGenres.genreId, f.genres)))));
   }
   if (f.languages.length) conds.push(inArray(movies.originalLanguage, f.languages));
+  if (f.minRt !== null) conds.push(gte(effective(ratings.rtCritic, ratings.rtCriticCount, f.minCritics), f.minRt));
+  if (f.minPop !== null) conds.push(gte(effective(ratings.rtAudience, ratings.rtAudienceCount, f.minAudience), f.minPop));
+  if (f.minImdb !== null) conds.push(gte(effective(ratings.imdbRating, ratings.imdbVotes, f.minVotes), f.minImdb));
   return conds;
 }
 
@@ -276,8 +295,24 @@ export async function queryMovies(
   const byNewest = sql`${dateCol} desc nulls last`;
   const tie = desc(movies.tmdbId);
   const orderBy: SQL[] = (() => {
-    // Coming soon: soonest first (then the most anticipated of a day), or the most anticipated first.
-    if (soon) return f.sort === "popular" ? [sql`${movies.tmdbPopularity} desc nulls last`, tie] : [asc(soonDateCol(scope)), sql`${movies.tmdbPopularity} desc nulls last`, tie];
+    // Coming soon: soonest first (then the most anticipated of a day), the most anticipated first, or by score (ties: soonest).
+    if (soon) {
+      const bySoonest = [asc(soonDateCol(scope)), sql`${movies.tmdbPopularity} desc nulls last`, tie];
+      switch (f.sort) {
+        case "popular":
+          return [sql`${movies.tmdbPopularity} desc nulls last`, tie];
+        case "tomatometer":
+          return [sql`${critic} desc nulls last`, ...bySoonest];
+        case "popcornmeter":
+          return [sql`${audience} desc nulls last`, ...bySoonest];
+        case "imdb":
+          return [sql`${imdb} desc nulls last`, ...bySoonest];
+        case "title":
+          return [asc(movies.sortTitle), asc(movies.tmdbId)];
+        default:
+          return bySoonest;
+      }
+    }
     switch (f.sort) {
       case "popular":
         return [sql`${movies.tmdbPopularity} desc nulls last`, tie];
@@ -502,6 +537,7 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters, scope: Scope
     theaters ? none<{ key: string | null; n: number }>() : soon ? db
       .select({ key: movies.upcomingHomeService, n: sql<number>`count(*)::int` })
       .from(movies)
+      .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
       .where(and(...otherConds))
       .groupBy(movies.upcomingHomeService) : db
       .select({ key: providers.serviceKey, n: movieCount })

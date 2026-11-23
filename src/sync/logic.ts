@@ -139,8 +139,16 @@ export function refreshIntervalDays(home: string | null, now: Date, cfg = SYNC_C
   return cfg.refreshDefaultDays;
 }
 
-/** `inTheaters`: movies playing in theaters refresh at least every `theaters.ratingsEveryDays` days (RT moves fast in release weeks). */
-export function nextRefreshAt(home: string | null, now: Date, cfg = SYNC_CONFIG, inTheaters = false): Date {
-  const days = refreshIntervalDays(home, now, cfg);
+/**
+ * `inTheaters`: movies playing in theaters refresh at least every `theaters.ratingsEveryDays` days (RT moves fast in release weeks).
+ * `upcoming` (an announced date still ahead): every `upcoming.ratingsEveryDays` days, whatever the (future or missing) home date
+ * says; a movie that is already out keeps its faster age tier.
+ */
+export function nextRefreshAt(home: string | null, now: Date, cfg = SYNC_CONFIG, inTheaters = false, upcoming = false): Date {
+  let days = refreshIntervalDays(home, now, cfg);
+  if (upcoming) {
+    const out = !!home && home <= now.toISOString().slice(0, 10);
+    days = out ? Math.min(days, cfg.upcoming.ratingsEveryDays) : cfg.upcoming.ratingsEveryDays;
+  }
   return new Date(now.getTime() + (inTheaters ? Math.min(days, cfg.theaters.ratingsEveryDays) : days) * 86_400_000);
 }

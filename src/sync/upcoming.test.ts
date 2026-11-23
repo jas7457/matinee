@@ -9,6 +9,8 @@ import * as schema from "../db/schema";
 import tmdbMovie from "../lib/__fixtures__/tmdb-movie.json";
 import { listNotifications } from "../lib/notifications";
 import { dueForRatings, syncMovie, type SyncDb } from "./run";
+import { SYNC_CONFIG } from "./config";
+import { nextRefreshAt } from "./logic";
 import { clearPassed, readList, runUpcomingSync } from "./upcoming";
 import { notifyNowInTheaters, notifyNowStreaming } from "./watchlist";
 
@@ -162,23 +164,81 @@ describe("the upcoming step", () => {
 });
 
 describe("ratings queue", () => {
-  it("excludes movies that haven't opened yet (no MDBList calls on unreleased films), includes them once their date arrives", async () => {
-    const soon = { adult: false, isAvailable: true, usTheatricalDate: "2026-12-05", usDigitalDate: "2026-12-05" }; // e.g. a pre-order that slipped through
-    await movie(1, { ...soon, upcomingTheatricalDate: "2026-12-05" });
-    await movie(2, { ...soon, usTheatricalDate: "2026-11-01", usDigitalDate: "2026-11-10" }); // out already
-    await movie(3, { adult: false, inTheaters: true, usTheatricalDate: "2026-11-20", upcomingTheatricalDate: null });
-    const due = (await dueForRatings(db, 50)).map((d) => d.id).sort();
-    expect(due).toEqual([2, 3]);
+  // dueForRatings reads the real clock, so these dates are relative to it
+  const real = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const due = async () => (await dueForRatings(db, 50)).map((d) => d.id).sort();
 
-    // the date arrives (the clear step runs): it joins the queue
-    await db.update(movies).set({ upcomingTheatricalDate: null }).where(eq(movies.tmdbId, 1));
-    expect((await dueForRatings(db, 50)).map((d) => d.id).sort()).toEqual([1, 2, 3]);
+  it("includes upcoming movies (theatrical or home date still ahead) so early scores show", async () => {
+    await movie(1, { upcomingTheatricalDate: real(10), usTheatricalDate: real(10) }); // in-theaters soon (not at home)
+    await movie(2, { upcomingHomeDate: real(7), upcomingHomeService: "netflix" }); // home coming-soon
+    await movie(3, { upcomingTheatricalDate: real(40), upcomingHomeDate: real(80) });
+    await movie(4, { adult: true, upcomingTheatricalDate: real(10) }); // adult never
+    await movie(5, {}); // nothing announced, not at home, not in theaters
+    expect(await due()).toEqual([1, 2, 3]);
+    const rows = await dueForRatings(db, 50);
+    expect(rows.every((r) => r.upcoming)).toBe(true);
   });
 
-  it("an upcoming movie that isn't available or in theaters is never due", async () => {
-    await movie(4, { upcomingTheatricalDate: day(10), usTheatricalDate: day(10), tmdbPopularity: 80 });
-    await movie(5, { upcomingHomeDate: day(10), usTheatricalDate: "2026-10-01" }); // out of theaters, digital date announced
-    expect(await dueForRatings(db, 50)).toEqual([]);
+  it("a date that has arrived is no longer 'upcoming' but the movie stays in the queue when it is in theaters / at home", async () => {
+    await movie(6, { upcomingTheatricalDate: real(-1), usTheatricalDate: real(-1) }); // stale date, not flagged yet: out
+    await movie(7, { inTheaters: true, usTheatricalDate: real(-3), upcomingTheatricalDate: null });
+    expect(await due()).toEqual([7]);
+    expect((await dueForRatings(db, 50)).find((r) => r.id === 7)!.upcoming).toBe(false);
+  });
+
+  it("not due again until nextRefreshAt", async () => {
+    await movie(8, { upcomingHomeDate: real(7) });
+    await db.insert(ratings).values({ movieId: 8, fetchedAt: new Date(), nextRefreshAt: new Date(Date.now() + 86_400_000) });
+    expect(await due()).toEqual([]);
+    await db.update(ratings).set({ nextRefreshAt: new Date(Date.now() - 1000) }).where(eq(ratings.movieId, 8));
+    expect(await due()).toEqual([8]);
+  });
+
+  it("runRatings: one batched call stores early scores and schedules the next refresh in 3 days (2 in theaters)", async () => {
+    process.env.MDBLIST_API_KEY = "k";
+    await movie(20, { upcomingTheatricalDate: real(30), usTheatricalDate: real(30) });
+    await movie(21, { upcomingHomeDate: real(9) });
+    await movie(22, { upcomingTheatricalDate: real(2), usTheatricalDate: real(2), inTheaters: true });
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", async (_u: unknown, init?: RequestInit) => {
+      posts.push(String(init?.body));
+      return new Response(
+        JSON.stringify([{ ids: { tmdb: 20 }, ratings: [{ source: "tomatoes", value: 91, votes: 120 }, { source: "imdb", value: 7.6, votes: 2100 }] }]),
+        { status: 200 },
+      );
+    });
+    const { runRatings } = await import("./run");
+    const r = await runRatings(db, Date.now() + 10_000);
+    expect(r.fetched).toBe(3);
+    expect(r.calls).toBe(1); // all three in one batched POST
+    expect(JSON.parse(posts[0]).ids.sort()).toEqual([20, 21, 22]);
+    const [a] = await db.select().from(ratings).where(eq(ratings.movieId, 20));
+    expect(a.rtCritic).toBe(91);
+    expect(a.imdbRating).toBe(7.6);
+    const d = async (id: number) => {
+      const [x] = await db.select().from(ratings).where(eq(ratings.movieId, id));
+      return Math.round((x.nextRefreshAt!.getTime() - x.fetchedAt!.getTime()) / 86_400_000);
+    };
+    expect(await d(20)).toBe(3);
+    expect(await d(21)).toBe(3);
+    expect(await d(22)).toBe(2);
+  });
+
+  it("in-theaters movies come first in the queue", async () => {
+    await movie(9, { upcomingHomeDate: real(5) });
+    await movie(10, { inTheaters: true, usTheatricalDate: real(-3) });
+    expect((await dueForRatings(db, 50)).map((d) => d.id)).toEqual([10, 9]);
+  });
+
+  it("refresh cadence: upcoming every 3 days (whatever the future home date says), in theaters keeps 2, out movies keep their tier", () => {
+    const now = new Date("2026-11-23T15:00:00Z");
+    const days = (d: Date) => Math.round((d.getTime() - now.getTime()) / 86_400_000);
+    expect(days(nextRefreshAt(null, now, SYNC_CONFIG, false, true))).toBe(3);
+    expect(days(nextRefreshAt("2026-12-10", now, SYNC_CONFIG, false, true))).toBe(3); // future home date: not the 2-day "new" tier
+    expect(days(nextRefreshAt("2026-12-10", now, SYNC_CONFIG, true, true))).toBe(2); // also in theaters
+    expect(days(nextRefreshAt("2026-11-20", now, SYNC_CONFIG, false, true))).toBe(2); // out 3 days: the fast tier wins
+    expect(days(nextRefreshAt("2026-01-01", now, SYNC_CONFIG, false, true))).toBe(3); // old movie, new premiere
+    expect(days(nextRefreshAt("2026-01-01", now))).toBe(30); // normal movies unchanged
   });
 });
 

@@ -15,12 +15,21 @@ describe("switchWhen (the Now / Coming soon switch and the URL)", () => {
     expect(Object.keys(next)).toEqual(["when"]); // no lang, services, critics, audience, votes
     expect(switchWhen(next, "now", "home")).toEqual({});
   });
-  it("keeps genres, language and services; drops what only exists in one view (scores, how you watch)", () => {
-    const url = { genres: "27,35", lang: "all", services: "netflix", types: "rent", rt: "80", pop: "70", imdb: "7", critics: "5" };
-    expect(switchWhen(url, "soon", "home")).toEqual({ genres: "27,35", lang: "all", services: "netflix", critics: "5", when: "soon" });
+  it("keeps every filter in both directions: genres, language, services, how you watch, scores and review-count minimums", () => {
+    const url = { genres: "27,35", lang: "all", services: "netflix", types: "rent", rt: "80", pop: "70", imdb: "7", critics: "5", audience: "100", votes: "500" };
+    expect(switchWhen(url, "soon", "home")).toEqual({ ...url, when: "soon" });
+    expect(switchWhen({ ...url, when: "soon" }, "now", "home")).toEqual(url);
+    const theaterUrl: Record<string, string> = { ...url };
+    delete theaterUrl.services;
+    delete theaterUrl.types;
+    expect(switchWhen(theaterUrl, "soon", "theaters")).toEqual({ ...theaterUrl, when: "soon" });
+    expect(switchWhen({ ...theaterUrl, when: "soon" }, "now", "theaters")).toEqual(theaterUrl);
   });
   it("keeps a sort only when the target view has it", () => {
-    expect(switchWhen({ sort: "tomatometer" }, "soon", "theaters")).toEqual({ when: "soon" });
+    expect(switchWhen({ sort: "tomatometer" }, "soon", "theaters")).toEqual({ when: "soon", sort: "tomatometer" }); // score sorts exist in both
+    expect(switchWhen({ sort: "title" }, "soon", "home")).toEqual({ when: "soon", sort: "title" });
+    expect(switchWhen({ sort: "theatrical" }, "soon", "home")).toEqual({ when: "soon" }); // Theatrical date is Now only
+    expect(switchWhen({ when: "soon", sort: "popular" }, "now", "home")).toEqual({}); // Most anticipated has no Now twin on Home
     expect(switchWhen({ sort: "popular" }, "soon", "theaters")).toEqual({ when: "soon", sort: "popular" }); // Most anticipated
     expect(switchWhen({ when: "soon", sort: "popular" }, "now", "theaters")).toEqual({ sort: "popular" }); // Most popular exists there
     expect(switchWhen({ when: "soon", sort: "popular" }, "now", "home")).toEqual({}); // Home has no 'popular'
@@ -35,10 +44,12 @@ describe("when in filters, defaults and views", () => {
     expect(parseFilters({}).when).toBe("now");
     expect(parseFilters({ when: "later" }).when).toBe("now");
     expect(parseFilters({ when: "soon" }, "theaters").when).toBe("soon");
-    expect(parseFilters({ when: "soon", sort: "tomatometer" }, "theaters").sort).toBe("newest");
+    expect(parseFilters({ when: "soon", sort: "tomatometer" }, "theaters").sort).toBe("tomatometer");
+    expect(parseFilters({ when: "soon", sort: "theatrical" }, "home").sort).toBe("newest"); // Now-only sort
     expect(parseFilters({ when: "soon", sort: "popular" }, "home").sort).toBe("popular");
     expect(parseFilters({ sort: "popular" }, "home").sort).toBe("newest");
-    expect(sortsFor("home", "soon").map((s) => s.label)).toEqual(["Soonest", "Most anticipated"]);
+    expect(sortsFor("home", "soon").map((s) => s.label)).toEqual(["Soonest", "Most anticipated", "Tomatometer", "Popcornmeter", "IMDb rating", "Title A–Z"]);
+    expect(sortsFor("theaters", "soon")).toEqual(sortsFor("home", "soon"));
   });
   it("the view is not a filter: it never shows Reset or Save as default, and Now (default) leaves the URL", () => {
     expect(Object.keys(explicitParams({ when: "soon" }, {}))).toEqual([]);
@@ -55,11 +66,12 @@ describe("when in filters, defaults and views", () => {
     const soon = canonicalParams({ when: "soon", genres: "27", sort: "popular", rt: "80", types: "rent" }, "theaters");
     expect(now.when).toBeUndefined();
     expect(soon).toMatchObject({ when: "soon", genres: "27", sort: "popular" });
-    expect(soon.rt).toBeUndefined(); // no scores on Coming soon
-    expect(canonicalParams({ when: "soon", types: "rent", services: "netflix" }, "home")).toMatchObject({ when: "soon", services: "netflix" });
-    expect(canonicalParams({ when: "soon", types: "rent" }, "home").types).toBeUndefined();
+    expect(soon).toMatchObject({ rt: "80" }); // score filters are stored on Coming soon too
+    expect(soon.types).toBeUndefined(); // no "how you watch" on the Theaters page
+    expect(canonicalParams({ when: "soon", types: "rent", services: "netflix", pop: "70", imdb: "7", critics: "5" }, "home")).toMatchObject({ when: "soon", types: "rent", services: "netflix", pop: "70", imdb: "7", critics: "5" });
+    expect(canonicalParams({ when: "soon", sort: "tomatometer" }, "home").sort).toBe("tomatometer");
     expect(matchesView({ when: "soon", genres: "27" }, soon, "theaters")).toBe(false); // different sort
-    expect(matchesView({ when: "soon", genres: "27", sort: "popular" }, soon, "theaters")).toBe(true);
+    expect(matchesView({ when: "soon", genres: "27", sort: "popular", rt: "80" }, soon, "theaters")).toBe(true);
     expect(matchesView({ genres: "27", sort: "popular" }, soon, "theaters")).toBe(false); // Now ≠ Coming soon
   });
   it("applying a view sets the view back: Coming soon view → when=soon; Now view → no when", () => {
