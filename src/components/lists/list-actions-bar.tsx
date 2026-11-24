@@ -98,7 +98,7 @@ export function ListActionsBar(p: ListBarProps) {
           </button>
         )}
         {p.canAdd && (
-          <button type="button" onClick={() => toggle("add")} aria-expanded={panel === "add"} className="btn btn-primary">
+          <button type="button" onClick={() => toggle("add")} aria-expanded={panel === "add"} className={panel === "edit" ? outlined : "btn btn-primary"}>
             <PlusBare className="size-4" />
             Add movies
           </button>
