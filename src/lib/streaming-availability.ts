@@ -74,18 +74,25 @@ export async function getMovieLinks(tmdbId: number): Promise<SaShow | null> {
   return (await res.json()) as SaShow;
 }
 
-/** One page (20 shows) of recent movies in a catalog, each with all its US streaming options (1 call). */
-export async function searchCatalog(catalog: string, opts: { yearMin: number; cursor?: string | null }): Promise<SaPage> {
+/**
+ * One page (20 shows) of movies in a catalog (or several, comma separated: a show in ANY of them), each with all its US
+ * streaming options (1 call). Optionally one release-year window, ordered by release date or popularity.
+ */
+export async function searchCatalog(
+  catalogs: string,
+  opts: { yearMin: number; yearMax?: number; orderBy?: string; cursor?: string | null },
+): Promise<SaPage> {
   const res = await get("/shows/search/filters", {
     country: "us",
-    catalogs: catalog,
+    catalogs,
     show_type: "movie",
     year_min: opts.yearMin,
-    order_by: "release_date",
+    year_max: opts.yearMax,
+    order_by: opts.orderBy ?? "release_date",
     order_direction: "desc",
     cursor: opts.cursor ?? undefined,
   });
-  if (!res.ok) throw new SaError(`Streaming Availability ${res.status} for catalog ${catalog}`, res.status);
+  if (!res.ok) throw new SaError(`Streaming Availability ${res.status} for catalogs ${catalogs}`, res.status);
   const body = (await res.json()) as Partial<SaPage>;
   return { shows: body.shows ?? [], hasMore: !!body.hasMore, nextCursor: body.nextCursor ?? null };
 }

@@ -1,14 +1,18 @@
 /**
  * Direct "watch it here" links from the Streaming Availability API (Movie of the Night).
- * The free plan allows 1,000 calls PER MONTH, so this step spends a small daily allowance
- * (see dailyAllowance) and tracks the real usage from the API's quota headers.
+ * The free plan allows 1,000 calls PER MONTH, so this step spends a daily allowance of it (see dailyAllowance) and
+ * tracks the real usage from the API's quota headers. Where the calls go, in this order (see PLAN.md, "Direct watch links"):
  *
- *  1. Bulk pass (at most weekly): page through the big subscription catalogs (20 movies per call, each with ALL
- *     its streaming options) and store links for any movie we know.
- *  2. Per-movie lookups (1 call each) for listed movies with no links yet, newest home release first; then movies
- *     where TMDB lists a service we have no link for; then refresh old ones.
+ *  1. Catalog sweep, only while a backlog exists (at least `sweepMinBacklog` listed movies of one release year with no
+ *     links): pages through all catalogs for that year, most popular first, 20 movies per call (each with ALL its
+ *     services), and stops when a page no longer finds enough new movies (one lookup per movie is cheaper then).
+ *  2. Per-movie lookups (1 call; a 404 is free): listed movies with no links yet (newest home release first, most popular
+ *     first); then movies where TMDB lists a service we have no link for (new services); then, with what's left, a rare
+ *     refresh (90 days).
+ *  Only movies whose first US release is on or after the release cutoff are considered: older movies (the 2000+ backfill)
+ *  keep TMDB's watch page as the link.
  */
-import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, lte, notExists, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gte, inArray, isNotNull, isNull, lte, notExists, sql } from "drizzle-orm";
 import { availability, movies, providers, syncState, watchLinks } from "../db/schema";
 import {
   getMovieLinks,
@@ -43,12 +47,24 @@ export function effectiveQuota(q: SaQuota, now: Date): SaQuota {
   return { granted: q.granted, used: 0, reset: reset.toISOString() };
 }
 
-/** Calls to spend today: what's left (minus a reserve) spread over the days until reset, capped. */
-export function dailyAllowance(q: SaQuota, now: Date, opts: { reserve: number; cap: number }): number {
+/**
+ * Calls to spend today: what's left (minus a reserve) spread over the days until reset, capped. While a `backlog` is
+ * being cleared the spread is front-loaded: everything except `steadyPerDay` calls for each remaining day may go today
+ * (still capped), so the backlog is cleared in days instead of at the end of the month.
+ */
+export function dailyAllowance(
+  q: SaQuota,
+  now: Date,
+  opts: { reserve: number; cap: number; steadyPerDay?: number },
+  backlog = false,
+): number {
   const e = effectiveQuota(q, now);
   const spare = e.granted - e.used - opts.reserve;
   if (spare <= 0) return 0;
-  return Math.max(0, Math.min(opts.cap, Math.floor(spare / daysUntilReset(e.reset, now))));
+  const days = daysUntilReset(e.reset, now);
+  const even = Math.floor(spare / days);
+  const front = backlog ? spare - (opts.steadyPerDay ?? 0) * (days - 1) : 0;
+  return Math.max(0, Math.min(opts.cap, Math.max(even, front)));
 }
 
 interface DayState {
@@ -68,7 +84,7 @@ export class LinksBudget {
     day: DayState | null,
     private now: Date,
     private maxCalls: number,
-    private opts: { reserve: number; cap: number } = CFG.links,
+    private opts: { reserve: number; cap: number; steadyPerDay?: number; backlog?: boolean } = CFG.links,
     quota: SaQuota | null = null,
     /** Manual backfill: ignore today's allowance (maxCalls and the monthly reserve still apply). */
     private ignoreDaily = false,
@@ -86,7 +102,7 @@ export class LinksBudget {
     // A new day, a new month (usage dropped), or first sight of the quota: fix today's allowance.
     if (!this.day || this.day.date !== date || this.day.reset !== e.reset || e.used < this.day.usedAtStart) {
       const usedAtStart = Math.max(0, e.used - this.callsThisRun);
-      this.day = { date, usedAtStart, allowance: dailyAllowance({ ...e, used: usedAtStart }, this.now, this.opts), reset: e.reset };
+      this.day = { date, usedAtStart, allowance: dailyAllowance({ ...e, used: usedAtStart }, this.now, this.opts, this.opts.backlog), reset: e.reset };
     }
     this.used = e.used;
     this.granted = e.granted;
@@ -121,116 +137,87 @@ async function setState(db: SyncDb, key: string, value: unknown) {
     .onConflictDoUpdate({ target: syncState.key, set: { value, updatedAt: new Date() } });
 }
 
-interface BulkState {
-  startedAt: string;
-  finishedAt: string | null;
-  catalogIdx: number;
+interface SweepState {
+  /** Year being swept (null = none in progress). */
+  year: number | null;
   cursor: string | null;
   pages: number;
-  stats: { calls: number; shows: number; matched: number };
+  /** New (listed, no links yet) movies found by each page of this year's sweep. */
+  yields: number[];
+  /** Year → ISO time its sweep ended (not repeated for `sweepRetryDays`). */
+  finished: Record<string, string>;
 }
 
-// ── storing ─────────────────────────────────────────────────────────────────
+// ── selection (SQL + pure rules) ────────────────────────────────────────────
 
-/** Replace a movie's links with what the API just told us (possibly none) and schedule the next refresh. */
-async function saveLinks(db: SyncDb, entries: { movieId: number; rows: WatchLinkRow[] }[], now: Date) {
-  if (!entries.length) return;
-  const ids = entries.map((e) => e.movieId);
-  const next = new Date(now.getTime() + CFG.links.refreshDays * DAY_MS);
-  const values = entries.flatMap((e) =>
-    e.rows.map((r) => ({ movieId: e.movieId, serviceKey: r.serviceKey, type: r.type, link: r.link, videoLink: r.videoLink, fetchedAt: now })),
-  );
-  await db.transaction(async (tx) => {
-    await tx.delete(watchLinks).where(inArray(watchLinks.movieId, ids));
-    for (let i = 0; i < values.length; i += 500) await tx.insert(watchLinks).values(values.slice(i, i + 500));
-    await tx.update(movies).set({ linksFetchedAt: now, linksNextRefreshAt: next }).where(inArray(movies.tmdbId, ids));
-  });
-}
+/** A movie's first US release (theatrical, digital or physical; falls back to the home date). Older movies get no links. */
+const firstUsRelease = sql`coalesce(least(${movies.usTheatricalDate}, ${movies.usDigitalDate}, ${movies.usPhysicalDate}), ${movies.homeReleaseDate})`;
+const recentEnough = () => sql`${firstUsRelease} >= ${CFG.releaseCutoff}::date`;
 
-// ── 1. bulk pass ────────────────────────────────────────────────────────────
+/** Listed, recent, and never asked about. */
+const needsLinks = () => and(eq(movies.isListed, true), isNull(movies.linksFetchedAt), recentEnough());
 
-async function runBulk(db: SyncDb, budget: LinksBudget, deadline: number, now: Date): Promise<{ calls: number; matched: number; done: boolean }> {
-  let st = await getState<BulkState>(db, "links_bulk");
-  const due = !st || (st.finishedAt !== null && now.getTime() - new Date(st.finishedAt).getTime() >= CFG.links.bulkEveryDays * DAY_MS);
-  if (!due && st?.finishedAt) return { calls: 0, matched: 0, done: true };
-  if (!st || st.finishedAt) {
-    st = { startedAt: now.toISOString(), finishedAt: null, catalogIdx: 0, cursor: null, pages: 0, stats: { calls: 0, shows: 0, matched: 0 } };
-  }
-  // The bulk pass may use a share of the run's allowance (at least one call, which also reveals the quota).
-  const capNow = () => Math.max(1, Math.floor((budget.remaining() + calls) * CFG.links.bulkShare));
+/** New movies first (by home release month), the most popular first within a month. */
+const priority = [sql`date_trunc('month', ${movies.homeReleaseDate}) desc nulls last`, sql`${movies.tmdbPopularity} desc nulls last`, sql`${movies.tmdbId} desc`];
 
-  const known = new Set((await db.select({ id: movies.tmdbId }).from(movies)).map((r) => r.id));
-  const yearMin = Number(CFG.releaseCutoff.slice(0, 4));
-  let calls = 0;
-  let matched = 0;
-  const catalogs = CFG.links.bulkCatalogs;
-  try {
-    while (st.catalogIdx < catalogs.length && calls < capNow() && budget.remaining() > 0 && Date.now() < deadline) {
-      const catalog = catalogs[st.catalogIdx];
-      const page = await searchCatalog(catalog, { yearMin, cursor: st.cursor });
-      budget.observe(saState.quota);
-      calls++;
-      st.stats.calls++;
-      const entries: { movieId: number; rows: WatchLinkRow[] }[] = [];
-      for (const show of page.shows) {
-        const id = showTmdbId(show);
-        st.stats.shows++;
-        if (id === null || !known.has(id)) continue;
-        entries.push({ movieId: id, rows: toWatchLinkRows(show.streamingOptions?.us) });
-      }
-      await saveLinks(db, entries, now);
-      matched += entries.length;
-      st.stats.matched += entries.length;
-      st.pages++;
-      if (!page.hasMore || !page.nextCursor || st.pages >= CFG.links.bulkMaxPages) {
-        console.log(`[links] bulk ${catalog}: ${st.pages} page(s)`);
-        st.catalogIdx++;
-        st.cursor = null;
-        st.pages = 0;
-      } else {
-        st.cursor = page.nextCursor;
-      }
-      await setState(db, "links_bulk", st);
-    }
-  } catch (err) {
-    await setState(db, "links_bulk", st);
-    if (err instanceof SaRateLimitError) {
-      console.warn("[links] 429 from Streaming Availability: stopping");
-      return { calls, matched, done: false };
-    }
-    throw err;
-  }
-  const done = st.catalogIdx >= catalogs.length;
-  if (done) st.finishedAt = new Date().toISOString();
-  await setState(db, "links_bulk", st);
-  return { calls, matched, done };
-}
-
-// ── 2. per-movie lookups ────────────────────────────────────────────────────
-
-const newestFirst = [sql`${movies.homeReleaseDate} desc nulls last`, desc(movies.tmdbId)];
-
-/** Listed movies still without links, newest home release first. */
-function neverFetched(db: SyncDb, limit: number) {
-  return db
-    .select({ id: movies.tmdbId })
+/** How many movies without links per first-release year. */
+export async function backlogByYear(db: SyncDb): Promise<{ year: number; n: number }[]> {
+  const rows = await db
+    .select({ year: sql<number>`extract(year from ${firstUsRelease})::int`, n: sql<number>`count(*)::int` })
     .from(movies)
-    .where(and(eq(movies.isListed, true), isNull(movies.linksFetchedAt)))
-    .orderBy(...newestFirst)
-    .limit(limit);
+    .where(needsLinks())
+    .groupBy(sql`1`);
+  return rows.map((r) => ({ year: Number(r.year), n: Number(r.n) }));
 }
 
-/** Listed movies where TMDB says a service we cover has it, but we hold no link for that service. */
+/**
+ * The year to sweep next: the one in progress while it still has a backlog, else the year with the biggest backlog (at
+ * least `minBacklog`) whose last sweep is older than `retryDays`. null = nothing worth a sweep.
+ */
+export function pickSweepYear(
+  counts: { year: number; n: number }[],
+  st: Pick<SweepState, "year" | "finished">,
+  now: Date,
+  cfg: { sweepMinBacklog: number; sweepRetryDays: number } = CFG.links,
+): number | null {
+  const ok = counts.filter((c) => {
+    if (c.n < cfg.sweepMinBacklog) return false;
+    const done = st.finished[String(c.year)];
+    return !done || now.getTime() - new Date(done).getTime() >= cfg.sweepRetryDays * DAY_MS;
+  });
+  if (st.year !== null && ok.some((c) => c.year === st.year)) return st.year;
+  return ok.sort((a, b) => b.n - a.n || b.year - a.year)[0]?.year ?? null;
+}
+
+/** Stop a sweep when the last `window` pages each found fewer than `minYield` new movies on average. */
+export function sweepShouldStop(yields: number[], minYield: number, window = 3): boolean {
+  if (yields.length < window) return false;
+  const last = yields.slice(-window);
+  return last.reduce((a, b) => a + b, 0) / window < minYield;
+}
+
+/** Listed movies still without links (priority order). */
+function neverFetched(db: SyncDb, limit: number) {
+  return db.select({ id: movies.tmdbId }).from(movies).where(needsLinks()).orderBy(...priority).limit(limit);
+}
+
+/**
+ * Listed movies released lately where TMDB says a service we cover has it, but we hold no link for that service (a service
+ * was added after we looked: a much better trigger than the clock). Retried at most every `gapRetryDays`.
+ */
 function missingAService(db: SyncDb, limit: number, now: Date) {
   const retryBefore = new Date(now.getTime() - CFG.links.gapRetryDays * DAY_MS);
+  const recent = new Date(now.getTime() - CFG.links.gapRecentDays * DAY_MS).toISOString().slice(0, 10);
   return db
     .select({ id: movies.tmdbId })
     .from(movies)
     .where(
       and(
         eq(movies.isListed, true),
+        recentEnough(),
         isNotNull(movies.linksFetchedAt),
         lte(movies.linksFetchedAt, retryBefore),
+        gte(movies.homeReleaseDate, recent),
         exists(
           db
             .select({ one: sql`1` })
@@ -251,19 +238,108 @@ function missingAService(db: SyncDb, limit: number, now: Date) {
         ),
       ),
     )
-    .orderBy(...newestFirst)
+    .orderBy(...priority)
     .limit(limit);
 }
 
-/** Listed movies whose links are due for a refresh (oldest first). */
+/** Listed recent movies whose links are due for a refresh (oldest first). */
 function dueForRefresh(db: SyncDb, limit: number, now: Date) {
   return db
     .select({ id: movies.tmdbId })
     .from(movies)
-    .where(and(eq(movies.isListed, true), isNotNull(movies.linksNextRefreshAt), lte(movies.linksNextRefreshAt, now)))
+    .where(and(eq(movies.isListed, true), recentEnough(), isNotNull(movies.linksNextRefreshAt), lte(movies.linksNextRefreshAt, now)))
     .orderBy(asc(movies.linksNextRefreshAt))
     .limit(limit);
 }
+
+// ── storing ─────────────────────────────────────────────────────────────────
+
+/** Replace a movie's links with what the API just told us (possibly none) and schedule the next look. */
+async function saveLinks(db: SyncDb, entries: { movieId: number; rows: WatchLinkRow[] }[], now: Date) {
+  if (!entries.length) return;
+  const nextFor = (hasLinks: boolean) => new Date(now.getTime() + (hasLinks ? CFG.links.refreshDays : CFG.links.emptyRecheckDays) * DAY_MS);
+  const values = entries.flatMap((e) =>
+    e.rows.map((r) => ({ movieId: e.movieId, serviceKey: r.serviceKey, type: r.type, link: r.link, videoLink: r.videoLink, fetchedAt: now })),
+  );
+  await db.transaction(async (tx) => {
+    await tx.delete(watchLinks).where(inArray(watchLinks.movieId, entries.map((e) => e.movieId)));
+    for (let i = 0; i < values.length; i += 500) await tx.insert(watchLinks).values(values.slice(i, i + 500));
+    for (const hasLinks of [true, false]) {
+      const ids = entries.filter((e) => e.rows.length > 0 === hasLinks).map((e) => e.movieId);
+      if (ids.length) await tx.update(movies).set({ linksFetchedAt: now, linksNextRefreshAt: nextFor(hasLinks) }).where(inArray(movies.tmdbId, ids));
+    }
+  });
+}
+
+// ── 1. catalog sweep ────────────────────────────────────────────────────────
+
+async function runSweep(db: SyncDb, budget: LinksBudget, deadline: number, now: Date): Promise<{ calls: number; covered: number; years: number[] }> {
+  const st: SweepState = (await getState<SweepState>(db, "links_sweep")) ?? { year: null, cursor: null, pages: 0, yields: [], finished: {} };
+  st.finished ??= {};
+  st.yields ??= [];
+  // The sweep may use a share of this run's calls (at least one, which also reveals the quota when it's unknown).
+  const cap = Math.max(1, Math.floor(budget.remaining() * CFG.links.sweepShare));
+  const catalogs = CFG.links.sweepCatalogs.join(",");
+  let calls = 0;
+  let covered = 0;
+  const years: number[] = [];
+  try {
+    while (calls < cap && budget.remaining() > 0 && Date.now() < deadline) {
+      const year = pickSweepYear(await backlogByYear(db), st, now);
+      if (year === null) break;
+      if (st.year !== year) Object.assign(st, { year, cursor: null, pages: 0, yields: [] });
+      if (!years.includes(year)) years.push(year);
+
+      let page;
+      try {
+        page = await searchCatalog(catalogs, { yearMin: year, yearMax: year, orderBy: "popularity_1year", cursor: st.cursor });
+      } catch (err) {
+        if (err instanceof SaRateLimitError) throw err;
+        // A cursor the API no longer accepts, or a transient error: restart this year next time, but don't block the lookups.
+        console.error(`[links] sweep ${year} failed:`, err instanceof Error ? err.message : err);
+        Object.assign(st, { cursor: null, pages: 0, yields: [] });
+        break;
+      }
+      budget.observe(saState.quota);
+      calls++;
+
+      const byId = new Map<number, SaShow>();
+      for (const show of page.shows) {
+        const id = showTmdbId(show);
+        if (id !== null) byId.set(id, show);
+      }
+      const ours = byId.size
+        ? await db
+            .select({ id: movies.tmdbId, listed: movies.isListed, fetched: movies.linksFetchedAt })
+            .from(movies)
+            .where(inArray(movies.tmdbId, [...byId.keys()]))
+        : [];
+      await saveLinks(db, ours.map((m) => ({ movieId: m.id, rows: toWatchLinkRows(byId.get(m.id)?.streamingOptions?.us) })), now);
+      const found = ours.filter((m) => m.listed && !m.fetched).length;
+      covered += found;
+      st.yields.push(found);
+      st.pages++;
+      st.cursor = page.nextCursor ?? null;
+      if (!page.hasMore || !page.nextCursor || st.pages >= CFG.links.sweepMaxPages || sweepShouldStop(st.yields, CFG.links.sweepMinPageYield)) {
+        console.log(`[links] sweep ${year} done after ${st.pages} page(s)`);
+        st.finished[String(year)] = now.toISOString();
+        Object.assign(st, { year: null, cursor: null, pages: 0, yields: [] });
+      }
+      await setState(db, "links_sweep", st);
+    }
+  } catch (err) {
+    await setState(db, "links_sweep", st);
+    if (err instanceof SaRateLimitError) {
+      console.warn("[links] 429 from Streaming Availability: stopping");
+      return { calls, covered, years };
+    }
+    throw err;
+  }
+  await setState(db, "links_sweep", st);
+  return { calls, covered, years };
+}
+
+// ── 2. per-movie lookups ────────────────────────────────────────────────────
 
 async function runPerMovie(db: SyncDb, budget: LinksBudget, deadline: number, now: Date): Promise<{ calls: number; fetched: number }> {
   let calls = 0;
@@ -282,12 +358,14 @@ async function runPerMovie(db: SyncDb, budget: LinksBudget, deadline: number, no
         const entries: { movieId: number; rows: WatchLinkRow[] }[] = [];
         const failed: number[] = [];
         let stop = false;
+        let paid = 0;
         results.forEach((res, j) => {
           const id = chunk[j].id;
           attempted.add(id);
-          // A 404 costs nothing but is final for now: remember "no links" until the next refresh.
+          // A 404 costs nothing but is final for now: remember "no links" until the next re-check.
           if (res.status === "fulfilled") {
             const show: SaShow | null = res.value;
+            if (show) paid++;
             entries.push({ movieId: id, rows: show ? toWatchLinkRows(show.streamingOptions?.us) : [] });
           } else if (res.reason instanceof SaRateLimitError) stop = true;
           else {
@@ -295,7 +373,8 @@ async function runPerMovie(db: SyncDb, budget: LinksBudget, deadline: number, no
             console.error(`[links] movie ${id} failed:`, res.reason instanceof SaError ? res.reason.message : res.reason);
           }
         });
-        budget.observe(saState.quota, chunk.length);
+        // Only answered lookups count against the quota (404s are free); the headers correct any drift.
+        budget.observe(saState.quota, paid + failed.length);
         calls += chunk.length;
         await saveLinks(db, entries, now);
         // Back off a failing movie (retry in 2 days via the refresh tier) so it can't eat quota every run.
@@ -320,10 +399,12 @@ async function runPerMovie(db: SyncDb, budget: LinksBudget, deadline: number, no
 export interface LinksSummary {
   skipped?: string;
   allowance: number;
+  /** API calls that counted against the quota this run (sweep pages + answered lookups). */
   calls: number;
-  bulkCalls: number;
-  bulkMatched: number;
-  bulkDone: boolean;
+  backlog: number;
+  sweepCalls: number;
+  sweepCovered: number;
+  sweepYears: number[];
   moviesFetched: number;
   quota: SaQuota | null;
   elapsedMs: number;
@@ -340,23 +421,33 @@ export async function runLinksSync(
   const t0 = Date.now();
   const now = opts.now ?? new Date();
   const deadline = opts.deadline ?? t0 + CFG.runBudgetMs;
-  const empty = { allowance: 0, calls: 0, bulkCalls: 0, bulkMatched: 0, bulkDone: false, moviesFetched: 0, quota: saState.quota, elapsedMs: 0 };
+  const empty = { allowance: 0, calls: 0, backlog: 0, sweepCalls: 0, sweepCovered: 0, sweepYears: [], moviesFetched: 0, quota: saState.quota, elapsedMs: 0 };
   if (!saConfigured()) return { ...empty, skipped: "STREAMING_AVAILABILITY_API_KEY not set" };
 
   const storedQuota = await getState<SaQuota>(db, "sa_quota");
   const day = await getState<DayState>(db, "sa_day");
-  const budget = new LinksBudget(day, now, opts.maxCalls ?? Infinity, CFG.links, storedQuota, !!opts.ignoreDailyAllowance);
+  const backlog = (await backlogByYear(db)).reduce((a, c) => a + c.n, 0);
+  const budget = new LinksBudget(
+    day,
+    now,
+    opts.maxCalls ?? Infinity,
+    { ...CFG.links, backlog: backlog >= CFG.links.sweepMinBacklog },
+    storedQuota,
+    !!opts.ignoreDailyAllowance,
+  );
   if (storedQuota && !saState.quota) saState.quota = storedQuota;
   const persist = async () => {
     if (saState.quota) await setState(db, "sa_quota", saState.quota);
     if (budget.state) await setState(db, "sa_day", budget.state);
   };
 
-  let bulk = { calls: 0, matched: 0, done: false };
+  let sweep = { calls: 0, covered: 0, years: [] as number[] };
   let per = { calls: 0, fetched: 0 };
   try {
-    bulk = await runBulk(db, budget, deadline, now);
-    await persist();
+    if (backlog >= CFG.links.sweepMinBacklog) {
+      sweep = await runSweep(db, budget, deadline, now);
+      await persist();
+    }
     per = await runPerMovie(db, budget, deadline, now);
   } finally {
     await persist();
@@ -364,9 +455,10 @@ export async function runLinksSync(
   const summary: LinksSummary = {
     allowance: budget.state?.allowance ?? 0,
     calls: budget.calls,
-    bulkCalls: bulk.calls,
-    bulkMatched: bulk.matched,
-    bulkDone: bulk.done,
+    backlog,
+    sweepCalls: sweep.calls,
+    sweepCovered: sweep.covered,
+    sweepYears: sweep.years,
     moviesFetched: per.fetched,
     quota: saState.quota,
     elapsedMs: Date.now() - t0,

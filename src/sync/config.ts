@@ -44,20 +44,35 @@ export const SYNC_CONFIG = {
     reserve: 50,
     /** Never spend more than this many calls in one day, however much is left. */
     cap: 150,
-    /** Catalog pass (cheap per movie): at most this share of a run's allowance, and at most weekly. */
-    bulkShare: 0.6,
-    bulkEveryDays: 7,
-    /** Max pages (20 movies each) read per catalog. */
-    bulkMaxPages: 15,
-    /** Catalogs for the bulk pass (their `catalogs` syntax; `.subscription` skips rent/buy offers). */
-    bulkCatalogs: [
-      "netflix", "prime.subscription", "hulu", "disney", "hbo", "apple.subscription", "peacock", "paramount",
-      "starz", "amc", "mubi", "criterion",
+    /**
+     * Calls per day to keep for the steady state (new movies, service gaps) while a backlog is being cleared: the backlog
+     * may use the rest of the month's quota early (up to `cap`/day) instead of an even spread.
+     */
+    steadyPerDay: 10,
+    /**
+     * Catalog sweep (20 movies per call, each with ALL its services) for a backlog of listed movies with no links.
+     * Runs while at least `sweepMinBacklog` movies of one release year have none; takes at most `sweepShare` of a run's
+     * calls (the rest goes to per-movie lookups, newest first); a year's sweep stops when the last 3 pages found fewer than
+     * `sweepMinPageYield` new movies per page on average (a single lookup is cheaper then), and is not repeated for
+     * `sweepRetryDays`.
+     */
+    sweepMinBacklog: 30,
+    sweepShare: 0.7,
+    sweepMinPageYield: 3,
+    sweepRetryDays: 60,
+    sweepMaxPages: 150,
+    /** The API's `catalogs` (service ids; no suffix = every offer type, so rent/buy links come along). */
+    sweepCatalogs: [
+      "netflix", "prime", "hulu", "disney", "hbo", "apple", "peacock", "paramount", "starz", "amc", "mubi", "criterion",
+      "tubi", "plutotv", "roku",
     ],
-    /** Re-fetch a movie's links this often (days). */
-    refreshDays: 30,
-    /** Re-ask about a movie where TMDB lists a service we have no link for, at most this often (days). */
-    gapRetryDays: 14,
+    /** Re-fetch a movie's links this rarely (days): links hardly ever change for a service. New services are caught by the gap check. */
+    refreshDays: 90,
+    /** A lookup that found nothing (movie unknown to the API, or no US offers yet) is repeated after this many days. */
+    emptyRecheckDays: 21,
+    /** Re-ask about a movie where TMDB lists a service we have no link for, at most this often (days), for movies released in the last `gapRecentDays`. */
+    gapRetryDays: 30,
+    gapRecentDays: 180,
     concurrency: 4,
   },
 
