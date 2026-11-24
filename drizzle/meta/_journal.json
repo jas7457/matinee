@@ -99,6 +99,13 @@
       "when": 1795484463560,
       "tag": "0013_brown_johnny_blaze",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795484625342,
+      "tag": "0014_volatile_namorita",
+      "breakpoints": true
     }
   ]
 }
