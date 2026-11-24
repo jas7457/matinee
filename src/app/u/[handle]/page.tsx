@@ -15,7 +15,8 @@ import { ago } from "@/components/social/activity-list";
 import { PersonLink } from "@/components/social/person-row";
 import { BlockButton, PersonActions } from "@/components/social/person-actions";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
-import { fmtShort } from "@/lib/format";
+import { ScrollToCurrent } from "@/components/scroll-to-current";
+import { fmtShort, usDay } from "@/lib/format";
 import { fmtStars } from "@/lib/limits";
 import { profileListCount, profileLists } from "@/lib/lists";
 import { toRelation } from "@/lib/friends";
@@ -65,7 +66,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const day = (d: Date) => fmtShort(d.toISOString().slice(0, 10));
+const day = (d: Date) => fmtShort(usDay(d));
 
 async function Profile({ params, searchParams }: { params: Promise<{ handle: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
@@ -134,6 +135,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
       )}
 
       <nav aria-label="Profile sections" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+        <ScrollToCurrent />
         {visibleTabs.map((t) => (
           <Link
             key={t.id}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, audienceIsBucketed, daysBetween, fmtCompact, fmtCount, fmtShort, homeChip, releaseCells, releaseTimeline, todayUS } from "./format";
+import { addDays, agoLabel, audienceIsBucketed, daysBetween, fmtCompact, fmtCount, fmtShort, homeChip, releaseCells, releaseTimeline, todayUS, usDay } from "./format";
 
 describe("count formatting", () => {
   it("compact: exact under 1,000, then K / M", () => {
@@ -88,5 +88,21 @@ describe("release cells", () => {
   it("streaming-only and unknown", () => {
     expect(releaseCells(releaseTimeline(null, "2026-05-01"))).toEqual({ cells: [{ label: "At home", date: "2026-05-01" }], note: "Straight to streaming" });
     expect(releaseCells(releaseTimeline("2026-05-01", null))).toEqual({ cells: [], note: null });
+  });
+});
+
+describe("US-day labels for instants (notifications)", () => {
+  it("an evening in New York is still today, not tomorrow (UTC says tomorrow)", () => {
+    const created = new Date("2026-11-21T02:30:00Z"); // 9:30 pm on Nov 20 in New York
+    const now = new Date("2026-11-21T03:10:00Z"); // 10:10 pm on Nov 20
+    expect(usDay(created)).toBe("2026-11-20");
+    expect(agoLabel(created, now)).toBe("Today");
+    expect(created.toISOString().slice(0, 10)).toBe("2026-11-21"); // the old formatting
+  });
+  it("yesterday, days ago and dates follow the US calendar", () => {
+    const now = new Date("2026-11-21T15:00:00Z");
+    expect(agoLabel(new Date("2026-11-20T23:00:00Z"), now)).toBe("Yesterday");
+    expect(agoLabel(new Date("2026-11-18T15:00:00Z"), now)).toBe("3 days ago");
+    expect(agoLabel(new Date("2026-10-01T15:00:00Z"), now)).toBe("Oct 1");
   });
 });

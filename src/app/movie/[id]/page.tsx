@@ -22,6 +22,9 @@ import { getTitle, getTitleStates } from "@/lib/titles";
 import { FriendsOnTitle } from "@/components/social/friends-on-title";
 import { ListsWithMovie } from "@/components/lists/lists-with-movie";
 import { listsWithMovie } from "@/lib/lists";
+import { SeriesLine, SeriesSection } from "@/components/movie-detail/series";
+import { getSeriesView } from "@/lib/series-view";
+import { fetchAndStoreCollection } from "@/sync/collections";
 import { getPrivacy } from "@/lib/profile";
 import { getFriendsOnTitle } from "@/lib/social-queries";
 
@@ -93,6 +96,22 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       }
     });
   }
+  // The series it belongs to: TMDB's own answer (cached a day) beats our stored id, which is only filled as the sync re-checks movies.
+  const liveCollection = extras && extras.collectionId !== undefined ? extras.collectionId : undefined;
+  const collectionId = liveCollection !== undefined ? liveCollection : movie.collectionId;
+  const series = await getSeriesView({ movieId: id, collectionId, userId: user?.id ?? null, thresholds: f }).catch((err) => {
+    console.error(`series failed for movie ${id}:`, err instanceof Error ? err.message : err);
+    return null;
+  });
+  if (liveCollection !== undefined && liveCollection !== movie.collectionId) {
+    after(async () => {
+      await db.update(schema.movies).set({ collectionId: liveCollection, collectionCheckedAt: new Date() }).where(eq(schema.movies.tmdbId, id)).catch(() => {});
+    });
+  }
+  if (series?.stale) {
+    const cid = series.collectionId;
+    after(() => runOnce(`collection:${cid}`, async () => void (await fetchAndStoreCollection(db, cid).catch(() => null))));
+  }
   // First view of a movie with no scores at all: they arrive in a few seconds, so look again once.
   const ratingsPending = !movie.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
@@ -101,7 +120,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const saved: Record<number, ClientTitle> = {};
   if (user) {
     const [mine, others] = await Promise.all([getTitle(db, user.id, id).catch(() => null), getTitleStates(db, user.id, similar.map((m) => m.tmdbId)).catch(() => ({}))]);
-    Object.assign(saved, others);
+    Object.assign(saved, series?.states, others);
     if (mine) {
       saved[id] = {
         status: mine.status,
@@ -129,6 +148,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       ratingsPending={ratingsPending}
       friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} /> : undefined}
       lists={<ListsWithMovie lists={withMovie} />}
+      series={series ? <SeriesSection series={series} /> : undefined}
+      seriesLine={series ? <SeriesLine series={series} /> : undefined}
       friendsAverage={social?.average}
       defaultReviewVisibility={privacy?.defaultReviewVisibility}
     />

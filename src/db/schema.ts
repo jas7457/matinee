@@ -111,6 +111,11 @@ export const movies = pgTable(
     /** When the upcoming step last looked at it. */
     upcomingCheckedAt: timestamp("upcoming_checked_at", { withTimezone: true }),
 
+    /** TMDB collection ("series") this movie belongs to (`belongs_to_collection` in its details); null = none, or not checked yet (see collectionCheckedAt). */
+    collectionId: integer("collection_id"),
+    /** When we last read `belongs_to_collection` for this movie (null: never; the targeted backfill and every details call set it). */
+    collectionCheckedAt: timestamp("collection_checked_at", { withTimezone: true }),
+
     detailsFetchedAt: timestamp("details_fetched_at", { withTimezone: true }),
     /** When we last asked the Streaming Availability API for this movie's direct links (see src/sync/links.ts). */
     linksFetchedAt: timestamp("links_fetched_at", { withTimezone: true }),
@@ -125,8 +130,35 @@ export const movies = pgTable(
     index("movies_in_theaters_idx").on(t.inTheaters, t.usTheatricalDate),
     index("movies_upcoming_theatrical_idx").on(t.upcomingTheatricalDate).where(sql`${t.upcomingTheatricalDate} is not null`),
     index("movies_upcoming_home_idx").on(t.upcomingHomeDate).where(sql`${t.upcomingHomeDate} is not null`),
+    index("movies_collection_idx").on(t.collectionId).where(sql`${t.collectionId} is not null`),
   ],
 );
+
+/** One movie of a collection, compact (stored in `collections.parts`). */
+export type CollectionPart = {
+  id: number;
+  title: string;
+  /** TMDB release date "YYYY-MM-DD" (earliest worldwide), null = undated. */
+  date: string | null;
+  poster: string | null;
+  /** The day we first saw this part in the collection; null = it was there when we first stored the collection (the baseline, never "new"). */
+  seenAt: string | null;
+};
+
+/**
+ * TMDB collections ("series": Becky, Mission: Impossible …), fetched once per collection from `/collection/{id}` and refreshed weekly
+ * (src/sync/collections.ts). `parts` is in TMDB's order; use `orderParts` (src/lib/collections.ts) for release order.
+ */
+export const collections = pgTable("collections", {
+  id: integer("id").primaryKey(),
+  name: text("name").notNull(),
+  posterPath: text("poster_path"),
+  backdropPath: text("backdrop_path"),
+  parts: jsonb("parts").$type<CollectionPart[]>().notNull(),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  /** When we first stored it: parts first seen after this are "new parts" (see detectNewParts). */
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const movieGenres = pgTable(
   "movie_genres",
@@ -404,7 +436,7 @@ export const rateLimit = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-export type NotificationType = "now_streaming" | "now_in_theaters" | "friend_request" | "friend_accepted" | "list_joined" | "list_items_added";
+export type NotificationType = "now_streaming" | "now_in_theaters" | "friend_request" | "friend_accepted" | "list_joined" | "list_items_added" | "series_new_part" | "series_part_arrived";
 /** Payload of friend_request / friend_accepted: who did it (`userId` is only used server-side to resolve their current handle). */
 export type FriendPayload = { userId: string; name: string; image: string | null };
 /** Payload of list_joined / list_items_added: the list (by slug; its current name is looked up), who did it (`userId`, server-side only) and, for adds, how many movies since the notification started. */
@@ -415,6 +447,14 @@ export type NowStreamingPayload = {
   /** Names of the services it is on (stream/free first, then rent/buy). */
   services: string[];
 };
+
+/**
+ * Payload of series_new_part: a new part of a series the user watched was announced (or just came out). `series` = the collection's name
+ * without " Collection"; `kind`/`date`/`service` = how it is coming (like the Coming soon lines), "out" = already released.
+ */
+export type SeriesNewPartPayload = { title: string; posterPath: string | null; series: string; kind: "theaters" | "home" | "coming" | "out"; date: string | null; service: string | null };
+/** Payload of series_part_arrived: the announced part is in theaters / streaming now (`services` for streaming). */
+export type SeriesArrivedPayload = { title: string; posterPath: string | null; series: string; kind: "theaters" | "streaming" | "digital"; services: string[] };
 
 /** Payload of now_in_theaters: the movie as it was on opening day. */
 export type NowInTheatersPayload = { title: string; posterPath: string | null };
@@ -435,7 +475,7 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | SeriesNewPartPayload | SeriesArrivedPayload>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),
   },

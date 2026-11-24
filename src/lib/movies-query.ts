@@ -619,6 +619,8 @@ export type MovieDetail = {
   homeReleaseDate: string | null;
   isListed: boolean;
   adult: boolean;
+  /** TMDB collection (series) id, when we've read it. */
+  collectionId: number | null;
   usDigitalDate: string | null;
   usPhysicalDate: string | null;
   mdblistDigitalDate: string | null;
@@ -676,6 +678,7 @@ export async function getMovieDetail(
     homeReleaseDate: m.homeReleaseDate,
     isListed: m.isListed,
     adult: m.adult,
+    collectionId: m.collectionId,
     usDigitalDate: m.usDigitalDate,
     usPhysicalDate: m.usPhysicalDate,
     mdblistDigitalDate: m.mdblistDigitalDate,

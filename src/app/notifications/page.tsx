@@ -10,7 +10,8 @@ import { Bell } from "@/components/icons";
 import { Poster } from "@/components/poster";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { homeChip } from "@/lib/format";
+import { agoLabel, todayUS } from "@/lib/format";
+import { latestOf, newMovieOf, newPartWhen } from "@/lib/collections";
 import { listNotifications } from "@/lib/notifications";
 import { getSessionUser } from "@/lib/session";
 
@@ -70,7 +71,36 @@ async function List() {
                         <>added {n.count === 1 ? "a movie" : `${n.count} movies`} to <b className="font-semibold">{n.list.name}</b>.</>
                       )}
                     </span>
-                    <span className="mt-1 block text-[13px] text-fg-3">{homeChip(n.createdAt.toISOString().slice(0, 10)).label}</span>
+                    <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
+                  </span>
+                  {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
+                </Link>
+              </li>
+            );
+          }
+          if (n.type === "series_new_part" || n.type === "series_part_arrived") {
+            const p = n.payload;
+            const href = n.tmdbId ? `/movie/${n.tmdbId}` : "/";
+            return (
+              <li key={n.id}>
+                <Link href={href} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
+                  <span className="relative h-[72px] w-12 shrink-0 overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10">
+                    <Poster title={p.title} posterPath={p.posterPath} size="w185" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] leading-snug">
+                      {n.type === "series_new_part" ? (
+                        <>
+                          {newMovieOf(n.payload.series)} {n.payload.kind === "out" ? "is out" : "is coming"}: <b className="font-semibold">{p.title}</b>
+                          {n.payload.kind === "out" ? "" : `, ${newPartWhen(n.payload, todayUS())}`}.
+                        </>
+                      ) : (
+                        <>
+                          <b className="font-semibold">{p.title}</b>, {latestOf(n.payload.series)}, is now {n.payload.kind === "theaters" ? "in theaters" : n.payload.kind === "streaming" ? `streaming${n.payload.services.length ? ` on ${n.payload.services.slice(0, 3).join(", ")}` : ""}` : "available to rent or buy"}.
+                        </>
+                      )}
+                    </span>
+                    <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                   </span>
                   {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
                 </Link>
@@ -85,7 +115,7 @@ async function List() {
                   <Avatar name={n.actor.name} image={n.actor.image} className="size-12 text-base" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] leading-snug">{n.type === "friend_request" ? <>{who} sent you a friend request.</> : <>{who} accepted your friend request.</>}</span>
-                    <span className="mt-1 block text-[13px] text-fg-3">{homeChip(n.createdAt.toISOString().slice(0, 10)).label}</span>
+                    <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                   </span>
                   {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
                 </Link>
@@ -103,7 +133,7 @@ async function List() {
                     <span className="block text-[15px] leading-snug">
                       <b className="font-semibold">{n.payload.title}</b> is now in theaters.
                     </span>
-                    <span className="mt-1 block text-[13px] text-fg-3">{homeChip(n.createdAt.toISOString().slice(0, 10)).label}</span>
+                    <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                   </span>
                   {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
                 </Link>
@@ -122,7 +152,7 @@ async function List() {
                   <span className="block text-[15px] leading-snug">
                     <b className="font-semibold">{n.payload.title}</b> is now streaming{where ? ` on ${where}${more > 0 ? ` +${more}` : ""}` : ""}.
                   </span>
-                  <span className="mt-1 block text-[13px] text-fg-3">{homeChip(n.createdAt.toISOString().slice(0, 10)).label}</span>
+                  <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                 </span>
                 {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
               </Link>

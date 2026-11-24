@@ -4,7 +4,8 @@
  * row the daily sync uses, so page views can never use up the 1,000 calls/day.
  */
 import { eq, sql } from "drizzle-orm";
-import { movies, ratings, syncState } from "../db/schema";
+import { collections, movies, ratings, syncState } from "../db/schema";
+import { COLLECTION_REFRESH_DAYS, fetchAndStoreCollection, type CollectionRow } from "./collections";
 import { fetchSingle, MdbListRateLimitError, parseRatings } from "../lib/mdblist";
 import { relist, syncMovie, type SyncDb } from "./run";
 import { todayUS } from "../lib/format";
@@ -119,4 +120,32 @@ export function ratingsWanted(r: { fetchedAt: Date | null; nextRefreshAt: Date |
 /** Movies that aren't streaming (so the daily sync skips them) get their TMDB details refreshed on view when older than a day. */
 export function detailsStale(m: { isAvailable: boolean; detailsFetchedAt: Date | null }, now = new Date()): boolean {
   return !m.isAvailable && (!m.detailsFetchedAt || now.getTime() - m.detailsFetchedAt.getTime() > 24 * 3_600_000);
+}
+
+/** Most collections page views may fetch from TMDB per UTC day (first views only: a stored collection is refreshed weekly). */
+export const COLLECTION_PAGEVIEW_BUDGET = 300;
+const noCollection = new Map<number, number>();
+
+/**
+ * The stored collection for a movie page: fetched now when we've never stored it (within a small daily budget, 404s remembered for
+ * 10 minutes); one stored over a week ago is returned as is with `stale: true` (the caller refreshes it after the response).
+ * Null when it can't be had (unknown, budget spent, TMDB down): the page just hides the series.
+ */
+export async function ensureCollection(db: SyncDb, id: number, now = new Date()): Promise<{ row: CollectionRow | null; stale: boolean }> {
+  const [row] = await db.select().from(collections).where(eq(collections.id, id));
+  if (row) return { row, stale: now.getTime() - row.fetchedAt.getTime() > COLLECTION_REFRESH_DAYS * 86_400_000 };
+  const until = noCollection.get(id);
+  if (until && until > Date.now()) return { row: null, stale: false };
+  if (!(await bumpDailyCounter(db, "ondemand_collections", COLLECTION_PAGEVIEW_BUDGET))) return { row: null, stale: false };
+  try {
+    const got = await fetchAndStoreCollection(db, id, now);
+    if (!got) {
+      noCollection.set(id, Date.now() + MISSING_TTL_MS);
+      if (noCollection.size > 2000) noCollection.delete(noCollection.keys().next().value!);
+    }
+    return { row: got, stale: false };
+  } catch (err) {
+    console.error(`collection ${id} fetch failed:`, err instanceof Error ? err.message : err);
+    return { row: null, stale: false };
+  }
 }

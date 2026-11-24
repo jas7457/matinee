@@ -18,6 +18,8 @@ export type MovieExtras = {
   homepage: string | null;
   /** TMDB's own release date (earliest worldwide): the only date an unreleased movie may have. */
   releaseDate: string | null;
+  /** The series (TMDB collection) it belongs to, straight from TMDB (so a movie we haven't re-checked yet still shows it). */
+  collectionId: number | null;
 };
 
 type Raw = {
@@ -29,6 +31,7 @@ type Raw = {
   revenue?: number;
   homepage?: string;
   release_date?: string;
+  belongs_to_collection?: { id?: number } | null;
   production_companies?: { name: string }[];
   credits?: {
     cast?: { id: number; name: string; character?: string; profile_path?: string | null; order?: number }[];
@@ -71,6 +74,7 @@ export async function getMovieExtras(id: number): Promise<MovieExtras | null> {
     budget: m.budget || null,
     revenue: m.revenue || null,
     homepage: m.homepage || null,
+    collectionId: typeof m.belongs_to_collection?.id === "number" ? m.belongs_to_collection.id : null,
     releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(m.release_date ?? "") ? m.release_date! : null,
   };
 }

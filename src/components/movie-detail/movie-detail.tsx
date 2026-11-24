@@ -20,7 +20,7 @@ import { RatingsRefresh } from "./ratings-refresh";
 
 const IMG = "https://image.tmdb.org/t/p";
 
-function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
+export function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
   return (
     <h2 className="mb-4 flex items-baseline gap-3 text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] text-[var(--heading)] min-[701px]:text-[22px]">
       {children}
@@ -86,6 +86,8 @@ export function MovieDetailView({
   mine = [],
   friends,
   lists,
+  series,
+  seriesLine,
   friendsAverage,
   defaultReviewVisibility,
   ratingsPending = false,
@@ -98,6 +100,9 @@ export function MovieDetailView({
   friends?: React.ReactNode;
   /** "Lists with this movie", rendered by the page. */
   lists?: React.ReactNode;
+  /** "The Becky series" row (before More like this) and the "Part 2 of the Becky series" line under the title facts, rendered by the page. */
+  series?: React.ReactNode;
+  seriesLine?: React.ReactNode;
   friendsAverage?: { stars: number; count: number } | null;
   defaultReviewVisibility?: "private" | "friends" | "public";
   /** Scores are being fetched in the background: look again shortly. */
@@ -212,6 +217,7 @@ export function MovieDetailView({
             </ul>
           </div>
           <HeroStatus status={status} where={movie.where} />
+          {seriesLine}
         </div>
 
         <div className="st-actions">
@@ -302,6 +308,8 @@ export function MovieDetailView({
           </div>
         </aside>
       </div>
+
+      {series}
 
       {similar.length > 0 && (
         <section className="mt-12" aria-labelledby="more-like-this">

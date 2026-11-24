@@ -69,6 +69,8 @@ export interface TmdbMovieDetails {
   "watch/providers"?: { results: Record<string, TmdbWatchRegion> };
   external_ids?: { imdb_id?: string | null };
   videos?: { results: TmdbVideo[] };
+  /** The series it belongs to (null / absent: none). */
+  belongs_to_collection?: { id: number; name?: string; poster_path?: string | null; backdrop_path?: string | null } | null;
 }
 
 export class TmdbError extends Error {
@@ -217,6 +219,17 @@ export function getMovie(id: number) {
   return get<TmdbMovieDetails>(`/movie/${id}`, {
     append_to_response: "release_dates,watch/providers,external_ids,videos",
   });
+}
+
+/** A collection ("series") and all its parts (`/collection/{id}`). */
+export function getCollection(id: number) {
+  return get<{ id: number; name: string; poster_path?: string | null; backdrop_path?: string | null; parts?: unknown[] }>(`/collection/${id}`, { language: "en-US" });
+}
+
+/** Just the series a movie belongs to (a plain `/movie/{id}`: small, no appended data), for the targeted backfill. */
+export async function getMovieCollectionId(id: number): Promise<number | null> {
+  const m = await get<{ belongs_to_collection?: { id?: number } | null }>(`/movie/${id}`, { language: "en-US" });
+  return typeof m.belongs_to_collection?.id === "number" ? m.belongs_to_collection.id : null;
 }
 
 /** A movie's videos (English), for the trailer backfill. */

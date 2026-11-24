@@ -22,6 +22,8 @@ export type FriendActor = { handle: string; name: string; image: string | null }
 export type NotificationItem = { id: string; tmdbId: number | null; createdAt: Date; read: boolean } & (
   | { type: "now_streaming"; payload: schema.NowStreamingPayload }
   | { type: "now_in_theaters"; payload: schema.NowInTheatersPayload }
+  | { type: "series_new_part"; payload: schema.SeriesNewPartPayload }
+  | { type: "series_part_arrived"; payload: schema.SeriesArrivedPayload }
   | { type: "friend_request" | "friend_accepted"; /** Their CURRENT handle and name. */ actor: FriendActor }
   | { type: "list_joined" | "list_items_added"; actor: FriendActor; /** The list's CURRENT name. */ list: { slug: string; name: string }; /** Movies added (list_items_added). */ count: number }
 );
@@ -52,6 +54,8 @@ export async function listNotifications(db: Db, userId: string, limit = 50): Pro
     const base = { id: r.id, tmdbId: r.tmdbId, createdAt: r.createdAt, read: r.readAt !== null };
     if (r.type === "now_streaming") return [{ ...base, type: "now_streaming", payload: r.payload as schema.NowStreamingPayload }];
     if (r.type === "now_in_theaters") return [{ ...base, type: "now_in_theaters", payload: r.payload as schema.NowInTheatersPayload }];
+    if (r.type === "series_new_part") return [{ ...base, type: "series_new_part", payload: r.payload as schema.SeriesNewPartPayload }];
+    if (r.type === "series_part_arrived") return [{ ...base, type: "series_part_arrived", payload: r.payload as schema.SeriesArrivedPayload }];
     const actor = actors.get((r.payload as schema.FriendPayload).userId);
     if (r.type === "list_joined" || r.type === "list_items_added") {
       const p = r.payload as schema.ListPayload;

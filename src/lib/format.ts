@@ -18,6 +18,11 @@ export function todayUS(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now);
 }
 
+/** The US (Eastern) calendar day of an instant, "YYYY-MM-DD": what "today" and "yesterday" mean for people here (UTC would call an evening in New York tomorrow). */
+export function usDay(d: Date): string {
+  return todayUS(d);
+}
+
 /** "YYYY-MM-DD" shifted by whole days. */
 export function addDays(d: string, n: number): string {
   return new Date((dayNumber(d) + n) * 86_400_000).toISOString().slice(0, 10);
@@ -50,6 +55,11 @@ export function homeChip(d: string | null, today: string = todayUS()): { label: 
   if (ago === 7) return { label: "7 days ago", recent: true };
   if (ago === -1) return { label: "Tomorrow", recent: false };
   return { label: fmtShort(d, today), recent: false };
+}
+
+/** How long ago an instant was, by US calendar days: "Today", "Yesterday", "3 days ago", "Nov 20". */
+export function agoLabel(at: Date, now: Date = new Date()): string {
+  return homeChip(usDay(at), usDay(now)).label;
 }
 
 /**

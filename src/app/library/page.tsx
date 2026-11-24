@@ -9,7 +9,7 @@ import { CardSkeleton, GRID, MovieCard } from "@/components/movie-card";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
-import { fmtShort } from "@/lib/format";
+import { fmtShort, usDay } from "@/lib/format";
 import { fmtStars } from "@/lib/limits";
 import { parseFilters } from "@/lib/movie-filters";
 import { SHELF_LABEL, SHELF_SLUG, SHELVES, shelfFromSlug, type Shelf } from "@/lib/shelves";
@@ -55,7 +55,7 @@ async function Shelves({ searchParams }: { searchParams: Promise<Record<string, 
   const [counts, entries] = await Promise.all([shelfCounts(db, user.id), getShelf(db, user.id, shelf, parseFilters(prefs))]);
   const initial: Record<number, ClientTitle> = Object.fromEntries(entries.map((e) => [e.movie.tmdbId, { status: e.status, rating: e.rating }]));
   const streaming = entries.filter((e) => e.nowStreaming).length;
-  const date = (d: Date) => fmtShort(d.toISOString().slice(0, 10));
+  const date = (d: Date) => fmtShort(usDay(d));
 
   return (
     <TitlesProvider initial={initial} signedIn>

@@ -16,6 +16,7 @@ import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import { runBackfillSync } from "./backfill";
+import { runCollectionsSync } from "./collections";
 import { runLinksSync } from "./links";
 import { runTheatersSync } from "./theaters";
 import { runUpcomingSync } from "./upcoming";
@@ -71,6 +72,9 @@ export interface SyncSummary {
   /** Saved movies re-checked this run, and "now streaming" notifications created. */
   watchlistChecked: number;
   watchlistNotified: number;
+  /** "New part of a series" and "part arrived" notifications created. */
+  seriesAnnounced: number;
+  seriesArrived: number;
   elapsedMs: number;
 }
 
@@ -243,6 +247,9 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
 
   const values = {
     imdbId: m.imdb_id ?? m.external_ids?.imdb_id ?? null,
+    // The series it belongs to rides along in the same call (src/sync/collections.ts fetches the collection itself).
+    collectionId: typeof m.belongs_to_collection?.id === "number" ? m.belongs_to_collection.id : null,
+    collectionCheckedAt: now,
     title: m.title,
     sortTitle: sortTitle(m.title),
     overview: m.overview ?? null,
@@ -555,6 +562,17 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     console.error("watchlist step failed:", err instanceof Error ? err.message : err);
   }
 
+  // Movie series: collections of the movies we hold, and "a new part was announced / arrived" notifications. Never breaks the sync.
+  let seriesAnnounced = 0;
+  let seriesArrived = 0;
+  try {
+    const s = await runCollectionsSync(db, syncMovie, { deadline });
+    seriesAnnounced = s.announced;
+    seriesArrived = s.arrived;
+  } catch (err) {
+    console.error("collections step failed:", err instanceof Error ? err.message : err);
+  }
+
   let ratingsMoreDue = false;
   if (Date.now() < deadline) {
     const r = await runRatings(db, deadline);
@@ -631,6 +649,8 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     backfill: { yearsDone: backfillState.yearsDone, yearsTotal: backfillState.yearsTotal, year: backfillState.year, fetched: backfillState.fetched, listed: counts.catalogListed, ratingsCalls: backfillRatingsCalls },
     watchlistChecked,
     watchlistNotified,
+    seriesAnnounced,
+    seriesArrived,
     elapsedMs: Date.now() - t0,
   };
 }

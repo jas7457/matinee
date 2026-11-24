@@ -16,6 +16,7 @@
     "sync:backfill": "tsx scripts/sync-backfill.ts",
     "backfill:colors": "tsx scripts/backfill-colors.ts",
     "backfill:trailers": "tsx scripts/backfill-trailers.ts",
+    "backfill:collections": "tsx scripts/backfill-collections.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "seed:dev": "tsx scripts/seed-dev.ts",
