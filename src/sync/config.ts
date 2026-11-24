@@ -48,6 +48,13 @@ export const SYNC_CONFIG = {
    */
   firstSeenTrustDays: 365,
 
+  /**
+   * A digital / physical date more than this many days after the movie's first US release is not its first time at home: TMDB lists
+   * each streaming arrival of an old film as a digital date (Jurassic World, 2015, "digital" 2026-11-01). Such a date is ignored for the
+   * home release date (the theatrical date stands in), so an old film never reads as new at home. New releases are far inside it.
+   */
+  homeDateMaxGapDays: 1095,
+
   /** Buy-only offers within this many days of the US theatrical release are treated as pre-orders. */
   preorderWindowDays: 30,
 

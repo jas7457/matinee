@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 import { checkRate, RateLimitError, WRITE_LIMITS } from "./rate-limit";
-import { checkHandle, ensureHandle, getHandleState, handleFromName, saveSettings, saveWelcome } from "./profile";
+import { checkHandle, ensureHandle, getHandleState, handleFromName, saveDefaultPrefs, saveSettings, saveWelcome } from "./profile";
 import { getShelf, getTitle, removeTitle, setRating, setReview, setStatus, shelfCounts } from "./titles";
 import { cleanLine, cleanMultiline, displayName, handle, reviewText } from "./validation";
 
@@ -190,6 +190,25 @@ describe("shelves, ratings, reviews (PGlite)", () => {
     const [u] = await db.select().from(user).where(eq(user.id, "b"));
     expect(u.name).toBe("Bea Mills");
     expect((await db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, "b")))[0]).toMatchObject({ handle: "bea_mills", services: ["netflix"] });
+
+    // Default "Released" range: stored when it isn't the built-in, NULL for the built-in, unchanged when omitted, junk refused.
+    const released = async () => (await db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, "b")))[0].released;
+    expect(await released()).toBeNull();
+    expect(await saveSettings(db, "b", { ...ok, released: "2000-" })).toEqual({ ok: true });
+    expect(await released()).toBe("2000-");
+    expect(await saveSettings(db, "b", ok)).toEqual({ ok: true }); // omitted = unchanged
+    expect(await released()).toBe("2000-");
+    expect(await saveSettings(db, "b", { ...ok, released: "2010-2000" })).toEqual({ ok: true });
+    expect(await released()).toBe("2000-2010");
+    expect(await saveSettings(db, "b", { ...ok, released: "'; drop table movies; --" })).toMatchObject({ ok: false, errors: { released: expect.any(String) } });
+    expect(await released()).toBe("2000-2010");
+    expect(await saveSettings(db, "b", { ...ok, released: "2025-" })).toEqual({ ok: true }); // the built-in range = not set
+    expect(await released()).toBeNull();
+    // "Save as default" on the page: the range comes along, and going back to the built-in clears it.
+    await saveDefaultPrefs(db, "b", { released: "2015-" });
+    expect(await released()).toBe("2015-");
+    await saveDefaultPrefs(db, "b", { lang: "en" });
+    expect(await released()).toBeNull();
   });
 
   describe("choosing a username", () => {

@@ -54,8 +54,11 @@ export function homeReleaseDate(d: HomeDateInput, cfg = SYNC_CONFIG): string | n
   const soonAfterRelease = !firstUs || !d.firstSeenAvailable || dayNumber(d.firstSeenAvailable) - dayNumber(firstUs) <= cfg.firstSeenTrustDays;
   const trustedFirstSeen =
     d.firstSeenAvailable && d.trackingStarted && d.firstSeenAvailable > d.trackingStarted && soonAfterRelease ? d.firstSeenAvailable : null;
+  // A home date years after the first US release is a later streaming arrival of an old film, not its release at home.
+  const lastPlausible = firstUs ? new Date((dayNumber(firstUs) + cfg.homeDateMaxGapDays) * 86_400_000).toISOString().slice(0, 10) : null;
+  const plausible = (x: string | null | undefined) => (x && (!lastPlausible || x <= lastPlausible) ? x : null);
   let home =
-    minDate([d.usDigitalDate ?? d.mdblistDigitalDate ?? null, d.usPhysicalDate, trustedFirstSeen]) ??
+    minDate([plausible(d.usDigitalDate) ?? plausible(d.mdblistDigitalDate), plausible(d.usPhysicalDate), trustedFirstSeen]) ??
     d.usTheatricalDate ??
     d.firstSeenAvailable;
   if (home && d.usTheatricalDate && home < d.usTheatricalDate) home = d.usTheatricalDate;

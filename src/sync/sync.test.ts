@@ -220,6 +220,25 @@ describe("catalog eras (back to 2000)", () => {
   });
 });
 
+describe("home date of an old film that reached a service years later", () => {
+  // Jurassic World (2015): TMDB lists its Peacock arrival as a "digital" date in 2026.
+  const jw = { usTheatricalDate: "2015-06-12", usDigitalDate: "2026-11-01", usPhysicalDate: null, firstSeenAvailable: "2026-11-23", trackingStarted: "2026-11-01" };
+  it("ignores a digital / physical / MDBList date more than three years after the first US release", () => {
+    expect(homeReleaseDate(jw)).toBe("2015-06-12");
+    expect(homeReleaseDate({ ...jw, usDigitalDate: null, usPhysicalDate: "2019-01-01" })).toBe("2015-06-12");
+    expect(homeReleaseDate({ ...jw, usDigitalDate: null, mdblistDigitalDate: "2026-11-01" })).toBe("2015-06-12");
+  });
+  it("keeps the real early home dates (and the theatrical date as the fallback)", () => {
+    expect(homeReleaseDate({ ...jw, usPhysicalDate: "2015-10-20" })).toBe("2015-10-20");
+    expect(homeReleaseDate({ ...jw, usDigitalDate: "2015-09-01", usPhysicalDate: "2015-10-20" })).toBe("2015-09-01");
+    expect(homeReleaseDate({ ...jw, usDigitalDate: "2018-06-01" })).toBe("2018-06-01"); // within three years: a slow release is still its release
+  });
+  it("a film whose first US release IS its digital date keeps it; new releases are unaffected", () => {
+    expect(homeReleaseDate({ ...jw, usTheatricalDate: null, usDigitalDate: "2015-09-01" })).toBe("2015-09-01");
+    expect(homeReleaseDate({ ...jw, usTheatricalDate: "2025-02-01", usDigitalDate: "2026-03-01", firstSeenAvailable: "2026-11-23" })).toBe("2026-03-01");
+  });
+});
+
 describe("home date of an old film we only just met", () => {
   const base = { usTheatricalDate: "2010-07-16", usDigitalDate: null, usPhysicalDate: null, firstSeenAvailable: "2026-11-25", trackingStarted: "2026-11-23" };
   it("is its real old date, not the day we first saw it", () => {
