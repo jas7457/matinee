@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { rateTitle, removeTitleAction, reviewTitle, setTitleStatus, type ActionResult } from "@/app/account-actions";
 import { SHELVES, type Shelf } from "@/lib/shelves";
+import { HoverPreviewHost } from "./hover-preview/host";
 
 export type ReviewVisibility = "private" | "friends" | "public";
 
@@ -156,6 +157,7 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
   return (
     <TitlesCtx.Provider value={api}>
       {children}
+      <HoverPreviewHost />
       {toast && (
         <div role="alert" className="fixed inset-x-0 bottom-6 z-[80] mx-auto w-fit max-w-[calc(100%-32px)] rounded-full border border-line-3 bg-pop px-5 py-3 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]">
           {toast}

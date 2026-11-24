@@ -105,7 +105,7 @@ export function MovieCard({
   const soonHome = soon?.kind === "home" ? homeSoonText(soon.date, soon.service?.name ?? null) : null;
   const sub = note ?? soonHome ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
   return (
-    <article className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
+    <article data-preview={movie.tmdbId} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
       <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
         <div className="size-full transition-transform duration-500 ease-out-soft group-hover/card:scale-[1.035]">
           <Poster title={movie.title} posterPath={movie.posterPath} priority={priority} />

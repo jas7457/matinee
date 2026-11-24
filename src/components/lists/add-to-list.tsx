@@ -17,7 +17,7 @@ const PENDING = /^addlist\.(\d{1,8})$/;
  * The "Add to list" picker for one movie: my lists and the ones I collaborate on, a check on the lists that already hold it (tap to
  * add or remove), and "New list…" inline. Loaded when opened (one server action); every change is validated and authorized on the server.
  */
-function Picker({ tmdbId, anchor, align, onClose }: { tmdbId: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void }) {
+export function Picker({ tmdbId, anchor, align, onClose }: { tmdbId: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void }) {
   const router = useRouter();
   const [lists, setLists] = useState<PickerList[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +128,7 @@ function Picker({ tmdbId, anchor, align, onClose }: { tmdbId: number; anchor: HT
 }
 
 /** Opens the picker, or sends a signed-out visitor to sign-in and back (then the picker opens by itself). */
-function useListPicker(tmdbId: number) {
+export function useListPicker(tmdbId: number) {
   const t = useTitles();
   const router = useRouter();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);

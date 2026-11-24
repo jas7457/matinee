@@ -23,6 +23,7 @@ function RailCard({ movie, selected, scope }: { movie: MovieItem; selected: stri
   const meta = [fmtRuntime(movie.runtime), movie.genres.slice(0, 2).join(", ")].filter(Boolean).join(" · ");
   return (
     <article
+      data-preview={movie.tmdbId}
       className="poster-card group/rc @container/card relative w-[min(310px,82vw)] shrink-0 snap-start transition-transform duration-300 ease-out-soft hover:-translate-y-0.5 min-[701px]:w-[380px] min-[1181px]:w-[420px]"
       style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}
     >

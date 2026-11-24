@@ -8,14 +8,14 @@ import { useTitles } from "./titles-provider";
 
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 
-function ShelfIcon({ status, className = "size-4" }: { status: Shelf | undefined; className?: string }) {
+export function ShelfIcon({ status, className = "size-4" }: { status: Shelf | undefined; className?: string }) {
   if (status === "watching") return <Eye className={className} />;
   if (status === "watched") return <CircleCheck className={className} />;
   return status ? <BookmarkFilled className={className} /> : <Bookmark className={className} />;
 }
 
 /** The little menu: Want to watch / Watching / Watched / Remove. Portaled and positioned from its button, so rails and cards never clip it. */
-function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void }) {
+export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void }) {
   const t = useTitles()!;
   const cur = t.get(id);
   const box = useRef<HTMLDivElement>(null);

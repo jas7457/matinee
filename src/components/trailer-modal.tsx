@@ -20,12 +20,15 @@ export function TrailerButton({
   className,
   children,
   syncUrl = false,
+  onOpenChange,
 }: {
   videoKey: string;
   title: string;
   className?: string;
   children: ReactNode;
   syncUrl?: boolean;
+  /** Told when the overlay opens / closes (the hover preview card stays open while it is). */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<React.CSSProperties>({});
@@ -34,6 +37,18 @@ export function TrailerButton({
   const pushed = useRef(false);
   const isClient = useIsClient();
   const valid = isYoutubeKey(videoKey);
+  const notify = useRef(onOpenChange);
+  useEffect(() => {
+    notify.current = onOpenChange;
+  });
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    notify.current?.(open);
+  }, [open]);
 
   const show = useCallback(() => {
     const cs = trigger.current ? getComputedStyle(trigger.current) : null;

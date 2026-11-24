@@ -216,6 +216,21 @@ select:focus-visible {
   animation: rise 0.45s var(--ease-out-soft) both;
 }
 
+/* Hover preview card: fades and scales in from the side facing the card. */
+@keyframes preview-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.preview-in {
+  animation: preview-in 0.16s var(--ease-out-soft) both;
+  transform-origin: left top;
+}
+.preview-in[data-side="left"] {
+  transform-origin: right top;
+}
+
 /* ───────── range sliders (score filters) ───────── */
 input[type="range"].range {
   -webkit-appearance: none;
@@ -495,6 +510,7 @@ input[type="range"].range {
     transition: none;
   }
   .skeleton,
+  .preview-in,
   .rise {
     animation: none;
   }
