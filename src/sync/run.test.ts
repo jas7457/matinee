@@ -38,6 +38,8 @@ describe("runSync (mocked APIs)", () => {
     const s = await runSync(db, { budgetMs: 20_000 });
     expect(s.finished).toBe(true);
     expect(s.listed).toBe(1);
+    // The back catalog walked every year (the mocked discover knows only the one new movie, already tracked) and rests.
+    expect(s.backfill).toMatchObject({ yearsDone: 25, yearsTotal: 25, year: null, fetched: 0 });
     expect(s.mdblistCallsThisRun).toBe(1);
     const [m] = await db.select().from(schema.movies).where(eq(schema.movies.tmdbId, 1001));
     expect(m).toMatchObject({ sortTitle: "example movie", isListed: true, usTheatricalDate: "2026-02-06", usDigitalDate: "2026-03-20" });

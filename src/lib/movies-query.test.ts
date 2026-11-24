@@ -13,13 +13,13 @@ const ids = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o)
 type R = Partial<typeof s.ratings.$inferInsert>;
 async function movie(
   id: number,
-  o: { title?: string; lang?: string; home?: string | null; theatrical?: string | null; listed?: boolean; genres?: number[]; offers?: [number, s.AvailabilityType][]; ratings?: R },
+  o: { title?: string; lang?: string; home?: string | null; theatrical?: string | null; /** First US release (default: the theatrical date, else 2026-01-01). */ first?: string; listed?: boolean; genres?: number[]; offers?: [number, s.AvailabilityType][]; ratings?: R },
 ) {
   const title = o.title ?? `Movie ${id}`;
   await db.insert(s.movies).values({
     tmdbId: id, title, sortTitle: title.toLowerCase().replace(/^(the|a|an) /, ""),
     homeReleaseDate: o.home === undefined ? "2026-03-01" : o.home,
-    usTheatricalDate: o.theatrical ?? null, isListed: o.listed ?? true, isAvailable: true,
+    usTheatricalDate: o.theatrical ?? null, firstUsReleaseDate: o.first ?? o.theatrical ?? "2026-01-01", isListed: o.listed ?? true, isAvailable: true,
     originalLanguage: o.lang ?? "en",
   });
   if (o.ratings) await db.insert(s.ratings).values({ movieId: id, ...o.ratings });

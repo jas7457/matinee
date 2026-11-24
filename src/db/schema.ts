@@ -83,6 +83,8 @@ export const movies = pgTable(
     firstSeenAvailable: date("first_seen_available"),
     /** Best guess of the first day it was watchable at home (see homeReleaseDate in src/sync/logic.ts). */
     homeReleaseDate: date("home_release_date"),
+    /** Earliest of the three US dates above (theatrical, digital, physical): the movie's "Released" year for the filter and the catalog era. */
+    firstUsReleaseDate: date("first_us_release_date"),
 
     /** Available on at least one US service as of the last sync. */
     isAvailable: boolean("is_available").notNull().default(false),
@@ -118,6 +120,7 @@ export const movies = pgTable(
   },
   (t) => [
     index("movies_listed_home_idx").on(t.isListed, t.homeReleaseDate),
+    index("movies_listed_released_idx").on(t.isListed, t.firstUsReleaseDate),
     index("movies_imdb_idx").on(t.imdbId),
     index("movies_in_theaters_idx").on(t.inTheaters, t.usTheatricalDate),
     index("movies_upcoming_theatrical_idx").on(t.upcomingTheatricalDate).where(sql`${t.upcomingTheatricalDate} is not null`),
@@ -299,6 +302,8 @@ export const userSettings = pgTable(
     minCritics: integer("min_critics"),
     minAudience: integer("min_audience"),
     minVotes: integer("min_votes"),
+    /** Default "Released" filter, e.g. "2025-" or "2000-2010" (src/lib/movie-filters.ts); NULL = built-in (2025 and later). */
+    released: text("released"),
     /** Unique public @handle for friends (lowercase, 3-20 of a-z 0-9 _; src/lib/validation.ts). Assigned automatically, editable in Settings. */
     handle: text("handle").unique(),
     /** When the user picked (or confirmed) their handle themselves: on /welcome after sign-up, or in Settings. NULL = still the automatic one. */

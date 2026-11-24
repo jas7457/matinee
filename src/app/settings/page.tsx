@@ -7,7 +7,7 @@ import { SavedViewsSettings } from "@/components/account/saved-views-settings";
 import { SettingsForm, type SettingsValues } from "@/components/account/settings-form";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { parseFilters } from "@/lib/movie-filters";
+import { formatReleased, parseFilters } from "@/lib/movie-filters";
 import { getFilterOptions } from "@/lib/movies-query";
 import { ensureHandle, getPrivacy } from "@/lib/profile";
 import { BlockedUsers } from "@/components/social/blocked-users";
@@ -46,6 +46,7 @@ async function Form() {
     handle: await ensureHandle(db, user.id, user.name),
     services: f.services,
     languages: f.languages,
+    released: formatReleased({ from: f.releasedFrom, to: f.releasedTo }),
     minCritics: f.minCritics,
     minAudience: f.minAudience,
     minVotes: f.minVotes,

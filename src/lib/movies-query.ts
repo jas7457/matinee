@@ -3,7 +3,7 @@ import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, isNotNull, is
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { homeChip, theatricalChip, todayUS } from "./format";
+import { homeChipLabel, theatricalChip, todayUS } from "./format";
 import { soonChip, weekLabel } from "./coming-soon";
 import type { MovieFilters, Scope, WatchType } from "./movie-filters";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
@@ -145,6 +145,15 @@ function soonConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; s
   return conds;
 }
 
+/**
+ * "Released": the year range of the movie's FIRST US release (theatrical, digital or physical), inclusive. At Home → Now only
+ * (Coming soon and In Theaters are about new releases). The default is "2025 and later".
+ */
+export function releasedCond(f: Pick<MovieFilters, "releasedFrom" | "releasedTo">): SQL {
+  const from = sql`${movies.firstUsReleaseDate} >= ${`${f.releasedFrom}-01-01`}`;
+  return f.releasedTo === null ? from : sql`${from} and ${movies.firstUsReleaseDate} <= ${`${f.releasedTo}-12-31`}`;
+}
+
 /** WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). */
 function filterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; scope?: Scope } = {}): (SQL | undefined)[] {
   const theaters = opts.scope === "theaters";
@@ -154,7 +163,7 @@ function filterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean;
   const imdb = effective(ratings.imdbRating, ratings.imdbVotes, f.minVotes);
 
   // Theaters: what the theaters step flagged (no services / "how you watch" there).
-  const conds: (SQL | undefined)[] = [theaters ? eq(movies.inTheaters, true) : eq(movies.isListed, true)];
+  const conds: (SQL | undefined)[] = [theaters ? eq(movies.inTheaters, true) : eq(movies.isListed, true), theaters ? undefined : releasedCond(f)];
 
   // Availability: services and "how you watch" must match the same offer.
   const dbTypes = dbTypesOf(f);
@@ -240,7 +249,7 @@ export async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds, soon?: 
     runtime: r.runtime,
     usTheatricalDate: r.usTheatricalDate,
     homeReleaseDate: r.homeReleaseDate,
-    homeLabel: homeChip(r.homeReleaseDate, today).label,
+    homeLabel: homeChipLabel(r.homeReleaseDate, r.usTheatricalDate, today),
     theatersLabel: theatricalChip(r.usTheatricalDate, today).label,
     atHome: !!r.isAvailable,
     genres: genresBy.get(r.tmdbId) ?? [],
@@ -511,7 +520,8 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters, scope: Scope
   const theaters = scope === "theaters";
   const soon = f?.when === "soon";
   /** The movies this page lists. */
-  const inScope = soon ? sql`${soonDateCol(scope)} > ${todayUS()}` : theaters ? eq(movies.inTheaters, true) : eq(movies.isListed, true);
+  const released = f && !soon && !theaters ? releasedCond(f) : undefined;
+  const inScope = soon ? sql`${soonDateCol(scope)} > ${todayUS()}` : theaters ? eq(movies.inTheaters, true) : released ? and(eq(movies.isListed, true), released)! : eq(movies.isListed, true);
   const otherConds = f ? filterConds(db, f, { skipServices: true, scope }) : [inScope];
   const dbTypes = f ? dbTypesOf(f) : new Set<string>();
   const none = <T,>() => Promise.resolve([] as T[]);

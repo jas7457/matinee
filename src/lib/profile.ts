@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 import { prefsToProfile, profileIsEmpty, profileToPrefs } from "./defaults";
+import { BUILTIN_RELEASED, formatReleased, parseReleased, sameReleased } from "./movie-filters";
 import type { Prefs } from "./prefs";
 import { cleanLine, handleShape, RESERVED_HANDLES, settingsInput, welcomeInput } from "./validation";
 
@@ -121,7 +122,7 @@ export type SaveSettingsResult = { ok: true } | { ok: false; errors: Record<stri
 export async function saveSettings(db: Db, userId: string, raw: unknown): Promise<SaveSettingsResult> {
   const parsed = settingsInput.safeParse(raw);
   if (!parsed.success) return { ok: false, errors: issuesToErrors(parsed.error.issues) };
-  const { name, handle, services, languages, minCritics, minAudience, minVotes, shelvesVisibility, defaultReviewVisibility } = parsed.data;
+  const { name, handle, services, languages, released, minCritics, minAudience, minVotes, shelvesVisibility, defaultReviewVisibility } = parsed.data;
   if (handle !== undefined) {
     const c = await checkHandle(db, userId, handle);
     if ("message" in c) return { ok: false, errors: { handle: c.message } };
@@ -129,6 +130,8 @@ export async function saveSettings(db: Db, userId: string, raw: unknown): Promis
   const values = {
     services,
     languages,
+    // The built-in range is stored as "not set" (NULL); omitted = unchanged.
+    ...(released !== undefined ? { released: sameReleased(released, BUILTIN_RELEASED) ? null : formatReleased(parseReleased(released)) } : {}),
     minCritics,
     minAudience,
     minVotes,
@@ -157,7 +160,7 @@ export async function saveDefaultPrefs(db: Db, userId: string, prefs: Prefs): Pr
     minAudience: p.minAudience ?? 500,
     minVotes: p.minVotes ?? 1000,
   });
-  const values = { services: parsed.services, languages: parsed.languages, minCritics: parsed.minCritics, minAudience: parsed.minAudience, minVotes: parsed.minVotes, updatedAt: new Date() };
+  const values = { services: parsed.services, languages: parsed.languages, released: p.released, minCritics: parsed.minCritics, minAudience: parsed.minAudience, minVotes: parsed.minVotes, updatedAt: new Date() };
   await db.insert(userSettings).values({ userId, ...values }).onConflictDoUpdate({ target: userSettings.userId, set: values });
 }
 

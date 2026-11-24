@@ -15,14 +15,17 @@ import { fetchLogoColor, fetchPosterPalette } from "../lib/poster-color";
 import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
+import { runBackfillSync } from "./backfill";
 import { runLinksSync } from "./links";
 import { runTheatersSync } from "./theaters";
 import { runUpcomingSync } from "./upcoming";
 import { extractUsReleases, upcomingFields } from "./upcoming-logic";
 import { runWatchlistSync } from "./watchlist";
 import {
+  detailsEveryDays,
   extractAvailability,
   extractUsReleaseDates,
+  firstUsRelease,
   homeReleaseDate,
   looksLikePreorder,
   isListed,
@@ -63,6 +66,8 @@ export interface SyncSummary {
   upcomingRemaining: number;
   /** Movies in US theaters right now. */
   inTheaters: number;
+  /** Back catalog (2000 to the year before the cutoff): years finished / total, the year in progress (null when done), movies fetched this run, listed back-catalog movies. */
+  backfill: { yearsDone: number; yearsTotal: number; year: number | null; fetched: number; listed: number; ratingsCalls: number };
   /** Saved movies re-checked this run, and "now streaming" notifications created. */
   watchlistChecked: number;
   watchlistNotified: number;
@@ -254,6 +259,7 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     tmdbVoteAverage: m.vote_average ?? null,
     tmdbVoteCount: m.vote_count ?? null,
     ...dates,
+    firstUsReleaseDate: firstUsRelease(dates),
     firstSeenAvailable,
     homeReleaseDate: home,
     upcomingTheatricalDate: upcoming.theatricalDate,
@@ -290,19 +296,21 @@ async function mdblistUsage(db: SyncDb) {
   return u && u.date === today() ? u : { date: today(), count: 0 };
 }
 
+/** MDBList calls the back catalog used today (a part of `mdblist_usage`, which counts every call). */
+async function backfillMdblistUsage(db: SyncDb) {
+  const u = await getState<{ date: string; count: number }>(db, "mdblist_backfill_usage");
+  return u && u.date === today() ? u : { date: today(), count: 0 };
+}
+
 /** Movies worth rating (everything in the junk filter except vote counts) that are missing or due. */
-export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: boolean; upcomingOnly?: boolean } = {}) {
+export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: boolean; upcomingOnly?: boolean; backfillOnly?: boolean } = {}) {
   const now = new Date();
   const todayET = todayUS(now);
   const cutoff = CFG.releaseCutoff;
-  const home = and(
-    eq(movies.isAvailable, true),
-    or(
-      sql`${movies.usTheatricalDate} >= ${cutoff}`,
-      sql`${movies.usDigitalDate} >= ${cutoff}`,
-      sql`${movies.usPhysicalDate} >= ${cutoff}`,
-    ),
-  );
+  // New releases at home (first US release on / after the cutoff).
+  const home = and(eq(movies.isAvailable, true), sql`${movies.firstUsReleaseDate} >= ${cutoff}`);
+  // The back catalog (listed, first US release before the cutoff): its own, capped queue (see runRatings), most notable first.
+  const catalog = and(eq(movies.isListed, true), eq(movies.isAvailable, true), sql`${movies.firstUsReleaseDate} < ${cutoff}`);
   // An announced theatrical or home date that is still ahead (the same rule as the Coming soon lists).
   const upcoming = or(gt(movies.upcomingTheatricalDate, todayET), gt(movies.upcomingHomeDate, todayET));
   return db
@@ -314,23 +322,29 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersO
         eq(movies.adult, false),
         // Movies at home that are new enough, movies in theaters (also when not streaming), and "Coming soon" movies
         // (festival / press screenings give early scores). `theatersOnly` is the in-theaters step's own pass.
-        opts.theatersOnly ? eq(movies.inTheaters, true) : opts.upcomingOnly ? upcoming : or(home, eq(movies.inTheaters, true), upcoming),
+        opts.backfillOnly
+          ? catalog
+          : opts.theatersOnly ? eq(movies.inTheaters, true) : opts.upcomingOnly ? upcoming : or(home, eq(movies.inTheaters, true), upcoming),
         or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
       ),
     )
-    // In-theater movies first (their scores move fastest), then newest at home.
-    .orderBy(desc(movies.inTheaters), sql`${movies.homeReleaseDate} desc nulls last`, desc(movies.tmdbId))
+    // In-theater movies first (their scores move fastest), then newest at home. The back catalog: the most voted (best known) first.
+    .orderBy(...(opts.backfillOnly
+      ? [sql`${movies.tmdbVoteCount} desc nulls last`, desc(movies.tmdbId)]
+      : [desc(movies.inTheaters), sql`${movies.homeReleaseDate} desc nulls last`, desc(movies.tmdbId)]))
     .limit(limit);
 }
 
 /** Fetch ratings in batches until the budget/daily cap runs out. Returns movies rated and calls used. */
-export async function runRatings(db: SyncDb, deadline: number, opts: { theatersOnly?: boolean; upcomingOnly?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
+export async function runRatings(db: SyncDb, deadline: number, opts: { theatersOnly?: boolean; upcomingOnly?: boolean; backfillOnly?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
   let usage = await mdblistUsage(db);
+  // The back catalog has its own daily allowance on top of the shared cap (new releases are always rated first and never wait for it).
+  let backfillUsage = opts.backfillOnly ? await backfillMdblistUsage(db) : null;
   let fetched = 0;
   let calls = 0;
   const batchSize = CFG.mdblistBatchSize;
   while (Date.now() < deadline) {
-    if (usage.count >= CFG.mdblistDailyCap || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
+    if (usage.count >= CFG.mdblistDailyCap || (backfillUsage && backfillUsage.count >= CFG.backfill.mdblistDailyCap) || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
       return { fetched, calls, moreDue: false }; // out of budget today; leftovers wait for the next cycle
     }
     const batch = await dueForRatings(db, batchSize, opts);
@@ -343,12 +357,20 @@ export async function runRatings(db: SyncDb, deadline: number, opts: { theatersO
       // Count every attempt (retries and 429s included) against the daily cap.
       usage = { date: usage.date, count: usage.count + (mdbState.requests - reqBefore) };
       await setState(db, "mdblist_usage", usage);
+      if (backfillUsage) {
+        backfillUsage = { date: backfillUsage.date, count: backfillUsage.count + (mdbState.requests - reqBefore) };
+        await setState(db, "mdblist_backfill_usage", backfillUsage);
+      }
       if (err instanceof MdbListRateLimitError) return { fetched, calls, moreDue: false };
       throw err;
     }
     calls += mdbState.requests - reqBefore;
     usage = { date: usage.date, count: usage.count + (mdbState.requests - reqBefore) };
     await setState(db, "mdblist_usage", usage);
+    if (backfillUsage) {
+      backfillUsage = { date: backfillUsage.date, count: backfillUsage.count + (mdbState.requests - reqBefore) };
+      await setState(db, "mdblist_backfill_usage", backfillUsage);
+    }
 
     const parsed = new Map<number, ReturnType<typeof parseRatings>>();
     const digital = new Map<number, string>();
@@ -385,10 +407,28 @@ export async function relist(db: SyncDb, ids: number[]) {
   for (const { m, imdbVotes } of rows) {
     const listed = isListed({ ...m, imdbVotes });
     const home = homeReleaseDate({ ...m, trackingStarted: started });
-    if (listed !== m.isListed || home !== m.homeReleaseDate) {
-      await db.update(movies).set({ isListed: listed, homeReleaseDate: home }).where(eq(movies.tmdbId, m.tmdbId));
+    const firstUs = firstUsRelease(m);
+    if (listed !== m.isListed || home !== m.homeReleaseDate || firstUs !== m.firstUsReleaseDate) {
+      await db.update(movies).set({ isListed: listed, homeReleaseDate: home, firstUsReleaseDate: firstUs }).where(eq(movies.tmdbId, m.tmdbId));
     }
   }
+}
+
+/** `relist` for every movie we have, in chunks (after the listing rules changed, e.g. the catalog now reaches back to 2000). Returns how many rows changed. */
+export async function relistAll(db: SyncDb): Promise<number> {
+  const ids = (await db.select({ id: movies.tmdbId }).from(movies).orderBy(movies.tmdbId)).map((r) => r.id);
+  let changed = 0;
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const before = await db.select({ id: movies.tmdbId, l: movies.isListed, h: movies.homeReleaseDate }).from(movies).where(inArray(movies.tmdbId, chunk));
+    await relist(db, chunk);
+    const after = new Map((await db.select({ id: movies.tmdbId, l: movies.isListed, h: movies.homeReleaseDate }).from(movies).where(inArray(movies.tmdbId, chunk))).map((r) => [r.id, r]));
+    for (const b of before) {
+      const a = after.get(b.id);
+      if (a && (a.l !== b.l || a.h !== b.h)) changed++;
+    }
+  }
+  return changed;
 }
 
 // ── b. discovery ────────────────────────────────────────────────────────────
@@ -397,6 +437,14 @@ function discoverPasses() {
   for (const releaseTypes of CFG.discover.releaseTypes)
     for (const monetization of CFG.discover.monetization) passes.push({ releaseTypes, monetization });
   return passes;
+}
+
+/** Is a known, available movie due for a details / availability re-check? New releases (every day) always; older eras every few days. */
+export function detailsDue(firstUs: string | null, fetchedAt: Date | null, now: number): boolean {
+  const every = detailsEveryDays(firstUs);
+  if (every <= 1 || !fetchedAt) return true;
+  // A little slack (6 h) so a run that starts slightly earlier than the one before it doesn't skip a whole interval.
+  return now - fetchedAt.getTime() >= every * 86_400_000 - 6 * 3_600_000;
 }
 
 async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
@@ -421,9 +469,14 @@ async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
   c.candidates = [...seen];
   await setState(db, "sync", c);
   if (c.passIdx < passes.length) return;
-  // Also re-check movies we already know are available, so ones that left every service get hidden.
-  const known = await db.select({ id: movies.tmdbId }).from(movies).where(eq(movies.isAvailable, true));
-  for (const k of known) seen.add(k.id);
+  // Also re-check movies we already know are available, so ones that left every service get hidden. New releases every cycle;
+  // the back catalog (an old film's availability rarely changes) by era: every few days / weekly (SYNC_CONFIG.eras).
+  const known = await db
+    .select({ id: movies.tmdbId, firstUs: movies.firstUsReleaseDate, fetched: movies.detailsFetchedAt })
+    .from(movies)
+    .where(eq(movies.isAvailable, true));
+  const now = Date.now();
+  for (const k of known) if (detailsDue(k.firstUs, k.fetched, now)) seen.add(k.id);
   c.queue = [...seen];
   c.candidates = [];
   c.stats.discovered = c.queue.length;
@@ -509,6 +562,30 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     c.stats.mdblistCalls += r.calls;
     ratingsMoreDue = r.moreDue;
   }
+  // Back catalog (2000 …): after everything about new releases, with its own time share and its own MDBList allowance
+  // (SYNC_CONFIG.backfill). A failure never breaks the sync.
+  let backfillState = { done: true, year: null as number | null, yearsDone: 0, yearsTotal: 0, fetched: 0 };
+  let backfillRatingsCalls = 0;
+  let backfillMoreDue = false;
+  if (Date.now() < deadline) {
+    try {
+      const b = await runBackfillSync(db, syncMovie, { deadline: t0 + budget * CFG.backfill.budgetShare, relistAll });
+      backfillState = { done: b.done, year: b.year, yearsDone: b.yearsDone, yearsTotal: b.yearsTotal, fetched: b.fetched };
+    } catch (err) {
+      console.error("backfill step failed:", err instanceof Error ? err.message : err);
+    }
+  }
+  if (Date.now() < deadline) {
+    try {
+      const r = await runRatings(db, deadline, { backfillOnly: true });
+      c.stats.ratingsFetched += r.fetched;
+      c.stats.mdblistCalls += r.calls;
+      backfillRatingsCalls = r.calls;
+      backfillMoreDue = r.moreDue;
+    } catch (err) {
+      console.error("back catalog ratings failed:", err instanceof Error ? err.message : err);
+    }
+  }
   // Direct watch links (own small daily allowance of an API quota); never lets a failure here break the sync.
   if (Date.now() < deadline) {
     try {
@@ -517,7 +594,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
       console.error("links step failed:", err instanceof Error ? err.message : err);
     }
   }
-  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue && theatersRemaining === 0 && upcomingRemaining === 0;
+  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue && theatersRemaining === 0 && upcomingRemaining === 0 && backfillState.done && !backfillMoreDue;
   if (finished) {
     c.phase = "done";
     await setState(db, "sync", c);
@@ -531,6 +608,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
       listed: sql<number>`count(*) filter (where ${movies.isListed})`.mapWith(Number),
       available: sql<number>`count(*) filter (where ${movies.isAvailable})`.mapWith(Number),
       inTheaters: sql<number>`count(*) filter (where ${movies.inTheaters})`.mapWith(Number),
+      catalogListed: sql<number>`count(*) filter (where ${movies.isListed} and ${movies.firstUsReleaseDate} < ${CFG.releaseCutoff})`.mapWith(Number),
     })
     .from(movies);
   const usage = await mdblistUsage(db);
@@ -550,6 +628,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     theatersRemaining,
     upcomingRemaining,
     inTheaters: counts.inTheaters,
+    backfill: { yearsDone: backfillState.yearsDone, yearsTotal: backfillState.yearsTotal, year: backfillState.year, fetched: backfillState.fetched, listed: counts.catalogListed, ratingsCalls: backfillRatingsCalls },
     watchlistChecked,
     watchlistNotified,
     elapsedMs: Date.now() - t0,

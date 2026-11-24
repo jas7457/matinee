@@ -13,6 +13,7 @@
     "sync:links": "tsx scripts/sync-links.ts",
     "sync:theaters": "tsx scripts/sync-theaters.ts",
     "sync:upcoming": "tsx scripts/sync-upcoming.ts",
+    "sync:backfill": "tsx scripts/sync-backfill.ts",
     "backfill:colors": "tsx scripts/backfill-colors.ts",
     "backfill:trailers": "tsx scripts/backfill-trailers.ts",
     "db:generate": "drizzle-kit generate",

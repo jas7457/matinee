@@ -33,6 +33,13 @@ export interface HomeDateInput {
   trackingStarted?: string | null;
 }
 
+/** The earliest US release of any type (theatrical, digital, physical), or null. */
+export function firstUsRelease(d: Pick<UsReleaseDates, "usTheatricalDate" | "usDigitalDate" | "usPhysicalDate">): string | null {
+  return minDate([d.usTheatricalDate, d.usDigitalDate, d.usPhysicalDate]);
+}
+
+const dayNumber = (d: string) => Date.parse(d + "T00:00:00Z") / 86_400_000;
+
 /**
  * First day the movie was watchable at home:
  * 1. earliest of the known home dates: digital (TMDB, else MDBList), physical,
@@ -40,9 +47,13 @@ export interface HomeDateInput {
  * 2. otherwise its US theatrical date (best guess for movies already at home when tracking began);
  * never before the theatrical date, and finally capped at firstSeenAvailable (we saw it at home then).
  */
-export function homeReleaseDate(d: HomeDateInput): string | null {
+export function homeReleaseDate(d: HomeDateInput, cfg = SYNC_CONFIG): string | null {
+  // "First seen on a service" is only a release date for a movie we met soon after it came out. A backfilled older film that we saw
+  // for the first time long after its release (or an old film that just joined a service) was at home long before: it is not "new".
+  const firstUs = firstUsRelease(d);
+  const soonAfterRelease = !firstUs || !d.firstSeenAvailable || dayNumber(d.firstSeenAvailable) - dayNumber(firstUs) <= cfg.firstSeenTrustDays;
   const trustedFirstSeen =
-    d.firstSeenAvailable && d.trackingStarted && d.firstSeenAvailable > d.trackingStarted ? d.firstSeenAvailable : null;
+    d.firstSeenAvailable && d.trackingStarted && d.firstSeenAvailable > d.trackingStarted && soonAfterRelease ? d.firstSeenAvailable : null;
   let home =
     minDate([d.usDigitalDate ?? d.mdblistDigitalDate ?? null, d.usPhysicalDate, trustedFirstSeen]) ??
     d.usTheatricalDate ??
@@ -114,21 +125,39 @@ export interface ListingInput {
   imdbVotes: number | null;
 }
 
+/** The era (notability bar, refresh rate) of a movie by the year of its earliest US release; null = older than the catalog floor / unknown. */
+export function eraFor(firstUs: string | null, cfg = SYNC_CONFIG): (typeof SYNC_CONFIG.eras)[number] | null {
+  if (!firstUs) return null;
+  const year = Number(firstUs.slice(0, 4));
+  return [...cfg.eras].sort((a, b) => b.fromYear - a.fromYear).find((e) => year >= e.fromYear) ?? null;
+}
+
 /** Everything in the junk filter except the vote counts (decides whether ratings are worth fetching). */
 export function passesBaseFilter(m: Omit<ListingInput, "tmdbVoteCount" | "imdbVotes">, cfg = SYNC_CONFIG): boolean {
-  const { junk, releaseCutoff } = cfg;
-  // "New" = the movie's FIRST US release (theatrical, digital or physical) is on/after the cutoff.
-  // An old film with a new Blu-ray or a new streaming debut doesn't count.
-  const firstUs = [m.usTheatricalDate, m.usDigitalDate, m.usPhysicalDate].filter((d): d is string => !!d).sort()[0];
-  const hasNewRelease = !!firstUs && firstUs >= releaseCutoff;
-  if (!hasNewRelease || !m.isAvailable || m.adult) return false;
+  const { junk, listFrom } = cfg;
+  // The movie's FIRST US release (theatrical, digital or physical) must be inside the catalog (on/after `listFrom`).
+  // An old film with a new Blu-ray or a new streaming debut keeps its old date, so it counts as old.
+  const firstUs = firstUsRelease(m);
+  const inCatalog = !!firstUs && firstUs >= listFrom;
+  if (!inCatalog || !m.isAvailable || m.adult) return false;
   if (m.runtime === null || m.runtime === 0) return junk.allowUnknownRuntime;
   return m.runtime >= junk.minRuntime;
 }
 
+/** Notable enough for its era: TMDB votes or IMDb votes at least the era's bar (older eras need more). */
+export function isNotable(m: Pick<ListingInput, "usTheatricalDate" | "usDigitalDate" | "usPhysicalDate" | "tmdbVoteCount" | "imdbVotes">, cfg = SYNC_CONFIG): boolean {
+  const era = eraFor(firstUsRelease(m), cfg);
+  if (!era) return false;
+  return (m.tmdbVoteCount ?? 0) >= era.minTmdbVotes || (m.imdbVotes ?? 0) >= era.minImdbVotes;
+}
+
 export function isListed(m: ListingInput, cfg = SYNC_CONFIG): boolean {
-  if (!passesBaseFilter(m, cfg)) return false;
-  return (m.tmdbVoteCount ?? 0) >= cfg.junk.minTmdbVotes || (m.imdbVotes ?? 0) >= cfg.junk.minImdbVotes;
+  return passesBaseFilter(m, cfg) && isNotable(m, cfg);
+}
+
+/** How often (days) a movie's TMDB details / availability are re-checked by the main sync, by era (newest releases daily). */
+export function detailsEveryDays(firstUs: string | null, cfg = SYNC_CONFIG): number {
+  return eraFor(firstUs, cfg)?.detailsEveryDays ?? cfg.eras[cfg.eras.length - 1].detailsEveryDays;
 }
 
 /** Days until the next ratings refresh, by how long ago the home release was. */

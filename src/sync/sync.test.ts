@@ -5,7 +5,9 @@ import tmdbMovie from "../lib/__fixtures__/tmdb-movie.json";
 import { itemTmdbId, parseRatings } from "../lib/mdblist";
 import { mapProvider, normalizeProviderName } from "../lib/services";
 import type { TmdbMovieDetails } from "../lib/tmdb";
+import { detailsDue } from "./run";
 import {
+  detailsEveryDays,
   extractAvailability,
   extractUsReleaseDates,
   homeReleaseDate,
@@ -100,7 +102,7 @@ describe("pre-orders", () => {
 
 describe("junk filter", () => {
   // Fixed cutoff so these tests don't depend on the configured one.
-  const CFG = { ...SYNC_CONFIG, releaseCutoff: "2026-01-01" };
+  const CFG = { ...SYNC_CONFIG, listFrom: "2026-01-01" };
   const ok: ListingInput = {
     adult: false, runtime: 95, isAvailable: true, usTheatricalDate: "2026-02-06", usDigitalDate: null,
     usPhysicalDate: null, tmdbVoteCount: 50, imdbVotes: null,
@@ -155,9 +157,81 @@ describe("sortTitle", () => {
 
 describe("refresh schedule", () => {
   const now = new Date("2026-06-01T00:00:00Z");
-  it("2 / 7 / 30 days by age", () => {
+  it("2 / 7 / 30 days by age, 90 beyond five years", () => {
     expect(refreshIntervalDays("2026-05-20", now)).toBe(2);
     expect(refreshIntervalDays("2026-04-15", now)).toBe(7);
     expect(refreshIntervalDays("2026-01-15", now)).toBe(30);
+    expect(refreshIntervalDays("2022-01-15", now)).toBe(30);
+    expect(refreshIntervalDays("2015-01-15", now)).toBe(90);
+  });
+});
+
+describe("catalog eras (back to 2000)", () => {
+  const ok: ListingInput = {
+    adult: false, runtime: 95, isAvailable: true, usTheatricalDate: "2026-02-06", usDigitalDate: null,
+    usPhysicalDate: null, tmdbVoteCount: 50, imdbVotes: null,
+  };
+  const at = (date: string, votes: number, imdb: number | null = null) => ({ ...ok, usTheatricalDate: date, tmdbVoteCount: votes, imdbVotes: imdb });
+
+  it("the catalog starts on 2000-01-01 (first US release of any type)", () => {
+    expect(isListed(at("2000-01-01", 500))).toBe(true);
+    expect(isListed(at("1999-12-31", 50_000))).toBe(false);
+    // an old film with a Blu-ray in 2012 is a 1990s film
+    expect(isListed({ ...at("1995-05-01", 50_000), usPhysicalDate: "2012-03-01" })).toBe(false);
+    // …but a film whose first US release is its 2008 digital debut is a 2008 film
+    expect(isListed({ ...ok, usTheatricalDate: null, usDigitalDate: "2008-03-01", tmdbVoteCount: 500 })).toBe(true);
+  });
+  it("older eras need more votes: 10 (2025+), 50 (2020-2024), 100 (2000-2019); IMDb votes work too", () => {
+    expect(isListed(at("2025-06-01", 10))).toBe(true);
+    expect(isListed(at("2025-06-01", 9))).toBe(false);
+    expect(isListed(at("2024-06-01", 49))).toBe(false);
+    expect(isListed(at("2024-06-01", 50))).toBe(true);
+    expect(isListed(at("2020-01-01", 50))).toBe(true);
+    expect(isListed(at("2019-12-31", 99))).toBe(false);
+    expect(isListed(at("2019-12-31", 100))).toBe(true);
+    expect(isListed(at("2000-06-01", 99))).toBe(false);
+    expect(isListed(at("2000-06-01", 99, 5000))).toBe(true);
+    expect(isListed(at("2000-06-01", 99, 4999))).toBe(false);
+    // the new-release bar didn't change
+    expect(isListed(at("2026-02-06", 9, 500))).toBe(true);
+  });
+  it("still needs availability, non-adult, 60+ minutes", () => {
+    expect(isListed({ ...at("2010-01-01", 5000), isAvailable: false })).toBe(false);
+    expect(isListed({ ...at("2010-01-01", 5000), adult: true })).toBe(false);
+    expect(isListed({ ...at("2010-01-01", 5000), runtime: 40 })).toBe(false);
+  });
+  it("details are re-checked by era: daily / every 3 days / weekly", () => {
+    expect(detailsEveryDays("2026-03-01")).toBe(1);
+    expect(detailsEveryDays("2025-01-01")).toBe(1);
+    expect(detailsEveryDays("2022-05-05")).toBe(3);
+    expect(detailsEveryDays("2005-05-05")).toBe(7);
+    expect(detailsEveryDays("1980-01-01")).toBe(7); // not listed, but still available: cheap
+    expect(detailsEveryDays(null)).toBe(7);
+  });
+  it("detailsDue: new releases every cycle; older ones only once their interval has passed", () => {
+    const now = Date.parse("2026-11-23T09:00:00Z");
+    const ago = (h: number) => new Date(now - h * 3_600_000);
+    expect(detailsDue("2026-03-01", ago(1), now)).toBe(true);
+    expect(detailsDue("2022-03-01", ago(30), now)).toBe(false); // 3-day era, fetched yesterday
+    expect(detailsDue("2022-03-01", ago(67), now)).toBe(true); // 3 days minus the 6 h slack
+    expect(detailsDue("2005-03-01", ago(24 * 6), now)).toBe(false);
+    expect(detailsDue("2005-03-01", ago(24 * 7 - 5), now)).toBe(true);
+    expect(detailsDue("2005-03-01", null, now)).toBe(true); // never fetched
+  });
+});
+
+describe("home date of an old film we only just met", () => {
+  const base = { usTheatricalDate: "2010-07-16", usDigitalDate: null, usPhysicalDate: null, firstSeenAvailable: "2026-11-25", trackingStarted: "2026-11-23" };
+  it("is its real old date, not the day we first saw it", () => {
+    expect(homeReleaseDate(base)).toBe("2010-07-16");
+    expect(homeReleaseDate({ ...base, usPhysicalDate: "2010-12-07" })).toBe("2010-12-07");
+    expect(homeReleaseDate({ ...base, usDigitalDate: "2011-02-01", usPhysicalDate: "2010-12-07" })).toBe("2010-12-07");
+  });
+  it("a recent film first seen soon after release still uses the day we saw it (unchanged)", () => {
+    expect(homeReleaseDate({ ...base, usTheatricalDate: "2026-11-01" })).toBe("2026-11-25");
+    expect(homeReleaseDate({ ...base, usTheatricalDate: "2026-02-01", firstSeenAvailable: "2026-11-25" })).toBe("2026-11-25"); // 298 days: within a year
+  });
+  it("a film that took over a year to reach a service doesn't become 'new' when it does", () => {
+    expect(homeReleaseDate({ ...base, usTheatricalDate: "2025-02-01", firstSeenAvailable: "2026-11-25" })).toBe("2025-02-01");
   });
 });

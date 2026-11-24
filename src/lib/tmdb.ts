@@ -193,6 +193,26 @@ export function discoverUpcoming(p: { page: number; releaseTypes: string; from: 
   });
 }
 
+/**
+ * Back catalog: US movies with ANY US release (theatrical, limited, digital, physical) in one calendar year that are available
+ * on a US service now (subscription, free, rent or buy) and have at least `minVotes` TMDB votes, most voted first (so a page cap
+ * cuts the least notable tail). TMDB matches ANY of a movie's US dates in the year, so callers still check the movie's own dates.
+ */
+export function discoverYear(p: { page: number; year: number; minVotes: number }) {
+  return get<TmdbDiscoverPage>("/discover/movie", {
+    region: "US",
+    watch_region: "US",
+    with_watch_monetization_types: "flatrate|free|ads|rent|buy",
+    with_release_type: "2|3|4|5",
+    "release_date.gte": `${p.year}-01-01`,
+    "release_date.lte": `${p.year}-12-31`,
+    "vote_count.gte": p.minVotes,
+    sort_by: "vote_count.desc",
+    include_adult: "false",
+    page: Math.min(p.page, 500),
+  });
+}
+
 export function getMovie(id: number) {
   return get<TmdbMovieDetails>(`/movie/${id}`, {
     append_to_response: "release_dates,watch/providers,external_ids,videos",

@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import { applyChanges } from "./defaults";
-import { parseFilters, WATCH_TYPES, type Scope } from "./movie-filters";
+import { formatReleased, parseFilters, WATCH_TYPES, type Scope } from "./movie-filters";
 import type { Prefs } from "./prefs";
 import { cleanLine } from "./validation";
 
@@ -19,13 +19,13 @@ export const MAX_VIEWS_PER_SCOPE = 20;
 export const MAX_VIEW_NAME = 40;
 
 /**
- * Filter keys a view can hold, per page. Home has services and "how you watch"; Theaters doesn't. `when` is the page's view:
+ * Filter keys a view can hold, per page. Home has services, "how you watch" and "Released" (years; Now only); Theaters doesn't. `when` is the page's view:
  * a view remembers whether it's for Now or Coming soon (only "soon" is written; no `when` = Now). Every other filter
  * is valid in both views, so a Coming soon view stores them all.
  */
 const COMMON_KEYS = ["when", "lang", "genres", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
 export const VIEW_KEYS: Record<Scope, readonly string[]> = {
-  home: ["services", "types", ...COMMON_KEYS],
+  home: ["services", "types", "released", ...COMMON_KEYS],
   theaters: COMMON_KEYS,
 };
 
@@ -49,6 +49,8 @@ export function canonicalParams(raw: Record<string, unknown>, scope: Scope): Rec
     if (f.services.length) out.services = csvSorted(f.services);
     const types = WATCH_TYPES.map((t) => t.key).filter((t) => f.types.includes(t));
     if (types.length) out.types = types.join(",");
+    // Written out like language: a view keeps its years if my default range changes later (Now only; Coming soon has no Released filter).
+    if (!soon) out.released = formatReleased({ from: f.releasedFrom, to: f.releasedTo });
   }
   const genres = [...new Set(f.genres.filter((g) => g > 0 && g < 1_000_000))].sort((a, b) => a - b);
   if (genres.length) out.genres = genres.join(",");

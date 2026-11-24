@@ -6,7 +6,7 @@
  * "My defaults" are never copied into the URL: the URL only holds what the visitor explicitly changed on the page (and only
  * when that differs from their defaults), so a link you share carries your changes, not your settings.
  */
-import { DEFAULT_THRESHOLDS, FILTER_KEYS, type RawParams } from "./movie-filters";
+import { BUILTIN_RELEASED, DEFAULT_THRESHOLDS, FILTER_KEYS, formatReleased, parseReleased, sameReleased, type RawParams } from "./movie-filters";
 import { PREF_KEYS, type Prefs } from "./prefs";
 
 type PrefKey = (typeof PREF_KEYS)[number];
@@ -15,6 +15,7 @@ type PrefKey = (typeof PREF_KEYS)[number];
 export const BUILTIN_PREFS: Record<PrefKey, string> = {
   services: "",
   lang: "en",
+  released: BUILTIN_RELEASED,
   critics: String(DEFAULT_THRESHOLDS.minCritics),
   audience: String(DEFAULT_THRESHOLDS.minAudience),
   votes: String(DEFAULT_THRESHOLDS.minVotes),
@@ -26,13 +27,15 @@ const isPrefKey = (k: string): k is PrefKey => (PREF_KEYS as readonly string[]).
 export type ProfilePrefs = {
   services: string[] | null;
   languages: string[] | null;
+  /** Default "Released" range ("2025-", "2000-2010"); null = built-in. */
+  released?: string | null;
   minCritics: number | null;
   minAudience: number | null;
   minVotes: number | null;
 };
 
 export function profileIsEmpty(p: ProfilePrefs | null | undefined): boolean {
-  return !p || (p.services === null && p.languages === null && p.minCritics === null && p.minAudience === null && p.minVotes === null);
+  return !p || (p.services === null && p.languages === null && !p.released && p.minCritics === null && p.minAudience === null && p.minVotes === null);
 }
 
 /** A profile as the same `Prefs` shape the cookie uses. Unset columns are left out (= built-in). */
@@ -40,6 +43,7 @@ export function profileToPrefs(p: ProfilePrefs): Prefs {
   const out: Prefs = {};
   if (p.services?.length) out.services = p.services.join(",");
   if (p.languages) out.lang = p.languages.length ? p.languages.join(",") : "all";
+  if (p.released) out.released = p.released;
   if (p.minCritics !== null) out.critics = String(p.minCritics);
   if (p.minAudience !== null) out.audience = String(p.minAudience);
   if (p.minVotes !== null) out.votes = String(p.minVotes);
@@ -53,6 +57,7 @@ export function prefsToProfile(prefs: Prefs): ProfilePrefs {
   return {
     services: prefs.services ? prefs.services.split(",").filter(Boolean) : null,
     languages: prefs.lang ? (prefs.lang === "all" ? [] : prefs.lang.split(",").filter(Boolean)) : null,
+    released: prefs.released && !sameReleased(prefs.released, BUILTIN_RELEASED) ? formatReleased(parseReleased(prefs.released)) : null,
     minCritics: num(prefs.critics),
     minAudience: num(prefs.audience),
     minVotes: num(prefs.votes),
@@ -85,6 +90,7 @@ const sameCsv = (a: string, b: string) => [...new Set(a.split(",").filter(Boolea
 export function isDefaultValue(key: string, value: string, defaults: Prefs): boolean {
   if (isPrefKey(key)) {
     const def = defaults[key] ?? BUILTIN_PREFS[key];
+    if (key === "released") return sameReleased(value, def);
     return key === "services" || key === "lang" ? sameCsv(value, def) : Number(value) === Number(def);
   }
   if (key === "sort") return value === "newest";

@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { deleteAccount, saveSettings } from "@/app/account-actions";
-import { langName } from "@/lib/format";
+import { langName, todayUS } from "@/lib/format";
+import { formatReleased, parseReleased, releasedPresets, RELEASED_MIN_YEAR, sameReleased } from "@/lib/movie-filters";
 import { LIMITS } from "@/lib/limits";
 import type { FilterOptions } from "@/lib/movies-query";
 import { BRAND_ON, brandStyle, tickColor } from "../filters/brand";
@@ -21,6 +22,8 @@ export type SettingsValues = {
   services: string[];
   /** [] = any language. */
   languages: string[];
+  /** Default "Released" range: "2025-", "2000-", "2000-2010", "2015". */
+  released: string;
   minCritics: number;
   minAudience: number;
   minVotes: number;
@@ -46,6 +49,52 @@ const COMMON_LANGS = ["en", "es", "fr", "de", "it", "pt", "ja", "ko", "hi", "zh"
 const SERVICES_FIRST = 12;
 const LANGS_FIRST = 10;
 const kfmt = (n: number) => (n >= 1000 ? `${n / 1000}K` : String(n));
+
+function ReleasedChoice({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const thisYear = Number(todayUS().slice(0, 4));
+  const presets = releasedPresets(thisYear);
+  const r = parseReleased(value);
+  const current = presets.find((p) => sameReleased(p.value, value))?.key ?? "custom";
+  const years = Array.from({ length: thisYear - RELEASED_MIN_YEAR + 1 }, (_, i) => thisYear - i);
+  const pick = (from: number, to: number | null) => onChange(formatReleased(parseReleased(formatReleased({ from, to }))));
+  const selectCls = "h-11 w-full rounded-xl border border-line-2 bg-bg px-3.5 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] focus:border-line-3 focus:outline-none";
+  return (
+    <div className="grid max-w-[560px] gap-4">
+      <Segmented
+        label="Released"
+        value={current}
+        onChange={(key) => {
+          const p = presets.find((x) => x.key === key);
+          if (p) onChange(p.value);
+        }}
+        options={[...presets.map((p) => ({ value: p.key, label: p.label })), ...(current === "custom" ? [{ value: "custom", label: "Custom" }] : [])]}
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] text-fg-3">From year</span>
+          <select aria-label="Released from year" value={r.from} onChange={(e) => pick(Number(e.target.value), r.to)} className={selectCls}>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] text-fg-3">To year</span>
+          <select aria-label="Released to year" value={r.to ?? ""} onChange={(e) => pick(r.from, e.target.value ? Number(e.target.value) : null)} className={selectCls}>
+            <option value="">Now</option>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </div>
+  );
+}
 
 export function SettingsForm({ initial, options, email, blocked, extra }: { initial: SettingsValues; options: FilterOptions; email: string; blocked?: React.ReactNode; /** More <Section>s, shown between Privacy and Blocked users. */ extra?: React.ReactNode }) {
   const router = useRouter();
@@ -210,6 +259,10 @@ export function SettingsForm({ initial, options, email, blocked, extra }: { init
         </div>
         {shownLangs.length === 0 && <p className="py-6 text-sm text-fg-3">No language matches “{lq}”.</p>}
         {langCollapsible && <MoreToggle open={allLangs} onToggle={() => setAllLangs((o) => !o)} total={langs.length} noun="languages" />}
+      </Section>
+
+      <Section title="Released" hint="Which years you start on. Matinee’s catalog goes back to 2000; “2025 and later” is the new releases it’s about. You can change it on the page any time.">
+        <ReleasedChoice value={v.released} onChange={(released) => change({ released })} />
       </Section>
 
       <Section title="Only trust scores with at least" hint="Scores with fewer reviews are dimmed, and skipped when you filter or sort by score.">

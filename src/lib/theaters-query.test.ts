@@ -19,7 +19,7 @@ async function movie(
 ) {
   await db.insert(s.movies).values({
     tmdbId: id, title: o.title, sortTitle: o.title.toLowerCase().replace(/^(the|a|an) /, ""),
-    usTheatricalDate: o.theatrical, inTheaters: o.theaters ?? true, isAvailable: o.home ?? false, isListed: o.listed ?? false,
+    usTheatricalDate: o.theatrical, firstUsReleaseDate: o.theatrical ?? "2026-01-01", inTheaters: o.theaters ?? true, isAvailable: o.home ?? false, isListed: o.listed ?? false,
     originalLanguage: o.lang ?? "en", tmdbPopularity: o.pop ?? 1,
   });
   if (o.ratings) await db.insert(s.ratings).values({ movieId: id, ...o.ratings });

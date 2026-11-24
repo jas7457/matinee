@@ -1,7 +1,52 @@
 /** Everything tunable about the sync lives here. */
 export const SYNC_CONFIG = {
-  /** A movie's earliest US release (theatrical/digital/physical) must be on or after this date. */
+  /**
+   * "New releases": the date the daily discovery, Coming soon, in-theaters and direct-links logic work from. A movie's earliest
+   * US release (theatrical/digital/physical) on or after this date is a new release (the default "Released" filter, 2025 and later).
+   */
   releaseCutoff: "2025-01-01" as string,
+
+  /**
+   * The catalog floor: a movie is LISTED when its earliest US release is on or after this date (and it clears its era's notability
+   * bar below). Everything older than `releaseCutoff` is the "back catalog" the Released filter opens up (backfill, see src/sync/backfill.ts).
+   */
+  listFrom: "2000-01-01" as string,
+
+  /**
+   * Notability by the YEAR of a movie's earliest US release (first match wins, newest first): TMDB votes OR IMDb votes, and how
+   * often its TMDB details (availability) are re-checked. Older eras need more votes so obscure tails stay out of the (free-tier)
+   * database, and are re-checked less often (availability of an old film changes rarely).
+   */
+  eras: [
+    { fromYear: 2025, minTmdbVotes: 10, minImdbVotes: 500, detailsEveryDays: 1 },
+    { fromYear: 2020, minTmdbVotes: 50, minImdbVotes: 2500, detailsEveryDays: 3 },
+    { fromYear: 2000, minTmdbVotes: 100, minImdbVotes: 5000, detailsEveryDays: 7 },
+  ] as readonly { fromYear: number; minTmdbVotes: number; minImdbVotes: number; detailsEveryDays: number }[],
+
+  /**
+   * Back catalog backfill (src/sync/backfill.ts): TMDB discover year by year (newest year first), resumable, only unknown / stale
+   * movies are fetched. Runs after the new-release work in every sync, with its own time and MDBList budgets.
+   */
+  backfill: {
+    /** First and last year discovered (the last is the year before `releaseCutoff`: the main discover covers newer ones). */
+    fromYear: 2000,
+    /** Max discover pages (20 movies each) per year; popularity-sorted, so the tail is the least notable. */
+    maxPagesPerYear: 60,
+    /** The step may use the run up to this share of the budget. */
+    budgetShare: 0.8,
+    /** Re-scan every year this often once finished (picks up movies that became notable / newly available). */
+    rescanEveryDays: 14,
+    /** Don't re-fetch a known movie's details when they are this fresh (days); the tiered main refresh keeps listed ones current. */
+    freshDetailsDays: 3,
+    /** MDBList calls per UTC day the back catalog may use for its first scores (the new releases always go first and have the rest). */
+    mdblistDailyCap: 300,
+  },
+
+  /**
+   * A "first seen on a service" date only stands in for a home release date when the movie was first seen within this many days of
+   * its first US release. A backfilled 2010 film first seen today is not "new at home"; its home date stays its real (old) one.
+   */
+  firstSeenTrustDays: 365,
 
   /** Buy-only offers within this many days of the US theatrical release are treated as pre-orders. */
   preorderWindowDays: 30,
@@ -11,16 +56,17 @@ export const SYNC_CONFIG = {
     minRuntime: 60,
     /** TMDB reports runtime 0/null for some new movies; don't hide those for it. */
     allowUnknownRuntime: true,
-    minTmdbVotes: 10,
-    minImdbVotes: 500,
+    // Vote minimums depend on the movie's era: see `eras`.
   },
 
   /** Ratings refresh interval by age of the home release (days since → days until refresh). */
   refresh: [
     { maxAgeDays: 30, everyDays: 2 },
     { maxAgeDays: 90, everyDays: 7 },
+    // Back catalog: scores of an older film barely move (monthly up to 5 years, then every 90 days).
+    { maxAgeDays: 1826, everyDays: 30 },
   ],
-  refreshDefaultDays: 30,
+  refreshDefaultDays: 90,
 
   /** Stop a run after this long (Vercel function limit is higher; leave headroom). */
   runBudgetMs: 50_000,

@@ -53,6 +53,64 @@ export type WatchType = (typeof WATCH_TYPES)[number]["key"];
 export const DEFAULT_LANGUAGES = ["en"] as const;
 export const ALL_LANGUAGES = "all";
 
+/**
+ * "Released" (At Home → Now only): the YEAR of a movie's first US release (theatrical, digital or physical). The catalog reaches back to
+ * 2000 (`SYNC_CONFIG.listFrom`); the default shows "2025 and later", the new releases the site is about. URL value `from-to`
+ * ("2025-", "2000-", "2000-2010", "2015" = one year); `released` is a pref (defaults never leak into the URL).
+ */
+export const RELEASED_MIN_YEAR = 2000;
+export const RELEASED_MAX_YEAR = 2100;
+export const DEFAULT_RELEASED_FROM = 2025;
+export const BUILTIN_RELEASED = `${DEFAULT_RELEASED_FROM}-`;
+export type ReleasedRange = { from: number; to: number | null };
+
+const clampYear = (n: number) => Math.min(RELEASED_MAX_YEAR, Math.max(RELEASED_MIN_YEAR, n));
+
+/** A `released` value → a year range. Anything missing or malformed is the built-in default (2025 and later). */
+export function parseReleased(v: string | undefined | null): ReleasedRange {
+  const s = (v ?? "").trim();
+  const dflt: ReleasedRange = { from: DEFAULT_RELEASED_FROM, to: null };
+  if (!s) return dflt;
+  let m = /^(\d{4})$/.exec(s);
+  if (m) return { from: clampYear(Number(m[1])), to: clampYear(Number(m[1])) };
+  m = /^(\d{4})?-(\d{4})?$/.exec(s);
+  if (!m) return dflt;
+  const from = m[1] ? clampYear(Number(m[1])) : RELEASED_MIN_YEAR;
+  // An end at the far limit is no end.
+  const to = m[2] && clampYear(Number(m[2])) < RELEASED_MAX_YEAR ? clampYear(Number(m[2])) : null;
+  return to !== null && to < from ? { from: to, to: from } : { from, to };
+}
+
+/** The canonical URL / stored value of a range: "2025-", "2000-2010", "2015". */
+export function formatReleased(r: ReleasedRange): string {
+  return r.to === null ? `${r.from}-` : r.from === r.to ? String(r.from) : `${r.from}-${r.to}`;
+}
+
+/** Same range? (so "2025-" and " 2025-" and "2025-2100" don't count as different) */
+export function sameReleased(a: string | undefined | null, b: string | undefined | null): boolean {
+  const x = parseReleased(a);
+  const y = parseReleased(b);
+  return x.from === y.from && (x.to ?? RELEASED_MAX_YEAR) === (y.to ?? RELEASED_MAX_YEAR);
+}
+
+/** The presets of the Released pill, relative to `thisYear` ("Last 5 years" = this year and the 4 before it). */
+export function releasedPresets(thisYear: number): { key: string; label: string; value: string }[] {
+  return [
+    { key: "new", label: "2025 and later", value: BUILTIN_RELEASED },
+    { key: "5y", label: "Last 5 years", value: `${thisYear - 4}-` },
+    { key: "all", label: "Since 2000", value: `${RELEASED_MIN_YEAR}-` },
+  ];
+}
+
+/** The pill's text for a range: a preset's name, else "2000–2010" / "2015" / "2018 and later". */
+export function releasedLabel(r: ReleasedRange, thisYear: number): string {
+  const preset = releasedPresets(thisYear).find((p) => sameReleased(p.value, formatReleased(r)));
+  if (preset) return preset.key === "new" ? "2025 & later" : preset.label;
+  if (r.to === null) return `${r.from} & later`;
+  if (r.from === r.to) return String(r.from);
+  return `${r.from}–${r.to}`;
+}
+
 export const DEFAULT_THRESHOLDS = { minCritics: 20, minAudience: 500, minVotes: 1000 } as const;
 
 export type MovieFilters = {
@@ -61,6 +119,9 @@ export type MovieFilters = {
   genres: number[];
   /** ISO 639-1 codes; empty = any language. */
   languages: string[];
+  /** Released: first US release year, from (inclusive) … to (inclusive, null = no end). At Home → Now only. */
+  releasedFrom: number;
+  releasedTo: number | null;
   minRt: number | null;
   minPop: number | null;
   minImdb: number | null;
@@ -77,6 +138,8 @@ export const DEFAULT_FILTERS: MovieFilters = {
   types: [],
   genres: [],
   languages: [...DEFAULT_LANGUAGES],
+  releasedFrom: DEFAULT_RELEASED_FROM,
+  releasedTo: null,
   minRt: null,
   minPop: null,
   minImdb: null,
@@ -107,12 +170,13 @@ function num(v: string | string[] | undefined, min: number, max: number): number
 
 /** Defensive parse: unknown or malformed values fall back to defaults. */
 /** Every URL key the filter bar understands (anything else in the URL, e.g. ?utm_source, is not a filter). `when` is the page's view (Now / Coming soon), not a filter. */
-export const FILTER_KEYS = ["services", "types", "genres", "lang", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
+export const FILTER_KEYS = ["services", "types", "genres", "lang", "released", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
 
 export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilters {
   const sort = first(raw.sort);
   const when: When = first(raw.when) === "soon" ? "soon" : "now";
   const typeKeys = WATCH_TYPES.map((t) => t.key as string);
+  const released = parseReleased(first(raw.released));
   return {
     services: csv(raw.services).slice(0, 50),
     types: csv(raw.types).filter((t): t is WatchType => typeKeys.includes(t)),
@@ -121,6 +185,8 @@ export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilter
       .filter((n) => Number.isInteger(n))
       .slice(0, 30),
     languages: parseLanguages(raw.lang),
+    releasedFrom: released.from,
+    releasedTo: released.to,
     minRt: num(raw.rt, 0, 100),
     minPop: num(raw.pop, 0, 100),
     minImdb: num(raw.imdb, 0, 10),

@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
-import { langName } from "@/lib/format";
+import { parseReleased, releasedLabel, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
+import { langName, todayUS } from "@/lib/format";
 import { pickedLabel, scoresPillLabel } from "@/lib/filter-labels";
 import { ChevronDown, Plus, Check } from "../icons";
 import { useSavedViews } from "../use-saved-views";
@@ -13,10 +13,10 @@ import { ServiceLogo } from "../service-logo";
 import { useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { ViewsPop } from "./views-pop";
-import { GenrePop, HowPop, LanguagePop, MoreServices, ScoresPop, SortPop, type MenuName } from "./filter-popovers";
+import { GenrePop, HowPop, LanguagePop, MoreServices, ReleasedPop, ScoresPop, SortPop, type MenuName } from "./filter-popovers";
 
-const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, scores: 420, how: 320, sort: 250, views: 350 };
-const LABEL: Record<MenuName, string> = { more: "More services", genre: "Genre", language: "Original language", scores: "Minimum scores", how: "How you watch", sort: "Sort by", views: "Views" };
+const WIDTH: Record<MenuName, number> = { more: 500, genre: 420, language: 330, released: 360, scores: 420, how: 320, sort: 250, views: 350 };
+const LABEL: Record<MenuName, string> = { more: "More services", genre: "Genre", language: "Original language", released: "Released", scores: "Minimum scores", how: "How you watch", sort: "Sort by", views: "Views" };
 /**
  * Left edge of a popover: under its trigger's left edge, unless that would run off the right of the screen (the "More"
  * tile and the sort pill sit at the right), then its right edge lines up with the trigger's right edge.
@@ -134,6 +134,7 @@ export function Controls() {
               {open.name === "more" && <MoreServices />}
               {open.name === "genre" && <GenrePop />}
               {open.name === "language" && <LanguagePop />}
+              {open.name === "released" && <ReleasedPop />}
               {open.name === "scores" && <ScoresPop />}
               {open.name === "how" && <HowPop />}
               {open.name === "sort" && <SortPop onPick={close} />}
@@ -318,6 +319,11 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
           <Pill name="language" open={open} onOpen={onOpen} active={!langIsDefault}>
             {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
           </Pill>
+          {scope === "home" && !soon && (
+            <Pill name="released" open={open} onOpen={onOpen} active={changed("released")}>
+              {releasedLabel(parseReleased(params.released), Number(todayUS().slice(0, 4)))}
+            </Pill>
+          )}
           <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
             {scoresPillLabel(params, customTrust)}
           </Pill>

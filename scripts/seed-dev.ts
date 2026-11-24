@@ -114,6 +114,7 @@ async function main() {
       runtime: int(72, 168),
       usTheatricalDate: theatrical ? iso(theatrical) : null,
       usDigitalDate: iso(home),
+      firstUsReleaseDate: theatrical ? iso(theatrical) : iso(home),
       homeReleaseDate: iso(home),
       firstSeenAvailable: iso(home),
       isAvailable: true,

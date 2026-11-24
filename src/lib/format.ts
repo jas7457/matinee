@@ -53,6 +53,15 @@ export function homeChip(d: string | null, today: string = todayUS()): { label: 
 }
 
 /**
+ * The poster chip for a movie at home: `homeChip`, except for older films (home date two or more calendar years back), which show
+ * their release year ("2010", the theatrical year when it has one): a date like "Mar 3, 2010" tells nothing about a catalog title.
+ */
+export function homeChipLabel(home: string | null, theatrical: string | null, today: string = todayUS()): string {
+  if (home && Number(home.slice(0, 4)) <= Number(today.slice(0, 4)) - 2) return (theatrical ?? home).slice(0, 4);
+  return homeChip(home, today).label;
+}
+
+/**
  * The poster chip on the Theaters page: the US theatrical date. "Today", "Yesterday", "3 days ago" for the last week,
  * otherwise "Opened Nov 20"; a date still ahead reads "Opens Nov 29". `recent` = opened within the last 7 days.
  */

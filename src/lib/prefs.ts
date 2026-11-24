@@ -4,7 +4,7 @@
  * They apply whenever the URL doesn't set that key itself.
  */
 export const PREFS_COOKIE = "matinee_prefs";
-export const PREF_KEYS = ["services", "lang", "critics", "audience", "votes"] as const;
+export const PREF_KEYS = ["services", "lang", "released", "critics", "audience", "votes"] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 export type Prefs = Partial<Record<PrefKey, string>>;
 

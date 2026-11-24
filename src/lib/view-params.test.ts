@@ -6,7 +6,7 @@ import { canonicalParams, matchesView, renameViewInput, saveViewInput, viewName,
 describe("canonicalParams", () => {
   it("keeps only valid keys for the page and drops unknown ones", () => {
     const c = canonicalParams({ services: "netflix", rt: "80", bogus: "1", page: "3", do: "saveview", "__proto__": "x" }, "home");
-    expect(c).toEqual({ services: "netflix", lang: "en", rt: "80", critics: "20", audience: "500", votes: "1000" });
+    expect(c).toEqual({ services: "netflix", released: "2025-", lang: "en", rt: "80", critics: "20", audience: "500", votes: "1000" });
     expect(Object.keys(c)).not.toContain("bogus");
   });
 
@@ -29,6 +29,17 @@ describe("canonicalParams", () => {
     expect(canonicalParams({ lang: "all" }, "home").lang).toBe("all");
     expect(canonicalParams({ lang: "" }, "home").lang).toBe("all");
     expect(canonicalParams({ lang: "!!!" }, "home").lang).toBe("en");
+  });
+
+  it("released: home Now only, canonical years, junk falls back to 2025 and later", () => {
+    expect(canonicalParams({}, "home").released).toBe("2025-");
+    expect(canonicalParams({ released: "2000-" }, "home").released).toBe("2000-");
+    expect(canonicalParams({ released: "2010-2000" }, "home").released).toBe("2000-2010"); // swapped
+    expect(canonicalParams({ released: "2015-2015" }, "home").released).toBe("2015");
+    expect(canonicalParams({ released: "1950-" }, "home").released).toBe("2000-"); // clamped to the catalog
+    expect(canonicalParams({ released: "abc" }, "home").released).toBe("2025-");
+    expect(canonicalParams({ released: "2000-", when: "soon" }, "home")).not.toHaveProperty("released"); // Coming soon has no Released filter
+    expect(canonicalParams({ released: "2000-" }, "theaters")).not.toHaveProperty("released");
   });
 
   it("is idempotent", () => {
