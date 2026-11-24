@@ -139,6 +139,7 @@ function soonConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; s
     conds.push(exists(db.select({ one: sql`1` }).from(movieGenres).where(and(eq(movieGenres.movieId, movies.tmdbId), inArray(movieGenres.genreId, f.genres)))));
   }
   if (f.languages.length) conds.push(inArray(movies.originalLanguage, f.languages));
+  conds.push(lengthCond(f));
   if (f.minRt !== null) conds.push(gte(effective(ratings.rtCritic, ratings.rtCriticCount, f.minCritics), f.minRt));
   if (f.minPop !== null) conds.push(gte(effective(ratings.rtAudience, ratings.rtAudienceCount, f.minAudience), f.minPop));
   if (f.minImdb !== null) conds.push(gte(effective(ratings.imdbRating, ratings.imdbVotes, f.minVotes), f.minImdb));
@@ -149,6 +150,11 @@ function soonConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; s
  * "Released": the year range of the movie's FIRST US release (theatrical, digital or physical), inclusive. At Home → Now only
  * (Coming soon and In Theaters are about new releases). The default is "2025 and later".
  */
+/** "Length": runtime at most `maxLen` minutes; an unknown runtime doesn't pass (when no length is set there is no condition at all). */
+export function lengthCond(f: Pick<MovieFilters, "maxLen">): SQL | undefined {
+  return f.maxLen === null ? undefined : sql`${movies.runtime} <= ${f.maxLen}`;
+}
+
 export function releasedCond(f: Pick<MovieFilters, "releasedFrom" | "releasedTo">): SQL {
   const from = sql`${movies.firstUsReleaseDate} >= ${`${f.releasedFrom}-01-01`}`;
   return f.releasedTo === null ? from : sql`${from} and ${movies.firstUsReleaseDate} <= ${`${f.releasedTo}-12-31`}`;
@@ -196,6 +202,7 @@ function filterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean;
     );
   }
   if (f.languages.length) conds.push(inArray(movies.originalLanguage, f.languages));
+  conds.push(lengthCond(f));
   if (f.minRt !== null) conds.push(gte(critic, f.minRt));
   if (f.minPop !== null) conds.push(gte(audience, f.minPop));
   if (f.minImdb !== null) conds.push(gte(imdb, f.minImdb));

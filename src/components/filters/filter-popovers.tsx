@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatReleased, parseReleased, releasedPresets, RELEASED_MIN_YEAR, sameReleased, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
+import { LEN_MAX, LEN_MIN, LENGTH_PRESETS, lengthLabel, parseLen, formatReleased, parseReleased, releasedPresets, RELEASED_MIN_YEAR, sameReleased, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { langName, todayUS } from "@/lib/format";
 import { Check, CheckMark, Search } from "../icons";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
@@ -10,7 +10,7 @@ import { type ThresholdKey, useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { CheckRow, MinSlider, PopBody, PopHead, Segmented } from "./popover-parts";
 
-export type MenuName = "more" | "genre" | "language" | "released" | "scores" | "how" | "sort" | "views";
+export type MenuName = "more" | "genre" | "language" | "released" | "length" | "scores" | "how" | "sort" | "views";
 
 export function MoreServices() {
   const { options, csv, toggle, set } = useFilters();
@@ -173,6 +173,68 @@ export function ReleasedPop() {
               </select>
             </label>
           </div>
+        </div>
+      </PopBody>
+    </>
+  );
+}
+
+/** "Length": the longest runtime you have time for. Presets plus a custom maximum in minutes. */
+export function LengthPop() {
+  const { params, set } = useFilters();
+  const max = parseLen(params.len);
+  const custom = max !== null && !(LENGTH_PRESETS as readonly number[]).includes(max);
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const n = parseLen(draft);
+    set("len", n === null ? null : String(n));
+    setDraft(null);
+  };
+  return (
+    <>
+      <PopHead title="Length" onClear={max !== null ? () => set("len", null) : undefined} />
+      <PopBody>
+        <p className="mb-2.5 text-[13px] leading-snug text-fg-3">Only movies that fit in the time you have. Movies with no known runtime are left out while a length is set.</p>
+        <div role="radiogroup" aria-label="Length" className="grid gap-0.5">
+          {LENGTH_PRESETS.map((m) => {
+            const on = max === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => set("len", on ? null : String(m))}
+                className={`flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-left text-[15px] transition-colors hover:bg-s3 ${on ? "bg-s3 font-semibold" : ""}`}
+              >
+                <span className="flex-1">{lengthLabel(m)}</span>
+                {on && <CheckMark className="size-4 text-fg" />}
+              </button>
+            );
+          })}
+        </div>
+        <div className={`mt-3 rounded-[13px] border p-3 ${custom ? "border-accent/55 bg-accent/10" : "border-line"}`}>
+          <label className="block">
+            <b className="mb-2 block text-sm font-semibold">Custom maximum</b>
+            <span className="flex items-center gap-2.5">
+              <input
+                type="number"
+                inputMode="numeric"
+                min={LEN_MIN}
+                max={LEN_MAX}
+                step={5}
+                placeholder="e.g. 100"
+                aria-label="Longest runtime in minutes"
+                value={draft ?? (custom ? String(max) : "")}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={commit}
+                onKeyDown={(e) => e.key === "Enter" && commit()}
+                className="h-[38px] w-28 rounded-[11px] border border-line-2 bg-bg px-3 text-sm text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] focus:border-line-3 focus:outline-none"
+              />
+              <span className="text-sm text-fg-3">minutes</span>
+            </span>
+          </label>
         </div>
       </PopBody>
     </>

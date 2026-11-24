@@ -23,7 +23,7 @@ export const MAX_VIEW_NAME = 40;
  * a view remembers whether it's for Now or Coming soon (only "soon" is written; no `when` = Now). Every other filter
  * is valid in both views, so a Coming soon view stores them all.
  */
-const COMMON_KEYS = ["when", "lang", "genres", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
+const COMMON_KEYS = ["when", "lang", "len", "genres", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
 export const VIEW_KEYS: Record<Scope, readonly string[]> = {
   home: ["services", "types", "released", ...COMMON_KEYS],
   theaters: COMMON_KEYS,
@@ -55,6 +55,7 @@ export function canonicalParams(raw: Record<string, unknown>, scope: Scope): Rec
   const genres = [...new Set(f.genres.filter((g) => g > 0 && g < 1_000_000))].sort((a, b) => a - b);
   if (genres.length) out.genres = genres.join(",");
   out.lang = f.languages.length ? csvSorted(f.languages) : "all";
+  if (f.maxLen) out.len = String(f.maxLen);
   if (f.minRt) out.rt = String(f.minRt);
   if (f.minPop) out.pop = String(f.minPop);
   if (f.minImdb) out.imdb = String(f.minImdb);

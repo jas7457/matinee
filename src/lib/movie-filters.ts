@@ -111,6 +111,30 @@ export function releasedLabel(r: ReleasedRange, thisYear: number): string {
   return `${r.from}–${r.to}`;
 }
 
+/**
+ * "Length": a maximum runtime in minutes ("if I only have 1h 45"), on every page and in both views. URL `len=105`. Situational, so
+ * it is never a default (URL and saved views only). A movie with an unknown runtime shows when no length is set and is left out when one is.
+ */
+export const LEN_MIN = 30;
+export const LEN_MAX = 600;
+export const LENGTH_PRESETS = [90, 105, 120, 150] as const;
+
+/** `len` → max minutes, or null (no limit) for anything that isn't a whole number of minutes in range. */
+export function parseLen(v: string | undefined | null): number | null {
+  const s = (v ?? "").trim();
+  if (!/^\d{1,3}$/.test(s)) return null;
+  const n = Number(s);
+  return n >= LEN_MIN && n <= LEN_MAX ? n : null;
+}
+
+/** "Under 90 min", "Under 1h 45", "Under 2h". */
+export function lengthLabel(max: number): string {
+  if (max <= 90) return `Under ${max} min`;
+  const h = Math.floor(max / 60);
+  const m = max % 60;
+  return m ? `Under ${h}h ${m}` : `Under ${h}h`;
+}
+
 export const DEFAULT_THRESHOLDS = { minCritics: 20, minAudience: 500, minVotes: 1000 } as const;
 
 export type MovieFilters = {
@@ -119,6 +143,8 @@ export type MovieFilters = {
   genres: number[];
   /** ISO 639-1 codes; empty = any language. */
   languages: string[];
+  /** Length: longest runtime in minutes; null = any length. */
+  maxLen: number | null;
   /** Released: first US release year, from (inclusive) … to (inclusive, null = no end). At Home → Now only. */
   releasedFrom: number;
   releasedTo: number | null;
@@ -140,6 +166,7 @@ export const DEFAULT_FILTERS: MovieFilters = {
   languages: [...DEFAULT_LANGUAGES],
   releasedFrom: DEFAULT_RELEASED_FROM,
   releasedTo: null,
+  maxLen: null,
   minRt: null,
   minPop: null,
   minImdb: null,
@@ -170,7 +197,7 @@ function num(v: string | string[] | undefined, min: number, max: number): number
 
 /** Defensive parse: unknown or malformed values fall back to defaults. */
 /** Every URL key the filter bar understands (anything else in the URL, e.g. ?utm_source, is not a filter). `when` is the page's view (Now / Coming soon), not a filter. */
-export const FILTER_KEYS = ["services", "types", "genres", "lang", "released", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
+export const FILTER_KEYS = ["services", "types", "genres", "lang", "released", "len", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
 
 export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilters {
   const sort = first(raw.sort);
@@ -187,6 +214,7 @@ export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilter
     languages: parseLanguages(raw.lang),
     releasedFrom: released.from,
     releasedTo: released.to,
+    maxLen: parseLen(first(raw.len)),
     minRt: num(raw.rt, 0, 100),
     minPop: num(raw.pop, 0, 100),
     minImdb: num(raw.imdb, 0, 10),
