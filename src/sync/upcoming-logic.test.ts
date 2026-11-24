@@ -52,11 +52,13 @@ describe("extractUsReleases", () => {
 });
 
 describe("upcomingFields: theatrical", () => {
-  it("lists a US theatrical date after today (tomorrow counts, today doesn't)", () => {
+  it("lists a US theatrical date ahead, and one that has come within the grace period (release-day gap)", () => {
     expect(upcomingFields(theatrical(day(1)), TODAY).theatricalDate).toBe(day(1));
     expect(upcomingFields(theatrical(day(90)), TODAY).theatricalDate).toBe(day(90));
-    expect(upcomingFields(theatrical(day(0)), TODAY).theatricalDate).toBeNull(); // opens today: it is "Now"
-    expect(upcomingFields(theatrical(day(-3)), TODAY).theatricalDate).toBeNull();
+    expect(upcomingFields(theatrical(day(0)), TODAY).theatricalDate).toBe(day(0)); // opens today: "Out today" until it is flagged in theaters
+    expect(upcomingFields(theatrical(day(-3)), TODAY).theatricalDate).toBe(day(-3));
+    expect(upcomingFields(theatrical(day(-cfg.arrivalGraceDays)), TODAY).theatricalDate).toBe(day(-cfg.arrivalGraceDays));
+    expect(upcomingFields(theatrical(day(-cfg.arrivalGraceDays - 1)), TODAY).theatricalDate).toBeNull(); // grace is over
   });
   it("a date past the window is not listed yet", () => {
     expect(upcomingFields(theatrical(day(cfg.theatricalWindowDays)), TODAY).theatricalDate).not.toBeNull();
@@ -86,9 +88,10 @@ describe("upcomingFields: at home (real announced dates only)", () => {
     // a theatrical opening ahead with no digital date announced: nothing at home (the typical +45 days is NOT assumed)
     expect(upcomingFields(theatrical(day(30)), TODAY).homeDate).toBeNull();
   });
-  it("dates must be after today and inside the window", () => {
-    expect(upcomingFields(digital(day(0)), TODAY).homeDate).toBeNull();
-    expect(upcomingFields(digital(day(-1)), TODAY).homeDate).toBeNull();
+  it("dates must be ahead (or inside the grace period) and inside the window", () => {
+    expect(upcomingFields(digital(day(0)), TODAY).homeDate).toBe(day(0)); // out today, not on a service yet
+    expect(upcomingFields(digital(day(-1)), TODAY).homeDate).toBe(day(-1));
+    expect(upcomingFields(digital(day(-cfg.arrivalGraceDays - 1)), TODAY).homeDate).toBeNull();
     expect(upcomingFields(digital(day(cfg.homeWindowDays)), TODAY).homeDate).not.toBeNull();
     expect(upcomingFields(digital(day(cfg.homeWindowDays + 1)), TODAY).homeDate).toBeNull();
   });
@@ -114,6 +117,13 @@ describe("upcomingFields: at home (real announced dates only)", () => {
     expect(at("", ["peacock"]).homeDate).toBeNull(); // plain digital, it's already out
     expect(at("Netflix", ["peacock"])).toMatchObject({ homeDate: day(10), homeService: "netflix" });
     expect(at("Netflix", ["netflix"]).homeDate).toBeNull(); // already on it
+  });
+  it("release-day gap: a date that has come stays while the movie isn't on a service, and goes once it is", () => {
+    expect(upcomingFields(digital(day(0)), TODAY)).toMatchObject({ homeDate: day(0), homeService: null });
+    expect(upcomingFields(digital(day(-2), "Netflix"), TODAY)).toMatchObject({ homeDate: day(-2), homeService: "netflix" });
+    expect(upcomingFields(digital(day(0), "", { isAvailable: true, onServices: [] }), TODAY).homeDate).toBeNull(); // arrived (rent / buy)
+    expect(upcomingFields(digital(day(-2), "Netflix", { isAvailable: true, onServices: ["netflix"] }), TODAY).homeDate).toBeNull(); // arrived
+    expect(upcomingFields(digital(day(-2), "Netflix", { isAvailable: true, onServices: ["peacock"] }), TODAY).homeDate).toBe(day(-2)); // not on Netflix yet
   });
   it("respects the first-release cutoff: an old movie coming to a service stays out", () => {
     const old = digital(day(10), "Netflix", { isAvailable: true, usTheatricalDate: "2023-03-03" });
@@ -142,9 +152,57 @@ describe("junk filter for unreleased films", () => {
     expect(n({ popularity: 0.5, voteCount: cfg.minTmdbVotes })).toBe(true);
     expect(n({ popularity: null, voteCount: null })).toBe(false);
   });
+  it("IMDb votes at the newest era's bar count like TMDB votes (the same value At Home uses)", () => {
+    const bar = SYNC_CONFIG.eras[0].minImdbVotes;
+    expect(n({ popularity: 1.4, voteCount: 9, imdbVotes: bar })).toBe(true); // California Schemin'
+    expect(n({ popularity: 1.4, voteCount: 9, imdbVotes: bar - 1 })).toBe(false);
+    expect(n({ popularity: 1.4, voteCount: 9, imdbVotes: null })).toBe(false);
+    expect(n({ popularity: 1.4, voteCount: 9, imdbVotes: bar, posterPath: null })).toBe(false); // the base checks stay
+    expect(n({ popularity: 1.4, voteCount: 9, imdbVotes: bar, runtime: 59 })).toBe(false);
+  });
   it("junk movies get no upcoming dates at all", () => {
     expect(upcomingFields(theatrical(day(10), { popularity: 0.4 }), TODAY).theatricalDate).toBeNull();
     expect(upcomingFields(digital(day(10), "", { posterPath: null }), TODAY).homeDate).toBeNull();
     expect(upcomingFields(digital(day(10), "Netflix", { popularity: 2 }), TODAY).homeService).toBe("netflix"); // service premiere: lower bar
+  });
+});
+
+describe("upcomingFields: MDBList's digital date", () => {
+  // California Schemin': limited 10-02, wide 10-09 (already out), 9 TMDB votes, popularity 1.4, no TMDB digital date, MDBList digital date ahead
+  const schemin = (o: Partial<UpcomingInput> = {}) =>
+    base({ usTheatricalDate: day(-50), popularity: 1.4, voteCount: 9, imdbVotes: 1616, mdblistDigitalDate: day(5), releases: [{ type: 3, date: day(-50), note: "" }], ...o });
+  it("is the home date (plain digital, no service) when TMDB has none and the movie is notable", () => {
+    expect(upcomingFields(schemin(), TODAY)).toMatchObject({ homeDate: day(5), homeService: null, theatricalDate: null });
+  });
+  it("is subject to the same notability", () => {
+    expect(upcomingFields(schemin({ imdbVotes: 100 }), TODAY).homeDate).toBeNull();
+    expect(upcomingFields(schemin({ imdbVotes: null }), TODAY).homeDate).toBeNull();
+    expect(upcomingFields(schemin({ posterPath: null }), TODAY).homeDate).toBeNull();
+    expect(upcomingFields(schemin({ runtime: 59 }), TODAY).homeDate).toBeNull(); // the runtime floor stays at 60
+    expect(upcomingFields(schemin({ runtime: 40 }), TODAY).homeDate).toBeNull();
+  });
+  it("is never invented: no MDBList date, no home date", () => {
+    expect(upcomingFields(schemin({ mdblistDigitalDate: null }), TODAY).homeDate).toBeNull();
+    expect(upcomingFields(schemin({ mdblistDigitalDate: undefined }), TODAY).homeDate).toBeNull();
+  });
+  it("TMDB's own announced date wins; a past TMDB digital date means MDBList's is ignored", () => {
+    const m = schemin({ releases: [{ type: 4, date: day(9), note: "Netflix" }], usDigitalDate: day(9) });
+    expect(upcomingFields(m, TODAY)).toMatchObject({ homeDate: day(9), homeService: "netflix" });
+    expect(upcomingFields(schemin({ releases: [{ type: 4, date: day(-30), note: "" }], usDigitalDate: day(-30) }), TODAY).homeDate).toBeNull();
+  });
+  it("needs the window, not before the theatrical date, and a movie that isn't on a service yet", () => {
+    expect(upcomingFields(schemin({ mdblistDigitalDate: day(cfg.homeWindowDays + 1) }), TODAY).homeDate).toBeNull();
+    expect(upcomingFields(schemin({ mdblistDigitalDate: day(-60) }), TODAY).homeDate).toBeNull();
+    expect(upcomingFields(schemin({ isAvailable: true, onServices: ["netflix"] }), TODAY).homeDate).toBeNull();
+  });
+  it("release-day gap: its date today / in the grace period stays while the movie isn't available", () => {
+    expect(upcomingFields(schemin({ mdblistDigitalDate: day(0) }), TODAY).homeDate).toBe(day(0));
+    expect(upcomingFields(schemin({ mdblistDigitalDate: day(-3) }), TODAY).homeDate).toBe(day(-3));
+    expect(upcomingFields(schemin({ mdblistDigitalDate: day(-cfg.arrivalGraceDays - 1) }), TODAY).homeDate).toBeNull();
+    expect(upcomingFields(schemin({ mdblistDigitalDate: day(0), isAvailable: true }), TODAY).homeDate).toBeNull();
+  });
+  it("a movie that fails every bar gets nothing, as before", () => {
+    const junk = schemin({ popularity: 0.5, voteCount: 2, imdbVotes: 40 });
+    expect(upcomingFields(junk, TODAY)).toEqual({ theatricalDate: null, homeDate: null, homeService: null });
   });
 });

@@ -125,6 +125,8 @@ export function MovieDetailView({
   const whereEmpty =
     status.kind === "theaters"
       ? "In theaters now. We’ll list where to watch once it’s at home."
+      : status.kind === "coming" && status.out
+        ? `${status.outText ?? "Out today"}. We’ll list where to watch once it’s on a service.`
       : status.kind === "coming"
         ? soonDates.length ? `Not out yet. ${soonDates.join(" · ")}.` : `Not out yet. Coming ${fmtDate(status.date)}.`
         : undefined;

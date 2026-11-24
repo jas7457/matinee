@@ -4,12 +4,13 @@
  *
  * Cycle: meta (genres/services) → discover candidates → per-movie details → ratings → done.
  */
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
 import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
 import { todayUS } from "../lib/format";
+import { soonCond } from "../lib/soon-sql";
 import { pickTrailerKey } from "../lib/trailer";
 import { fetchLogoColor, fetchPosterPalette } from "../lib/poster-color";
 import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
@@ -18,7 +19,7 @@ import { SYNC_CONFIG as CFG } from "./config";
 import { runBackfillSync } from "./backfill";
 import { runCollectionsSync } from "./collections";
 import { runLinksSync } from "./links";
-import { runTheatersSync } from "./theaters";
+import { reflagTheaters, runTheatersSync, theatersPendingCond } from "./theaters";
 import { runUpcomingSync } from "./upcoming";
 import { extractUsReleases, upcomingFields } from "./upcoming-logic";
 import { runWatchlistSync } from "./watchlist";
@@ -234,6 +235,7 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     {
       adult: !!m.adult, runtime, posterPath: m.poster_path ?? null, popularity: m.popularity ?? null, voteCount: m.vote_count ?? null,
       hasCertification: usr.hasCertification, ...dates, releases: usr.releases, isAvailable, onServices,
+      imdbVotes: existing?.imdbVotes ?? null, mdblistDigitalDate: existing?.mdblistDigitalDate ?? null,
     },
     todayUS(now),
   );
@@ -318,8 +320,10 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersO
   const home = and(eq(movies.isAvailable, true), sql`${movies.firstUsReleaseDate} >= ${cutoff}`);
   // The back catalog (listed, first US release before the cutoff): its own, capped queue (see runRatings), most notable first.
   const catalog = and(eq(movies.isListed, true), eq(movies.isAvailable, true), sql`${movies.firstUsReleaseDate} < ${cutoff}`);
-  // An announced theatrical or home date that is still ahead (the same rule as the Coming soon lists).
-  const upcoming = or(gt(movies.upcomingTheatricalDate, todayET), gt(movies.upcomingHomeDate, todayET));
+  // An announced theatrical or home date that still counts (ahead, or released but not arrived: the same rule as the Coming soon lists).
+  const upcoming = or(soonCond("theaters", todayET), soonCond("home", todayET));
+  // Theater candidates that aren't flagged yet (they may only lack IMDb votes: the rating decides, see isInTheaters).
+  const theaterPending = theatersPendingCond(todayET, now);
   return db
     .select({ id: movies.tmdbId, home: movies.homeReleaseDate, inTheaters: movies.inTheaters, upcoming: sql<boolean>`coalesce(${upcoming}, false)` })
     .from(movies)
@@ -331,7 +335,7 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersO
         // (festival / press screenings give early scores). `theatersOnly` is the in-theaters step's own pass.
         opts.backfillOnly
           ? catalog
-          : opts.theatersOnly ? eq(movies.inTheaters, true) : opts.upcomingOnly ? upcoming : or(home, eq(movies.inTheaters, true), upcoming),
+          : opts.theatersOnly ? or(eq(movies.inTheaters, true), theaterPending) : opts.upcomingOnly ? upcoming : or(home, eq(movies.inTheaters, true), theaterPending, upcoming),
         or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
       ),
     )
@@ -399,6 +403,8 @@ export async function runRatings(db: SyncDb, deadline: number, opts: { theatersO
       fetched++;
     }
     await relist(db, batch.map((b) => b.id));
+    // IMDb votes just arrived: a movie in theaters that only lacked them is flagged now (not on tomorrow's run).
+    await reflagTheaters(db, batch.map((b) => b.id));
   }
   return { fetched, calls, moreDue: true };
 }

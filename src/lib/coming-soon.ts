@@ -19,8 +19,12 @@ export function weekStart(d: string): string {
   return addDays(d, -((weekday(d) - 5 + 7) % 7));
 }
 
-/** "This week" / "Next week" / "Fri, Dec 5" (+ the year when it isn't this year's). */
+/** The group of movies whose announced date is today or already past but which haven't arrived yet (release-day gap). */
+export const OUT_NOW = "Out now";
+
+/** "This week" / "Next week" / "Fri, Dec 5" (+ the year when it isn't this year's); "Out now" for a date that has come. */
 export function weekLabel(d: string, today: string): string {
+  if (d <= today) return OUT_NOW;
   const start = weekStart(d);
   const diff = daysBetween(weekStart(today), start);
   if (diff <= 0) return "This week";
@@ -35,10 +39,20 @@ export function weekdayDate(d: string, today: string): string {
   return `${WEEKDAYS[weekday(d)]} ${MONTHS[m - 1]} ${day}${y !== Number(today.slice(0, 4)) ? `, ${y}` : ""}`;
 }
 
-/** The date on a Coming soon poster: "Tomorrow", "In 3 days" within the week, otherwise "Fri Dec 5". */
-export function soonChip(d: string, today: string): string {
+/**
+ * A date that has come but whose movie hasn't arrived (release-day gap): "Out today", or "Out Nov 24 · arriving on services" /
+ * "… · arriving in theaters" for a past day. `short`: just "Out today" / "Out Nov 24" (the poster chip).
+ */
+export function outLabel(d: string, today: string, kind: "theaters" | "home", short = false): string {
+  if (d >= today) return "Out today";
+  const date = fmtShort(d, today);
+  return short ? `Out ${date}` : `Out ${date} · arriving ${kind === "home" ? "on services" : "in theaters"}`;
+}
+
+/** The date on a Coming soon poster: "Tomorrow", "In 3 days" within the week, otherwise "Fri Dec 5"; "Out today" / "Out Nov 24" once it has come. */
+export function soonChip(d: string, today: string, kind: "theaters" | "home" = "home"): string {
   const n = daysBetween(today, d);
-  if (n <= 0) return "Today";
+  if (n <= 0) return outLabel(d, today, kind, true);
   if (n === 1) return "Tomorrow";
   if (n <= 6) return `In ${n} days`;
   return weekdayDate(d, today);

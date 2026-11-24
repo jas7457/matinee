@@ -4,7 +4,8 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { homeChipLabel, theatricalChip, todayUS } from "./format";
-import { soonChip, weekLabel } from "./coming-soon";
+import { outLabel, soonChip, weekLabel } from "./coming-soon";
+import { soonCond, soonDateColumn } from "./soon-sql";
 import type { MovieFilters, Scope, WatchType } from "./movie-filters";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
 import { isYoutubeKey } from "./trailer";
@@ -43,10 +44,14 @@ export type WhereGroup = {
 export type SoonInfo = {
   kind: "theaters" | "home";
   date: string;
-  /** Poster chip: "Tomorrow", "In 3 days", "Fri Dec 5". */
+  /** Poster chip: "Tomorrow", "In 3 days", "Fri Dec 5"; "Out today" / "Out Nov 24" when the date has come but it hasn't arrived. */
   chip: string;
-  /** Week header it is listed under: "This week", "Next week", "Fri, Dec 5". */
+  /** Week header it is listed under: "Out now", "This week", "Next week", "Fri, Dec 5". */
   week: string;
+  /** The date is today or past: it hasn't arrived yet (not in theaters / on a service), shown for a few days ("Out today"). */
+  out: boolean;
+  /** "Out today" / "Out Nov 24 · arriving on services" (full text for tooltips and sub-lines) when `out`. */
+  outText: string | null;
   /** Only a service TMDB names for the date (a streaming premiere); null = plain digital (rent / buy). */
   service: { key: string; name: string; logoPath: string | null } | null;
 };
@@ -107,7 +112,6 @@ function dbTypesOf(f: MovieFilters) {
 }
 
 /** The date column a Coming soon view lists by: the announced US theatrical date (In Theaters) or home date (At Home). */
-const soonDateCol = (scope: Scope) => (scope === "theaters" ? movies.upcomingTheatricalDate : movies.upcomingHomeDate);
 
 /**
  * "How you watch" on At Home → Coming soon: the kind of arrival. A streaming premiere on a known subscription service is
@@ -131,7 +135,7 @@ export function soonTypeCond(types: WatchType[]): SQL | undefined {
  */
 function soonConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; scope?: Scope }): (SQL | undefined)[] {
   const scope = opts.scope ?? "home";
-  const conds: (SQL | undefined)[] = [sql`${soonDateCol(scope)} > ${todayUS()}`];
+  const conds: (SQL | undefined)[] = [soonCond(scope)];
   if (scope === "home" && !opts.skipServices && f.services.length) {
     conds.push(or(isNull(movies.upcomingHomeService), inArray(movies.upcomingHomeService, f.services)));
   }
@@ -279,7 +283,8 @@ function soonInfo(
 ): SoonInfo | null {
   const date = kind === "theaters" ? r.upcomingTheatricalDate : r.upcomingHomeDate;
   if (!date) return null;
-  return { kind, date, chip: soonChip(date, today), week: weekLabel(date, today), service: kind === "home" && r.upcomingHomeService ? (svcBy.get(r.upcomingHomeService) ?? null) : null };
+  const out = date <= today;
+  return { kind, date, chip: soonChip(date, today, kind), week: weekLabel(date, today), out, outText: out ? outLabel(date, today, kind) : null, service: kind === "home" && r.upcomingHomeService ? (svcBy.get(r.upcomingHomeService) ?? null) : null };
 }
 
 export async function queryMovies(
@@ -319,7 +324,7 @@ export async function queryMovies(
   const orderBy: SQL[] = (() => {
     // Coming soon: soonest first (then the most anticipated of a day), the most anticipated first, or by score (ties: soonest).
     if (soon) {
-      const bySoonest = [asc(soonDateCol(scope)), sql`${movies.tmdbPopularity} desc nulls last`, tie];
+      const bySoonest = [asc(soonDateColumn(scope)), sql`${movies.tmdbPopularity} desc nulls last`, tie];
       switch (f.sort) {
         case "popular":
           return [sql`${movies.tmdbPopularity} desc nulls last`, tie];
@@ -534,7 +539,7 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters, scope: Scope
   const soon = f?.when === "soon";
   /** The movies this page lists. */
   const released = f && !soon && !theaters ? releasedCond(f) : undefined;
-  const inScope = soon ? sql`${soonDateCol(scope)} > ${todayUS()}` : theaters ? eq(movies.inTheaters, true) : released ? and(eq(movies.isListed, true), released)! : eq(movies.isListed, true);
+  const inScope = soon ? soonCond(scope) : theaters ? eq(movies.inTheaters, true) : released ? and(eq(movies.isListed, true), released)! : eq(movies.isListed, true);
   const otherConds = f ? filterConds(db, f, { skipServices: true, scope }) : [inScope];
   const dbTypes = f ? dbTypesOf(f) : new Set<string>();
   const none = <T,>() => Promise.resolve([] as T[]);

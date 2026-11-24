@@ -102,7 +102,8 @@ export function MovieCard({
   const soon = movie.soon ?? null;
   const runtime = fmtRuntime(movie.runtime);
   const meta = [runtime, movie.genres[0]].filter(Boolean).join(" · ");
-  const soonHome = soon?.kind === "home" ? homeSoonText(soon.date, soon.service?.name ?? null) : null;
+  // Out already (release-day gap): a past day says it is still arriving; "Out today" is the chip, so the line keeps the date.
+  const soonHome = soon?.kind === "home" ? (soon.out && soon.outText !== "Out today" ? "Arriving on services" : homeSoonText(soon.date, soon.service?.name ?? null)) : null;
   const sub = note ?? soonHome ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
   return (
     <article data-preview={movie.tmdbId} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
@@ -114,7 +115,7 @@ export function MovieCard({
 
         {/* home release date */}
         <span
-          title={soon ? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}` : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+          title={soon ? (soon.outText ?? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}`) : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
           className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none ${chip?.highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
         >
           <i aria-hidden className={`size-1.5 rounded-full ${chip?.highlight ? "bg-on-accent" : "bg-[var(--tone,#8f9bb3)]"}`} />

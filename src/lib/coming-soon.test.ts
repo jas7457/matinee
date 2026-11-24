@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comingLine, homeSoonText, soonChip, weekdayDate, weekLabel, weekStart, weekday } from "./coming-soon";
+import { comingLine, homeSoonText, outLabel, soonChip, weekdayDate, weekLabel, weekStart, weekday } from "./coming-soon";
 
 // Mon Nov 23, 2026 (weeks run Friday to Thursday)
 const today = "2026-11-23";
@@ -23,8 +23,14 @@ describe("weeks", () => {
     expect(weekLabel("2026-12-11", today)).toBe("Fri, Dec 11");
     expect(weekLabel("2027-01-08", today)).toBe("Fri, Jan 8, 2027");
   });
-  it("when today is a Friday, today's week is 'This week'", () => {
-    expect(weekLabel("2026-11-27", "2026-11-27")).toBe("This week");
+  it("a date that has come (release-day gap) is its own group at the top: Out now", () => {
+    expect(weekLabel("2026-11-23", today)).toBe("Out now");
+    expect(weekLabel("2026-11-20", today)).toBe("Out now");
+    expect(weekLabel("2026-11-24", today)).toBe("This week");
+  });
+  it("when today is a Friday, the days after it are 'This week' (today itself is Out now if not arrived)", () => {
+    expect(weekLabel("2026-11-27", "2026-11-27")).toBe("Out now");
+    expect(weekLabel("2026-11-28", "2026-11-27")).toBe("This week");
     expect(weekLabel("2026-12-03", "2026-11-27")).toBe("This week");
     expect(weekLabel("2026-12-04", "2026-11-27")).toBe("Next week");
   });
@@ -43,6 +49,14 @@ describe("chips and lines", () => {
     expect(soonChip("2026-12-04", today)).toBe("Fri Dec 4");
     expect(soonChip("2027-01-08", today)).toBe("Fri Jan 8, 2027");
     expect(weekdayDate("2026-12-05", today)).toBe("Sat Dec 5");
+  });
+  it("a date that has come: Out today / Out Nov 24 · arriving on services (never a guessed date)", () => {
+    expect(soonChip("2026-11-23", today)).toBe("Out today");
+    expect(soonChip("2026-11-20", today)).toBe("Out Nov 20");
+    expect(outLabel("2026-11-23", today, "home")).toBe("Out today");
+    expect(outLabel("2026-11-20", today, "home")).toBe("Out Nov 20 · arriving on services");
+    expect(outLabel("2026-11-20", today, "theaters")).toBe("Out Nov 20 · arriving in theaters");
+    expect(outLabel("2026-11-20", today, "home", true)).toBe("Out Nov 20");
   });
   it("service and digital lines never carry a guessed date", () => {
     expect(homeSoonText("2026-12-05", "Netflix", today)).toBe("On Netflix · Dec 5");

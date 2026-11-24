@@ -76,3 +76,29 @@ describe("coming soon: what the date is", () => {
     expect(heroStatusText(releaseStatus({ ...soon, usTheatricalDate: "2027-01-15" }))).toBe("In theaters Jan 15, 2027");
   });
 });
+
+describe("coming soon: release-day gap and MDBList's digital date", () => {
+  const soon = { ...base, offerTypes: [], today: "2026-11-23" };
+  it("a home date that came today, with nothing streaming yet, is 'Out today' (not 'Not streaming in the US')", () => {
+    // The Samurai and the Prisoner: theatrical in July, digital today, no service yet.
+    const s = releaseStatus({ ...soon, usTheatricalDate: "2026-07-31", usDigitalDate: "2026-11-23", upcomingHome: { date: "2026-11-23", serviceName: null } });
+    expect(s).toMatchObject({ kind: "coming", date: "2026-11-23", via: "home", out: true });
+    expect(heroStatusText(s)).toBe("Out today");
+    expect(statusLabel(s, soon.today)).toBe("Out today");
+  });
+  it("a past day says what is going on: 'Out Nov 21 · arriving on services'", () => {
+    const s = releaseStatus({ ...soon, usDigitalDate: "2026-11-21", upcomingHome: { date: "2026-11-21", serviceName: "Netflix" } });
+    expect(heroStatusText(s)).toBe("Out Nov 21 · arriving on services");
+    expect(statusLabel(s, soon.today)).toBe("Out Nov 21");
+  });
+  it("leaves when it is on a service, after the grace period, or when no date was stored", () => {
+    expect(releaseStatus({ ...soon, offerTypes: ["rent"], usDigitalDate: "2026-11-23", upcomingHome: { date: "2026-11-23", serviceName: null } })).toEqual({ kind: "streaming", rentBuyOnly: true });
+    expect(releaseStatus({ ...soon, usDigitalDate: "2026-11-10", upcomingHome: { date: "2026-11-10", serviceName: null } }).kind).toBe("none");
+    expect(releaseStatus({ ...soon, usDigitalDate: "2026-11-23" }).kind).toBe("none");
+  });
+  it("MDBList's digital date stored as the home date reads 'Digital Nov 24' (a real date, plain digital)", () => {
+    const s = releaseStatus({ ...soon, usTheatricalDate: "2026-06-01", mdblistDigitalDate: "2026-11-24", upcomingHome: { date: "2026-11-24", serviceName: null } });
+    expect(s).toMatchObject({ kind: "coming", date: "2026-11-24", via: "home" });
+    expect(heroStatusText(s)).toBe("Digital Nov 24");
+  });
+});

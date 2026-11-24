@@ -104,6 +104,8 @@ export type KnownMovie = {
   usDigitalDate: string | null;
   usPhysicalDate: string | null;
   mdblistDigitalDate: string | null;
+  /** The announced home date the Coming soon sync stored (also for a movie out today that isn't on a service yet). */
+  upcomingHomeDate?: string | null;
   inTheaters: boolean;
   isListed: boolean;
 };
@@ -131,6 +133,7 @@ function statusOf(hit: TmdbMovieHit, known: KnownMovie | undefined, today: strin
     usPhysicalDate: known.usPhysicalDate,
     mdblistDigitalDate: known.mdblistDigitalDate,
     inTheaters: known.inTheaters,
+    upcomingHome: known.upcomingHomeDate ? { date: known.upcomingHomeDate, serviceName: null } : null,
     tmdbReleaseDate: hit.releaseDate,
     today,
   });

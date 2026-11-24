@@ -24,20 +24,20 @@ beforeAll(async () => {
   await migrate(db as never, { migrationsFolder: "./drizzle" });
   await db.insert(s.genres).values([{ id: 1, name: "Horror" }, { id: 2, name: "Comedy" }]);
   await db.insert(s.services).values([{ key: "netflix", name: "Netflix", sortOrder: 1 }, { key: "hulu", name: "Hulu", sortOrder: 2 }, { key: "tubi", name: "Tubi", sortOrder: 3 }]);
-  // Theatrical: 1 soon & obscure, 2 soon & hyped (horror), 3 later (French comedy), 4 opens today (not upcoming), 5 already in theaters now, 6 none
+  // Theatrical: 1 soon & obscure, 2 soon & hyped (horror), 3 later (French comedy), 4 date long past (not upcoming), 5 already in theaters now, 6 none
   await movie(1, { upcomingTheatricalDate: day(3), tmdbPopularity: 5, genres: [2] });
   await movie(2, { upcomingTheatricalDate: day(10), tmdbPopularity: 300, genres: [1], trailerKey: "abcdefghijk" });
   await movie(3, { upcomingTheatricalDate: day(40), tmdbPopularity: 50, originalLanguage: "fr", genres: [2] });
-  await movie(4, { upcomingTheatricalDate: day(0), tmdbPopularity: 99 });
+  await movie(4, { upcomingTheatricalDate: day(-10), tmdbPopularity: 99 }); // its date is long past (outside the grace period)
   await movie(5, { inTheaters: true, usTheatricalDate: day(-4), isListed: true, isAvailable: true });
   await movie(6, { tmdbPopularity: 70 });
   // Same day as 1, more popular
   await movie(7, { upcomingTheatricalDate: day(3), tmdbPopularity: 9 });
-  // Home: 11 Netflix premiere, 12 plain digital, 13 Hulu premiere, 14 date today (not upcoming)
+  // Home: 11 Netflix premiere, 12 plain digital, 13 Hulu premiere, 14 date long past (not upcoming)
   await movie(11, { upcomingHomeDate: day(7), upcomingHomeService: "netflix", tmdbPopularity: 10 });
   await movie(12, { upcomingHomeDate: day(2), tmdbPopularity: 60, genres: [1] });
   await movie(13, { upcomingHomeDate: day(15), upcomingHomeService: "hulu", tmdbPopularity: 8, originalLanguage: "ko" });
-  await movie(14, { upcomingHomeDate: day(0), tmdbPopularity: 80 });
+  await movie(14, { upcomingHomeDate: day(-10), tmdbPopularity: 80 });
   // Early scores (festival / press screenings). Movie 2 (opens day 10): RT 92 (150 critics), Popcorn 88 (800), IMDb 7.9 (3,000 votes).
   // Movie 1 (day 3): RT 60 (50 critics). Movie 3 (day 40): RT 97 on only 4 critics (too few to trust), IMDb 8.4 (2,500 votes).
   await db.insert(s.ratings).values([

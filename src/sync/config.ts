@@ -146,7 +146,7 @@ export const SYNC_CONFIG = {
     discoverWindowDays: 60,
     /** Max pages read per list (20 movies each). Discover is sorted by popularity, so the tail is the junk. */
     maxPages: 15,
-    /** Light junk filter: enough TMDB votes OR enough popularity. */
+    /** Light junk filter: enough TMDB votes OR enough popularity OR enough IMDb votes (the newest era's bar in `eras`). */
     minTmdbVotes: 10,
     minPopularity: 10,
     minRuntime: 60,
@@ -171,7 +171,15 @@ export const SYNC_CONFIG = {
     maxPages: 8,
     /** Stop paging a list once a page's most popular movie is below this (the rest is even less popular). */
     stopBelowPopularity: 1.5,
-    /** Notable enough: popularity, or TMDB votes, or (a US certification / a service premiere) plus a lower popularity. */
+    /**
+     * Release-day gap: a movie whose announced date is today or already past, but which hasn't "arrived" yet (At Home: not on a US
+     * service; In Theaters: not flagged in theaters), stays in Coming soon ("Out today") for up to this many days.
+     */
+    arrivalGraceDays: 7,
+    /**
+     * Notable enough: popularity, or TMDB votes, or IMDb votes (the same bar as the newest release era in `eras`), or
+     * (a US certification / a service premiere) plus a lower popularity.
+     */
     minPopularity: 3,
     minPopularityWithSignal: 1.5,
     minTmdbVotes: 10,

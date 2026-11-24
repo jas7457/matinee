@@ -10,10 +10,16 @@
  *    "estimate", "Subtitled Version", a YouTube channel…) makes that entry unreliable, so it is ignored.
  *  - A movie already at home only counts for a streaming premiere on a service it isn't on yet; the first-release cutoff
  *    (SYNC_CONFIG.releaseCutoff) applies, so what shows here later shows in "Now" too.
- *  - Notable: unreleased movies have no votes, so popularity decides (a US certification or a service premiere lowers the bar).
+ *  - MDBList's digital date (`mdblistDigitalDate`) is a real announced date too: it is used when TMDB has no usable US digital
+ *    date for the movie (always plain "Digital", no service).
+ *  - Release day: a date that is today or in the past stays announced for `arrivalGraceDays` while the movie hasn't arrived
+ *    (At home: not on a service yet, see below; theatrical: the page hides it once the movie is flagged in theaters).
+ *  - Notable: unreleased movies have no votes, so popularity decides (a US certification or a service premiere lowers the bar);
+ *    IMDb votes at the newest era's bar (SYNC_CONFIG.eras, 2025+) count like TMDB votes do for a listed movie.
  */
 import type { TmdbReleaseDatesCountry } from "../lib/tmdb";
 import { SYNC_CONFIG } from "./config";
+import { newReleaseImdbVotes } from "./logic";
 
 export type UpcomingConfig = typeof SYNC_CONFIG.upcoming;
 
@@ -72,6 +78,10 @@ export interface UpcomingInput {
   posterPath: string | null;
   popularity: number | null;
   voteCount: number | null;
+  /** MDBList's IMDb vote count (null / absent until the movie has been rated). */
+  imdbVotes?: number | null;
+  /** MDBList's digital release date, when it has one. */
+  mdblistDigitalDate?: string | null;
   /** TMDB lists a US certification for it (rating board has seen it: a sign it's a real release). */
   hasCertification: boolean;
   usTheatricalDate: string | null;
@@ -95,29 +105,31 @@ const dayNumber = (d: string) => Date.parse(d + "T00:00:00Z") / 86_400_000;
 export const shiftDay = (d: string, n: number) => new Date((dayNumber(d) + n) * 86_400_000).toISOString().slice(0, 10);
 
 /** Enough interest to list an unreleased movie (see the file comment). `signal`: another sign it's real (a streaming premiere on a known service). */
-export function isNotable(i: Pick<UpcomingInput, "adult" | "runtime" | "posterPath" | "popularity" | "voteCount" | "hasCertification">, signal = false, cfg: UpcomingConfig = SYNC_CONFIG.upcoming): boolean {
+export function isNotable(i: Pick<UpcomingInput, "adult" | "runtime" | "posterPath" | "popularity" | "voteCount" | "hasCertification" | "imdbVotes">, signal = false, cfg: UpcomingConfig = SYNC_CONFIG.upcoming): boolean {
   if (i.adult || !i.posterPath) return false;
   if (i.runtime && i.runtime > 0 && i.runtime < cfg.minRuntime) return false;
   const pop = i.popularity ?? 0;
-  return pop >= cfg.minPopularity || (i.voteCount ?? 0) >= cfg.minTmdbVotes || ((i.hasCertification || signal) && pop >= cfg.minPopularityWithSignal);
+  return pop >= cfg.minPopularity || (i.voteCount ?? 0) >= cfg.minTmdbVotes || (i.imdbVotes ?? 0) >= newReleaseImdbVotes() || ((i.hasCertification || signal) && pop >= cfg.minPopularityWithSignal);
 }
 
 /**
- * The upcoming dates to store for a movie (all null when there's nothing to list). `today` = the US date. Dates must be strictly
- * after today: a date that arrives drops out the same day (the movie is then "Now" or simply released).
+ * The upcoming dates to store for a movie (all null when there's nothing to list). `today` = the US date. A date is announced while
+ * it is ahead, and on its day and for `arrivalGraceDays` after it while the movie hasn't arrived (At home: a movie that is on a
+ * service stops counting at once; theatrical: the queries hide it as soon as the movie is flagged in theaters).
  */
 export function upcomingFields(i: UpcomingInput, today: string, cfg: UpcomingConfig = SYNC_CONFIG.upcoming, cutoff: string = SYNC_CONFIG.releaseCutoff): UpcomingFields {
   const first = [i.usTheatricalDate, i.usDigitalDate, i.usPhysicalDate].filter((d): d is string => !!d).sort()[0];
   if (first && first < cutoff) return NO_UPCOMING; // an old movie's re-release / new streaming deal
   const theatricalEnd = shiftDay(today, cfg.theatricalWindowDays);
   const homeEnd = shiftDay(today, cfg.homeWindowDays);
+  const graceStart = shiftDay(today, -cfg.arrivalGraceDays);
 
-  // Theatrical: its first US theatrical / limited date is ahead (an earlier one means it has opened: that's "Now").
-  const theatrical = i.usTheatricalDate && i.usTheatricalDate > today && i.usTheatricalDate <= theatricalEnd ? i.usTheatricalDate : null;
+  // Theatrical: its first US theatrical / limited date is ahead, or within the grace period (a movie flagged in theaters is "Now").
+  const theatrical = i.usTheatricalDate && i.usTheatricalDate >= graceStart && i.usTheatricalDate <= theatricalEnd ? i.usTheatricalDate : null;
 
   // At home: announced future digital dates we can read.
   const entries = i.releases
-    .filter((r) => r.type === 4 && r.date > today && r.date <= homeEnd)
+    .filter((r) => r.type === 4 && r.date >= graceStart && r.date <= homeEnd)
     .filter((r) => !i.usTheatricalDate || r.date >= i.usTheatricalDate) // a home date before the theatrical one is bad data
     .flatMap((r) => {
       const note = r.note.trim();
@@ -127,9 +139,20 @@ export function upcomingFields(i: UpcomingInput, today: string, cfg: UpcomingCon
       return [{ date: r.date, service }];
     })
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (b.service ? 1 : 0) - (a.service ? 1 : 0)));
-  const home = entries[0] ?? null;
+  let home: { date: string; service: string | null } | null = entries[0] ?? null;
 
-  const base = { adult: i.adult, runtime: i.runtime, posterPath: i.posterPath, popularity: i.popularity, voteCount: i.voteCount, hasCertification: i.hasCertification };
+  // MDBList's digital date: a real announced date, used only when TMDB has no usable US digital date (none ahead / in the grace
+  // period, and none already past) and the movie isn't on any service yet. Always plain digital (no service named).
+  const md = i.mdblistDigitalDate;
+  if (
+    !home && md && !i.isAvailable && md >= graceStart && md <= homeEnd &&
+    !i.releases.some((r) => r.type === 4 && r.date <= today) &&
+    (!i.usTheatricalDate || md >= i.usTheatricalDate)
+  ) {
+    home = { date: md, service: null };
+  }
+
+  const base = { adult: i.adult, runtime: i.runtime, posterPath: i.posterPath, popularity: i.popularity, voteCount: i.voteCount, imdbVotes: i.imdbVotes ?? null, hasCertification: i.hasCertification };
   return {
     theatricalDate: theatrical && isNotable(base, false, cfg) ? theatrical : null,
     homeDate: home && isNotable(base, !!home.service, cfg) ? home.date : null,

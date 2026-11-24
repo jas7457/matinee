@@ -7,10 +7,12 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 import tmdbMovie from "../lib/__fixtures__/tmdb-movie.json";
+import { addDays, todayUS } from "../lib/format";
 import { listNotifications } from "../lib/notifications";
 import { dueForRatings, syncMovie, type SyncDb } from "./run";
 import { SYNC_CONFIG } from "./config";
 import { nextRefreshAt } from "./logic";
+import { runTheatersSync } from "./theaters";
 import { clearPassed, readList, runUpcomingSync } from "./upcoming";
 import { notifyNowInTheaters, notifyNowStreaming } from "./watchlist";
 
@@ -80,6 +82,38 @@ describe("syncMovie stores announced upcoming dates", () => {
     expect(await dates(501)).toEqual({ t: day(12), h: null, s: null });
   });
 
+  describe("California Schemin' (9 TMDB votes, popularity 1.4, IMDb 1,616 votes, MDBList digital date only)", () => {
+    const et = (n: number) => addDays(todayUS(), n);
+    const schemin = async (id: number, mdblist: string | null, imdbVotes: number | null = 1616) => {
+      await movie(id, { mdblistDigitalDate: mdblist });
+      if (imdbVotes !== null) await db.insert(ratings).values({ movieId: id, imdbVotes, fetchedAt: new Date() });
+      mockTmdb([{ type: 3, date: et(-50) }], { popularity: 1.4, vote_count: 9 });
+      await syncMovie(db, id);
+      return dates(id);
+    };
+    it("MDBList's future digital date becomes the Coming soon home date (plain digital, no service)", async () => {
+      expect(await schemin(510, et(5))).toEqual({ t: null, h: et(5), s: null });
+    });
+    it("release day: its date today stays (Out today) while it isn't on a service; a rent / buy offer ends it", async () => {
+      expect(await schemin(511, et(0))).toEqual({ t: null, h: et(0), s: null });
+      mockTmdb([{ type: 3, date: et(-50) }], { popularity: 1.4, vote_count: 9, "watch/providers": { results: { US: { rent: [{ provider_id: 2, provider_name: "Apple TV", logo_path: "/a.jpg", display_priority: 1 }] } } } });
+      await syncMovie(db, 511);
+      expect(await dates(511)).toEqual({ t: null, h: null, s: null });
+    });
+    it("not notable without the IMDb votes, never invented without the date", async () => {
+      expect(await schemin(512, et(5), null)).toEqual({ t: null, h: null, s: null });
+      expect(await schemin(513, et(5), 100)).toEqual({ t: null, h: null, s: null });
+      expect(await schemin(514, null)).toEqual({ t: null, h: null, s: null });
+    });
+    it("a runtime under 60 minutes stays excluded", async () => {
+      await movie(515, { mdblistDigitalDate: et(5) });
+      await db.insert(ratings).values({ movieId: 515, imdbVotes: 1616, fetchedAt: new Date() });
+      mockTmdb([{ type: 3, date: et(-50) }], { popularity: 1.4, vote_count: 9, runtime: 45 });
+      await syncMovie(db, 515);
+      expect(await dates(515)).toEqual({ t: null, h: null, s: null });
+    });
+  });
+
   it("clears when TMDB drops the date (re-sync) and when the date passes", async () => {
     mockTmdb([{ type: 3, date: day(12) }]);
     await syncMovie(db, 502);
@@ -88,10 +122,13 @@ describe("syncMovie stores announced upcoming dates", () => {
     await syncMovie(db, 502);
     expect(await dates(502)).toEqual({ t: null, h: null, s: null });
 
-    await movie(503, { upcomingTheatricalDate: day(0), upcomingHomeDate: day(9), upcomingHomeService: "hulu" });
-    expect(await clearPassed(db, TODAY)).toBe(1); // opens today → leaves Coming soon
+    const grace = SYNC_CONFIG.upcoming.arrivalGraceDays;
+    await movie(503, { upcomingTheatricalDate: day(-grace), upcomingHomeDate: day(9), upcomingHomeService: "hulu" });
+    expect(await clearPassed(db, TODAY)).toBe(0); // opened a week ago: still inside the grace period (release-day gap)
+    await db.update(movies).set({ upcomingTheatricalDate: day(-grace - 1) }).where(eq(movies.tmdbId, 503));
+    expect(await clearPassed(db, TODAY)).toBe(1); // grace is over → leaves Coming soon
     expect(await dates(503)).toEqual({ t: null, h: day(9), s: "hulu" });
-    await db.update(movies).set({ upcomingHomeDate: day(-1) }).where(eq(movies.tmdbId, 503));
+    await db.update(movies).set({ upcomingHomeDate: day(-grace - 1) }).where(eq(movies.tmdbId, 503));
     expect(await clearPassed(db, TODAY)).toBe(1);
     expect(await dates(503)).toEqual({ t: null, h: null, s: null });
   });
@@ -144,10 +181,25 @@ describe("the upcoming step", () => {
     expect(s).toMatchObject({ synced: 2, failed: 1, done: true });
   });
 
-  it("clears dates that have passed when the cycle ends", async () => {
-    await movie(7, { upcomingTheatricalDate: day(0), detailsFetchedAt: NOW });
+  it("clears dates whose grace period is over when the cycle ends; a date that came today stays", async () => {
+    await movie(7, { upcomingTheatricalDate: day(-8), detailsFetchedAt: NOW });
+    await movie(8, { upcomingTheatricalDate: day(0), detailsFetchedAt: NOW });
     await runUpcomingSync(db, async () => {}, { deadline: Date.now() + 10_000, now: NOW, collect: collect([]) });
     expect((await dates(7)).t).toBeNull();
+    expect((await dates(8)).t).toBe(day(0));
+  });
+
+  it("also re-checks tracked movies with an MDBList digital date (ahead or in the grace period) that aren't on a service", async () => {
+    const poster = "/p.jpg";
+    await movie(31, { mdblistDigitalDate: day(1), posterPath: poster }); // California Schemin'-like: only MDBList has a date
+    await movie(32, { mdblistDigitalDate: day(0), posterPath: poster }); // out today
+    await movie(33, { mdblistDigitalDate: day(-8), posterPath: poster }); // grace over
+    await movie(34, { mdblistDigitalDate: day(2), posterPath: poster, isAvailable: true }); // already at home
+    await movie(35, { mdblistDigitalDate: day(2), posterPath: poster, adult: true });
+    await movie(36, { mdblistDigitalDate: day(SYNC_CONFIG.upcoming.homeWindowDays + 5), posterPath: poster }); // too far
+    await movie(37, { posterPath: poster }); // no MDBList date
+    await runUpcomingSync(db, fakeSync, { deadline: Date.now() + 10_000, now: NOW, collect: collect([]) });
+    expect(fakeSync.mock.calls.map((x) => x[1]).sort()).toEqual([31, 32]);
   });
 
   it("reads discover lists page by page and stops once movies get unpopular", async () => {
@@ -166,7 +218,9 @@ describe("the upcoming step", () => {
 describe("ratings queue", () => {
   // dueForRatings reads the real clock, so these dates are relative to it
   const real = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-  const due = async () => (await dueForRatings(db, 50)).map((d) => d.id).sort();
+  const due = async () => (await dueForRatings(db, 50)).map((d) => d.id).sort((a, b) => a - b);
+  // US Eastern days (what the queue uses), for the dates that sit right at "today".
+  const et = (n: number) => addDays(todayUS(), n);
 
   it("includes upcoming movies (theatrical or home date still ahead) so early scores show", async () => {
     await movie(1, { upcomingTheatricalDate: real(10), usTheatricalDate: real(10) }); // in-theaters soon (not at home)
@@ -179,11 +233,28 @@ describe("ratings queue", () => {
     expect(rows.every((r) => r.upcoming)).toBe(true);
   });
 
-  it("a date that has arrived is no longer 'upcoming' but the movie stays in the queue when it is in theaters / at home", async () => {
-    await movie(6, { upcomingTheatricalDate: real(-1), usTheatricalDate: real(-1) }); // stale date, not flagged yet: out
-    await movie(7, { inTheaters: true, usTheatricalDate: real(-3), upcomingTheatricalDate: null });
-    expect(await due()).toEqual([7]);
-    expect((await dueForRatings(db, 50)).find((r) => r.id === 7)!.upcoming).toBe(false);
+  it("a date that has come stays 'upcoming' (Out today) while the movie hasn't arrived, until the grace period ends or it is in theaters / at home", async () => {
+    await movie(6, { upcomingTheatricalDate: et(-1), usTheatricalDate: et(-1) }); // opened yesterday, not flagged yet: held
+    await movie(7, { inTheaters: true, usTheatricalDate: et(-3), upcomingTheatricalDate: null });
+    await movie(9, { upcomingTheatricalDate: et(-9), usTheatricalDate: et(-9) }); // grace over, not flagged: out
+    await movie(10, { upcomingHomeDate: et(0) }); // home date today, not on a service: held
+    await movie(11, { upcomingHomeDate: et(-2), isAvailable: true }); // arrived (not a service premiere): out
+    expect(await due()).toEqual([6, 7, 10]);
+    const rows = await dueForRatings(db, 50);
+    expect(rows.find((r) => r.id === 7)!.upcoming).toBe(false);
+    expect(rows.find((r) => r.id === 6)!.upcoming).toBe(true);
+  });
+
+  it("theater candidates the step looked at but didn't flag are rated too (IMDb votes may make them notable)", async () => {
+    const checked = new Date();
+    await movie(12, { usTheatricalDate: et(-50), inTheatersCheckedAt: checked, runtime: 107 }); // California Schemin': opened, not flagged
+    await movie(13, { usTheatricalDate: et(-50), inTheatersCheckedAt: checked, runtime: 45 }); // too short: never
+    await movie(14, { usTheatricalDate: et(-50), inTheatersCheckedAt: checked, adult: true });
+    await movie(15, { usTheatricalDate: et(-120), inTheatersCheckedAt: checked }); // outside the window
+    await movie(16, { usTheatricalDate: et(-50) }); // never looked at by the theaters step
+    await movie(17, { usTheatricalDate: et(-50), inTheatersCheckedAt: new Date(Date.now() - 10 * 86_400_000) }); // not a recent candidate
+    expect(await due()).toEqual([12]);
+    expect((await dueForRatings(db, 50, { theatersOnly: true })).map((r) => r.id)).toEqual([12]);
   });
 
   it("not due again until nextRefreshAt", async () => {
@@ -222,6 +293,23 @@ describe("ratings queue", () => {
     expect(await d(20)).toBe(3);
     expect(await d(21)).toBe(3);
     expect(await d(22)).toBe(2);
+  });
+
+  it("California Schemin' end to end: the theaters step can't flag it, ratings rate it, IMDb votes flag it in the same run and MDBList's digital date is stored", async () => {
+    process.env.MDBLIST_API_KEY = "k";
+    await movie(40, { usTheatricalDate: et(-50), tmdbVoteCount: 9, tmdbPopularity: 1.4, runtime: 107, posterPath: "/p.jpg", detailsFetchedAt: new Date() });
+    const th = await runTheatersSync(db, async () => {}, { deadline: Date.now() + 10_000, collect: async () => ({ nowPlaying: [40], discover: [] }) });
+    expect(th.flagged).toBe(0);
+    expect(await due()).toEqual([40]); // looked at, not flagged: rated anyway
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify([{ ids: { tmdb: 40 }, released_digital: `${et(5)}T00:00:00Z`, ratings: [{ source: "tomatoes", value: 91, votes: 40 }, { source: "imdb", value: 6.9, votes: 1616 }] }]), { status: 200 }),
+    );
+    const { runRatings } = await import("./run");
+    await runRatings(db, Date.now() + 10_000);
+    const [m] = await db.select().from(movies).where(eq(movies.tmdbId, 40));
+    expect(m.inTheaters).toBe(true);
+    expect(m.mdblistDigitalDate).toBe(et(5));
+    expect(m.inTheatersSince).toBe(todayUS());
   });
 
   it("upcomingOnly (the one-off prod run) skips everything that is not upcoming", async () => {

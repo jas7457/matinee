@@ -10,10 +10,12 @@
  * Resumable: the candidate list and the queue live in sync_state ("theaters"). The flag is independent of is_listed (a movie
  * can be in theaters AND at home).
  */
-import { and, eq, inArray, notInArray } from "drizzle-orm";
-import { movies, syncState } from "../db/schema";
+import { and, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm";
+import { movies, ratings, syncState } from "../db/schema";
+import { addDays } from "../lib/format";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
+import { newReleaseImdbVotes } from "./logic";
 import type { SyncDb } from "./run";
 
 const KEY = "theaters";
@@ -57,7 +59,9 @@ export interface TheatersInput {
 /**
  * Is this movie in US theaters now? `seen` = it appeared in this run's now-playing list; `seenInDiscover` = in the discover list.
  * Needs a US theatrical date within the window (shorter for movies only discover found: they may have left already),
- * isn't adult, runtime ≥ 60 (or unknown), and passes the light junk filter (TMDB votes or popularity).
+ * isn't adult, runtime ≥ 60 (or unknown), and passes the light junk filter: TMDB votes, popularity, or IMDb votes (the same
+ * IMDb bar as At Home's newest era, `newReleaseImdbVotes`: a small release with a real audience elsewhere, e.g. 1,600 IMDb votes
+ * but 9 TMDB votes). IMDb votes come from the ratings, which can arrive after the first look: see `reflagTheaters`.
  */
 export function isInTheaters(
   m: TheatersInput,
@@ -71,7 +75,7 @@ export function isInTheaters(
   if (ago < 0) return false; // not opened yet
   if (ago > (seen.nowPlaying ? cfg.windowDays : Math.min(cfg.discoverOnlyDays, cfg.windowDays))) return false;
   if (m.runtime && m.runtime > 0 && m.runtime < cfg.minRuntime) return false;
-  return (m.tmdbVoteCount ?? 0) >= cfg.minTmdbVotes || (m.tmdbPopularity ?? 0) >= cfg.minPopularity || (m.imdbVotes ?? 0) >= 500;
+  return (m.tmdbVoteCount ?? 0) >= cfg.minTmdbVotes || (m.tmdbPopularity ?? 0) >= cfg.minPopularity || (m.imdbVotes ?? 0) >= newReleaseImdbVotes();
 }
 
 /** Candidate ids from TMDB: [now playing, discover]. Pages are read in order, so a failure part-way throws. */
@@ -105,10 +109,14 @@ async function setState(db: SyncDb, value: TheatersState) {
 /** Set / clear the flag for these movies (which must have rows). Returns how many ended up flagged. */
 export async function applyFlags(db: SyncDb, ids: number[], nowPlaying: Set<number>, today: string, now = new Date()): Promise<number> {
   if (!ids.length) return 0;
-  const rows = await db.select().from(movies).where(inArray(movies.tmdbId, ids));
+  const found = await db
+    .select({ m: movies, imdbVotes: ratings.imdbVotes })
+    .from(movies)
+    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    .where(inArray(movies.tmdbId, ids));
   let flagged = 0;
-  for (const m of rows) {
-    const on = isInTheaters(m, { nowPlaying: nowPlaying.has(m.tmdbId), discover: true }, today);
+  for (const { m, imdbVotes } of found) {
+    const on = isInTheaters({ ...m, imdbVotes }, { nowPlaying: nowPlaying.has(m.tmdbId), discover: true }, today);
     if (on) flagged++;
     await db
       .update(movies)
@@ -116,6 +124,36 @@ export async function applyFlags(db: SyncDb, ids: number[], nowPlaying: Set<numb
       .where(eq(movies.tmdbId, m.tmdbId));
   }
   return flagged;
+}
+
+/**
+ * Re-evaluate the flag of movies from the current candidate lists that aren't flagged yet, after their ratings arrived (IMDb votes
+ * can make a small release notable). Returns how many are flagged now.
+ */
+export async function reflagTheaters(db: SyncDb, ids: number[], now = new Date()): Promise<number> {
+  if (!ids.length) return 0;
+  const st = await getState(db);
+  if (!st) return 0;
+  const inLists = new Set(st.ids);
+  const off = await db.select({ id: movies.tmdbId }).from(movies).where(and(inArray(movies.tmdbId, ids), eq(movies.inTheaters, false)));
+  const todo = off.map((r) => r.id).filter((id) => inLists.has(id));
+  return applyFlags(db, todo, new Set(st.nowPlaying), todayStr(now), now);
+}
+
+/**
+ * Movies the theaters step looked at recently that aren't flagged (opened inside the window, not adult, runtime fine): they may
+ * only be missing IMDb votes, so they are rated like in-theater movies (the ratings queue). Not tied to this run's lists, so a rating
+ * that arrives later still finds them.
+ */
+export function theatersPendingCond(today: string, now = new Date(), cfg = CFG.theaters) {
+  return and(
+    eq(movies.inTheaters, false),
+    eq(movies.adult, false),
+    or(isNull(movies.runtime), eq(movies.runtime, 0), gte(movies.runtime, cfg.minRuntime)),
+    gte(movies.inTheatersCheckedAt, new Date(now.getTime() - 3 * 86_400_000)),
+    gte(movies.usTheatricalDate, addDays(today, -cfg.windowDays)),
+    lte(movies.usTheatricalDate, today),
+  );
 }
 
 /** Clear the flag on movies that were in theaters but are no longer in any candidate list. Returns how many. */

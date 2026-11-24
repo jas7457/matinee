@@ -10,7 +10,7 @@ import { SYNC_CONFIG } from "./config";
 import { nextRefreshAt } from "./logic";
 import type { SyncDb } from "./run";
 import { notifyNowStreaming } from "./watchlist";
-import { isInTheaters, runTheatersSync, type TheatersInput } from "./theaters";
+import { isInTheaters, reflagTheaters, runTheatersSync, type TheatersInput } from "./theaters";
 
 const { movies, syncState } = schema;
 const TODAY = "2026-11-23";
@@ -47,6 +47,28 @@ describe("isInTheaters", () => {
     expect(isInTheaters(m({ tmdbVoteCount: minTmdbVotes, tmdbPopularity: 1 }), NP, TODAY)).toBe(true);
     expect(isInTheaters(m({ tmdbVoteCount: 0, tmdbPopularity: minPopularity }), NP, TODAY)).toBe(true);
     expect(isInTheaters(m({ tmdbVoteCount: null, tmdbPopularity: null }), NP, TODAY)).toBe(false);
+  });
+});
+
+describe("isInTheaters: IMDb votes as the third notability alternative (same bar as At Home's newest era)", () => {
+  const bar = SYNC_CONFIG.eras[0].minImdbVotes;
+  const schemin = (o: Partial<TheatersInput> = {}) => m({ tmdbVoteCount: 9, tmdbPopularity: 1.4, imdbVotes: 1616, usTheatricalDate: day(-50), ...o });
+  it("California Schemin' (9 TMDB votes, popularity 1.4, 1,616 IMDb votes, opened 50 days ago) is in theaters when now playing", () => {
+    expect(isInTheaters(schemin(), NP, TODAY)).toBe(true);
+    expect(isInTheaters(schemin({ imdbVotes: null }), NP, TODAY)).toBe(false); // ratings not in yet
+    expect(isInTheaters(schemin({ imdbVotes: undefined }), NP, TODAY)).toBe(false);
+  });
+  it("uses the shared bar, not another number", () => {
+    expect(isInTheaters(schemin({ imdbVotes: bar }), NP, TODAY)).toBe(true);
+    expect(isInTheaters(schemin({ imdbVotes: bar - 1 }), NP, TODAY)).toBe(false);
+  });
+  it("changes nothing else: window, adult, runtime ≥ 60 and a movie that fails every bar all stay out", () => {
+    expect(isInTheaters(schemin({ usTheatricalDate: day(-200) }), NP, TODAY)).toBe(false);
+    expect(isInTheaters(schemin({ adult: true }), NP, TODAY)).toBe(false);
+    expect(isInTheaters(schemin({ runtime: 59 }), NP, TODAY)).toBe(false);
+    expect(isInTheaters(schemin({ runtime: 40 }), NP, TODAY)).toBe(false);
+    expect(isInTheaters(schemin(), { nowPlaying: false, discover: false }, TODAY)).toBe(false);
+    expect(isInTheaters(m({ tmdbVoteCount: 2, tmdbPopularity: 0.6, imdbVotes: 40 }), NP, TODAY)).toBe(false);
   });
 });
 
@@ -100,6 +122,34 @@ describe("runTheatersSync (PGlite)", () => {
     const [r] = await db.select().from(movies).where(eq(movies.tmdbId, 1));
     expect(r.inTheatersSince).toBe(TODAY);
     expect(r.inTheatersCheckedAt).not.toBeNull();
+  });
+
+  it("California Schemin': not flagged until its IMDb votes arrive, then flagged right away (same run), and it stays flagged on the next run", async () => {
+    const schemin = { usTheatricalDate: day(-50), tmdbVoteCount: 9, tmdbPopularity: 1.4, runtime: 107 };
+    Object.assign(rows, { 1: schemin, 2: schemin });
+    const collect = async () => ({ nowPlaying: [1, 2], discover: [] });
+    const first = await runTheatersSync(db, fakeSync, { deadline: far(), now: NOW, collect });
+    expect(first.flagged).toBe(0);
+    expect(await flagged()).toEqual([]);
+    // The ratings step brings MDBList's votes: movie 1 has 1,616, movie 2 only 40.
+    await db.insert(schema.ratings).values([{ movieId: 1, imdbVotes: 1616, fetchedAt: NOW }, { movieId: 2, imdbVotes: 40, fetchedAt: NOW }]);
+    expect(await reflagTheaters(db, [1, 2], NOW)).toBe(1);
+    expect(await flagged()).toEqual([1]);
+    const [r] = await db.select().from(movies).where(eq(movies.tmdbId, 1));
+    expect(r.inTheatersSince).toBe(TODAY);
+    // Next day's run evaluates with the stored ratings straight away.
+    await runTheatersSync(db, fakeSync, { deadline: far(), now: new Date(NOW.getTime() + 20 * 3_600_000), collect });
+    expect(await flagged()).toEqual([1]);
+  });
+
+  it("reflagTheaters only touches movies from the current candidate lists", async () => {
+    Object.assign(rows, { 1: { usTheatricalDate: day(-10), tmdbVoteCount: 9, tmdbPopularity: 1.4, runtime: 107 } });
+    await runTheatersSync(db, fakeSync, { deadline: far(), now: NOW, collect: async () => ({ nowPlaying: [1], discover: [] }) });
+    await db.insert(movies).values({ tmdbId: 50, title: "Other", sortTitle: "other", usTheatricalDate: day(-10), tmdbVoteCount: 9, tmdbPopularity: 1.4, runtime: 107 });
+    await db.insert(schema.ratings).values([{ movieId: 1, imdbVotes: 5000, fetchedAt: NOW }, { movieId: 50, imdbVotes: 5000, fetchedAt: NOW }]);
+    expect(await reflagTheaters(db, [1, 50], NOW)).toBe(1);
+    expect(await flagged()).toEqual([1]);
+    expect(await reflagTheaters(db, [], NOW)).toBe(0);
   });
 
   it("clears movies that drop out of the lists, keeps 'since' for ones that stay", async () => {

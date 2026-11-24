@@ -3,7 +3,9 @@
  *
  *  1. Collect candidates (at most every ~12 h): TMDB /discover/movie for US theatrical / limited (types 2|3) and digital (type 4)
  *     releases from tomorrow to the configured windows, most popular first (a list stops once movies get unpopular), plus every
- *     movie we already show as upcoming (so a date TMDB removed or moved gets noticed).
+ *     movie we already show as upcoming (so a date TMDB removed or moved gets noticed), plus every tracked movie with an MDBList
+ *     digital date (ahead or in the grace period) that isn't on any service yet (movies the theaters step found have no TMDB
+ *     digital date to discover them by).
  *  2. syncMovie each one: it reads the movie's US release dates and stores the announced upcoming dates (`upcomingFields`,
  *     rules in upcoming-logic.ts), trailer key, poster palette, genres, … Skipped when details are fresh.
  *  3. When the queue is done, upcoming dates that have passed are cleared.
@@ -11,7 +13,7 @@
  * Resumable: candidates and queue live in sync_state ("upcoming"). Dates that pass are also ignored by every query, so a missed
  * clean-up never shows a stale movie.
  */
-import { and, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, lte, or } from "drizzle-orm";
 import { movies, syncState } from "../db/schema";
 import { todayUS } from "../lib/format";
 import * as tmdb from "../lib/tmdb";
@@ -66,6 +68,27 @@ export async function collectCandidates(today: string, cfg = CFG.upcoming): Prom
   return { theatrical: theatrical.ids, home: home.ids, calls: theatrical.calls + home.calls };
 }
 
+/**
+ * Tracked movies with an MDBList digital date from the grace period to the home window that aren't on any service: they join
+ * the candidates (their date may be the only one anyone announced), and `upcomingFields` decides whether they are notable.
+ */
+export async function mdblistCandidates(db: SyncDb, today: string, cfg = CFG.upcoming): Promise<number[]> {
+  const rows = await db
+    .select({ id: movies.tmdbId })
+    .from(movies)
+    .where(
+      and(
+        isNotNull(movies.mdblistDigitalDate),
+        gte(movies.mdblistDigitalDate, shiftDay(today, -cfg.arrivalGraceDays)),
+        lte(movies.mdblistDigitalDate, shiftDay(today, cfg.homeWindowDays)),
+        eq(movies.isAvailable, false),
+        eq(movies.adult, false),
+        isNotNull(movies.posterPath),
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
 async function getState(db: SyncDb): Promise<UpcomingState | null> {
   const [row] = await db.select().from(syncState).where(eq(syncState.key, KEY));
   return (row?.value as UpcomingState | undefined) ?? null;
@@ -77,15 +100,16 @@ async function setState(db: SyncDb, value: UpcomingState) {
     .onConflictDoUpdate({ target: syncState.key, set: { value, updatedAt: new Date() } });
 }
 
-/** Clear upcoming dates that have arrived (today or earlier). Returns how many movies changed. */
+/** Clear upcoming dates whose grace period is over (more than `arrivalGraceDays` ago). Returns how many movies changed. */
 export async function clearPassed(db: SyncDb, today: string): Promise<number> {
+  const cutoff = shiftDay(today, -CFG.upcoming.arrivalGraceDays);
   const rows = await db
     .select({ id: movies.tmdbId, t: movies.upcomingTheatricalDate, h: movies.upcomingHomeDate })
     .from(movies)
-    .where(or(and(isNotNull(movies.upcomingTheatricalDate), lte(movies.upcomingTheatricalDate, today)), and(isNotNull(movies.upcomingHomeDate), lte(movies.upcomingHomeDate, today))));
+    .where(or(and(isNotNull(movies.upcomingTheatricalDate), lt(movies.upcomingTheatricalDate, cutoff)), and(isNotNull(movies.upcomingHomeDate), lt(movies.upcomingHomeDate, cutoff))));
   for (const r of rows) {
-    const t = r.t && r.t <= today;
-    const h = r.h && r.h <= today;
+    const t = r.t && r.t < cutoff;
+    const h = r.h && r.h < cutoff;
     await db
       .update(movies)
       .set({
@@ -113,7 +137,7 @@ export async function runUpcomingSync(
       .select({ id: movies.tmdbId })
       .from(movies)
       .where(or(isNotNull(movies.upcomingTheatricalDate), isNotNull(movies.upcomingHomeDate)));
-    const ids = [...new Set([...c.theatrical, ...c.home, ...known.map((k) => k.id)])];
+    const ids = [...new Set([...c.theatrical, ...c.home, ...known.map((k) => k.id), ...(await mdblistCandidates(db, today))])];
     st = {
       startedAt: now.toISOString(),
       ids,

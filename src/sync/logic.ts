@@ -156,6 +156,11 @@ export function isNotable(m: Pick<ListingInput, "usTheatricalDate" | "usDigitalD
   return (m.tmdbVoteCount ?? 0) >= era.minTmdbVotes || (m.imdbVotes ?? 0) >= era.minImdbVotes;
 }
 
+/** The IMDb-votes bar of the newest release era (2025+): the alternative to TMDB votes that In theaters and Coming soon share with At Home. */
+export function newReleaseImdbVotes(cfg = SYNC_CONFIG): number {
+  return (eraFor(cfg.releaseCutoff, cfg) ?? cfg.eras[0]).minImdbVotes;
+}
+
 export function isListed(m: ListingInput, cfg = SYNC_CONFIG): boolean {
   return passesBaseFilter(m, cfg) && isNotable(m, cfg);
 }
