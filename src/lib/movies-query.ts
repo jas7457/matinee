@@ -11,6 +11,7 @@ import { isYoutubeKey } from "./trailer";
 import { pickSimilar } from "./similar";
 import { brandColorFor, FREE_SERVICE_KEYS } from "./services";
 import { pickWatchUrl } from "./watch-links";
+import { SYNC_CONFIG as CFG } from "@/sync/config";
 
 const { movies, ratings, availability, providers, services, genres, movieGenres, watchLinks } = schema;
 
@@ -148,16 +149,18 @@ function soonConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; s
 
 /**
  * "Released": the year range of the movie's FIRST US release (theatrical, digital or physical), inclusive. At Home → Now only
- * (Coming soon and In Theaters are about new releases). The default is "2025 and later".
+ * (Coming soon and In Theaters are about new releases). The default is any year (no condition).
  */
 /** "Length": runtime at most `maxLen` minutes; an unknown runtime doesn't pass (when no length is set there is no condition at all). */
 export function lengthCond(f: Pick<MovieFilters, "maxLen">): SQL | undefined {
   return f.maxLen === null ? undefined : sql`${movies.runtime} <= ${f.maxLen}`;
 }
 
-export function releasedCond(f: Pick<MovieFilters, "releasedFrom" | "releasedTo">): SQL {
-  const from = sql`${movies.firstUsReleaseDate} >= ${`${f.releasedFrom}-01-01`}`;
-  return f.releasedTo === null ? from : sql`${from} and ${movies.firstUsReleaseDate} <= ${`${f.releasedTo}-12-31`}`;
+export function releasedCond(f: Pick<MovieFilters, "releasedFrom" | "releasedTo">): SQL | undefined {
+  const parts: SQL[] = [];
+  if (f.releasedFrom !== null) parts.push(sql`${movies.firstUsReleaseDate} >= ${`${f.releasedFrom}-01-01`}`);
+  if (f.releasedTo !== null) parts.push(sql`${movies.firstUsReleaseDate} <= ${`${f.releasedTo}-12-31`}`);
+  return parts.length ? and(...parts) : undefined;
 }
 
 /** WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). */
@@ -305,8 +308,11 @@ export async function queryMovies(
   const dateCol = scope === "theaters" ? movies.usTheatricalDate : movies.homeReleaseDate;
   const conds = filterConds(db, f, { scope });
   // The "New this week" rail split doesn't exist on Coming soon.
-  if (!soon && opts.homeSince) conds.push(gte(dateCol, opts.homeSince));
-  if (!soon && opts.homeBefore) conds.push(or(isNull(dateCol), lt(dateCol, opts.homeBefore)));
+  // The "New this week" rail (At Home) is new releases only: a back-catalog film never shows there, even with a recent home date,
+  // and the grid under the rail keeps it (so nothing falls between the two).
+  const notNew = sql`${movies.firstUsReleaseDate} < ${CFG.releaseCutoff}`;
+  if (!soon && opts.homeSince) conds.push(scope === "theaters" ? gte(dateCol, opts.homeSince) : and(gte(dateCol, opts.homeSince), sql`${movies.firstUsReleaseDate} >= ${CFG.releaseCutoff}`));
+  if (!soon && opts.homeBefore) conds.push(scope === "theaters" ? or(isNull(dateCol), lt(dateCol, opts.homeBefore)) : or(isNull(dateCol), lt(dateCol, opts.homeBefore), notNew));
 
   const byNewest = sql`${dateCol} desc nulls last`;
   const tie = desc(movies.tmdbId);

@@ -32,7 +32,7 @@ describe("saved views (PGlite)", () => {
   it("saves canonical params: unknown keys dropped, keys the scope doesn't have dropped, name cleaned", async () => {
     const { view } = must(await save("a", "  Netflix \u202E 80%+  ", { services: "netflix", rt: "80", evil: "1", "__proto__": "x", sort: "popular" }));
     expect(view.name).toBe("Netflix 80%+");
-    expect(view.params).toEqual({ services: "netflix", released: "2025-", lang: "en", rt: "80", critics: "20", audience: "500", votes: "1000" });
+    expect(view.params).toEqual({ services: "netflix", released: "all", lang: "en", rt: "80", critics: "20", audience: "500", votes: "1000" });
     const [row] = await db.select().from(savedViews);
     expect(row.params).toEqual(view.params); // stored canonical, not as sent
     // Theaters: no services / types, its own sorts

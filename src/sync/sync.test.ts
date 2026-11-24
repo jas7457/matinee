@@ -233,6 +233,13 @@ describe("home date of an old film that reached a service years later", () => {
     expect(homeReleaseDate({ ...jw, usDigitalDate: "2015-09-01", usPhysicalDate: "2015-10-20" })).toBe("2015-09-01");
     expect(homeReleaseDate({ ...jw, usDigitalDate: "2018-06-01" })).toBe("2018-06-01"); // within three years: a slow release is still its release
   });
+  it("a theatrical re-release years after the first (physical / digital) release doesn't pull the home date forward", () => {
+    // Sholay: DVD 2002, theaters again 2025. Hamilton: streaming 2020, theaters 2025.
+    expect(homeReleaseDate({ usTheatricalDate: "2025-12-12", usDigitalDate: null, usPhysicalDate: "2002-06-25", firstSeenAvailable: "2026-11-23", trackingStarted: "2026-11-01" })).toBe("2002-06-25");
+    expect(homeReleaseDate({ usTheatricalDate: "2025-09-05", usDigitalDate: "2020-07-03", usPhysicalDate: "2026-06-16", firstSeenAvailable: "2026-11-23", trackingStarted: "2026-11-01" })).toBe("2020-07-03");
+    // a normal theatrical → digital gap is untouched
+    expect(homeReleaseDate({ usTheatricalDate: "2026-02-06", usDigitalDate: "2026-03-20", usPhysicalDate: null, firstSeenAvailable: null })).toBe("2026-03-20");
+  });
   it("a film whose first US release IS its digital date keeps it; new releases are unaffected", () => {
     expect(homeReleaseDate({ ...jw, usTheatricalDate: null, usDigitalDate: "2015-09-01" })).toBe("2015-09-01");
     expect(homeReleaseDate({ ...jw, usTheatricalDate: "2025-02-01", usDigitalDate: "2026-03-01", firstSeenAvailable: "2026-11-23" })).toBe("2026-03-01");

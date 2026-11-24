@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { deleteAccount, saveSettings } from "@/app/account-actions";
 import { langName, todayUS } from "@/lib/format";
-import { formatReleased, parseReleased, releasedPresets, RELEASED_MIN_YEAR, sameReleased } from "@/lib/movie-filters";
+import { formatReleased, parseReleased, releasedPresets, RELEASED_MIN_YEAR, resolveReleased } from "@/lib/movie-filters";
 import { LIMITS } from "@/lib/limits";
 import type { FilterOptions } from "@/lib/movies-query";
 import { BRAND_ON, brandStyle, tickColor } from "../filters/brand";
@@ -54,45 +54,53 @@ const kfmt = (n: number) => (n >= 1000 ? `${n / 1000}K` : String(n));
 function ReleasedChoice({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const thisYear = Number(todayUS().slice(0, 4));
   const presets = releasedPresets(thisYear);
-  const r = parseReleased(value);
-  const current = presets.find((p) => sameReleased(p.value, value))?.key ?? "custom";
+  const spec = parseReleased(value);
+  const range = resolveReleased(spec, thisYear);
   const years = Array.from({ length: thisYear - RELEASED_MIN_YEAR + 1 }, (_, i) => thisYear - i);
-  const pick = (from: number, to: number | null) => onChange(formatReleased(parseReleased(formatReleased({ from, to }))));
+  const pick = (from: number, to: number | null) => onChange(formatReleased(parseReleased(formatReleased({ kind: "range", from, to }))));
   const selectCls = "h-11 w-full rounded-xl border border-line-2 bg-bg px-3.5 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] focus:border-line-3 focus:outline-none";
   return (
     <div className="grid max-w-[560px] gap-4">
       <Segmented
         label="Released"
-        value={current}
-        onChange={(key) => {
-          const p = presets.find((x) => x.key === key);
-          if (p) onChange(p.value);
+        value={spec.kind}
+        onChange={(kind) => {
+          if (kind === "range") onChange(formatReleased({ kind: "range", from: range.from ?? thisYear - 4, to: range.to }));
+          else onChange(kind);
         }}
-        options={[...presets.map((p) => ({ value: p.key, label: p.label })), ...(current === "custom" ? [{ value: "custom", label: "Custom" }] : [])]}
+        options={[
+          { value: "all", label: "Any year" },
+          ...presets.map((p) => ({ value: p.key as string, label: p.label })),
+          { value: "range", label: "Custom range" },
+        ]}
       />
-      <div className="grid grid-cols-2 gap-3">
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] text-fg-3">From year</span>
-          <select aria-label="Released from year" value={r.from} onChange={(e) => pick(Number(e.target.value), r.to)} className={selectCls}>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] text-fg-3">To year</span>
-          <select aria-label="Released to year" value={r.to ?? ""} onChange={(e) => pick(r.from, e.target.value ? Number(e.target.value) : null)} className={selectCls}>
-            <option value="">Now</option>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {spec.kind === "range" && (
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] text-fg-3">From year</span>
+            <select aria-label="Released from year" value={range.from ?? RELEASED_MIN_YEAR} onChange={(e) => pick(Number(e.target.value), range.to)} className={selectCls}>
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] text-fg-3">To year</span>
+            <select aria-label="Released to year" value={range.to ?? ""} onChange={(e) => pick(range.from ?? RELEASED_MIN_YEAR, e.target.value ? Number(e.target.value) : null)} className={selectCls}>
+              <option value="">Now</option>
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {spec.kind === "this-year" && <p className="text-[13px] text-fg-3">Movies first released in {thisYear}. It rolls over on January 1.</p>}
+      {spec.kind === "last-5" && <p className="text-[13px] text-fg-3">{thisYear - 4} to {thisYear}. It moves forward each January.</p>}
     </div>
   );
 }
@@ -262,7 +270,7 @@ export function SettingsForm({ initial, options, email, blocked, extra }: { init
         {langCollapsible && <MoreToggle open={allLangs} onToggle={() => setAllLangs((o) => !o)} total={langs.length} noun="languages" />}
       </Section>
 
-      <Section title="Released" hint="Which years you start on. Matinee’s catalog goes back to 2000; “2025 and later” is the new releases it’s about. You can change it on the page any time.">
+      <Section title="Released" hint="Which release years you start on. Matinee’s catalog goes back to 2000; “Any year” shows it all, newest arrivals first. You can change it on the page any time.">
         <ReleasedChoice value={v.released} onChange={(released) => change({ released })} />
       </Section>
 

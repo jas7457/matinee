@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LEN_MAX, LEN_MIN, LENGTH_PRESETS, lengthLabel, parseLen, formatReleased, parseReleased, releasedPresets, RELEASED_MIN_YEAR, sameReleased, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
+import { LEN_MAX, LEN_MIN, LENGTH_PRESETS, lengthLabel, parseLen, formatReleased, parseReleased, releasedPresets, RELEASED_MIN_YEAR, resolveReleased, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { langName, todayUS } from "@/lib/format";
 import { Check, CheckMark, Search } from "../icons";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
@@ -105,31 +105,25 @@ export function LanguagePop() {
   );
 }
 
-const PRESET_HINTS: Record<string, string> = {
-  new: "New releases: the movies this site is about",
-  "5y": "Recent years",
-  all: "The whole catalog, back to 2000",
-};
-
-/** "Released": the year of a movie's first US release. Presets plus a custom range (from / to year). */
+/** "Released": the year of a movie's first US release. Any year, presets (This year, Last 5 years) and a custom range (from / to year). */
 export function ReleasedPop() {
   const { params, set, clear, changed } = useFilters();
   const thisYear = Number(todayUS().slice(0, 4));
-  const range = parseReleased(params.released);
-  const value = formatReleased(range);
+  const spec = parseReleased(params.released);
+  const range = resolveReleased(spec, thisYear);
   const presets = releasedPresets(thisYear);
-  const onPreset = presets.some((p) => sameReleased(p.value, value));
   const years = Array.from({ length: thisYear - RELEASED_MIN_YEAR + 1 }, (_, i) => thisYear - i);
-  const pick = (from: number, to: number | null) => set("released", formatReleased(parseReleased(formatReleased({ from, to }))));
+  const pick = (from: number, to: number | null) => set("released", formatReleased(parseReleased(formatReleased({ kind: "range", from, to }))));
   const selectCls = "h-[38px] w-full rounded-[11px] border border-line-2 bg-bg px-3 text-sm text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] focus:border-line-3 focus:outline-none";
+  const rows = [{ key: "all", label: "Any year", value: "all", hint: `The whole catalog, back to ${RELEASED_MIN_YEAR}` }, ...presets];
   return (
     <>
       <PopHead title="Released" clearLabel="Reset" onClear={changed("released") ? () => clear(["released"]) : undefined} />
       <PopBody>
         <p className="mb-2.5 text-[13px] leading-snug text-fg-3">The year of a movie’s first US release (in theaters, or digital / physical when it skipped theaters).</p>
         <div role="radiogroup" aria-label="Released" className="grid gap-0.5">
-          {presets.map((p) => {
-            const on = sameReleased(p.value, value);
+          {rows.map((p) => {
+            const on = spec.kind === p.key;
             return (
               <button
                 key={p.key}
@@ -141,19 +135,19 @@ export function ReleasedPop() {
               >
                 <span className="min-w-0 flex-1">
                   <span className={`block text-[15px] ${on ? "font-semibold" : ""}`}>{p.label}</span>
-                  <span className="block text-xs text-fg-3">{PRESET_HINTS[p.key]}</span>
+                  <span className="block text-xs text-fg-3">{p.hint}</span>
                 </span>
                 {on && <CheckMark className="size-4 text-fg" />}
               </button>
             );
           })}
         </div>
-        <div className={`mt-3 rounded-[13px] border p-3 ${onPreset ? "border-line" : "border-accent/55 bg-accent/10"}`}>
+        <div className={`mt-3 rounded-[13px] border p-3 ${spec.kind === "range" ? "border-accent/55 bg-accent/10" : "border-line"}`}>
           <b className="mb-2 block text-sm font-semibold">Custom range</b>
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block">
               <span className="mb-1 block text-xs text-fg-3">From</span>
-              <select aria-label="Released from year" value={range.from} onChange={(e) => pick(Number(e.target.value), range.to)} className={selectCls}>
+              <select aria-label="Released from year" value={range.from ?? RELEASED_MIN_YEAR} onChange={(e) => pick(Number(e.target.value), range.to)} className={selectCls}>
                 {years.map((y) => (
                   <option key={y} value={y}>
                     {y}
@@ -163,7 +157,7 @@ export function ReleasedPop() {
             </label>
             <label className="block">
               <span className="mb-1 block text-xs text-fg-3">To</span>
-              <select aria-label="Released to year" value={range.to ?? ""} onChange={(e) => pick(range.from, e.target.value ? Number(e.target.value) : null)} className={selectCls}>
+              <select aria-label="Released to year" value={range.to ?? ""} onChange={(e) => pick(range.from ?? RELEASED_MIN_YEAR, e.target.value ? Number(e.target.value) : null)} className={selectCls}>
                 <option value="">Now</option>
                 {years.map((y) => (
                   <option key={y} value={y}>

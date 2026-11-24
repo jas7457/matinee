@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import { applyChanges } from "./defaults";
-import { formatReleased, parseFilters, WATCH_TYPES, type Scope } from "./movie-filters";
+import { parseFilters, WATCH_TYPES, type Scope } from "./movie-filters";
 import type { Prefs } from "./prefs";
 import { cleanLine } from "./validation";
 
@@ -50,7 +50,7 @@ export function canonicalParams(raw: Record<string, unknown>, scope: Scope): Rec
     const types = WATCH_TYPES.map((t) => t.key).filter((t) => f.types.includes(t));
     if (types.length) out.types = types.join(",");
     // Written out like language: a view keeps its years if my default range changes later (Now only; Coming soon has no Released filter).
-    if (!soon) out.released = formatReleased({ from: f.releasedFrom, to: f.releasedTo });
+    if (!soon) out.released = f.released;
   }
   const genres = [...new Set(f.genres.filter((g) => g > 0 && g < 1_000_000))].sort((a, b) => a - b);
   if (genres.length) out.genres = genres.join(",");

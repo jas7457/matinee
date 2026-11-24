@@ -202,11 +202,13 @@ describe("shelves, ratings, reviews (PGlite)", () => {
     expect(await released()).toBe("2000-2010");
     expect(await saveSettings(db, "b", { ...ok, released: "'; drop table movies; --" })).toMatchObject({ ok: false, errors: { released: expect.any(String) } });
     expect(await released()).toBe("2000-2010");
-    expect(await saveSettings(db, "b", { ...ok, released: "2025-" })).toEqual({ ok: true }); // the built-in range = not set
+    expect(await saveSettings(db, "b", { ...ok, released: "this-year" })).toEqual({ ok: true }); // a preset is stored as the preset
+    expect(await released()).toBe("this-year");
+    expect(await saveSettings(db, "b", { ...ok, released: "all" })).toEqual({ ok: true }); // the built-in (any year) = not set
     expect(await released()).toBeNull();
     // "Save as default" on the page: the range comes along, and going back to the built-in clears it.
-    await saveDefaultPrefs(db, "b", { released: "2015-" });
-    expect(await released()).toBe("2015-");
+    await saveDefaultPrefs(db, "b", { released: "last-5" });
+    expect(await released()).toBe("last-5");
     await saveDefaultPrefs(db, "b", { lang: "en" });
     expect(await released()).toBeNull();
   });

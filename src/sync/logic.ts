@@ -57,11 +57,13 @@ export function homeReleaseDate(d: HomeDateInput, cfg = SYNC_CONFIG): string | n
   // A home date years after the first US release is a later streaming arrival of an old film, not its release at home.
   const lastPlausible = firstUs ? new Date((dayNumber(firstUs) + cfg.homeDateMaxGapDays) * 86_400_000).toISOString().slice(0, 10) : null;
   const plausible = (x: string | null | undefined) => (x && (!lastPlausible || x <= lastPlausible) ? x : null);
+  // Same for a theatrical date years after an earlier digital / physical release: a re-release (Sholay: DVD 2002, theaters again 2025).
+  const theatrical = plausible(d.usTheatricalDate);
   let home =
     minDate([plausible(d.usDigitalDate) ?? plausible(d.mdblistDigitalDate), plausible(d.usPhysicalDate), trustedFirstSeen]) ??
-    d.usTheatricalDate ??
+    theatrical ??
     d.firstSeenAvailable;
-  if (home && d.usTheatricalDate && home < d.usTheatricalDate) home = d.usTheatricalDate;
+  if (home && theatrical && home < theatrical) home = theatrical;
   // Last: we saw it at home on firstSeenAvailable, so it can't be later than that.
   if (home && d.firstSeenAvailable && d.firstSeenAvailable < home) home = d.firstSeenAvailable;
   return home;

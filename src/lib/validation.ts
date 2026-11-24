@@ -105,8 +105,8 @@ export const settingsInput = z.object({
   services: z.array(z.string().regex(SERVICE_KEY)).max(100).transform((a) => [...new Set(a)]),
   /** [] = any language. */
   languages: z.array(z.string().regex(LANG)).max(40).transform((a) => [...new Set(a)]),
-  /** Default "Released" range: "2025-", "2000-", "2000-2010", "2015" (parseReleased in movie-filters.ts). Omitted = unchanged. */
-  released: z.string().regex(/^(\d{4}|\d{4}-\d{0,4}|-\d{4})$/, "Pick a range of years").optional(),
+  /** Default "Released": "all", "this-year", "last-5" or a range "2000-2010" / "2015" / "2018-" (parseReleased in movie-filters.ts). Omitted = unchanged. */
+  released: z.string().regex(/^(all|this-year|last-5|\d{4}|\d{4}-\d{0,4}|-\d{4})$/, "Pick a range of years").optional(),
   minCritics: z.number().int().min(0).max(100_000),
   minAudience: z.number().int().min(0).max(10_000_000),
   minVotes: z.number().int().min(0).max(10_000_000),

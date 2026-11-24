@@ -1,4 +1,5 @@
 /** Filter/sort state for the Home page. Shared by server and client (no server-only imports). */
+import { todayUS } from "./format";
 
 export const SORTS = [
   { key: "newest", label: "Newest at home" },
@@ -55,60 +56,77 @@ export const ALL_LANGUAGES = "all";
 
 /**
  * "Released" (At Home → Now only): the YEAR of a movie's first US release (theatrical, digital or physical). The catalog reaches back to
- * 2000 (`SYNC_CONFIG.listFrom`); the default shows "2025 and later", the new releases the site is about. URL value `from-to`
- * ("2025-", "2000-", "2000-2010", "2015" = one year); `released` is a pref (defaults never leak into the URL).
+ * 2000 (`SYNC_CONFIG.listFrom`). The default is **any year** (the whole catalog; "Newest" still leads with what just arrived).
+ * URL / stored value (a "spec"): `all` (any year), `this-year`, `last-5`, or a custom range `from-to` ("2025-", "2000-2010",
+ * "2015" = one year). The presets are stored AS presets, never as frozen years, so "This year" rolls over on Jan 1 (resolved at
+ * request time, `resolveReleased`). `released` is a pref (defaults never leak into the URL).
  */
 export const RELEASED_MIN_YEAR = 2000;
 export const RELEASED_MAX_YEAR = 2100;
-export const DEFAULT_RELEASED_FROM = 2025;
-export const BUILTIN_RELEASED = `${DEFAULT_RELEASED_FROM}-`;
-export type ReleasedRange = { from: number; to: number | null };
+/** The default Released spec for everybody who hasn't chosen one: a ONE-LINE change ("all", "this-year", "last-5", "2025-"). */
+export const DEFAULT_RELEASED = "all";
+export const BUILTIN_RELEASED = DEFAULT_RELEASED;
+
+export type ReleasedSpec = { kind: "all" } | { kind: "this-year" } | { kind: "last-5" } | { kind: "range"; from: number; to: number | null };
+/** A resolved range of years (`from` inclusive, `to` inclusive, null = no end). Both null = any year. */
+export type ReleasedRange = { from: number | null; to: number | null };
 
 const clampYear = (n: number) => Math.min(RELEASED_MAX_YEAR, Math.max(RELEASED_MIN_YEAR, n));
+const ANY: ReleasedSpec = { kind: "all" };
 
-/** A `released` value → a year range. Anything missing or malformed is the built-in default (2025 and later). */
-export function parseReleased(v: string | undefined | null): ReleasedRange {
-  const s = (v ?? "").trim();
-  const dflt: ReleasedRange = { from: DEFAULT_RELEASED_FROM, to: null };
-  if (!s) return dflt;
+function parseSpec(s: string): ReleasedSpec | null {
+  if (s === "all") return ANY;
+  if (s === "this-year") return { kind: "this-year" };
+  if (s === "last-5") return { kind: "last-5" };
   let m = /^(\d{4})$/.exec(s);
-  if (m) return { from: clampYear(Number(m[1])), to: clampYear(Number(m[1])) };
+  if (m) return { kind: "range", from: clampYear(Number(m[1])), to: clampYear(Number(m[1])) };
   m = /^(\d{4})?-(\d{4})?$/.exec(s);
-  if (!m) return dflt;
+  if (!m) return null;
   const from = m[1] ? clampYear(Number(m[1])) : RELEASED_MIN_YEAR;
   // An end at the far limit is no end.
   const to = m[2] && clampYear(Number(m[2])) < RELEASED_MAX_YEAR ? clampYear(Number(m[2])) : null;
-  return to !== null && to < from ? { from: to, to: from } : { from, to };
+  return to !== null && to < from ? { kind: "range", from: to, to: from } : { kind: "range", from, to };
 }
 
-/** The canonical URL / stored value of a range: "2025-", "2000-2010", "2015". */
-export function formatReleased(r: ReleasedRange): string {
+/** A `released` value → a spec. Missing or malformed = the default. */
+export function parseReleased(v: string | undefined | null): ReleasedSpec {
+  return parseSpec((v ?? "").trim()) ?? parseSpec(DEFAULT_RELEASED) ?? ANY;
+}
+
+/** The canonical URL / stored value of a spec: "all", "this-year", "last-5", "2000-2010", "2015", "2025-". */
+export function formatReleased(r: ReleasedSpec): string {
+  if (r.kind !== "range") return r.kind;
   return r.to === null ? `${r.from}-` : r.from === r.to ? String(r.from) : `${r.from}-${r.to}`;
 }
 
-/** Same range? (so "2025-" and " 2025-" and "2025-2100" don't count as different) */
+/** Same choice? (so "2025-" and " 2025-" and "2025-2100" don't count as different) */
 export function sameReleased(a: string | undefined | null, b: string | undefined | null): boolean {
-  const x = parseReleased(a);
-  const y = parseReleased(b);
-  return x.from === y.from && (x.to ?? RELEASED_MAX_YEAR) === (y.to ?? RELEASED_MAX_YEAR);
+  return formatReleased(parseReleased(a)) === formatReleased(parseReleased(b));
 }
 
-/** The presets of the Released pill, relative to `thisYear` ("Last 5 years" = this year and the 4 before it). */
-export function releasedPresets(thisYear: number): { key: string; label: string; value: string }[] {
+/** The years a spec means in `thisYear` ("Last 5 years" = this year and the 4 before it, through now). */
+export function resolveReleased(r: ReleasedSpec, thisYear: number): ReleasedRange {
+  if (r.kind === "all") return { from: null, to: null };
+  if (r.kind === "this-year") return { from: thisYear, to: thisYear };
+  if (r.kind === "last-5") return { from: thisYear - 4, to: null };
+  return { from: r.from, to: r.to };
+}
+
+/** The presets of the Released pill (besides "Any year" and the custom range), with the years they mean right now. */
+export function releasedPresets(thisYear: number): { key: "this-year" | "last-5"; label: string; value: string; hint: string }[] {
   return [
-    { key: "new", label: "2025 and later", value: BUILTIN_RELEASED },
-    { key: "5y", label: "Last 5 years", value: `${thisYear - 4}-` },
-    { key: "all", label: "Since 2000", value: `${RELEASED_MIN_YEAR}-` },
+    { key: "this-year", label: "This year", value: "this-year", hint: String(thisYear) },
+    { key: "last-5", label: "Last 5 years", value: "last-5", hint: `${thisYear - 4}–${thisYear}` },
   ];
 }
 
-/** The pill's text for a range: a preset's name, else "2000–2010" / "2015" / "2018 and later". */
-export function releasedLabel(r: ReleasedRange, thisYear: number): string {
-  const preset = releasedPresets(thisYear).find((p) => sameReleased(p.value, formatReleased(r)));
-  if (preset) return preset.key === "new" ? "2025 & later" : preset.label;
+/** The pill's text: "Any year", "This year", "Last 5 years", else "2000–2010" / "2015" / "2018 & later". */
+export function releasedLabel(r: ReleasedSpec): string {
+  if (r.kind === "all") return "Any year";
+  if (r.kind === "this-year") return "This year";
+  if (r.kind === "last-5") return "Last 5 years";
   if (r.to === null) return `${r.from} & later`;
-  if (r.from === r.to) return String(r.from);
-  return `${r.from}–${r.to}`;
+  return r.from === r.to ? String(r.from) : `${r.from}–${r.to}`;
 }
 
 /**
@@ -145,8 +163,9 @@ export type MovieFilters = {
   languages: string[];
   /** Length: longest runtime in minutes; null = any length. */
   maxLen: number | null;
-  /** Released: first US release year, from (inclusive) … to (inclusive, null = no end). At Home → Now only. */
-  releasedFrom: number;
+  /** Released: the spec as written ("all", "this-year", "last-5", "2000-2010"), and the years it means now (from / to inclusive, null = open). At Home → Now only. */
+  released: string;
+  releasedFrom: number | null;
   releasedTo: number | null;
   minRt: number | null;
   minPop: number | null;
@@ -164,7 +183,8 @@ export const DEFAULT_FILTERS: MovieFilters = {
   types: [],
   genres: [],
   languages: [...DEFAULT_LANGUAGES],
-  releasedFrom: DEFAULT_RELEASED_FROM,
+  released: "all",
+  releasedFrom: null,
   releasedTo: null,
   maxLen: null,
   minRt: null,
@@ -199,11 +219,12 @@ function num(v: string | string[] | undefined, min: number, max: number): number
 /** Every URL key the filter bar understands (anything else in the URL, e.g. ?utm_source, is not a filter). `when` is the page's view (Now / Coming soon), not a filter. */
 export const FILTER_KEYS = ["services", "types", "genres", "lang", "released", "len", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
 
-export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilters {
+export function parseFilters(raw: RawParams, scope: Scope = "home", thisYear: number = Number(todayUS().slice(0, 4))): MovieFilters {
   const sort = first(raw.sort);
   const when: When = first(raw.when) === "soon" ? "soon" : "now";
   const typeKeys = WATCH_TYPES.map((t) => t.key as string);
-  const released = parseReleased(first(raw.released));
+  const spec = parseReleased(first(raw.released));
+  const released = resolveReleased(spec, thisYear);
   return {
     services: csv(raw.services).slice(0, 50),
     types: csv(raw.types).filter((t): t is WatchType => typeKeys.includes(t)),
@@ -212,6 +233,7 @@ export function parseFilters(raw: RawParams, scope: Scope = "home"): MovieFilter
       .filter((n) => Number.isInteger(n))
       .slice(0, 30),
     languages: parseLanguages(raw.lang),
+    released: formatReleased(spec),
     releasedFrom: released.from,
     releasedTo: released.to,
     maxLen: parseLen(first(raw.len)),

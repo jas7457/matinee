@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { lengthLabel, parseLen, parseReleased, releasedLabel, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
-import { langName, todayUS } from "@/lib/format";
+import { langName } from "@/lib/format";
 import { pickedLabel, scoresPillLabel } from "@/lib/filter-labels";
 import { ChevronDown, Plus, Check } from "../icons";
 import { useSavedViews } from "../use-saved-views";
@@ -323,7 +323,7 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
           </Pill>
           {scope === "home" && !soon && (
             <Pill name="released" open={open} onOpen={onOpen} active={changed("released")}>
-              {releasedLabel(parseReleased(params.released), Number(todayUS().slice(0, 4)))}
+              {releasedLabel(parseReleased(params.released))}
             </Pill>
           )}
           <Pill name="length" open={open} onOpen={onOpen} active={maxLen !== null}>
