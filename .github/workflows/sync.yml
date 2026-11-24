@@ -3,7 +3,11 @@ name: Daily sync
 # direct watch links (Streaming Availability). Replaces the Vercel cron (60s limit).
 on:
   schedule:
-    - cron: "0 9 * * *" # 09:00 UTC daily (GitHub may start it a few minutes late)
+    # GitHub's cron is best-effort: runs at the top of the hour are often hours late or dropped entirely (Nov 24's 09:00 never
+    # ran). Off-the-hour times, three a day; the sync skips work done in the last few hours, so extra runs are cheap.
+    - cron: "17 9 * * *"
+    - cron: "17 15 * * *"
+    - cron: "17 21 * * *"
   workflow_dispatch: {} # "Run workflow" button for a manual run
 
 concurrency:
