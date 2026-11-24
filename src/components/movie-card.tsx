@@ -4,6 +4,7 @@ import { fmtDate, fmtRuntime, fmtShort } from "@/lib/format";
 import type { Scope } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
 import { Poster } from "./poster";
+import { CardListButton } from "./lists/add-to-list";
 import { CardShelfButton } from "./shelf-menu";
 import { PosterScores } from "./scores";
 import { ServiceLogo } from "./service-logo";
@@ -136,6 +137,7 @@ export function MovieCard({
       <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="card" className="top-[75cqw] -translate-y-1/2" />
 
       <CardShelfButton tmdbId={movie.tmdbId} title={movie.title} />
+      <CardListButton tmdbId={movie.tmdbId} title={movie.title} />
 
       <div className="px-0.5 pt-2.5">
         <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em] transition-colors duration-200 group-hover/card:text-[color-mix(in_srgb,var(--tone)_45%,white)]" title={movie.title}>

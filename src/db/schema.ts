@@ -404,9 +404,11 @@ export const rateLimit = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-export type NotificationType = "now_streaming" | "now_in_theaters" | "friend_request" | "friend_accepted";
+export type NotificationType = "now_streaming" | "now_in_theaters" | "friend_request" | "friend_accepted" | "list_joined" | "list_items_added";
 /** Payload of friend_request / friend_accepted: who did it (`userId` is only used server-side to resolve their current handle). */
 export type FriendPayload = { userId: string; name: string; image: string | null };
+/** Payload of list_joined / list_items_added: the list (by slug; its current name is looked up), who did it (`userId`, server-side only) and, for adds, how many movies since the notification started. */
+export type ListPayload = { slug: string; userId: string; count?: number };
 export type NowStreamingPayload = {
   title: string;
   posterPath: string | null;
@@ -433,7 +435,7 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload>().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),
   },
@@ -518,4 +520,82 @@ export const savedViews = pgTable(
     check("saved_views_scope_valid", sql`${t.scope} in ('home','theaters')`),
     check("saved_views_name_len", sql`char_length(${t.name}) between 1 and 40`),
   ],
+);
+
+/* ───────────────────────── lists ─────────────────────────
+ * User-made lists of movies (src/lib/lists.ts; who may do what: src/lib/list-access.ts).
+ */
+export type ListVisibility = "private" | "link" | "friends" | "public";
+
+/**
+ * A list. `slug` is the public id in URLs (/l/<slug>), `share_token` is a separate secret for the share / join link
+ * (/l/<slug>?k=<share_token>): regenerating it invalidates old links for new viewers and joiners. `cover_movie_id` (a TMDB id,
+ * no foreign key) = "use this movie's backdrop as the cover"; NULL = automatic collage of the first posters.
+ * Name and description are plain text, only ever rendered as React text.
+ */
+export const lists = pgTable(
+  "lists",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    ranked: boolean("ranked").notNull().default(false),
+    visibility: text("visibility").$type<ListVisibility>().notNull().default("private"),
+    /** Anyone signed in who has the share link may join as a collaborator (add movies, edit and remove their own). */
+    collaborative: boolean("collaborative").notNull().default(false),
+    shareToken: text("share_token").notNull(),
+    coverMovieId: integer("cover_movie_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("lists_slug_unique").on(t.slug),
+    index("lists_owner_idx").on(t.ownerId, t.updatedAt),
+    check("lists_name_len", sql`char_length(${t.name}) between 1 and 80`),
+    check("lists_description_len", sql`char_length(${t.description}) <= 1000`),
+    check("lists_visibility_valid", sql`${t.visibility} in ('private','link','friends','public')`),
+  ],
+);
+
+/** One movie on a list. `position` orders the list (ranks when `lists.ranked`); `added_by` survives as NULL if that user is deleted. */
+export const listItems = pgTable(
+  "list_items",
+  {
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
+    tmdbId: integer("tmdb_id").notNull(),
+    position: integer("position").notNull(),
+    /** Plain text, at most 500 characters. */
+    note: text("note"),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.listId, t.mediaType, t.tmdbId] }),
+    index("list_items_order_idx").on(t.listId, t.position),
+    index("list_items_title_idx").on(t.mediaType, t.tmdbId),
+    check("list_items_media_type_valid", sql`${t.mediaType} in ('movie','tv')`),
+    check("list_items_note_len", sql`${t.note} is null or char_length(${t.note}) between 1 and 500`),
+  ],
+);
+
+/** People who joined a collaborative list through its share link (the owner is not listed here). */
+export const listCollaborators = pgTable(
+  "list_collaborators",
+  {
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.userId] }), index("list_collaborators_user_idx").on(t.userId)],
 );

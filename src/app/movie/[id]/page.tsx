@@ -20,6 +20,8 @@ import { getTmdbRelatedIds } from "@/lib/tmdb-similar";
 import { getDefaults } from "@/lib/user-prefs";
 import { getTitle, getTitleStates } from "@/lib/titles";
 import { FriendsOnTitle } from "@/components/social/friends-on-title";
+import { ListsWithMovie } from "@/components/lists/lists-with-movie";
+import { listsWithMovie } from "@/lib/lists";
 import { getPrivacy } from "@/lib/profile";
 import { getFriendsOnTitle } from "@/lib/social-queries";
 
@@ -115,6 +117,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const [social, privacy] = user
     ? await Promise.all([getFriendsOnTitle(db, user.id, id).catch(() => null), getPrivacy(db, user.id).catch(() => null)])
     : [null, null];
+  // Lists that hold this movie and that I may see (mine, shared with me, friends', public).
+  const withMovie = await listsWithMovie(db, user?.id ?? null, id).catch(() => []);
   // "My services" (my defaults) sort first in Where to watch.
   const view = (
     <MovieDetailView
@@ -124,6 +128,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       mine={f.services}
       ratingsPending={ratingsPending}
       friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} /> : undefined}
+      lists={<ListsWithMovie lists={withMovie} />}
       friendsAverage={social?.average}
       defaultReviewVisibility={privacy?.defaultReviewVisibility}
     />

@@ -9,6 +9,7 @@ import type { MovieExtras } from "@/lib/tmdb-extras";
 import { ChevronRight, Play, User } from "../icons";
 import { MovieCard } from "../movie-card";
 import { MyTake } from "../my-take";
+import { PageListButton } from "../lists/add-to-list";
 import { PageShelfButton } from "../shelf-menu";
 import { TrailerButton } from "../trailer-modal";
 import { SideRest, WhereToWatch } from "./cards";
@@ -84,6 +85,7 @@ export function MovieDetailView({
   similar: similarRaw,
   mine = [],
   friends,
+  lists,
   friendsAverage,
   defaultReviewVisibility,
   ratingsPending = false,
@@ -94,6 +96,8 @@ export function MovieDetailView({
   mine?: string[];
   /** The "Friends" section (signed-in users with friends), rendered by the page. */
   friends?: React.ReactNode;
+  /** "Lists with this movie", rendered by the page. */
+  lists?: React.ReactNode;
   friendsAverage?: { stars: number; count: number } | null;
   defaultReviewVisibility?: "private" | "friends" | "public";
   /** Scores are being fetched in the background: look again shortly. */
@@ -220,6 +224,7 @@ export function MovieDetailView({
               </TrailerButton>
             )}
             <PageShelfButton tmdbId={movie.tmdbId} />
+            <PageListButton tmdbId={movie.tmdbId} />
             {movie.imdbId && (
               <a href={`https://www.imdb.com/title/${movie.imdbId}/`} target="_blank" rel="noopener noreferrer" className="btn btn-text">
                 IMDb
@@ -237,6 +242,7 @@ export function MovieDetailView({
         <div className="st-main space-y-10">
           <MyTake tmdbId={movie.tmdbId} friendsAverage={friendsAverage} defaultVisibility={defaultReviewVisibility} />
           {friends}
+          {lists}
 
           {movie.overview && (
             <section>

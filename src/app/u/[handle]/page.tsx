@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { db } from "@/db";
 import { Avatar } from "@/components/account/account-menu";
 import { Bookmark, Film } from "@/components/icons";
+import { ListRow } from "@/components/lists/list-ui";
 import { CardSkeleton, GRID, MovieCard } from "@/components/movie-card";
 import { Poster } from "@/components/poster";
 import { SiteFooter } from "@/components/site-footer";
@@ -16,6 +17,8 @@ import { BlockButton, PersonActions } from "@/components/social/person-actions";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { fmtShort } from "@/lib/format";
 import { fmtStars } from "@/lib/limits";
+import { profileListCount, profileLists } from "@/lib/lists";
+import { toRelation } from "@/lib/friends";
 import { parseFilters } from "@/lib/movie-filters";
 import { SHELF_LABEL, type Shelf } from "@/lib/shelves";
 import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, getProfileRatings, getProfileReviews, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
@@ -57,6 +60,7 @@ const TABS = [
   { id: "ratings", label: "Ratings", shelf: null },
   { id: "reviews", label: "Reviews", shelf: null },
   { id: "friends", label: "Friends", shelf: null },
+  { id: "lists", label: "Lists", shelf: null },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -78,12 +82,12 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   const sp = await searchParams;
   const wanted = one(sp.tab);
   const shown = Math.min(FRIENDS_MAX, Math.max(FRIENDS_PAGE, Math.floor(Number(one(sp.n))) || FRIENDS_PAGE));
-  const [counts, friends] = await Promise.all([getProfileCounts(db, user.id, profile), getProfileFriends(db, user.id, profile, shown)]);
-  const visibleTabs = TABS.filter((t) => (t.id === "reviews" ? true : t.id === "friends" ? profile.friendsVisible : profile.shelvesVisible));
+  const [counts, friends, listCount] = await Promise.all([getProfileCounts(db, user.id, profile), getProfileFriends(db, user.id, profile, shown), profileListCount(db, profile.id, toRelation(profile.relation))]);
+  const visibleTabs = TABS.filter((t) => (t.id === "reviews" || t.id === "lists" ? true : t.id === "friends" ? profile.friendsVisible : profile.shelvesVisible));
   const tab: TabId = visibleTabs.find((t) => t.id === wanted)?.id ?? (profile.shelvesVisible ? "watched" : "reviews");
   const f = parseFilters(prefs);
   const self = profile.relation === "self";
-  const count = (id: TabId) => (id === "friends" ? (friends.total ?? 0) : id === "ratings" ? counts.ratings : id === "reviews" ? counts.reviews : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);
+  const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "ratings" ? counts.ratings : id === "reviews" ? counts.reviews : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);
 
   return (
     <>
@@ -143,7 +147,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         ))}
       </nav>
 
-      {tab === "friends" ? <FriendsList profile={profile} friends={friends} shown={shown} /> : tab === "reviews" ? <Reviews profile={profile} /> : <Movies profile={profile} tab={tab} viewerId={user.id} thresholds={f} />}
+      {tab === "lists" ? <ProfileLists profile={profile} /> : tab === "friends" ? <FriendsList profile={profile} friends={friends} shown={shown} /> : tab === "reviews" ? <Reviews profile={profile} /> : <Movies profile={profile} tab={tab} viewerId={user.id} thresholds={f} />}
     </>
   );
 }
@@ -168,7 +172,7 @@ function Empty({ icon, title, text }: { icon: "bookmark" | "film"; title: string
   );
 }
 
-async function Movies({ profile, tab, viewerId, thresholds }: { profile: ProfileView; tab: Exclude<TabId, "reviews" | "friends">; viewerId: string; thresholds: ReturnType<typeof parseFilters> }) {
+async function Movies({ profile, tab, viewerId, thresholds }: { profile: ProfileView; tab: Exclude<TabId, "reviews" | "friends" | "lists">; viewerId: string; thresholds: ReturnType<typeof parseFilters> }) {
   const shelf = TABS.find((t) => t.id === tab)!.shelf;
   // Authorization lives in getProfile (shelvesVisible); these two reads are scoped to that person only if it is true.
   if (!profile.shelvesVisible) return null;
@@ -191,6 +195,19 @@ async function Movies({ profile, tab, viewerId, thresholds }: { profile: Profile
         ))}
       </div>
     </TitlesProvider>
+  );
+}
+
+/** Their lists that I may see: mine all; a friend's friends + public; anyone else's public. Link-only and private lists are never listed for others. */
+async function ProfileLists({ profile }: { profile: ProfileView }) {
+  const cards = await profileLists(db, profile.id, toRelation(profile.relation));
+  if (cards.length === 0) return <Empty icon="film" title="No lists to show" text={profile.relation === "self" ? "Make a list from the Lists page or the “Add to list” button on any movie." : `${profile.name} hasn’t shared any lists with you yet.`} />;
+  return (
+    <ul className="max-w-[760px] divide-y divide-line border-y border-line">
+      {cards.map((l) => (
+        <ListRow key={l.slug} l={l} />
+      ))}
+    </ul>
   );
 }
 

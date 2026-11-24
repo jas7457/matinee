@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import { Bell, Bookmark, LogOut, Settings, User, Users } from "../icons";
+import { Bell, Bookmark, ListIcon, LogOut, Settings, User, Users } from "../icons";
 
 export const NOTIFICATIONS_READ_EVENT = "matinee:notifications-read";
 
@@ -98,6 +98,10 @@ export function AccountMenu({ name, email, image, unread: unreadInitial, handle 
           <Link role="menuitem" href="/library" onClick={() => setOpen(false)} className={item}>
             <Bookmark className="size-4 text-fg-3" />
             My movies
+          </Link>
+          <Link role="menuitem" href="/lists" onClick={() => setOpen(false)} className={item}>
+            <ListIcon className="size-4" />
+            Lists
           </Link>
           <Link role="menuitem" href="/friends" onClick={() => setOpen(false)} className={item}>
             <Users className="size-4" />
