@@ -312,12 +312,15 @@ export const userSettings = pgTable(
     watchlistVisibility: text("watchlist_visibility").$type<WatchlistVisibility>().notNull().default("private"),
     /** Who may see this user's shelves and ratings (profile, movie page, activity feed). Owners and friends are enforced in src/lib/social.ts. */
     shelvesVisibility: text("shelves_visibility").$type<WatchlistVisibility>().notNull().default("friends"),
+    /** Who may see this user's friends list (profile "Friends" tab). Owner and friends are enforced in src/lib/social.ts. */
+    friendsVisibility: text("friends_visibility").$type<WatchlistVisibility>().notNull().default("friends"),
     /** Visibility a new review starts with (each review keeps its own `review_visibility`). */
     defaultReviewVisibility: text("default_review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     check("user_settings_shelves_visibility_valid", sql`${t.shelvesVisibility} in ('private','friends','public')`),
+    check("user_settings_friends_visibility_valid", sql`${t.friendsVisibility} in ('private','friends','public')`),
     check("user_settings_review_visibility_valid", sql`${t.defaultReviewVisibility} in ('private','friends','public')`),
   ],
 );

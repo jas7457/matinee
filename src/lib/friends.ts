@@ -76,6 +76,19 @@ export async function relationState(db: Db, me: string, otherId: string): Promis
   return stateOf(me, await pairRow(db, me, otherId));
 }
 
+/** How `me` is connected to each of these people (ids from the server, never from the client). People not in the map are "none". */
+export async function relationStates(db: Db, me: string, ids: string[]): Promise<Map<string, RelState>> {
+  const out = new Map<string, RelState>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .select()
+    .from(fs)
+    .where(or(and(eq(fs.requesterId, me), inArray(fs.addresseeId, ids)), and(eq(fs.addresseeId, me), inArray(fs.requesterId, ids))));
+  for (const r of rows) out.set(r.requesterId === me ? r.addresseeId : r.requesterId, stateOf(me, r));
+  for (const id of ids) if (!out.has(id)) out.set(id, id === me ? "self" : "none");
+  return out;
+}
+
 /** "friend" only for an accepted friendship. */
 export const toRelation = (s: RelState): Relation => (s === "self" ? "self" : s === "friends" ? "friend" : "none");
 

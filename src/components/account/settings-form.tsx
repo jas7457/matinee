@@ -28,6 +28,7 @@ export type SettingsValues = {
   minAudience: number;
   minVotes: number;
   shelvesVisibility: Vis;
+  friendsVisibility: Vis;
   defaultReviewVisibility: Vis;
 };
 
@@ -284,6 +285,10 @@ export function SettingsForm({ initial, options, email, blocked, extra }: { init
           <div className="grid gap-1.5">
             <span className="text-[13px] text-fg-2">Who can see my shelves and ratings</span>
             <Segmented label="Who can see my shelves and ratings" value={VIS.indexOf(v.shelvesVisibility)} onChange={(n) => change({ shelvesVisibility: VIS[n] })} options={VIS_OPTIONS} />
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-[13px] text-fg-2">Who can see my friends list</span>
+            <Segmented label="Who can see my friends list" value={VIS.indexOf(v.friendsVisibility)} onChange={(n) => change({ friendsVisibility: VIS[n] })} options={VIS_OPTIONS} />
           </div>
           <div className="grid gap-1.5">
             <span className="text-[13px] text-fg-2">Who can read my new reviews (you can change it on each review)</span>

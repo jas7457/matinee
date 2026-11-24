@@ -112,6 +112,8 @@ export const settingsInput = z.object({
   minVotes: z.number().int().min(0).max(10_000_000),
   /** Who may see my shelves and ratings. Omitted = unchanged. */
   shelvesVisibility: visibility.optional(),
+  /** Who may see my friends list. Omitted = unchanged. */
+  friendsVisibility: visibility.optional(),
   /** Visibility a new review of mine starts with. Omitted = unchanged. */
   defaultReviewVisibility: visibility.optional(),
 });

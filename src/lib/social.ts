@@ -13,6 +13,14 @@ export function canSee(visibility: Visibility, relation: Relation): boolean {
   return visibility === "friends" && relation === "friend";
 }
 
+/** Who may see a person's friends list: the owner, their friends, or any signed-in user, per the owner's `friends_visibility`. (Same rule as the shelves.) */
+export const canSeeFriends = canSee;
+
+/** Whether "N mutual friends" may be shown to a viewer: never when the owner keeps their friends list to themselves ("Only me"). */
+export function canSeeMutual(friendsVisibility: Visibility, relation: Relation): boolean {
+  return relation !== "self" && friendsVisibility !== "private";
+}
+
 /** The review visibilities a viewer with this relation may read (for `where review_visibility in (...)`). */
 export function visibleTo(relation: Relation): Visibility[] {
   return relation === "self" ? ["private", "friends", "public"] : relation === "friend" ? ["friends", "public"] : ["public"];

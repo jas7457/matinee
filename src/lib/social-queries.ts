@@ -1,15 +1,15 @@
-import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
-import { findVisiblePerson, relationState, toRelation, type Person, type RelState } from "./friends";
+import { findVisiblePerson, relationState, relationStates, toRelation, type Person, type RelState } from "./friends";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import type { Shelf } from "./shelves";
-import { canSee, safeImage, visibleEntry, visibleTo, type Relation, type Visibility } from "./social";
+import { canSee, canSeeFriends, canSeeMutual, safeImage, visibleEntry, visibleTo, type Relation, type Visibility } from "./social";
 import { shelfCounts } from "./titles";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
-const { userTitles: ut, user, userSettings, friendships: fs, movies } = schema;
+const { userTitles: ut, user, userSettings, friendships: fs, userBlocks, movies } = schema;
 
 /**
  * Reads of OTHER people's shelves, ratings and reviews. Each function takes the viewer's id (from the session) and works out the
@@ -21,6 +21,10 @@ export type ProfileView = Person & {
   relation: RelState;
   /** The viewer may see this person's shelves and ratings. */
   shelvesVisible: boolean;
+  /** The viewer may see this person's friends list (their `friends_visibility`). */
+  friendsVisible: boolean;
+  /** "N mutual friends" may be shown (not when they keep the list to themselves). */
+  mutualVisible: boolean;
 };
 
 /** The profile of @handle as seen by `viewerId`; null if there's no such person or either of you blocked the other (the page is a 404). */
@@ -28,10 +32,65 @@ export async function getProfile(db: Db, viewerId: string, handleRaw: unknown): 
   const p = await findVisiblePerson(db, viewerId, handleRaw);
   if (!p) return null;
   const [[settings], relation] = await Promise.all([
-    db.select({ v: userSettings.shelvesVisibility }).from(userSettings).where(eq(userSettings.userId, p.id)),
+    db.select({ v: userSettings.shelvesVisibility, f: userSettings.friendsVisibility }).from(userSettings).where(eq(userSettings.userId, p.id)),
     relationState(db, viewerId, p.id),
   ]);
-  return { id: p.id, handle: p.handle, name: p.name, image: p.image, relation, shelvesVisible: canSee(settings?.v ?? "friends", toRelation(relation)) };
+  const rel = toRelation(relation);
+  const friendsVis = settings?.f ?? "friends";
+  return { id: p.id, handle: p.handle, name: p.name, image: p.image, relation, shelvesVisible: canSee(settings?.v ?? "friends", rel), friendsVisible: canSeeFriends(friendsVis, rel), mutualVisible: canSeeMutual(friendsVis, rel) };
+}
+
+export const FRIENDS_PAGE = 50;
+export const FRIENDS_MAX = 1000;
+
+export type ProfileFriend = Person & { mutual: boolean; state: RelState };
+export type ProfileFriends = {
+  /** Friends of theirs the viewer may see (never the viewer, never anyone blocked either way). Null when the list is hidden from the viewer. */
+  total: number | null;
+  /** How many of those are also my friends. Null on my own profile or when not allowed to show it. */
+  mutual: number | null;
+  people: ProfileFriend[];
+  hasMore: boolean;
+};
+
+/**
+ * The friends of `profile` as seen by `viewerId`: mutual friends first, then by name. Authorized here from the profile's
+ * `friendsVisible`; the viewer and anyone blocked by / blocking the viewer are filtered out in SQL. Each person carries MY
+ * relation to them (for the Add friend / Requested / Accept buttons). Handles and names only; no ids or emails leave this function.
+ */
+export async function getProfileFriends(db: Db, viewerId: string, profile: ProfileView, limit = FRIENDS_PAGE): Promise<ProfileFriends> {
+  const owner = profile.id;
+  const other = sql<string>`case when ${fs.requesterId} = ${owner} then ${fs.addresseeId} else ${fs.requesterId} end`;
+  const isMutual = sql<boolean>`exists (select 1 from friendships mine where mine.status = 'accepted' and ((mine.requester_id = ${viewerId} and mine.addressee_id = ${user.id}) or (mine.addressee_id = ${viewerId} and mine.requester_id = ${user.id})))`;
+  const where = and(
+    eq(fs.status, "accepted"),
+    or(eq(fs.requesterId, owner), eq(fs.addresseeId, owner)),
+    sql`${user.id} <> ${viewerId}`,
+    isNotNull(userSettings.handle),
+    notExists(
+      db
+        .select({ x: sql`1` })
+        .from(userBlocks)
+        .where(or(and(eq(userBlocks.blockerId, viewerId), eq(userBlocks.blockedId, user.id)), and(eq(userBlocks.blockerId, user.id), eq(userBlocks.blockedId, viewerId)))),
+    ),
+  );
+  const base = () => db.select({ n: sql<number>`count(*)::int`, m: sql<number>`(count(*) filter (where ${isMutual}))::int` }).from(fs).innerJoin(user, sql`${user.id} = ${other}`).innerJoin(userSettings, eq(userSettings.userId, user.id)).where(where);
+  const [counts] = await base();
+  const total = counts?.n ?? 0;
+  const mutual = profile.mutualVisible ? (counts?.m ?? 0) : null;
+  if (!profile.friendsVisible) return { total: null, mutual, people: [], hasMore: false };
+  const cap = Math.min(FRIENDS_MAX, Math.max(1, Math.floor(limit)));
+  const rows = await db
+    .select({ id: user.id, name: user.name, image: user.image, handle: userSettings.handle, mutual: isMutual })
+    .from(fs)
+    .innerJoin(user, sql`${user.id} = ${other}`)
+    .innerJoin(userSettings, eq(userSettings.userId, user.id))
+    .where(where)
+    .orderBy(desc(isMutual), asc(sql`lower(${user.name})`), asc(userSettings.handle))
+    .limit(cap);
+  const states = await relationStates(db, viewerId, rows.map((r) => r.id));
+  const people = rows.map((r): ProfileFriend => ({ handle: r.handle!, name: r.name, image: safeImage(r.image), mutual: profile.relation !== "self" && r.mutual, state: states.get(r.id) ?? "none" }));
+  return { total, mutual: profile.relation === "self" ? null : mutual, people, hasMore: total > rows.length };
 }
 
 export type ProfileCounts = { shelves: Record<Shelf, number>; ratings: number; reviews: number };

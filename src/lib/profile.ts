@@ -122,7 +122,7 @@ export type SaveSettingsResult = { ok: true } | { ok: false; errors: Record<stri
 export async function saveSettings(db: Db, userId: string, raw: unknown): Promise<SaveSettingsResult> {
   const parsed = settingsInput.safeParse(raw);
   if (!parsed.success) return { ok: false, errors: issuesToErrors(parsed.error.issues) };
-  const { name, handle, services, languages, released, minCritics, minAudience, minVotes, shelvesVisibility, defaultReviewVisibility } = parsed.data;
+  const { name, handle, services, languages, released, minCritics, minAudience, minVotes, shelvesVisibility, friendsVisibility, defaultReviewVisibility } = parsed.data;
   if (handle !== undefined) {
     const c = await checkHandle(db, userId, handle);
     if ("message" in c) return { ok: false, errors: { handle: c.message } };
@@ -137,6 +137,7 @@ export async function saveSettings(db: Db, userId: string, raw: unknown): Promis
     minVotes,
     ...(handle !== undefined ? { handle, handleChosenAt: new Date() } : {}),
     ...(shelvesVisibility !== undefined ? { shelvesVisibility } : {}),
+    ...(friendsVisibility !== undefined ? { friendsVisibility } : {}),
     ...(defaultReviewVisibility !== undefined ? { defaultReviewVisibility } : {}),
     updatedAt: new Date(),
   };
@@ -165,10 +166,10 @@ export async function saveDefaultPrefs(db: Db, userId: string, prefs: Prefs): Pr
 }
 
 /** Who may see my shelves, and the visibility a new review starts with (defaults: friends). */
-export async function getPrivacy(db: Db, userId: string): Promise<{ shelvesVisibility: schema.WatchlistVisibility; defaultReviewVisibility: schema.ReviewVisibility }> {
+export async function getPrivacy(db: Db, userId: string): Promise<{ shelvesVisibility: schema.WatchlistVisibility; friendsVisibility: schema.WatchlistVisibility; defaultReviewVisibility: schema.ReviewVisibility }> {
   const [r] = await db
-    .select({ shelvesVisibility: userSettings.shelvesVisibility, defaultReviewVisibility: userSettings.defaultReviewVisibility })
+    .select({ shelvesVisibility: userSettings.shelvesVisibility, friendsVisibility: userSettings.friendsVisibility, defaultReviewVisibility: userSettings.defaultReviewVisibility })
     .from(userSettings)
     .where(eq(userSettings.userId, userId));
-  return r ?? { shelvesVisibility: "friends", defaultReviewVisibility: "friends" };
+  return r ?? { shelvesVisibility: "friends", friendsVisibility: "friends", defaultReviewVisibility: "friends" };
 }

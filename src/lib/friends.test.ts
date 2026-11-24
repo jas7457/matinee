@@ -312,10 +312,10 @@ describe("friends (PGlite)", () => {
   });
 
   it("settings: visibility controls validate and save", async () => {
-    expect(await getPrivacy(db, "a")).toEqual({ shelvesVisibility: "friends", defaultReviewVisibility: "friends" });
+    expect(await getPrivacy(db, "a")).toEqual({ shelvesVisibility: "friends", friendsVisibility: "friends", defaultReviewVisibility: "friends" });
     const base = { services: [], languages: ["en"], minCritics: 0, minAudience: 0, minVotes: 0 };
     expect(await saveSettings(db, "a", { ...base, shelvesVisibility: "private", defaultReviewVisibility: "public" })).toEqual({ ok: true });
-    expect(await getPrivacy(db, "a")).toEqual({ shelvesVisibility: "private", defaultReviewVisibility: "public" });
+    expect(await getPrivacy(db, "a")).toEqual({ shelvesVisibility: "private", friendsVisibility: "friends", defaultReviewVisibility: "public" });
     expect((await saveSettings(db, "a", { ...base, shelvesVisibility: "everyone" })).ok).toBe(false);
     expect(await saveSettings(db, "a", base)).toEqual({ ok: true }); // omitted = unchanged
     expect((await getPrivacy(db, "a")).shelvesVisibility).toBe("private");

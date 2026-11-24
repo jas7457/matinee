@@ -11,13 +11,14 @@ import { Poster } from "@/components/poster";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { ago } from "@/components/social/activity-list";
+import { PersonLink } from "@/components/social/person-row";
 import { BlockButton, PersonActions } from "@/components/social/person-actions";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { fmtShort } from "@/lib/format";
 import { fmtStars } from "@/lib/limits";
 import { parseFilters } from "@/lib/movie-filters";
 import { SHELF_LABEL, type Shelf } from "@/lib/shelves";
-import { getProfile, getProfileCounts, getProfileRatings, getProfileReviews, type ProfileView } from "@/lib/social-queries";
+import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, getProfileRatings, getProfileReviews, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
 import { getShelf, getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 import { HANDLE_RE } from "@/lib/validation";
@@ -55,6 +56,7 @@ const TABS = [
   { id: "watched", label: "Watched", shelf: "watched" },
   { id: "ratings", label: "Ratings", shelf: null },
   { id: "reviews", label: "Reviews", shelf: null },
+  { id: "friends", label: "Friends", shelf: null },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -73,13 +75,15 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   const profile = await getProfile(db, user.id, handle);
   if (!profile) notFound();
 
-  const counts = await getProfileCounts(db, user.id, profile);
-  const visibleTabs = TABS.filter((t) => (t.id === "reviews" ? true : profile.shelvesVisible));
-  const wanted = one((await searchParams).tab);
+  const sp = await searchParams;
+  const wanted = one(sp.tab);
+  const shown = Math.min(FRIENDS_MAX, Math.max(FRIENDS_PAGE, Math.floor(Number(one(sp.n))) || FRIENDS_PAGE));
+  const [counts, friends] = await Promise.all([getProfileCounts(db, user.id, profile), getProfileFriends(db, user.id, profile, shown)]);
+  const visibleTabs = TABS.filter((t) => (t.id === "reviews" ? true : t.id === "friends" ? profile.friendsVisible : profile.shelvesVisible));
   const tab: TabId = visibleTabs.find((t) => t.id === wanted)?.id ?? (profile.shelvesVisible ? "watched" : "reviews");
   const f = parseFilters(prefs);
   const self = profile.relation === "self";
-  const count = (id: TabId) => (id === "ratings" ? counts.ratings : id === "reviews" ? counts.reviews : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);
+  const count = (id: TabId) => (id === "friends" ? (friends.total ?? 0) : id === "ratings" ? counts.ratings : id === "reviews" ? counts.reviews : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);
 
   return (
     <>
@@ -88,6 +92,17 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         <div className="min-w-0">
           <h1 className="break-words text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[30px]">{profile.name}</h1>
           <p className="mt-0.5 text-[15px] text-fg-3">@{profile.handle}</p>
+          {!self && friends.mutual ? (
+            <p className="mt-1 text-[13px] text-fg-3">
+              {profile.friendsVisible ? (
+                <Link href={`/u/${profile.handle}?tab=friends`} className="hover:text-fg hover:underline">
+                  <span className="num">{friends.mutual}</span> mutual {friends.mutual === 1 ? "friend" : "friends"}
+                </Link>
+              ) : (
+                <><span className="num">{friends.mutual}</span> mutual {friends.mutual === 1 ? "friend" : "friends"}</>
+              )}
+            </p>
+          ) : null}
           {profile.shelvesVisible && (
             <p className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 whitespace-nowrap text-[13px] text-fg-2 min-[701px]:mt-2.5 min-[701px]:gap-x-5 min-[701px]:text-[14px]">
               <span><b className="num font-semibold text-fg">{counts.shelves.watched}</b> watched</span>
@@ -110,10 +125,8 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         </div>
       </header>
 
-      {!profile.shelvesVisible && (
-        <p className="mb-6 max-w-[60ch] text-[15px] leading-snug text-fg-3">
-          {profile.relation === "friends" ? `${profile.name} keeps their shelves private.` : `Only friends can see ${profile.name}’s shelves. Add them as a friend to see what they’re watching.`}
-        </p>
+      {(!profile.shelvesVisible || !profile.friendsVisible) && (
+        <p className="mb-6 max-w-[60ch] text-[15px] leading-snug text-fg-3">{hiddenNote(profile)}</p>
       )}
 
       <nav aria-label="Profile sections" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
@@ -130,9 +143,18 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         ))}
       </nav>
 
-      {tab === "reviews" ? <Reviews profile={profile} /> : <Movies profile={profile} tab={tab} viewerId={user.id} thresholds={f} />}
+      {tab === "friends" ? <FriendsList profile={profile} friends={friends} shown={shown} /> : tab === "reviews" ? <Reviews profile={profile} /> : <Movies profile={profile} tab={tab} viewerId={user.id} thresholds={f} />}
     </>
   );
+}
+
+/** What this viewer can't see of the profile, and why. Friends of the owner see only what the owner shared; everyone else is pointed at "Add friend". */
+function hiddenNote(p: ProfileView): string {
+  const what = !p.shelvesVisible && !p.friendsVisible ? "shelves and friends" : !p.shelvesVisible ? "shelves" : "friends";
+  const whose = what === "friends" ? "their friends list" : what === "shelves" ? "their shelves" : "their shelves and friends list";
+  if (p.relation === "friends") return `${p.name} keeps ${whose} private.`;
+  if (what === "shelves") return `Only friends can see ${p.name}’s shelves. Add them as a friend to see what they’re watching.`;
+  return `Only friends can see ${p.name}’s ${what}. Add them as a friend to see more.`;
 }
 
 function Empty({ icon, title, text }: { icon: "bookmark" | "film"; title: string; text: string }) {
@@ -146,7 +168,7 @@ function Empty({ icon, title, text }: { icon: "bookmark" | "film"; title: string
   );
 }
 
-async function Movies({ profile, tab, viewerId, thresholds }: { profile: ProfileView; tab: Exclude<TabId, "reviews">; viewerId: string; thresholds: ReturnType<typeof parseFilters> }) {
+async function Movies({ profile, tab, viewerId, thresholds }: { profile: ProfileView; tab: Exclude<TabId, "reviews" | "friends">; viewerId: string; thresholds: ReturnType<typeof parseFilters> }) {
   const shelf = TABS.find((t) => t.id === tab)!.shelf;
   // Authorization lives in getProfile (shelvesVisible); these two reads are scoped to that person only if it is true.
   if (!profile.shelvesVisible) return null;
@@ -199,5 +221,36 @@ async function Reviews({ profile }: { profile: ProfileView }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Their friends (never me, never anyone blocked): mutual friends first, each with MY button for them. */
+function FriendsList({ profile, friends, shown }: { profile: ProfileView; friends: ProfileFriends; shown: number }) {
+  if (!profile.friendsVisible) return null;
+  if (friends.people.length === 0) {
+    return <Empty icon="film" title="No friends to show" text={profile.relation === "self" ? "Add friends from the Friends page and they’ll show up here." : `${profile.name} has no other friends on Matinee yet.`} />;
+  }
+  const next = Math.min(FRIENDS_MAX, shown + FRIENDS_PAGE);
+  return (
+    <div className="max-w-[720px]">
+      {friends.mutual ? (
+        <p className="mb-3 text-[13px] text-fg-3">
+          <span className="num">{friends.mutual}</span> mutual {friends.mutual === 1 ? "friend" : "friends"}, listed first
+        </p>
+      ) : null}
+      <ul className="divide-y divide-line border-y border-line">
+        {friends.people.map((p) => (
+          <li key={p.handle} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3.5">
+            <PersonLink person={p} note={p.mutual ? "Mutual friend" : undefined} className="min-w-0 flex-1 basis-[200px]" />
+            <PersonActions handle={p.handle} state={p.state} />
+          </li>
+        ))}
+      </ul>
+      {friends.hasMore && shown < FRIENDS_MAX && (
+        <Link href={`/u/${profile.handle}?tab=friends&n=${next}`} scroll={false} className="mt-5 inline-flex h-10 items-center rounded-full border border-line-3 px-5 text-sm font-medium text-fg transition-colors hover:border-fg-3">
+          Show more
+        </Link>
+      )}
+    </div>
   );
 }
