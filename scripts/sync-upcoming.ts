@@ -10,7 +10,7 @@ config({ path: ".env.local" });
 import { eq, sql } from "drizzle-orm";
 import { createDb } from "../src/db/client";
 import { movies, syncState } from "../src/db/schema";
-import { todayUS } from "../src/lib/format";
+import { soonCond } from "../src/lib/soon-sql";
 import { runRatings, syncMovie, type SyncDb } from "../src/sync/run";
 import { runUpcomingSync } from "../src/sync/upcoming";
 
@@ -23,19 +23,18 @@ async function main() {
     console.log(`upcoming run ${i}:`, JSON.stringify(s));
     if (s.done) break;
   }
-  const today = todayUS();
   if (process.argv.includes("--ratings")) {
     const r = await runRatings(db, Date.now() + 5 * 60_000, { upcomingOnly: true });
     console.log(`ratings: ${r.fetched} upcoming movies rated, ${r.calls} MDBList calls, more due: ${r.moreDue}`);
   }
   const [c] = await db
     .select({
-      theatrical: sql<number>`count(*) filter (where ${movies.upcomingTheatricalDate} > ${today})::int`,
-      home: sql<number>`count(*) filter (where ${movies.upcomingHomeDate} > ${today})::int`,
-      withService: sql<number>`count(*) filter (where ${movies.upcomingHomeDate} > ${today} and ${movies.upcomingHomeService} is not null)::int`,
+      theatrical: sql<number>`count(*) filter (where ${soonCond("theaters")})::int`,
+      home: sql<number>`count(*) filter (where ${soonCond("home")})::int`,
+      withService: sql<number>`count(*) filter (where ${soonCond("home")} and ${movies.upcomingHomeService} is not null)::int`,
     })
     .from(movies);
-  console.log(`upcoming: ${c.theatrical} theatrical, ${c.home} at home (${c.withService} on a known service); ${Math.round((Date.now() - t0) / 1000)}s`);
+  console.log(`upcoming (incl. out today / grace period): ${c.theatrical} theatrical, ${c.home} at home (${c.withService} on a known service); ${Math.round((Date.now() - t0) / 1000)}s`);
   process.exit(0);
 }
 

@@ -34,7 +34,17 @@ describe("isInTheaters", () => {
   it("movies only discover found must have opened more recently (they may have left already)", () => {
     const d = SYNC_CONFIG.theaters.discoverOnlyDays;
     expect(isInTheaters(m({ usTheatricalDate: day(-d) }), DISCOVER_ONLY, TODAY)).toBe(true);
-    expect(isInTheaters(m({ usTheatricalDate: day(-d - 1) }), DISCOVER_ONLY, TODAY)).toBe(false);
+    expect(isInTheaters(m({ usTheatricalDate: day(-d - 1), usDigitalDate: day(-1) }), DISCOVER_ONLY, TODAY)).toBe(false);
+  });
+  it("...unless they haven't gone home yet (no US digital / physical date up to today, not on a service): then up to what discover reads", () => {
+    const d = SYNC_CONFIG.theaters.discoverOnlyDays;
+    const w = SYNC_CONFIG.theaters.discoverWindowDays;
+    expect(isInTheaters(m({ usTheatricalDate: day(-w) }), DISCOVER_ONLY, TODAY)).toBe(true);
+    expect(isInTheaters(m({ usTheatricalDate: day(-w - 1) }), DISCOVER_ONLY, TODAY)).toBe(false);
+    expect(isInTheaters(m({ usTheatricalDate: day(-d - 1), usDigitalDate: day(-3) }), DISCOVER_ONLY, TODAY)).toBe(false); // already digital
+    expect(isInTheaters(m({ usTheatricalDate: day(-d - 1), usPhysicalDate: day(0) }), DISCOVER_ONLY, TODAY)).toBe(false);
+    expect(isInTheaters(m({ usTheatricalDate: day(-d - 1), isAvailable: true }), DISCOVER_ONLY, TODAY)).toBe(false);
+    expect(isInTheaters(m({ usTheatricalDate: day(-d - 1), usDigitalDate: day(5) }), DISCOVER_ONLY, TODAY)).toBe(true); // announced, not out yet
   });
   it("junk filter: not adult, runtime ≥ 60 (or unknown), votes or popularity", () => {
     expect(isInTheaters(m({ adult: true }), NP, TODAY)).toBe(false);

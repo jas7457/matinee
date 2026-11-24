@@ -54,11 +54,15 @@ export interface TheatersInput {
   tmdbVoteCount: number | null;
   tmdbPopularity: number | null;
   imdbVotes?: number | null;
+  /** Home status (optional): a movie that hasn't gone home yet is probably still playing, see `isInTheaters`. */
+  usDigitalDate?: string | null;
+  usPhysicalDate?: string | null;
+  isAvailable?: boolean;
 }
 
 /**
  * Is this movie in US theaters now? `seen` = it appeared in this run's now-playing list; `seenInDiscover` = in the discover list.
- * Needs a US theatrical date within the window (shorter for movies only discover found: they may have left already),
+ * Needs a US theatrical date within the window (shorter for movies only discover found that are already at home: they may have left),
  * isn't adult, runtime ≥ 60 (or unknown), and passes the light junk filter: TMDB votes, popularity, or IMDb votes (the same
  * IMDb bar as At Home's newest era, `newReleaseImdbVotes`: a small release with a real audience elsewhere, e.g. 1,600 IMDb votes
  * but 9 TMDB votes). IMDb votes come from the ratings, which can arrive after the first look: see `reflagTheaters`.
@@ -73,7 +77,12 @@ export function isInTheaters(
   if (m.adult || !m.usTheatricalDate) return false;
   const ago = daysAgo(m.usTheatricalDate, today);
   if (ago < 0) return false; // not opened yet
-  if (ago > (seen.nowPlaying ? cfg.windowDays : Math.min(cfg.discoverOnlyDays, cfg.windowDays))) return false;
+  // Movies only discover found may have left already, so they get a shorter window (`discoverOnlyDays`), unless they haven't gone home
+  // yet (no US digital / physical date up to today, not on a service): a long limited-then-wide run (California Schemin') still counts,
+  // up to what discover reads (`discoverWindowDays`).
+  const goneHome = m.isAvailable === true || [m.usDigitalDate, m.usPhysicalDate].some((d) => !!d && d <= today);
+  const discoverDays = goneHome ? cfg.discoverOnlyDays : cfg.discoverWindowDays;
+  if (ago > (seen.nowPlaying ? cfg.windowDays : Math.min(discoverDays, cfg.windowDays))) return false;
   if (m.runtime && m.runtime > 0 && m.runtime < cfg.minRuntime) return false;
   return (m.tmdbVoteCount ?? 0) >= cfg.minTmdbVotes || (m.tmdbPopularity ?? 0) >= cfg.minPopularity || (m.imdbVotes ?? 0) >= newReleaseImdbVotes();
 }
