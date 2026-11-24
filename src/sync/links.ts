@@ -146,6 +146,8 @@ interface SweepState {
   yields: number[];
   /** Year → ISO time its sweep ended (not repeated for `sweepRetryDays`). */
   finished: Record<string, string>;
+  /** Year → cursor where a sweep stopped for low yield, so the next sweep of that year continues there instead of re-reading the top. */
+  resume?: Record<string, string>;
 }
 
 // ── selection (SQL + pure rules) ────────────────────────────────────────────
@@ -189,8 +191,13 @@ export function pickSweepYear(
   return ok.sort((a, b) => b.n - a.n || b.year - a.year)[0]?.year ?? null;
 }
 
-/** Stop a sweep when the last `window` pages each found fewer than `minYield` new movies on average. */
-export function sweepShouldStop(yields: number[], minYield: number, window = 3): boolean {
+/**
+ * Stop a sweep when the last `window` pages each found fewer than `minYield` new movies on average. Until a page has found
+ * anything, the top of the list is assumed to be covered already (newest movies are looked up first), so the sweep is only
+ * stopped after `warmup` pages without a find.
+ */
+export function sweepShouldStop(yields: number[], minYield: number, window = 3, warmup: number = CFG.links.sweepWarmupPages): boolean {
+  if (!yields.some((y) => y > 0)) return yields.length >= warmup;
   if (yields.length < window) return false;
   const last = yields.slice(-window);
   return last.reduce((a, b) => a + b, 0) / window < minYield;
@@ -276,6 +283,7 @@ async function saveLinks(db: SyncDb, entries: { movieId: number; rows: WatchLink
 async function runSweep(db: SyncDb, budget: LinksBudget, deadline: number, now: Date): Promise<{ calls: number; covered: number; years: number[] }> {
   const st: SweepState = (await getState<SweepState>(db, "links_sweep")) ?? { year: null, cursor: null, pages: 0, yields: [], finished: {} };
   st.finished ??= {};
+  st.resume ??= {};
   st.yields ??= [];
   // The sweep may use a share of this run's calls (at least one, which also reveals the quota when it's unknown).
   const cap = Math.max(1, Math.floor(budget.remaining() * CFG.links.sweepShare));
@@ -287,17 +295,18 @@ async function runSweep(db: SyncDb, budget: LinksBudget, deadline: number, now: 
     while (calls < cap && budget.remaining() > 0 && Date.now() < deadline) {
       const year = pickSweepYear(await backlogByYear(db), st, now);
       if (year === null) break;
-      if (st.year !== year) Object.assign(st, { year, cursor: null, pages: 0, yields: [] });
+      if (st.year !== year) Object.assign(st, { year, cursor: st.resume[String(year)] ?? null, pages: 0, yields: [] });
       if (!years.includes(year)) years.push(year);
 
       let page;
       try {
-        page = await searchCatalog(catalogs, { yearMin: year, yearMax: year, orderBy: "popularity_1year", cursor: st.cursor });
+        page = await searchCatalog(catalogs, { yearMin: year, yearMax: year, orderBy: CFG.links.sweepOrderBy, cursor: st.cursor });
       } catch (err) {
         if (err instanceof SaRateLimitError) throw err;
         // A cursor the API no longer accepts, or a transient error: restart this year next time, but don't block the lookups.
         console.error(`[links] sweep ${year} failed:`, err instanceof Error ? err.message : err);
-        Object.assign(st, { cursor: null, pages: 0, yields: [] });
+        delete st.resume[String(year)];
+        Object.assign(st, { year: null, cursor: null, pages: 0, yields: [] });
         break;
       }
       budget.observe(saState.quota);
@@ -320,9 +329,12 @@ async function runSweep(db: SyncDb, budget: LinksBudget, deadline: number, now: 
       st.yields.push(found);
       st.pages++;
       st.cursor = page.nextCursor ?? null;
-      if (!page.hasMore || !page.nextCursor || st.pages >= CFG.links.sweepMaxPages || sweepShouldStop(st.yields, CFG.links.sweepMinPageYield)) {
+      const lowYield = sweepShouldStop(st.yields, CFG.links.sweepMinPageYield);
+      if (!page.hasMore || !page.nextCursor || st.pages >= CFG.links.sweepMaxPages || lowYield) {
         console.log(`[links] sweep ${year} done after ${st.pages} page(s)`);
         st.finished[String(year)] = now.toISOString();
+        if (lowYield && page.hasMore && page.nextCursor) st.resume[String(year)] = page.nextCursor;
+        else delete st.resume[String(year)];
         Object.assign(st, { year: null, cursor: null, pages: 0, yields: [] });
       }
       await setState(db, "links_sweep", st);

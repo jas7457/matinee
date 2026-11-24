@@ -53,14 +53,18 @@ export const SYNC_CONFIG = {
      * Catalog sweep (20 movies per call, each with ALL its services) for a backlog of listed movies with no links.
      * Runs while at least `sweepMinBacklog` movies of one release year have none; takes at most `sweepShare` of a run's
      * calls (the rest goes to per-movie lookups, newest first); a year's sweep stops when the last 3 pages found fewer than
-     * `sweepMinPageYield` new movies per page on average (a single lookup is cheaper then), and is not repeated for
+     * `sweepMinPageYield` new movies per page on average (a page costs 1 call, a lookup 1 call per movie: break-even is 1), and is not repeated for
      * `sweepRetryDays`.
      */
     sweepMinBacklog: 30,
     sweepShare: 0.7,
-    sweepMinPageYield: 3,
+    sweepMinPageYield: 1.5,
     sweepRetryDays: 60,
     sweepMaxPages: 150,
+    /** Pages without a single new movie before a sweep gives up (the covered top of the list is skipped through). */
+    sweepWarmupPages: 12,
+    /** Newest releases first (stable cursors; matches the lookup priority). */
+    sweepOrderBy: "release_date",
     /** The API's `catalogs` (service ids; no suffix = every offer type, so rent/buy links come along). */
     sweepCatalogs: [
       "netflix", "prime", "hulu", "disney", "hbo", "apple", "peacock", "paramount", "starz", "amc", "mubi", "criterion",

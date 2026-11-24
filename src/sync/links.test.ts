@@ -95,6 +95,9 @@ describe("sweep rules", () => {
   });
   it("stops when the last three pages found fewer than the minimum per page", () => {
     expect(sweepShouldStop([0, 0], 3)).toBe(false);
+    // nothing found yet: the covered top of the list is skipped through for `warmup` pages
+    expect(sweepShouldStop([0, 0, 0, 0, 0], 3, 3, 6)).toBe(false);
+    expect(sweepShouldStop([0, 0, 0, 0, 0, 0], 3, 3, 6)).toBe(true);
     expect(sweepShouldStop([9, 8, 1, 1, 1], 3)).toBe(true); // avg 1
     expect(sweepShouldStop([1, 1, 12, 9, 6], 3)).toBe(false);
   });
@@ -231,7 +234,7 @@ describe("runLinksSync: catalog sweep for a backlog (mocked API)", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("sweeps the biggest year (popular first, all catalogs at once), stores links, stops when pages stop finding new movies, then looks up the rest one by one", async () => {
+  it("sweeps the biggest year (newest first, all catalogs at once), stores links, stops when pages stop finding new movies, then looks up the rest one by one", async () => {
     const seen: URL[] = [];
     let used = 100;
     vi.stubGlobal("fetch", async (input: URL | string) => {
@@ -259,11 +262,11 @@ describe("runLinksSync: catalog sweep for a backlog (mocked API)", () => {
     const q = seen[0].searchParams;
     expect(q.get("year_min")).toBe("2025");
     expect(q.get("year_max")).toBe("2025");
-    expect(q.get("order_by")).toBe("popularity_1year");
+    expect(q.get("order_by")).toBe("release_date");
     expect(q.get("show_type")).toBe("movie");
     expect(q.get("catalogs")!.split(",")).toEqual(expect.arrayContaining(["netflix", "prime", "apple", "tubi"]));
-    // page 1 found 7 new movies; pages 2-3 found none: the last 3 pages average 7/3 < 3 per page -> stop after 3 pages.
-    expect(seen).toHaveLength(3);
+    // page 1 found 7 new movies; pages 2-4 found none: the last 3 pages average 0 < 1.5 per page -> stop after 4 pages (finding something ends the warm-up).
+    expect(seen).toHaveLength(4);
     expect(sum.sweepCovered).toBe(7);
     const [sw] = await db.select().from(schema.syncState).where(eq(schema.syncState.key, "links_sweep"));
     expect(sw.value).toMatchObject({ year: null, cursor: null });
@@ -278,6 +281,11 @@ describe("runLinksSync: catalog sweep for a backlog (mocked API)", () => {
     expect(links).toHaveLength(1);
   });
 
+  it("remembers where a low-yield sweep stopped and continues there later", async () => {
+    const [sw] = await db.select().from(schema.syncState).where(eq(schema.syncState.key, "links_sweep"));
+    expect((sw.value as { resume: Record<string, string> }).resume["2025"]).toBe("5"); // the next cursor after page 4
+  });
+
   it("does not sweep the same year again right away", async () => {
     const seen: string[] = [];
     vi.stubGlobal("fetch", async (input: URL | string) => {
@@ -288,6 +296,18 @@ describe("runLinksSync: catalog sweep for a backlog (mocked API)", () => {
     await runLinksSync(db, { now: new Date("2026-11-25T05:00:00Z"), maxCalls: 50, ignoreDailyAllowance: true });
     expect(seen.some((p) => p.includes("/search/filters"))).toBe(false);
     expect(seen.filter((p) => p.startsWith("/v4/shows/movie/")).length).toBe(6);
+  });
+
+  it("sweeps the year again after the retry period, continuing at the saved cursor", async () => {
+    const cursors: (string | null)[] = [];
+    vi.stubGlobal("fetch", async (input: URL | string) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/v4/shows/search/filters") cursors.push(url.searchParams.get("cursor"));
+      return new Response(JSON.stringify({ shows: [], hasMore: false }), { status: url.pathname.includes("/movie/") ? 404 : 200, headers: QUOTA_HEADERS(130) });
+    });
+    await db.update(schema.movies).set({ linksFetchedAt: null }).where(inArray(schema.movies.tmdbId, [101, 102, 103, 104, 105, 106]));
+    await runLinksSync(db, { now: new Date("2027-01-30T05:00:00Z"), maxCalls: 50, ignoreDailyAllowance: true });
+    expect(cursors).toEqual(["5"]);
   });
 
   it("counts the backlog per first-release year, ignoring old and unlisted movies", async () => {
