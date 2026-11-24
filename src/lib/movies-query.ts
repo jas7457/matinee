@@ -517,10 +517,10 @@ export async function loadGenresAndWhere(db: AnyDb, ids: number[]) {
 
 export type FilterOptions = {
   /**
-   * Services with at least one listed movie: featured first, then by number of movies.
-   * `movieCount` = listed movies on it; `matchCount` = how many of those pass the *other* filters (everything but services).
+   * Services with at least one listed movie: featured first, then their display order.
+   * `matchCount` = how many of its listed movies pass the *other* filters (everything but services).
    */
-  services: { key: string; name: string; logoPath: string | null; isFeatured: boolean; /** Brand color for the selected tile (hand-picked, else from the logo). */ brandColor: string | null; movieCount: number; matchCount: number }[];
+  services: { key: string; name: string; logoPath: string | null; isFeatured: boolean; /** Brand color for the selected tile (hand-picked, else from the logo). */ brandColor: string | null; matchCount: number }[];
   genres: { id: number; name: string; movieCount: number }[];
   /** Original languages of listed movies, most common first. */
   languages: { code: string; count: number }[];
@@ -538,23 +538,38 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters, scope: Scope
   const otherConds = f ? filterConds(db, f, { skipServices: true, scope }) : [inScope];
   const dbTypes = f ? dbTypesOf(f) : new Set<string>();
   const none = <T,>() => Promise.resolve([] as T[]);
+  // Distinct (service, movie) pairs first, then counted: a hash aggregate instead of a sort for count(distinct) on ~200k offers.
+  const matchPairs = db
+    .selectDistinct({ key: providers.serviceKey, id: movies.tmdbId })
+    .from(providers)
+    .innerJoin(availability, and(eq(availability.providerId, providers.id), dbTypes.size ? inArray(availability.type, [...dbTypes] as never[]) : undefined))
+    .innerJoin(movies, eq(movies.tmdbId, availability.movieId))
+    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    .where(and(...otherConds))
+    .as("match_pairs");
   const [svc, matches, gen, langs] = await Promise.all([
     // No services on the Theaters page.
-    theaters ? none<{ key: string; name: string; logoPath: string | null; isFeatured: boolean; brandColor: string | null; movieCount: number }>() : db
+    // (An EXISTS, not a count per service: with ~15k listed movies counting every offer on every page view is the slowest query there is.)
+    theaters ? none<{ key: string; name: string; logoPath: string | null; isFeatured: boolean; brandColor: string | null }>() : db
       .select({
         key: services.key,
         name: services.name,
         logoPath: services.logoPath,
         isFeatured: services.isFeatured,
         brandColor: services.brandColor,
-        movieCount,
       })
       .from(services)
-      .innerJoin(providers, eq(providers.serviceKey, services.key))
-      .innerJoin(availability, eq(availability.providerId, providers.id))
-      .innerJoin(movies, and(eq(movies.tmdbId, availability.movieId), eq(movies.isListed, true)))
-      .groupBy(services.key, services.name, services.logoPath, services.isFeatured, services.brandColor, services.sortOrder)
-      .orderBy(desc(services.isFeatured), asc(services.sortOrder), desc(movieCount), asc(services.name)),
+      .where(
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(providers)
+            .innerJoin(availability, eq(availability.providerId, providers.id))
+            .innerJoin(movies, and(eq(movies.tmdbId, availability.movieId), eq(movies.isListed, true)))
+            .where(eq(providers.serviceKey, services.key)),
+        ),
+      )
+      .orderBy(desc(services.isFeatured), asc(services.sortOrder), asc(services.name)),
     // Per service: movies that pass every other filter (and are offered the chosen way, if "how you watch" is set).
     // Coming soon: movies whose announced date is a premiere on that service.
     theaters ? none<{ key: string | null; n: number }>() : soon ? db
@@ -563,16 +578,9 @@ export async function getFilterOptions(db: AnyDb, f?: MovieFilters, scope: Scope
       .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
       .where(and(...otherConds))
       .groupBy(movies.upcomingHomeService) : db
-      .select({ key: providers.serviceKey, n: movieCount })
-      .from(providers)
-      .innerJoin(
-        availability,
-        and(eq(availability.providerId, providers.id), dbTypes.size ? inArray(availability.type, [...dbTypes] as never[]) : undefined),
-      )
-      .innerJoin(movies, eq(movies.tmdbId, availability.movieId))
-      .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-      .where(and(...otherConds))
-      .groupBy(providers.serviceKey),
+      .select({ key: matchPairs.key, n: sql<number>`count(*)::int` })
+      .from(matchPairs)
+      .groupBy(matchPairs.key),
     db
       .select({ id: genres.id, name: genres.name, movieCount })
       .from(genres)

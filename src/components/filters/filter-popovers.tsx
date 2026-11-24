@@ -19,7 +19,7 @@ export function MoreServices() {
   const others = options.services.filter((s) => !s.isFeatured);
   // Selected services that no longer exist (renamed, old link) still filter: show them so they can be removed.
   const known = new Set(options.services.map((s) => s.key));
-  const unknown = selected.filter((k) => !known.has(k)).map((k) => ({ key: k, name: k, logoPath: null, isFeatured: false, brandColor: null, movieCount: 0, matchCount: 0 }));
+  const unknown = selected.filter((k) => !known.has(k)).map((k) => ({ key: k, name: k, logoPath: null, isFeatured: false, brandColor: null, matchCount: 0 }));
   const list = [...unknown, ...others];
   const needle = q.trim().toLowerCase();
   const shown = needle ? list.filter((s) => s.name.toLowerCase().includes(needle)) : list;

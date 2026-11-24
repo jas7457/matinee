@@ -189,7 +189,7 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
   const featured = options.services.filter((s) => s.isFeatured);
   const others = options.services.filter((s) => !s.isFeatured);
   // A service picked from "More" (or an old link) joins the strip so it's visible and removable.
-  const extras = selected.flatMap((k) => (featured.some((s) => s.key === k) ? [] : [options.services.find((s) => s.key === k) ?? { key: k, name: k, logoPath: null, isFeatured: false, brandColor: null, movieCount: 0, matchCount: 0 }]));
+  const extras = selected.flatMap((k) => (featured.some((s) => s.key === k) ? [] : [options.services.find((s) => s.key === k) ?? { key: k, name: k, logoPath: null, isFeatured: false, brandColor: null, matchCount: 0 }]));
   const tiles = [...featured, ...extras];
 
   return (
