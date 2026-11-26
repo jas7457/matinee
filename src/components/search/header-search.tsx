@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { TV_ENABLED } from "@/lib/features";
 import type { SearchMovie, SearchPerson, SearchTv } from "@/lib/search";
 import { Close, Search, User } from "../icons";
 import { ServiceLogo } from "../service-logo";
@@ -13,7 +12,7 @@ const IMG = "https://image.tmdb.org/t/p";
 
 type Row = { id: string; href: string; kind: "movie" | "tv" | "person" | "all"; movie?: SearchMovie; tv?: SearchTv; person?: SearchPerson };
 
-const FIELD_LABEL = TV_ENABLED ? "Search movies, TV and people" : "Search movies and people";
+const FIELD_LABEL = "Search movies, TV and people";
 
 const searchHref = (q: string) => `/search?q=${encodeURIComponent(q)}`;
 

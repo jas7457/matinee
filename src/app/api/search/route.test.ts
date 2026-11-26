@@ -5,12 +5,6 @@ const searchMulti = vi.fn();
 const searchMovies = vi.fn();
 const searchPeople = vi.fn();
 const searchTv = vi.fn();
-const flags = vi.hoisted(() => ({ tv: false }));
-vi.mock("@/lib/features", () => ({
-  get TV_ENABLED() {
-    return flags.tv;
-  },
-}));
 vi.mock("@/lib/tmdb-search", () => ({ searchTv: (q: string, p: number) => searchTv(q, p), searchMulti: (q: string) => searchMulti(q), searchMovies: (q: string, p: number) => searchMovies(q, p), searchPeople: (q: string, p: number) => searchPeople(q, p) }));
 vi.mock("@/lib/search-db", () => ({
   getKnownMovies: async (_db: unknown, ids: number[]) => new Map(ids.includes(1) ? [[1, { item: { tmdbId: 1, title: "Known", posterPath: null, usTheatricalDate: "2026-11-01", homeReleaseDate: null, where: [], genres: [] }, usDigitalDate: null, usPhysicalDate: null, mdblistDigitalDate: null, inTheaters: true, isListed: false }]] : []),
@@ -26,7 +20,6 @@ describe("GET /api/search", () => {
     searchMovies.mockReset();
     searchPeople.mockReset();
     searchTv.mockReset();
-    flags.tv = false;
   });
 
   it("rejects missing, short and over-long queries without calling TMDB", async () => {
@@ -44,6 +37,8 @@ describe("GET /api/search", () => {
         { id: 2, title: "Unknown", releaseDate: "2999-01-01", posterPath: null },
         ...Array.from({ length: 10 }, (_, i) => ({ id: 100 + i, title: `M${i}`, releaseDate: null, posterPath: null })),
       ],
+      tv: [],
+      tvFirst: false,
       peopleFirst: true,
       people: Array.from({ length: 8 }, (_, i) => ({ id: 500 + i, name: `P${i}`, profilePath: null, department: "Acting", knownFor: [] })),
     });
@@ -61,7 +56,6 @@ describe("GET /api/search", () => {
   const show = (i: number) => ({ id: 900 + i, name: `Show ${i}`, firstAirDate: "2022-02-18", posterPath: "/s.jpg" });
 
   it("adds TV shows (poster, name, year) next to movies and people when the TV side is on", async () => {
-    flags.tv = true;
     searchMulti.mockResolvedValue({ movies: [{ id: 1, title: "Known", releaseDate: "2026-11-01", posterPath: "/a.jpg" }], tv: Array.from({ length: 6 }, (_, i) => show(i)), tvFirst: true, peopleFirst: false, people: [] });
     const body = await (await call("?q=severance", "5.5.5.5")).json();
     expect(body.tv).toHaveLength(3);
@@ -70,19 +64,8 @@ describe("GET /api/search", () => {
     expect(body.movies).toHaveLength(1);
   });
 
-  it("returns no TV shows while the TV side is off, even if TMDB hits were cached with them", async () => {
-    searchMulti.mockResolvedValue({ movies: [], tv: [show(0)], tvFirst: true, peopleFirst: false, people: [] });
-    const body = await (await call("?q=severance", "6.6.6.6")).json();
-    expect(body.tv).toEqual([]);
-    expect(body.tvFirst).toBe(false);
-  });
-
-  it("type=tv pages through TMDB's TV results, and is empty when the TV side is off", async () => {
+  it("type=tv pages through TMDB's TV results", async () => {
     searchTv.mockResolvedValue({ results: [show(1), show(1), show(2)], page: 2, totalPages: 4, totalResults: 70 });
-    const off = await (await call("?q=severance&type=tv&page=2", "7.7.7.7")).json();
-    expect(off.tv).toEqual([]);
-    expect(searchTv).not.toHaveBeenCalled();
-    flags.tv = true;
     const on = await (await call("?q=severance&type=tv&page=2", "8.8.8.8")).json();
     expect(searchTv).toHaveBeenCalledWith("severance", 2);
     expect(on.tv.map((t: { id: number }) => t.id)).toEqual([901, 902]);
@@ -90,7 +73,7 @@ describe("GET /api/search", () => {
   });
 
   it("rate-limits per IP", async () => {
-    searchMulti.mockResolvedValue({ movies: [], people: [] });
+    searchMulti.mockResolvedValue({ movies: [], tv: [], people: [] });
     const statuses: number[] = [];
     for (let i = 0; i < 62; i++) statuses.push((await call("?q=nolan", "2.2.2.2")).status);
     expect(statuses.slice(0, 60).every((s) => s === 200)).toBe(true);

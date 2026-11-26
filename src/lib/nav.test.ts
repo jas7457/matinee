@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { SECTIONS, SIDE_COOKIE, bottomTabs, homeHref, parseSide, primaryTabs, readSide, showPrimaryNav, sideCookie, sideOfTab, tabOfPath } from "./nav";
+import { describe, expect, it } from "vitest";
+import { BOTTOM_TABS, PRIMARY_TABS, SECTIONS, SIDE_COOKIE, homeHref, parseSide, readSide, sideCookie, sideOfTab, tabOfPath } from "./nav";
 import { switchWhen } from "./when";
 
 describe("which tab is current per route", () => {
@@ -23,43 +23,18 @@ describe("which tab is current per route", () => {
     expect(tabOfPath(null)).toBeNull();
     expect(tabOfPath(undefined)).toBeNull();
   });
-
-  it("without the TV side, /tv is not a tab", () => {
-    expect(tabOfPath("/tv", false)).toBeNull();
-    expect(tabOfPath("/tv/1", false)).toBeNull();
-    expect(tabOfPath("/theaters", false)).toBe("movies");
-  });
 });
 
-describe("TV flag", () => {
-  it("off: header has only Movies (so no tabs shown), bottom bar is Movies · Search · Library", () => {
-    expect(primaryTabs(false).map((t) => t.key)).toEqual(["movies"]);
-    expect(showPrimaryNav(false)).toBe(false);
-    expect(bottomTabs(false).map((t) => t.key)).toEqual(["movies", "search", "library"]);
-    expect(bottomTabs(false).some((t) => t.href.startsWith("/tv"))).toBe(false);
-  });
-  it("on: Movies and TV in the header, Movies · TV · Search · Library on a phone", () => {
-    expect(primaryTabs(true)).toEqual([
+describe("tabs", () => {
+  it("the header has Movies and TV", () => {
+    expect(PRIMARY_TABS).toEqual([
       { key: "movies", label: "Movies", href: "/" },
       { key: "tv", label: "TV", href: "/tv" },
     ]);
-    expect(showPrimaryNav(true)).toBe(true);
-    expect(bottomTabs(true).map((t) => [t.key, t.href])).toEqual([["movies", "/"], ["tv", "/tv"], ["search", "/search"], ["library", "/library"]]);
   });
-  it("is on by default; only NEXT_PUBLIC_TV_ENABLED=0 (exactly) turns it off", async () => {
-    const load = async (v: string | undefined) => {
-      vi.resetModules();
-      if (v === undefined) vi.unstubAllEnvs();
-      else vi.stubEnv("NEXT_PUBLIC_TV_ENABLED", v);
-      return (await import("./features")).TV_ENABLED;
-    };
-    expect(await load(undefined)).toBe(true);
-    expect(await load("")).toBe(true);
-    expect(await load("1")).toBe(true);
-    expect(await load("true")).toBe(true);
-    expect(await load("0")).toBe(false);
+  it("the phone bar is Movies · TV · Search · Library", () => {
+    expect(BOTTOM_TABS.map((t) => [t.key, t.href])).toEqual([["movies", "/"], ["tv", "/tv"], ["search", "/search"], ["library", "/library"]]);
   });
-  afterEach(() => vi.unstubAllEnvs());
 });
 
 describe("side cookie", () => {
@@ -90,11 +65,9 @@ describe("side cookie", () => {
     expect(sideOfTab(null)).toBeNull();
   });
   it("the wordmark goes to the side you are on; `/` stays the movies home", () => {
-    expect(homeHref("tv", true)).toBe("/tv");
-    expect(homeHref("movies", true)).toBe("/");
-    expect(homeHref(null, true)).toBe("/");
-    // Without the TV side a leftover cookie changes nothing.
-    expect(homeHref("tv", false)).toBe("/");
+    expect(homeHref("tv")).toBe("/tv");
+    expect(homeHref("movies")).toBe("/");
+    expect(homeHref(null)).toBe("/");
   });
 });
 

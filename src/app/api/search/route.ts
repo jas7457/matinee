@@ -3,7 +3,6 @@ import { db } from "@/db";
 import { todayUS } from "@/lib/format";
 import { clientIp } from "@/lib/ip-rate-limit";
 import { parseFilters } from "@/lib/movie-filters";
-import { TV_ENABLED } from "@/lib/features";
 import { dropdownGroups, mergeMovies, mergeTv, parseSearchRequest, type SearchResponse } from "@/lib/search";
 import { getKnownMovies } from "@/lib/search-db";
 import { searchLimiter } from "@/lib/search-limit";
@@ -28,7 +27,6 @@ export async function GET(request: Request) {
       return json({ q, movies: mergeMovies(page.results, known, today), people: [], page: page.page, totalPages: page.totalPages });
     }
     if (req.type === "tv") {
-      if (!TV_ENABLED) return json({ q, movies: [], tv: [], people: [], page: 1, totalPages: 1 });
       const page = await searchTv(q, req.page);
       return json({ q, movies: [], tv: mergeTv(page.results), people: [], page: page.page, totalPages: page.totalPages });
     }
@@ -36,7 +34,7 @@ export async function GET(request: Request) {
       const page = await searchPeople(q, req.page);
       return json({ q, movies: [], people: page.results, page: page.page, totalPages: page.totalPages });
     }
-    const { movies: top, tv, people, peopleFirst, tvFirst } = dropdownGroups(await searchMulti(q), TV_ENABLED);
+    const { movies: top, tv, people, peopleFirst, tvFirst } = dropdownGroups(await searchMulti(q));
     const known = await getKnownMovies(db, top.map((m) => m.id), t);
     const body: SearchResponse = { q, movies: mergeMovies(top, known, today), tv: mergeTv(tv), people, peopleFirst, tvFirst };
     return json(body);

@@ -2,7 +2,6 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
-import { TV_ENABLED } from "@/lib/features";
 import { readSide, sideCookie, sideOfTab, tabOfPath, type Side, type Tab } from "@/lib/nav";
 
 const listeners = new Set<() => void>();
@@ -28,11 +27,11 @@ function remember(side: Side) {
 
 /**
  * The current tab for this URL (Movies / TV / Search / Library / none). Reading the pathname may suspend on pages with dynamic
- * params, so the callers sit inside `<Suspense>`. Visiting a Movies or TV page remembers that side (when the TV side is on).
+ * params, so the callers sit inside `<Suspense>`. Visiting a Movies or TV page remembers that side.
  */
 export function useCurrentTab(): Tab | null {
-  const tab = tabOfPath(usePathname(), TV_ENABLED);
-  const side = TV_ENABLED ? sideOfTab(tab) : null;
+  const tab = tabOfPath(usePathname());
+  const side = sideOfTab(tab);
   useEffect(() => {
     if (side) remember(side);
   }, [side]);

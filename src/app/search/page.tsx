@@ -9,7 +9,6 @@ import { SearchResults } from "@/components/search/search-results";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
-import { TV_ENABLED } from "@/lib/features";
 import { authEnabled } from "@/lib/auth-config";
 import { toCards } from "@/lib/search-cards";
 import { MAX_PAGE, mergeTv, normalizeQuery, peopleOutrank, QUERY_MAX, tvOutranks } from "@/lib/search";
@@ -63,14 +62,14 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
     return rawQ && rawQ.trim().length > QUERY_MAX ? (
       <Notice title="That’s a long search">Try something shorter (up to {QUERY_MAX} characters).</Notice>
     ) : (
-      <Notice title="Search Matinee">{TV_ENABLED ? "Type a movie, show, actor or director in the search box at the top. Use at least 2 letters." : "Type a movie, actor or director in the search box at the top. Use at least 2 letters."}</Notice>
+      <Notice title="Search Matinee">Type a movie, show, actor or director in the search box at the top. Use at least 2 letters.</Notice>
     );
   }
 
   let movies, people, shows, multi;
   try {
     // The multi search only tells which kind TMDB ranks first (a show named like the query beats a movie of the same name).
-    [movies, people, shows, multi] = await Promise.all([searchMovies(q, 1), searchPeople(q, 1), TV_ENABLED ? searchTv(q, 1) : null, TV_ENABLED ? searchMulti(q) : null]);
+    [movies, people, shows, multi] = await Promise.all([searchMovies(q, 1), searchPeople(q, 1), searchTv(q, 1), searchMulti(q)]);
   } catch {
     return <Notice title="Search is unavailable">We couldn’t reach the movie database just now. Try again in a moment.</Notice>;
   }

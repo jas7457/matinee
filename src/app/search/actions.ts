@@ -2,7 +2,6 @@
 
 import { headers } from "next/headers";
 import { clientIp } from "@/lib/ip-rate-limit";
-import { TV_ENABLED } from "@/lib/features";
 import { normalizeQuery, mergeTv, MAX_PAGE, type SearchPerson, type SearchTv } from "@/lib/search";
 import { toCards, type SearchCard } from "@/lib/search-cards";
 import { searchLimiter } from "@/lib/search-limit";
@@ -15,7 +14,7 @@ export async function loadMoreSearch(rawQ: string, type: "movie" | "tv" | "perso
   const q = normalizeQuery(rawQ);
   const page = Math.floor(Number(rawPage));
   const empty: SearchMore = { movies: [], tv: [], people: [], hasMore: false };
-  if (!q || (type !== "movie" && type !== "tv" && type !== "person") || (type === "tv" && !TV_ENABLED) || !Number.isInteger(page) || page < 2 || page > MAX_PAGE) return empty;
+  if (!q || (type !== "movie" && type !== "tv" && type !== "person") || !Number.isInteger(page) || page < 2 || page > MAX_PAGE) return empty;
   if (!searchLimiter.hit(clientIp(await headers()))) return empty;
   try {
     if (type === "person") {

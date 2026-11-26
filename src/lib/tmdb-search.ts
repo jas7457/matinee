@@ -1,6 +1,5 @@
 import "server-only";
 import { cacheLife } from "next/cache";
-import { TV_ENABLED } from "./features";
 import { splitMulti, toMovieHit, toPersonHit, toTvHit, type MultiHits, type TmdbMovieHit, type TmdbPersonHit, type TmdbTvHit } from "./search";
 
 type Page<T> = { results: T[]; page: number; totalPages: number; totalResults: number };
@@ -26,7 +25,7 @@ async function tmdbSearch(kind: "multi" | "movie" | "tv" | "person", q: string, 
 export async function searchMulti(q: string): Promise<MultiHits> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
-  return splitMulti((await tmdbSearch("multi", q.toLowerCase(), 1)).raw, q, TV_ENABLED);
+  return splitMulti((await tmdbSearch("multi", q.toLowerCase(), 1)).raw, q);
 }
 
 export async function searchMovies(q: string, page: number): Promise<Page<TmdbMovieHit>> {

@@ -1,8 +1,6 @@
 /**
  * Search: query validation and result merging (pure, no I/O). TMDB gives movies, TV shows and people; we join the movies with
- * what we know (streaming services, US dates, scores) to say whether you can watch each one tonight. TV shows are listed only
- * while the TV side is on (`TV_ENABLED`).
- */
+ * what we know (streaming services, US dates, scores) to say whether you can watch each one tonight. */
 import { z } from "zod";
 import type { MovieItem, WhereGroup } from "./movies-query";
 import { releaseStatus, searchStatusFromTmdb, statusLabel, type ReleaseStatus } from "./movie-status";
@@ -94,10 +92,9 @@ export function tvOutranks(q: string, movies: { title: string }[], tv: { name: s
 export type MultiHits = { movies: TmdbMovieHit[]; tv: TmdbTvHit[]; people: TmdbPersonHit[]; peopleFirst: boolean; tvFirst: boolean };
 
 /**
- * `/search/multi`: keep movies and people, plus TV shows when `tv` is on (otherwise they are dropped, as before), each in
- * TMDB's order. `q` only decides which group is listed first.
+ * `/search/multi`: keep movies, TV shows and people, each in TMDB's order. `q` only decides which group is listed first.
  */
-export function splitMulti(results: RawMultiItem[] | undefined, q = "", tv = false): MultiHits {
+export function splitMulti(results: RawMultiItem[] | undefined, q = ""): MultiHits {
   const movies: TmdbMovieHit[] = [];
   const shows: TmdbTvHit[] = [];
   const people: TmdbPersonHit[] = [];
@@ -109,7 +106,7 @@ export function splitMulti(results: RawMultiItem[] | undefined, q = "", tv = fal
     if (r.media_type === "movie") {
       const m = toMovieHit(r);
       if (m) movies.push(m);
-    } else if (r.media_type === "tv" && tv) {
+    } else if (r.media_type === "tv") {
       const t = toTvHit(r);
       if (t) {
         shows.push(t);
@@ -202,12 +199,10 @@ export function mergeTv(hits: TmdbTvHit[]): SearchTv[] {
 }
 
 /**
- * The dropdown's answer from `/search/multi` hits: movies (joined with what we know) and, when the TV side is on, TV shows;
- * people always. Without TV the shape is the same as ever (`tv` is empty and `tvFirst` false).
+ * The dropdown's answer from `/search/multi` hits: movies (joined with what we know), TV shows and people.
  */
-export function dropdownGroups(hits: MultiHits, tvOn: boolean) {
-  const tv = tvOn ? hits.tv.slice(0, DROPDOWN_TV) : [];
-  return { movies: hits.movies.slice(0, DROPDOWN_MOVIES), tv, people: hits.people.slice(0, DROPDOWN_PEOPLE), peopleFirst: hits.peopleFirst, tvFirst: tvOn && hits.tvFirst };
+export function dropdownGroups(hits: MultiHits) {
+  return { movies: hits.movies.slice(0, DROPDOWN_MOVIES), tv: hits.tv.slice(0, DROPDOWN_TV), people: hits.people.slice(0, DROPDOWN_PEOPLE), peopleFirst: hits.peopleFirst, tvFirst: hits.tvFirst };
 }
 
 /** A poster card for a result: our full data when we know the movie, a TMDB-only card otherwise. */

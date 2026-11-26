@@ -145,15 +145,8 @@ const MULTI = [
 ];
 
 describe("TV results", () => {
-  it("are dropped while the TV side is off (same answer as before TV existed)", () => {
+  it("are kept in TMDB's order, with year and poster", () => {
     const r = splitMulti(MULTI, "severance");
-    expect(r.tv).toEqual([]);
-    expect(r.tvFirst).toBe(false);
-    expect(r.movies.map((m) => m.id)).toEqual([5072]);
-    expect(r.peopleFirst).toBe(false);
-  });
-  it("are kept in TMDB's order, with year and poster, when it is on", () => {
-    const r = splitMulti(MULTI, "severance", true);
     expect(r.tv).toEqual([
       { id: 95396, name: "Severance", firstAirDate: "2022-02-18", posterPath: "/s.jpg" },
       { id: 7, name: "Severance: Making Of", firstAirDate: null, posterPath: null },
@@ -170,27 +163,23 @@ describe("TV results", () => {
     expect(tvOutranks("", [], [{ name: "x" }])).toBe(false);
   });
   it("become result rows: first-air year, no duplicates", () => {
-    const hits = splitMulti([...MULTI, ...MULTI], "", true).tv;
+    const hits = splitMulti([...MULTI, ...MULTI], "").tv;
     expect(mergeTv(hits)).toEqual([
       { id: 95396, name: "Severance", year: "2022", posterPath: "/s.jpg" },
       { id: 7, name: "Severance: Making Of", year: null, posterPath: null },
     ]);
   });
-  it("the dropdown caps each group and shows no TV when the side is off", () => {
+  it("the dropdown caps each group", () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ id: 100 + i, media_type: "tv", name: `Show ${i}`, first_air_date: "2020-01-01" }));
-    const hits = splitMulti([...many, ...MULTI], "show", true);
-    const on = dropdownGroups(hits, true);
-    expect(on.tv).toHaveLength(3);
-    expect(on.movies).toHaveLength(1);
-    expect(on.tvFirst).toBe(true);
-    const off = dropdownGroups(hits, false);
-    expect(off.tv).toEqual([]);
-    expect(off.tvFirst).toBe(false);
-    expect(off.movies).toHaveLength(1);
+    const hits = splitMulti([...many, ...MULTI], "show");
+    const g = dropdownGroups(hits);
+    expect(g.tv).toHaveLength(3);
+    expect(g.movies).toHaveLength(1);
+    expect(g.tvFirst).toBe(true);
   });
   it("a person whose name contains the query still comes first when no title starts with it", () => {
-    const r = splitMulti([{ id: 1, media_type: "tv", name: "Facing Nolan" }, { id: 3, media_type: "person", name: "Christopher Nolan" }], "nolan", true);
+    const r = splitMulti([{ id: 1, media_type: "tv", name: "Facing Nolan" }, { id: 3, media_type: "person", name: "Christopher Nolan" }], "nolan");
     expect(r.peopleFirst).toBe(true);
-    expect(splitMulti([{ id: 1, media_type: "tv", name: "Nolan Show" }, { id: 3, media_type: "person", name: "Christopher Nolan" }], "nolan", true).peopleFirst).toBe(false);
+    expect(splitMulti([{ id: 1, media_type: "tv", name: "Nolan Show" }, { id: 3, media_type: "person", name: "Christopher Nolan" }], "nolan").peopleFirst).toBe(false);
   });
 });

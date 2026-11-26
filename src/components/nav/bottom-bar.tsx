@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { TV_ENABLED } from "@/lib/features";
-import { bottomTabs, type Tab } from "@/lib/nav";
+import { BOTTOM_TABS, type Tab } from "@/lib/nav";
 import { TabFilm, TabLibrary, TabSearch, TabTv } from "../icons";
 import { SearchSheet } from "../search/header-search";
 import { useCurrentTab } from "./use-nav";
@@ -38,7 +37,7 @@ function useKeyboardOpen() {
  * away while a text field is focused (the keyboard is up).
  */
 export function BottomBar({ tab, interactive = true }: { tab: Tab | null; interactive?: boolean }) {
-  const tabs = bottomTabs(TV_ENABLED);
+  const tabs = BOTTOM_TABS;
   const [searching, setSearching] = useState(false);
   const keyboard = useKeyboardOpen();
   const hidden = keyboard && !searching;

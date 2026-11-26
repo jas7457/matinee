@@ -10,7 +10,6 @@ import { ShowCard } from "@/components/show-card";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
-import { TV_ENABLED } from "@/lib/features";
 import { fmtShort, usDay } from "@/lib/format";
 import { fmtStars } from "@/lib/limits";
 import { parseFilters } from "@/lib/movie-filters";
@@ -62,8 +61,8 @@ async function Shelves({ searchParams }: { searchParams: Promise<Record<string, 
   if (!user) redirect("/sign-in?next=/library");
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  // Movies or TV (TV only while the flag is on).
-  const media = TV_ENABLED && one(sp.type) === "tv" ? "tv" : "movie";
+  // Movies or TV.
+  const media = one(sp.type) === "tv" ? "tv" : "movie";
   const tv = media === "tv";
   const shelf = shelfFromSlug(one(sp.shelf), media);
   const t = parseFilters(prefs);
@@ -91,16 +90,14 @@ async function Shelves({ searchParams }: { searchParams: Promise<Record<string, 
     <TitlesProvider initial={initial} signedIn>
       <div className="mb-4 mt-4 flex items-end gap-3.5 min-[701px]:mt-6">
         <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[30px]">{tv ? "My TV shows" : "My movies"}</h1>
-        {TV_ENABLED && (
-          <nav aria-label="Movies or TV" className="ml-auto flex gap-2 pb-0.5">
-            <Link href="/library" aria-current={!tv ? "page" : undefined} className={pill(!tv)}>
-              Movies
-            </Link>
-            <Link href="/library?type=tv" aria-current={tv ? "page" : undefined} className={pill(tv)}>
-              TV
-            </Link>
-          </nav>
-        )}
+        <nav aria-label="Movies or TV" className="ml-auto flex gap-2 pb-0.5">
+          <Link href="/library" aria-current={!tv ? "page" : undefined} className={pill(!tv)}>
+            Movies
+          </Link>
+          <Link href="/library?type=tv" aria-current={tv ? "page" : undefined} className={pill(tv)}>
+            TV
+          </Link>
+        </nav>
       </div>
       <nav aria-label="Shelves" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
         {shelvesFor(media).map((s) => (
