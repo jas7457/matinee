@@ -46,17 +46,18 @@ describe("TV flag", () => {
     expect(showPrimaryNav(true)).toBe(true);
     expect(bottomTabs(true).map((t) => [t.key, t.href])).toEqual([["movies", "/"], ["tv", "/tv"], ["search", "/search"], ["library", "/library"]]);
   });
-  it("is off unless NEXT_PUBLIC_TV_ENABLED is exactly 1", async () => {
+  it("is on by default; only NEXT_PUBLIC_TV_ENABLED=0 (exactly) turns it off", async () => {
     const load = async (v: string | undefined) => {
       vi.resetModules();
       if (v === undefined) vi.unstubAllEnvs();
       else vi.stubEnv("NEXT_PUBLIC_TV_ENABLED", v);
       return (await import("./features")).TV_ENABLED;
     };
-    expect(await load(undefined)).toBe(false);
-    expect(await load("0")).toBe(false);
-    expect(await load("true")).toBe(false);
+    expect(await load(undefined)).toBe(true);
+    expect(await load("")).toBe(true);
     expect(await load("1")).toBe(true);
+    expect(await load("true")).toBe(true);
+    expect(await load("0")).toBe(false);
   });
   afterEach(() => vi.unstubAllEnvs());
 });
