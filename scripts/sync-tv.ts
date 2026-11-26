@@ -14,7 +14,8 @@ import { runTvSync } from "../src/sync/tv";
 
 async function main() {
   const force = process.argv.includes("--force");
-  const minutes = Number(process.argv.find((a) => a.startsWith("--minutes="))?.split("=")[1] ?? 40);
+  const parsed = Number(process.argv.find((a) => a.startsWith("--minutes="))?.split("=")[1]);
+  const minutes = Number.isFinite(parsed) && parsed > 0 ? parsed : 40;
   const end = Date.now() + minutes * 60_000;
   const db = createDb() as unknown as SyncDb;
   for (let i = 1; i <= 200 && Date.now() < end; i++) {
