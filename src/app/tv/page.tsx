@@ -10,6 +10,7 @@ import { NewRail } from "@/components/new-rail";
 import { PageHeadSlot } from "@/components/page-head";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { ContinueWatching } from "@/components/tv/continue-watching";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
@@ -20,6 +21,7 @@ import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
+import { getContinueWatching } from "@/lib/tv-ui-queries";
 import { getDefaults } from "@/lib/user-prefs";
 
 export const metadata: Metadata = { title: "Streaming · TV · Matinee" };
@@ -57,13 +59,15 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const scope = soon ? "soon" : "now";
   const newestFirst = filters.sort === "newest";
 
-  const [page, rail, total, withOtherLanguages, options] = await Promise.all([
+  const [page, rail, total, withOtherLanguages, options, upNext] = await Promise.all([
     // Under the rail the grid continues where the rail stops (newest first, Now). Coming soon has no rail.
     queryShows(db, filters, scope, 1, { newBefore: newestFirst && !soon ? cutoff : undefined }),
     soon ? Promise.resolve({ items: [], hasMore: false }) : queryShows(db, { ...filters, sort: "newest" }, "now", 1, { newSince: cutoff, limit: 40 }),
     countShows(db, filters, scope),
     filters.languages.length ? countShows(db, { ...filters, languages: [] }, scope) : Promise.resolve(null),
     getShowFilterOptions(db, filters, scope),
+    // "Continue watching" (signed in, only when something waits); a failure just leaves it out.
+    user ? getContinueWatching(db, user.id, 12).catch(() => []) : Promise.resolve([]),
   ]);
   const railOn = rail.items.length > 0;
 
@@ -78,6 +82,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
       otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total}
       signedIn={!!user}
     >
+      {upNext.length > 0 && <ContinueWatching items={upNext} className="pb-2 pt-1.5" />}
       <Controls />
       {railOn && <NewRail scope="tv" items={rail.items} since={fmtShort(cutoff, today)} selectedServices={filters.services} />}
       <div className="wrap">

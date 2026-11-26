@@ -1,6 +1,6 @@
 import { metaItems } from "@/lib/detail-layout";
 import { fmtDate, langName, todayUS } from "@/lib/format";
-import { airDates, episodesLabel, heroRunLine, seasonsSummary, showStatusLine, statusLabel } from "@/lib/show-status";
+import { airDates, episodesLabel, heroRunLine, showStatusLine, statusLabel } from "@/lib/show-status";
 import type { ShowDetail, ShowItem } from "@/lib/shows-query";
 import type { ShowExtras } from "@/lib/tmdb-show-extras";
 import { ChevronRight, Play } from "../icons";
@@ -11,7 +11,7 @@ import { PageShelfButton } from "../shelf-menu";
 import { ShowCard } from "../show-card";
 import { TrailerButton } from "../trailer-modal";
 import { CREDIT, LinkSection, Ratings, Section, WhereToWatch } from "../movie-detail/cards";
-import { CastSection, DetailLayout, Fact, FactGrid, PeopleLinks, SectionTitle, SimilarItem, SimilarRail, themeOf, type FactItem } from "../movie-detail/layout";
+import { CastSection, DetailLayout, FactGrid, PeopleLinks, SectionTitle, SimilarItem, SimilarRail, themeOf, type FactItem } from "../movie-detail/layout";
 import { RatingsRefresh } from "../movie-detail/ratings-refresh";
 import { ScoreRow } from "../movie-detail/score-row";
 import type { WhereGroup } from "@/lib/movies-query";
@@ -55,12 +55,6 @@ function AirDates({ show }: { show: ShowDetail }) {
   );
 }
 
-/** "S1 Jun 2022 · S2 Jun 2023 · …": one muted line under the seasons summary (no season pages). */
-const seasonsLine = (list: ShowDetail["seasonList"]) =>
-  list
-    .map((s) => `S${s.n} ${s.airDate ? `${new Date(`${s.airDate}T00:00:00Z`).toLocaleString("en-US", { month: "short", timeZone: "UTC" })} ${s.airDate.slice(0, 4)}` : "TBA"}`)
-    .join(" · ");
-
 /** "Where to watch" empty state for a show (nothing on a US service). */
 function whereEmpty(show: ShowDetail): string | undefined {
   if (show.soon && !show.soon.out) return `Not out yet. Season ${show.soon.seasonNumber} premieres ${fmtDate(show.soon.date)}.`;
@@ -83,6 +77,8 @@ export function ShowDetailView({
   friendsAverage,
   defaultReviewVisibility,
   ratingsPending = false,
+  seasons,
+  bell,
 }: {
   show: ShowDetail;
   extras: ShowExtras | null;
@@ -94,6 +90,10 @@ export function ShowDetailView({
   friendsAverage?: { stars: number; count: number } | null;
   defaultReviewVisibility?: "private" | "friends" | "public";
   ratingsPending?: boolean;
+  /** The Seasons section (episodes, check-offs; streamed in by the page). */
+  seasons?: React.ReactNode;
+  /** The notification bell next to the shelf buttons. */
+  bell?: React.ReactNode;
 }) {
   const trailerKey = show.trailerKey ?? extras?.trailerKey ?? null;
   // "TV-MA · 2021–present · 6 seasons · 60 episodes · Drama, Comedy"
@@ -114,7 +114,6 @@ export function ShowDetailView({
     extras?.studios.length ? { key: "stu", label: extras.studios.length > 1 ? "Studios" : "Studio", value: extras.studios.join(", ") } : null,
   ] as (FactItem | null)[]).filter((f): f is FactItem => !!f);
   const run = heroRunLine(show);
-  const summary = seasonsSummary(show.seasons, show.episodes);
   const empty = whereEmpty(show);
   const links = [
     show.rtUrl && { href: `https://www.rottentomatoes.com${show.rtUrl}`, label: "Rotten Tomatoes" },
@@ -168,6 +167,7 @@ export function ShowDetailView({
             )}
             <PageShelfButton tmdbId={show.tmdbId} media="tv" />
             <PageListButton tmdbId={show.tmdbId} media="tv" />
+            {bell}
             {show.imdbId && (
               <a href={`https://www.imdb.com/title/${show.imdbId}/`} target="_blank" rel="noopener noreferrer" className="btn btn-text">
                 IMDb
@@ -196,16 +196,9 @@ export function ShowDetailView({
             </section>
           )}
 
-          <FactGrid
-            facts={facts}
-            lead={
-              summary ? (
-                <Fact label="Seasons" className="col-span-2 min-[701px]:col-span-6" sub={seasonsLine(show.seasonList) || undefined}>
-                  {summary}
-                </Fact>
-              ) : null
-            }
-          />
+          {seasons}
+
+          <FactGrid facts={facts} />
 
           {extras && <CastSection cast={extras.cast} note="Series regulars" />}
         </>

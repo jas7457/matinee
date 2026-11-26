@@ -2,15 +2,16 @@ import { and, eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 
-const h = vi.hoisted(() => ({ db: null as unknown, session: null as null | { id: string; name: string; email: string; image: null }, ensure: vi.fn() }));
+const h = vi.hoisted(() => ({ ip: "1.1.1.1", db: null as unknown, session: null as null | { id: string; name: string; email: string; image: null }, ensure: vi.fn() }));
 vi.mock("@/db", () => ({ get db() { return h.db; } }));
 vi.mock("@/lib/session", () => ({ getSessionUser: async () => h.session }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": h.ip }) }));
 vi.mock("@/sync/tv-ondemand", () => ({ ensureShowBudgeted: (...a: unknown[]) => h.ensure(...a) }));
 
 import { addDays, todayUS } from "@/lib/format";
 import { WRITE_LIMITS } from "@/lib/rate-limit";
 import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
-import { markEpisodeAction, markSeasonAction, rateSeasonAction, setNotificationPrefAction, setTitleNotifyAction } from "./tv-actions";
+import { clearShowProgressAction, loadSeasonAction, markEpisodeAction, markSeasonAction, rateSeasonAction, setNotificationPrefAction, setTitleNotifyAction } from "./tv-actions";
 import { getNotificationSettings } from "@/lib/notification-prefs";
 import type { SyncDb } from "@/sync/run";
 
@@ -113,6 +114,62 @@ describe("TV server actions (PGlite)", () => {
     expect(await setTitleNotifyAction({ mediaType: "tv", tmdbId: 1, mode: null })).toMatchObject({ ok: true, mode: null });
     expect((await getNotificationSettings(db, "a")).titles).toEqual([]);
     expect((await getNotificationSettings(db, "b")).groups[0].items.every((i) => i.enabled)).toBe(true);
+  });
+
+  it("clearing progress: signed out refused; only the session user's rows of that show go (a smuggled userId is ignored); bad input is a clean error", async () => {
+    expect(await clearShowProgressAction({ showId: 1 })).toMatchObject({ ok: false, signedIn: false });
+    as("a");
+    await markSeasonAction({ showId: 1, season: 1, watched: true });
+    await rateSeasonAction({ showId: 1, season: 1, rating: 12 });
+    as("b");
+    await markSeasonAction({ showId: 1, season: 1, watched: true });
+    await rateSeasonAction({ showId: 1, season: 1, rating: 16 });
+    expect(await clearShowProgressAction({ showId: 1, userId: "a" })).toMatchObject({ ok: true, watches: 3, ratings: 1 });
+    expect((await db.select().from(userEpisodeWatches)).map((w) => w.userId)).toEqual(["a", "a", "a"]);
+    expect((await db.select().from(userSeasonRatings)).map((r) => [r.userId, r.rating])).toEqual([["a", 12]]);
+    for (const bad of [null, {}, { showId: "1" }, { showId: 0 }]) expect(await clearShowProgressAction(bad)).toMatchObject({ ok: false, signedIn: true });
+    expect(await db.select().from(userEpisodeWatches)).toHaveLength(3);
+  });
+
+  it("the remove flow: removing a show keeps the episode progress, “also clear” deletes it (shelf row, rating and review go with the removal)", async () => {
+    as("a");
+    await markEpisodeAction({ showId: 1, season: 1, episode: 2, watched: true, includeEarlier: true });
+    await rateSeasonAction({ showId: 1, season: 1, rating: 12 });
+    await db.delete(userTitles).where(and(eq(userTitles.userId, "a"), eq(userTitles.tmdbId, 1))); // what removing a show does to its shelf row (removeTitle)
+    expect(await db.select().from(userTitles)).toHaveLength(0);
+    expect(await db.select().from(userEpisodeWatches)).toHaveLength(2); // "Remove, keep progress"
+    expect(await clearShowProgressAction({ showId: 1 })).toMatchObject({ ok: true, watches: 2, ratings: 1 }); // "Remove and clear progress"
+    expect(await db.select().from(userEpisodeWatches)).toHaveLength(0);
+    // Re-adding a kept show brings the progress back: marking again puts it on Watching with the same watches.
+  });
+
+  it("loading a season is public: signed out sees the episodes with nothing watched; signed in sees their own check-offs only", async () => {
+    as("a");
+    await markEpisodeAction({ showId: 1, season: 1, episode: 2, watched: true });
+    as(null);
+    h.ensure.mockClear();
+    const out = await loadSeasonAction({ showId: 1, season: 1 });
+    expect(out).toMatchObject({ ok: true });
+    expect((out as { episodes: { episode: number; watched: boolean }[] }).episodes.map((e) => [e.episode, e.watched])).toEqual([[1, false], [2, false], [3, false]]);
+    as("a");
+    expect(((await loadSeasonAction({ showId: 1, season: 1 })) as { episodes: { watched: boolean }[] }).episodes.map((e) => e.watched)).toEqual([false, true, false]);
+    as("b");
+    expect(((await loadSeasonAction({ showId: 1, season: 1, userId: "a" })) as { episodes: { watched: boolean }[] }).episodes.some((e) => e.watched)).toBe(false);
+    // Unknown season / show: an empty list, never TMDB (the ensure mock is never called by reads).
+    expect(await loadSeasonAction({ showId: 1, season: 9 })).toMatchObject({ ok: true, episodes: [] });
+    expect(await loadSeasonAction({ showId: 999, season: 1 })).toMatchObject({ ok: true, episodes: [] });
+    for (const bad of [null, {}, { showId: 1 }, { showId: "1", season: 1 }, { showId: 1, season: -1 }, { showId: 0, season: 1 }]) expect(await loadSeasonAction(bad)).toMatchObject({ ok: false });
+    expect(h.ensure.mock.calls.length).toBe(0);
+  });
+
+  it("season reads are limited per IP", async () => {
+    h.ip = "9.9.9.9";
+    let blocked = false;
+    for (let i = 0; i < 130 && !blocked; i++) blocked = !(await loadSeasonAction({ showId: 1, season: 1 })).ok;
+    expect(blocked).toBe(true);
+    h.ip = "8.8.8.8";
+    expect(await loadSeasonAction({ showId: 1, season: 1 })).toMatchObject({ ok: true });
+    h.ip = "1.1.1.1";
   });
 
   it("rate limited per user (tv bucket, 120/min)", async () => {

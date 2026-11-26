@@ -15,6 +15,7 @@ import { latestOf, newMovieOf, newPartWhen } from "@/lib/collections";
 import { listNotifications } from "@/lib/notifications";
 import { getSessionUser } from "@/lib/session";
 import { tvNotificationText } from "@/lib/tv-tracking";
+import { splitShowName, tvNotificationHref } from "@/lib/tv-ui";
 
 export const metadata: Metadata = { title: "Notifications · Matinee" };
 
@@ -23,7 +24,12 @@ export default function NotificationsPage() {
     <>
       <SiteHeader />
       <main className="wrap flex-1 pb-10">
-        <h1 className="mb-6 mt-4 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:mt-6 min-[701px]:text-[30px]">Notifications</h1>
+        <div className="mb-6 mt-4 flex max-w-[720px] items-end justify-between gap-4 min-[701px]:mt-6">
+          <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[30px]">Notifications</h1>
+          <Link href="/settings#notifications" className="pb-1 text-sm text-fg-3 transition-colors hover:text-fg">
+            Notification settings
+          </Link>
+        </div>
         <Suspense fallback={<div className="skeleton h-24 max-w-[720px] rounded-2xl" />}>
           <List />
         </Suspense>
@@ -45,10 +51,15 @@ async function List() {
       <div className="mx-auto max-w-[460px] px-5 pb-16 pt-14 text-center text-fg-2">
         <Bell className="mx-auto mb-[18px] size-12 text-fg-3" strokeWidth={1.25} />
         <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing yet</h2>
-        <p className="mb-6 leading-normal">Save a movie that isn’t out yet, and we’ll tell you here the day it opens in theaters and the day it starts streaming. Friend requests and list activity show up here too.</p>
-        <Link href="/" className="btn btn-primary">
-          Find a movie
-        </Link>
+        <p className="mb-6 leading-normal">Save a movie that isn’t out yet, and we’ll tell you here the day it opens in theaters and the day it starts streaming. Follow a show and we’ll tell you about new episodes and seasons. Friend requests and list activity show up here too.</p>
+        <div className="flex items-center justify-center gap-3">
+          <Link href="/" className="btn btn-primary">
+            Find a movie
+          </Link>
+          <Link href="/tv" className="btn btn-text">
+            Find a show
+          </Link>
+        </div>
       </div>
     );
   }
@@ -108,16 +119,20 @@ async function List() {
               </li>
             );
           }
-          // TV (minimal rendering; the TV UI pass refines it): poster, the line from tvNotificationText, a link to the show.
+          // TV: poster, the line from tvNotificationText with the show in bold (like a movie title), a link to the show on the season it is about.
           if (n.type === "tv_new_episodes" || n.type === "tv_season_premiere" || n.type === "tv_season_announced" || n.type === "tv_on_your_services") {
+            const [name, rest] = splitShowName(tvNotificationText(n as Parameters<typeof tvNotificationText>[0]), n.payload.showName);
             return (
               <li key={n.id}>
-                <Link href={n.tmdbId ? `/tv/${n.tmdbId}` : "/tv"} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
+                <Link href={tvNotificationHref(n)} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
                   <span className="relative h-[72px] w-12 shrink-0 overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10">
                     <Poster title={n.payload.showName} posterPath={n.payload.posterPath} size="w185" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] leading-snug">{tvNotificationText(n as Parameters<typeof tvNotificationText>[0])}</span>
+                    <span className="block text-[15px] leading-snug">
+                      {name && <b className="font-semibold">{name}</b>}
+                      {rest}.
+                    </span>
                     <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                   </span>
                   {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}

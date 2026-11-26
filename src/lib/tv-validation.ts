@@ -15,3 +15,7 @@ export const rateSeasonInput = z.object({ showId, season: season.min(1), rating:
 export const setTitleNotifyInput = z.object({ mediaType: z.literal("tv"), tmdbId: showId, mode: z.enum(["all", "seasons", "off"]).nullable() });
 export const setNotificationPrefInput = z.object({ type: z.enum(NOTIFICATION_TYPES as [string, ...string[]]), enabled: z.boolean() });
 export const upNextInput = z.object({ limit: z.number().int().min(1).max(50).default(20) });
+/** "Also clear your episode progress?" when removing a show from the shelves. */
+export const clearShowProgressInput = z.object({ showId });
+/** The public read of one season's episodes (the Seasons section opens a season). */
+export const loadSeasonInput = z.object({ showId, season });

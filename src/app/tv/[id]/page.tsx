@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after, connection } from "next/server";
 import { Suspense } from "react";
+import { NotifyBell } from "@/components/show-detail/notify-bell";
+import { Seasons } from "@/components/show-detail/seasons-server";
+import { getShowNotifyMode, watchedEpisodeCount } from "@/lib/tv-ui-queries";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { showThemeOf, ShowDetailView } from "@/components/show-detail/show-detail";
@@ -31,7 +34,7 @@ export const metadata: Metadata = { title: "Matinee" };
 /** Shows we've never seen are fetched from TMDB on first view: at most this many new ones per minute per IP (per server instance). */
 const newShowLimiter = createLimiter(20, 60_000);
 
-export default function ShowPage({ params }: PageProps<"/tv/[id]">) {
+export default function ShowPage({ params, searchParams }: PageProps<"/tv/[id]">) {
   return (
     <>
       {/* The header floats over the hero artwork. */}
@@ -47,7 +50,7 @@ export default function ShowPage({ params }: PageProps<"/tv/[id]">) {
             </>
           }
         >
-          <Detail params={params} />
+          <Detail params={params} searchParams={searchParams} />
         </Suspense>
       </div>
       <SiteFooter />
@@ -55,7 +58,7 @@ export default function ShowPage({ params }: PageProps<"/tv/[id]">) {
   );
 }
 
-async function Detail({ params }: { params: Promise<{ id: string }> }) {
+async function Detail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
   const { id: raw } = await params;
   // Digits only (no "1e3", no signs or decimals), at most 8 of them.
@@ -97,7 +100,11 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
   const saved: Record<number, ClientTitle> = {};
   if (user) {
-    const [mine, others] = await Promise.all([getTitle(db, user.id, id, "tv").catch(() => null), getTitleStates(db, user.id, similar.map((m) => m.tmdbId), "tv").catch(() => ({}))]);
+    const [mine, others, episodes] = await Promise.all([
+      getTitle(db, user.id, id, "tv").catch(() => null),
+      getTitleStates(db, user.id, similar.map((m) => m.tmdbId), "tv").catch(() => ({})),
+      watchedEpisodeCount(db, user.id, id).catch(() => undefined),
+    ]);
     Object.assign(saved, keyStates(others, "tv"));
     if (mine) {
       saved[titleKey("tv", id)] = {
@@ -107,6 +114,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         reviewVisibility: mine.reviewVisibility,
         reviewCreatedAt: mine.reviewCreatedAt?.toISOString() ?? null,
         reviewUpdatedAt: mine.reviewUpdatedAt?.toISOString() ?? null,
+        episodes,
       };
     }
   }
@@ -116,6 +124,10 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     : [null, null];
   // Lists that hold this show and that I may see (mine, shared with me, friends', public).
   const withShow = await listsWithMovie(db, user?.id ?? null, id, 8, "tv").catch(() => []);
+  // `?season=N` opens that season in the Seasons section (a link from a notification, a refresh).
+  const seasonRaw = (await searchParams).season;
+  const season = typeof seasonRaw === "string" && /^\d{1,3}$/.test(seasonRaw) ? Number(seasonRaw) : null;
+  const notifyMode = user ? await getShowNotifyMode(db, user.id, id).catch(() => null) : null;
   const view = (
     <ShowDetailView
       show={show}
@@ -127,6 +139,12 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       lists={<ListsWithMovie lists={withShow} />}
       friendsAverage={social?.average}
       defaultReviewVisibility={privacy?.defaultReviewVisibility}
+      bell={authEnabled() ? <NotifyBell showId={id} initialMode={notifyMode} /> : undefined}
+      seasons={
+        <Suspense fallback={<div className="skeleton h-40 rounded-2xl" />}>
+          <Seasons showId={id} userId={user?.id ?? null} season={season} />
+        </Suspense>
+      }
     />
   );
   return (

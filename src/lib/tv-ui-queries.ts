@@ -1,0 +1,143 @@
+/**
+ * Server-side helpers of the TV tracking UI: what the show page / library send to the browser, and the session-scoped "clear my progress".
+ * Session-free like tv-watch.ts: every function takes the acting `userId` (the server actions and pages pass the SESSION user) and scopes
+ * every statement to it. A signed-out visitor is `userId = null`: they read the same seasons and episodes with nothing watched.
+ */
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { PgDatabase } from "drizzle-orm/pg-core";
+import * as schema from "../db/schema";
+import { todayUS } from "./format";
+import { computeProgress, epKey } from "./tv-tracking";
+import { toEpisodeUI, toTrackingData, type EpisodeUI, type TrackingData } from "./tv-ui";
+import { getSeasonEpisodes, getShowProgress, getUpNext } from "./tv-watch";
+import { clearShowProgressInput } from "./tv-validation";
+
+const { userEpisodeWatches, userSeasonRatings, userTitles, showEpisodes, titleNotify } = schema;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = PgDatabase<any, typeof schema>;
+
+/** No user id ever equals this (user ids are generated strings), so queries for a signed-out visitor find no watches, ratings or shelf. */
+const NOBODY = "";
+
+/** The Seasons section's data: progress of the user (or of nobody) through the show; `ensure` fills / refreshes the episode cache first. */
+export async function getTrackingData(db: Db, userId: string | null, showId: number, opts: { ensure?: boolean; now?: Date } = {}): Promise<TrackingData> {
+  return toTrackingData(await getShowProgress(db, userId ?? NOBODY, showId, opts));
+}
+
+/** One season's episodes for the browser; a show on Watched without episode watches reads as watched (see `toTrackingData`). */
+export async function getSeasonUI(db: Db, userId: string | null, showId: number, season: number, now = new Date()): Promise<EpisodeUI[]> {
+  const uid = userId ?? NOBODY;
+  const [eps, [ut], [any]] = await Promise.all([
+    getSeasonEpisodes(db, uid, showId, season, now),
+    db.select({ status: userTitles.status }).from(userTitles).where(and(eq(userTitles.userId, uid), eq(userTitles.mediaType, "tv"), eq(userTitles.tmdbId, showId))),
+    db.select({ n: sql<number>`count(*)::int` }).from(userEpisodeWatches).where(and(eq(userEpisodeWatches.userId, uid), eq(userEpisodeWatches.showId, showId))),
+  ]);
+  const assumed = ut?.status === "watched" && (any?.n ?? 0) === 0;
+  return eps.map((e) => toEpisodeUI(e, assumed));
+}
+
+/** How many episodes the user checked off for a show (the remove menu asks about clearing them only when there are some). */
+export async function watchedEpisodeCount(db: Db, userId: string, showId: number): Promise<number> {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(userEpisodeWatches).where(and(eq(userEpisodeWatches.userId, userId), eq(userEpisodeWatches.showId, showId)));
+  return r?.n ?? 0;
+}
+
+/** The user's own notification choice for a show (all / seasons / off), or null = the shelf's default. */
+export async function getShowNotifyMode(db: Db, userId: string, showId: number): Promise<schema.TitleNotifyMode | null> {
+  const [r] = await db.select({ m: titleNotify.mode }).from(titleNotify).where(and(eq(titleNotify.userId, userId), eq(titleNotify.mediaType, "tv"), eq(titleNotify.tmdbId, showId)));
+  return r?.m ?? null;
+}
+
+/**
+ * "Also clear your episode progress?": delete the user's episode watches and season ratings of one show. Only the user's own rows; the shelf
+ * row, rating and review are `removeTitle`'s business. Returns how many watches and season ratings went.
+ */
+export async function clearShowProgress(db: Db, userId: string, raw: unknown): Promise<{ watches: number; ratings: number }> {
+  const { showId } = clearShowProgressInput.parse(raw);
+  return db.transaction(async (tx) => {
+    const w = await tx.delete(userEpisodeWatches).where(and(eq(userEpisodeWatches.userId, userId), eq(userEpisodeWatches.showId, showId))).returning({ e: userEpisodeWatches.episodeNumber });
+    const r = await tx.delete(userSeasonRatings).where(and(eq(userSeasonRatings.userId, userId), eq(userSeasonRatings.showId, showId))).returning({ s: userSeasonRatings.seasonNumber });
+    return { watches: w.length, ratings: r.length };
+  });
+}
+
+/* ───────────────────────── library: "S3 · 4 of 10" ───────────────────────── */
+
+export type ShowProgressLine = {
+  /** The season the user is in (the up-next episode's, else the last one aired) and how far through it. */
+  season: number;
+  watched: number;
+  aired: number;
+  /** Overall: aired real episodes, those watched, and the percentage (0–100). */
+  totalAired: number;
+  totalWatched: number;
+  pct: number;
+  /** Everything aired is watched. */
+  complete: boolean;
+};
+
+/** Progress lines for the user's shows (cached episodes only: a show without them is absent). Specials never count. */
+export async function getProgressLines(db: Db, userId: string, showIds: number[], now = new Date()): Promise<Map<number, ShowProgressLine>> {
+  const out = new Map<number, ShowProgressLine>();
+  const ids = [...new Set(showIds)].slice(0, 500);
+  if (!ids.length) return out;
+  const today = todayUS(now);
+  const [eps, watches] = await Promise.all([
+    db.select({ show: showEpisodes.showId, s: showEpisodes.seasonNumber, e: showEpisodes.episodeNumber, air: showEpisodes.airDate }).from(showEpisodes).where(and(inArray(showEpisodes.showId, ids), sql`${showEpisodes.seasonNumber} > 0`)),
+    db.select({ show: userEpisodeWatches.showId, s: userEpisodeWatches.seasonNumber, e: userEpisodeWatches.episodeNumber }).from(userEpisodeWatches).where(and(eq(userEpisodeWatches.userId, userId), inArray(userEpisodeWatches.showId, ids))),
+  ]);
+  const epsBy = Map.groupBy(eps, (e) => e.show);
+  const watchBy = Map.groupBy(watches, (w) => w.show);
+  for (const [id, list] of epsBy) {
+    const w = new Set((watchBy.get(id) ?? []).map((x) => epKey(x.s, x.e)));
+    const p = computeProgress(list.map((e) => ({ season: e.s, episode: e.e, airDate: e.air })), w, today);
+    if (!p.aired) continue;
+    const cur = p.upNext?.season ?? p.lastAired?.season ?? p.seasons[0]?.season ?? 1;
+    const s = p.seasons.find((x) => x.season === cur);
+    out.set(id, { season: cur, watched: s?.watched ?? 0, aired: s?.aired ?? 0, totalAired: p.aired, totalWatched: p.watched, pct: p.pct, complete: p.complete });
+  }
+  return out;
+}
+
+/* ───────────────────────── Continue watching ───────────────────────── */
+
+/** One card of "Continue watching" (plain JSON: it goes to a client component). */
+export type ContinueItem = {
+  showId: number;
+  name: string;
+  backdropPath: string | null;
+  posterPath: string | null;
+  season: number;
+  episode: number;
+  episodeName: string | null;
+  /** Aired episodes waiting (1 = just this one). */
+  behind: number;
+  /** Aired episodes watched / aired in total, and the percentage. */
+  watched: number;
+  aired: number;
+  pct: number;
+};
+
+/** The user's Watching shows with an aired episode waiting, most recent first, with their progress (cached episodes only). */
+export async function getContinueWatching(db: Db, userId: string, limit = 12, now = new Date()): Promise<ContinueItem[]> {
+  const items = await getUpNext(db, userId, limit, now);
+  if (!items.length) return [];
+  const lines = await getProgressLines(db, userId, items.map((i) => i.showId), now);
+  return items.map((i) => {
+    const l = lines.get(i.showId);
+    return {
+      showId: i.showId,
+      name: i.name,
+      backdropPath: i.backdropPath,
+      posterPath: i.posterPath,
+      season: i.episode.season,
+      episode: i.episode.episode,
+      episodeName: i.episode.name,
+      behind: i.behind,
+      watched: l?.totalWatched ?? 0,
+      aired: l?.totalAired ?? 0,
+      pct: l?.pct ?? 0,
+    };
+  });
+}

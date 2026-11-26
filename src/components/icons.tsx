@@ -3,7 +3,7 @@
  * Never accent-colored, except inside the primary button (Play) and on filled badges (a check on a brand tile).
  * Size with `className` (size-4 …). Brand logos and the score glyphs (tomato, popcorn, IMDb) are not icons; they live elsewhere.
  */
-import { ArrowDown as LArrowDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, CirclePause as LCirclePause, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
+import { ArrowDown as LArrowDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, BellOff as LBellOff, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, CirclePause as LCirclePause, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
 
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -40,6 +40,7 @@ export const Play = make(LPlay, { fill: true, color: null });
 
 /** Account: the color comes from the parent (header buttons, menu rows). */
 export const Bell = make(LBell, { color: null });
+export const BellOff = make(LBellOff, { color: null });
 export const Bookmark = make(LBookmark, { color: null });
 /** Saved to the watchlist. */
 export const BookmarkFilled = make(LBookmark, { fill: true, color: null });

@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { NOTIFICATION_GROUPS, NOTIFICATION_TYPES } from "./notification-types";
+import { setNotificationPrefInput } from "./tv-validation";
+
+describe("notification settings", () => {
+  it("12 types in three groups, each with a label and a one-line explanation", () => {
+    expect(NOTIFICATION_GROUPS.map((g) => g.label)).toEqual(["TV", "Movies", "Friends and lists"]);
+    expect(NOTIFICATION_TYPES).toHaveLength(12);
+    expect(new Set(NOTIFICATION_TYPES).size).toBe(12);
+    for (const g of NOTIFICATION_GROUPS) for (const i of g.items) {
+      expect(i.label.length).toBeGreaterThan(3);
+      expect(i.hint.length).toBeGreaterThan(10);
+      expect(i.hint).not.toContain("\n");
+    }
+  });
+  it("every switch on the page is a type the action accepts (and nothing else is)", () => {
+    for (const type of NOTIFICATION_TYPES) expect(setNotificationPrefInput.safeParse({ type, enabled: false }).success).toBe(true);
+    expect(setNotificationPrefInput.safeParse({ type: "tv_new_episodez", enabled: true }).success).toBe(false);
+    expect(setNotificationPrefInput.safeParse({ type: "tv_new_episodes", enabled: "yes" }).success).toBe(false);
+  });
+});

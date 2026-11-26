@@ -62,6 +62,12 @@ export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLE
   }, [anchor, onClose]);
 
   const hasExtras = !!cur && (cur.rating !== null || !!cur.review);
+  // A show with episode check-offs (or one we don't know about: cards): ask whether they go too. 0 = nothing to clear.
+  const asksProgress = id < 0 && !!cur && cur.episodes !== 0;
+  const removeNow = (clearProgress: boolean) => {
+    t.remove(id, { clearProgress });
+    onClose();
+  };
   const row = "flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] transition-colors hover:bg-white/[0.08]";
   return createPortal(
     <div
@@ -94,18 +100,23 @@ export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLE
           <div className="my-1 border-t border-line" />
           {confirm ? (
             <div className="px-3 pb-2 pt-1.5">
-              <p className="mb-2 text-[13px] leading-snug text-fg-2">This also deletes your rating and review.</p>
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    t.remove(id);
-                    onClose();
-                  }}
-                  className="text-sm font-semibold text-[#ff8a8a] hover:text-[#ffb0b0]"
-                >
-                  Remove
-                </button>
+              {hasExtras && <p className="mb-2 text-[13px] leading-snug text-fg-2">This also deletes your rating and review.</p>}
+              {asksProgress && <p className="mb-2 text-[13px] leading-snug text-fg-2">Also clear your episode progress?</p>}
+              <div className="flex flex-col items-start gap-2">
+                {asksProgress ? (
+                  <>
+                    <button type="button" onClick={() => removeNow(true)} className="text-left text-sm font-semibold text-[#ff8a8a] hover:text-[#ffb0b0]">
+                      Remove and clear
+                    </button>
+                    <button type="button" onClick={() => removeNow(false)} className="text-sm font-semibold text-fg-2 hover:text-fg">
+                      Remove, keep progress
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => removeNow(false)} className="text-sm font-semibold text-[#ff8a8a] hover:text-[#ffb0b0]">
+                    Remove
+                  </button>
+                )}
                 <button type="button" onClick={() => setConfirm(false)} className="text-sm text-fg-2 hover:text-fg">
                   Cancel
                 </button>
@@ -116,11 +127,8 @@ export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLE
               type="button"
               role="menuitem"
               onClick={() => {
-                if (hasExtras) setConfirm(true);
-                else {
-                  t.remove(id);
-                  onClose();
-                }
+                if (hasExtras || asksProgress) setConfirm(true);
+                else removeNow(false);
               }}
               className={`${row} text-fg-2 hover:text-[#ff8a8a]`}
             >

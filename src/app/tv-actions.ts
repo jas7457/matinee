@@ -1,14 +1,18 @@
 "use server";
 
 import { and, eq, sql } from "drizzle-orm";
+import { headers } from "next/headers";
 import { ZodError } from "zod";
 import { db } from "@/db";
 import { shows, titleNotify } from "@/db/schema";
 import { setNotificationPref, setTitleNotifyMode } from "@/lib/notification-prefs";
+import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { checkRate, RateLimitError } from "@/lib/rate-limit";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 import { getShowProgress, markEpisode, markSeason, rateSeason, TITLE_NOTIFY_MAX, TvError, type MarkResult, type ShowProgress } from "@/lib/tv-watch";
-import { markEpisodeInput, markSeasonInput, rateSeasonInput, setNotificationPrefInput, setTitleNotifyInput } from "@/lib/tv-validation";
+import { clearShowProgress, getSeasonUI } from "@/lib/tv-ui-queries";
+import type { EpisodeUI } from "@/lib/tv-ui";
+import { clearShowProgressInput, loadSeasonInput, markEpisodeInput, markSeasonInput, rateSeasonInput, setNotificationPrefInput, setTitleNotifyInput } from "@/lib/tv-validation";
 import { ensureShowBudgeted } from "@/sync/tv-ondemand";
 import type { SyncDb } from "@/sync/run";
 
@@ -94,4 +98,29 @@ export async function setNotificationPrefAction(input: unknown): Promise<TvResul
     await setNotificationPref(db, u.id, i.type as Parameters<typeof setNotificationPref>[2], i.enabled);
     return { type: i.type, enabled: i.enabled };
   });
+}
+
+/** "Also clear your episode progress?" (removing a show from the shelves): { showId } → { watches, ratings } deleted. Only the session user's own rows. */
+export async function clearShowProgressAction(input: unknown): Promise<TvResult<{ watches: number; ratings: number }>> {
+  return run(async (u) => clearShowProgress(db, u.id, clearShowProgressInput.parse(input ?? {})));
+}
+
+/** Season reads of the show page: at most this many per minute per IP (per server instance; a best-effort brake, the reads are cheap and cached rows). */
+const seasonReads = createLimiter(120, 60_000);
+
+/**
+ * { showId, season } → the season's episodes (from the cache the show page fills; never calls TMDB). Public: a signed-out visitor reads the
+ * same list with nothing watched; a signed-in user also gets their check-offs (the user always comes from the session).
+ */
+export async function loadSeasonAction(input: unknown): Promise<{ ok: true; episodes: EpisodeUI[] } | { ok: false; error: string }> {
+  try {
+    const i = loadSeasonInput.parse(input ?? {});
+    if (!seasonReads.hit(clientIp(await headers()))) return { ok: false, error: "Too many requests. Please wait a bit and try again." };
+    const u = await getSessionUser();
+    return { ok: true, episodes: await getSeasonUI(db, u?.id ?? null, i.showId, i.season) };
+  } catch (e) {
+    if (e instanceof ZodError) return { ok: false, error: "That doesn’t look right." };
+    console.error("loadSeasonAction failed:", e instanceof Error ? e.message : e);
+    return { ok: false, error: "Couldn’t load the episodes. Please try again." };
+  }
 }

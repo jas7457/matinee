@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { clearShowProgressAction } from "@/app/tv-actions";
 import { rateTitle, removeTitleAction, reviewTitle, setTitleStatus, type ActionResult } from "@/app/account-actions";
 import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
 import { fromTitleKey } from "@/lib/title-key";
@@ -20,13 +21,18 @@ export type ClientTitle = {
   reviewVisibility?: ReviewVisibility;
   reviewCreatedAt?: string | null;
   reviewUpdatedAt?: string | null;
+  /** TV: how many episodes the user checked off (filled on the show page; the remove menu asks about clearing them only when there are some). */
+  episodes?: number;
 };
 
 type Ctx = {
   signedIn: boolean;
   get: (id: number) => ClientTitle | undefined;
   setStatus: (id: number, status: Shelf) => void;
-  remove: (id: number) => void;
+  /** `clearProgress` (a show): also delete the episode watches and season ratings ("Also clear your episode progress?"). */
+  remove: (id: number, opts?: { clearProgress?: boolean }) => void;
+  /** Adopt what the server did to a title (a check-off moved a show to Watching, the episode count changed) without calling it again. */
+  sync: (id: number, patch: { status?: Shelf; episodes?: number }) => void;
   rate: (id: number, quarters: number | null) => void;
   /** Resolves true when saved. Empty text deletes the review. */
   review: (id: number, text: string, visibility: ReviewVisibility) => Promise<boolean>;
@@ -109,7 +115,26 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
       signedIn,
       get: (id) => titles[id],
       setStatus: (id, status) => void mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ ...fromTitleKey(id), status })),
-      remove: (id) => void mutate(id, `status.remove.${id}`, () => undefined, () => removeTitleAction(fromTitleKey(id))),
+      remove: (id, opts) =>
+        void mutate(
+          id,
+          `status.remove.${id}`,
+          () => undefined,
+          async () => {
+            const r = await removeTitleAction(fromTitleKey(id));
+            // The shelf row is gone either way; a failed clear only leaves the (harmless) watches, which come back if the show is re-added.
+            if (r.ok && opts?.clearProgress && id < 0) {
+              const c = await clearShowProgressAction({ showId: -id }).catch(() => null);
+              if (!c?.ok) setToast("Removed, but we couldn’t clear your episode progress. It comes back if you add the show again.");
+            }
+            return r;
+          },
+        ),
+      sync: (id, change) => {
+        const cur = latest.current[id];
+        const status = change.status ?? cur?.status;
+        if (status) patch(id, { ...(cur ?? blank(status)), status, ...(change.episodes !== undefined ? { episodes: change.episodes } : {}) });
+      },
       rate: (id, q) =>
         void mutate(id, q === null ? `rate.0.${id}` : `rate.${q}.${id}`, (c) => (c ? { ...c, rating: q } : q === null ? undefined : { ...blank("watched"), rating: q }), () => rateTitle({ ...fromTitleKey(id), rating: q })),
       review: (id, text, visibility) => {
@@ -129,7 +154,7 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
       signInFor,
     };
     return api;
-  }, [signedIn, titles, mutate, openReviewFor, signInFor]);
+  }, [signedIn, titles, mutate, patch, openReviewFor, signInFor]);
 
   // Back from sign-in: finish what the visitor clicked, then clean the URL.
   const ran = useRef(false);

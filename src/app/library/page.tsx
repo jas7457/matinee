@@ -16,6 +16,10 @@ import { parseFilters } from "@/lib/movie-filters";
 import { SHELF_LABEL, SHELF_SLUG, shelfFromSlug, shelvesFor, type Shelf } from "@/lib/shelves";
 import { keyStates } from "@/lib/title-key";
 import { getShelf, getShowShelf, shelfCounts } from "@/lib/titles";
+import { getContinueWatching, getProgressLines } from "@/lib/tv-ui-queries";
+import { seasonProgressLine } from "@/lib/tv-ui";
+import { ContinueWatching } from "@/components/tv/continue-watching";
+import { ThisWeek } from "@/components/tv/this-week";
 import { getDefaults } from "@/lib/user-prefs";
 
 export const metadata: Metadata = { title: "My library · Matinee" };
@@ -71,8 +75,12 @@ async function Shelves({ searchParams }: { searchParams: Promise<Record<string, 
     tv ? Promise.resolve([]) : getShelf(db, user.id, shelf, t),
     tv ? getShowShelf(db, user.id, shelf, t) : Promise.resolve([]),
   ]);
+  // TV: how far through each show (cached episodes only), and "Continue watching".
+  const [lines, resume] = tv
+    ? await Promise.all([getProgressLines(db, user.id, shows.map((e) => e.show.tmdbId)).catch(() => new Map()), getContinueWatching(db, user.id, 12).catch(() => [])])
+    : [new Map<number, never>(), []];
   const initial: Record<number, ClientTitle> = tv
-    ? keyStates(Object.fromEntries(shows.map((e) => [e.show.tmdbId, { status: e.status, rating: e.rating }])), "tv")
+    ? keyStates(Object.fromEntries(shows.map((e) => [e.show.tmdbId, { status: e.status, rating: e.rating, episodes: lines.get(e.show.tmdbId)?.totalWatched }])), "tv")
     : Object.fromEntries(entries.map((e) => [e.movie.tmdbId, { status: e.status, rating: e.rating }]));
   const streaming = entries.filter((e) => e.nowStreaming).length;
   const total = tv ? shows.length : entries.length;
@@ -99,6 +107,10 @@ async function Shelves({ searchParams }: { searchParams: Promise<Record<string, 
           </Link>
         </nav>
       </div>
+      {tv && resume.length > 0 && (
+        <ContinueWatching items={resume} inline className="mb-8" />
+      )}
+      {tv && <ThisWeek userId={user.id} />}
       <nav aria-label="Shelves" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
         {shelvesFor(media).map((s) => (
           <Link key={s} href={href(s)} aria-current={s === shelf ? "page" : undefined} className={pill(s === shelf)}>
@@ -127,7 +139,10 @@ async function Shelves({ searchParams }: { searchParams: Promise<Record<string, 
             const rated = e.rating ? ` · ${fmtStars(e.rating)}★` : "";
             const note =
               e.status === "want_to_watch" ? `Added ${date(e.addedAt)}` : e.status === "watching" ? `Started ${date(e.statusChangedAt)}` : e.status === "stopped" ? `Stopped ${date(e.statusChangedAt)}${rated}` : `Watched ${date(e.watchedAt ?? e.statusChangedAt)}${rated}`;
-            return <ShowCard key={e.show.tmdbId} show={e.show} priority={i < 6} note={note} />;
+            // Watching / Stopped: "S3 · 4 of 10" and a bar instead of the date.
+            const line = lines.get(e.show.tmdbId);
+            const tracking = line && line.totalWatched > 0 && (e.status === "watching" || e.status === "stopped");
+            return <ShowCard key={e.show.tmdbId} show={e.show} priority={i < 6} note={tracking ? seasonProgressLine(line) : note} progress={tracking ? line.pct : undefined} />;
           })}
           {entries.map((e, i) => {
             const rated = e.rating ? ` · ${fmtStars(e.rating)}★` : "";

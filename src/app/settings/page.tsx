@@ -14,6 +14,8 @@ import { BlockedUsers } from "@/components/social/blocked-users";
 import { listBlocked } from "@/lib/friends";
 import { listViews } from "@/lib/saved-views";
 import { getDefaults } from "@/lib/user-prefs";
+import { NotificationsSettings } from "@/components/account/notification-settings";
+import { getNotificationSettings } from "@/lib/notification-prefs";
 
 export const metadata: Metadata = { title: "Settings · Matinee" };
 
@@ -54,7 +56,18 @@ async function Form() {
   };
   const blocked = await listBlocked(db, user.id).catch(() => []);
   const views = await listViews(db, user.id).catch(() => []);
+  const notifications = await getNotificationSettings(db, user.id).catch(() => null);
   return (
-    <SettingsForm initial={initial} options={options} email={user.email} extra={<SavedViewsSettings initial={views} />} blocked={<BlockedUsers people={blocked} />} />
+    <SettingsForm
+      initial={initial}
+      options={options}
+      email={user.email}
+      extra={
+        <>
+          {notifications && <NotificationsSettings settings={notifications} />}
+          <SavedViewsSettings initial={views} />
+        </>
+      }
+      blocked={<BlockedUsers people={blocked} />} />
   );
 }

@@ -11,6 +11,7 @@ export function ShowCard({
   priority = false,
   chip,
   note,
+  progress,
 }: {
   show: ShowItem;
   sort?: string;
@@ -20,6 +21,8 @@ export function ShowCard({
   chip?: { label: string; highlight?: boolean };
   /** Replaces the line under the title (library: "Added Nov 20"). */
   note?: string;
+  /** Library: how far through the show the viewer is (percentage of aired episodes watched), as a thin bar under the title. */
+  progress?: number;
 }) {
   const soon = show.soon;
   const sub = note ?? (soon ? [soon.kind === "series" ? "New series" : "New season", show.genres[0]].filter(Boolean).join(" · ") : show.sub);
@@ -38,6 +41,11 @@ export function ShowCard({
       scores={<PosterScores movie={show} sortKey={sort} />}
       sub={sub}
     >
+      {progress !== undefined && (
+        <span role="img" aria-label={`${progress}% watched`} className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-white/[0.12]">
+          <span className="block h-full rounded-full bg-accent" style={{ width: `${progress}%` }} />
+        </span>
+      )}
       <ServiceLogos movie={show} selected={selectedServices} className="relative mt-2" />
     </PosterCard>
   );

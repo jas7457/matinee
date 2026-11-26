@@ -24,10 +24,10 @@ export const NOTIFICATION_GROUPS = [
     id: "social",
     label: "Friends and lists",
     items: [
-      { type: "friend_request", label: "Friend requests", hint: "" },
-      { type: "friend_accepted", label: "Friend request accepted", hint: "" },
-      { type: "list_joined", label: "Someone joins your list", hint: "" },
-      { type: "list_items_added", label: "Movies added to your list", hint: "" },
+      { type: "friend_request", label: "Friend requests", hint: "Someone sends you a friend request." },
+      { type: "friend_accepted", label: "Friend request accepted", hint: "Someone accepts the request you sent." },
+      { type: "list_joined", label: "Someone joins your list", hint: "Someone joins a list you own." },
+      { type: "list_items_added", label: "Titles added to your list", hint: "A collaborator adds movies or shows to a list you share." },
     ],
   },
 ] as const;
