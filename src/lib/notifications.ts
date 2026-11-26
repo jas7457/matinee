@@ -24,6 +24,10 @@ export type NotificationItem = { id: string; tmdbId: number | null; createdAt: D
   | { type: "now_in_theaters"; payload: schema.NowInTheatersPayload }
   | { type: "series_new_part"; payload: schema.SeriesNewPartPayload }
   | { type: "series_part_arrived"; payload: schema.SeriesArrivedPayload }
+  | { type: "tv_new_episodes"; payload: schema.TvDropPayload }
+  | { type: "tv_season_premiere"; payload: schema.TvDropPayload }
+  | { type: "tv_season_announced"; payload: schema.TvSeasonPayload }
+  | { type: "tv_on_your_services"; payload: schema.TvServicesPayload }
   | { type: "friend_request" | "friend_accepted"; /** Their CURRENT handle and name. */ actor: FriendActor }
   | { type: "list_joined" | "list_items_added"; actor: FriendActor; /** The list's CURRENT name. */ list: { slug: string; name: string }; /** Movies added (list_items_added). */ count: number }
 );
@@ -56,6 +60,9 @@ export async function listNotifications(db: Db, userId: string, limit = 50): Pro
     if (r.type === "now_in_theaters") return [{ ...base, type: "now_in_theaters", payload: r.payload as schema.NowInTheatersPayload }];
     if (r.type === "series_new_part") return [{ ...base, type: "series_new_part", payload: r.payload as schema.SeriesNewPartPayload }];
     if (r.type === "series_part_arrived") return [{ ...base, type: "series_part_arrived", payload: r.payload as schema.SeriesArrivedPayload }];
+    if (r.type === "tv_new_episodes" || r.type === "tv_season_premiere") return [{ ...base, type: r.type, payload: r.payload as schema.TvDropPayload } as NotificationItem];
+    if (r.type === "tv_season_announced") return [{ ...base, type: "tv_season_announced", payload: r.payload as schema.TvSeasonPayload }];
+    if (r.type === "tv_on_your_services") return [{ ...base, type: "tv_on_your_services", payload: r.payload as schema.TvServicesPayload }];
     const actor = actors.get((r.payload as schema.FriendPayload).userId);
     if (r.type === "list_joined" || r.type === "list_items_added") {
       const p = r.payload as schema.ListPayload;

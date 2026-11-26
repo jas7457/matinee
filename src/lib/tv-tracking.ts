@@ -2,6 +2,7 @@
  * TV tracking rules, all pure (no I/O, client-safe, unit-tested in tv-tracking.test.ts): release days ("drops") and their labels,
  * progress ("up next", "caught up", counts), automatic shelf changes, and which notifications a user wants. See PLAN.md → "TV tracking & notifications".
  */
+import type { TvDropPayload, TvSeasonPayload, TvServicesPayload } from "../db/schema";
 import { addDays, fmtShort } from "./format";
 
 /* ───────────────────────── episodes, drops ───────────────────────── */
@@ -111,6 +112,13 @@ export function onServicesText(p: { showName: string; services: string[] }): str
   return list ? `${p.showName} is now on ${list}` : `${p.showName} is now streaming`;
 }
 
+/** The line of any TV notification (the notifications page renders this; `today` only matters for the year of an announced date). */
+export function tvNotificationText(n: { type: "tv_new_episodes" | "tv_season_premiere"; payload: TvDropPayload } | { type: "tv_season_announced"; payload: TvSeasonPayload } | { type: "tv_on_your_services"; payload: TvServicesPayload }, today?: string): string {
+  if (n.type === "tv_season_announced") return announcedText(n.payload, today);
+  if (n.type === "tv_on_your_services") return onServicesText(n.payload);
+  return dropText(n.payload);
+}
+
 /* ───────────────────────── progress ───────────────────────── */
 
 export const epKey = (season: number, episode: number) => `${season}x${episode}`;
@@ -189,8 +197,8 @@ export function computeProgress(eps: EpisodeLite[], watched: Set<string>, today:
 }
 
 /** Aired unwatched episodes that came out after `sinceDay`: "new episodes available" on a Watched show (new since you finished it). */
-export function newEpisodesSince(eps: EpisodeLite[], watched: Set<string>, sinceDay: string): EpisodeLite[] {
-  return eps.filter((e) => e.season > 0 && e.airDate !== null && e.airDate > sinceDay && !watched.has(epKey(e.season, e.episode)));
+export function newEpisodesSince(eps: EpisodeLite[], watched: Set<string>, sinceDay: string, today: string): EpisodeLite[] {
+  return eps.filter((e) => e.season > 0 && e.airDate !== null && e.airDate > sinceDay && e.airDate <= today && !watched.has(epKey(e.season, e.episode)));
 }
 
 /* ───────────────────────── status follows progress ───────────────────────── */

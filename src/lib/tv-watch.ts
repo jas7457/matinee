@@ -16,7 +16,6 @@ import {
   isAired,
   isEndedStatus,
   newEpisodesSince,
-  shelfDefaultTypes,
   showDrops,
   statusAfterChange,
   TV_NOTIFY_TYPES,
@@ -336,7 +335,7 @@ export async function getShowProgress(db: Db, userId: string, showId: number, op
     complete: p.complete,
     upNext: nextEp ? view(nextEp, today, new Map(watches.map((w) => [epKey(w.s, w.e), w.at]))) : null,
     behind: p.behind,
-    newEpisodes: sinceDay ? newEpisodesSince(eps, watchedKeys, sinceDay).length : 0,
+    newEpisodes: sinceDay ? newEpisodesSince(eps, watchedKeys, sinceDay, today).length : 0,
     lastWatchedAt,
     upcomingDrops: showDrops(eps, declared).filter((d) => d.date > today).slice(0, 12),
     suggestedShelf: suggested,
@@ -472,3 +471,8 @@ export async function getTvSchedule(db: Db, userId: string, from: string, to: st
 
 // Re-exported so the UI imports tracking from one place.
 export { getNotificationSettings } from "./notification-prefs";
+
+/* ───────────────────────── per-title notification mode ───────────────────────── */
+
+/** Most per-show overrides one user may keep (they are bounded by real shows, this just caps a script). */
+export const TITLE_NOTIFY_MAX = 1000;
