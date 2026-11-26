@@ -197,6 +197,73 @@ export const SYNC_CONFIG = {
     ratingsEveryDays: 3,
   },
 
+  /**
+   * TV shows (src/sync/tv.ts, rules in src/sync/tv-logic.ts). A separate catalog from movies: shows available on a US service (TMDB
+   * watch providers: flatrate / free / ads / rent / buy) whose first air date is on or after `listFrom` OR that had a season air since
+   * then (long-running shows count). Streaming Availability is NOT used for TV (its 1,000 calls/month are reserved for movies);
+   * TV logos link to TMDB's watch page.
+   */
+  tv: {
+    listFrom: "2000-01-01" as string,
+    /**
+     * Notability by the YEAR a show first aired (first match wins, newest first; shows that started before 2000 and still aired
+     * after it use the last entry): TMDB votes OR IMDb votes (from MDBList), or, for the newest era only, popularity (a brand-new
+     * show hasn't collected votes yet). Older eras need more votes so the obscure tail stays out of the free-tier database.
+     */
+    eras: [
+      { fromYear: 2024, minTmdbVotes: 10, minImdbVotes: 500, minPopularity: 15 as number | null },
+      { fromYear: 2018, minTmdbVotes: 40, minImdbVotes: 2500, minPopularity: null },
+      { fromYear: 2010, minTmdbVotes: 75, minImdbVotes: 5000, minPopularity: null },
+      { fromYear: 2000, minTmdbVotes: 100, minImdbVotes: 7500, minPopularity: null },
+      { fromYear: 1900, minTmdbVotes: 150, minImdbVotes: 10000, minPopularity: null },
+    ] as readonly { fromYear: number; minTmdbVotes: number; minImdbVotes: number; minPopularity: number | null }[],
+    /** TMDB TV genres skipped by default: News (10763), Talk (10767), Soap (10766). Keep Reality, Kids, Animation, Documentary. */
+    excludedGenres: [10763, 10767, 10766] as readonly number[],
+    /** Discover: a cycle reads every first-air year (newest first) + older long-running shows + recent + upcoming premieres. */
+    discover: {
+      monetization: "flatrate|free|ads|rent|buy",
+      /** Max discover pages (20 shows each) per pass; sorted by votes (popularity for the recent / upcoming passes), so the tail is the least notable. */
+      maxPages: 60,
+      /** Recent premieres: first aired within this many days, most popular first (new shows have few votes yet). */
+      recentDays: 150,
+      recentMaxPages: 6,
+      /** Announced series premieres: first air date up to this many days ahead (also the Coming soon window), most popular first. */
+      upcomingDays: 365,
+      upcomingMaxPages: 10,
+      /** Stop an upcoming / recent pass once a page's most popular show is below this (the rest is even less popular). */
+      stopBelowPopularity: 2,
+    },
+    /** A show that isn't on a service yet (series premiere / next season ahead) is notable when it is at least this popular. */
+    upcomingMinPopularity: 5,
+    /** Coming soon looks this many days ahead. */
+    soonWindowDays: 365,
+    /** A premiere whose day has come but that isn't on a service yet stays in Coming soon ("Out today") for up to this many days. */
+    arrivalGraceDays: 7,
+    /** "New this week": the latest season premiered within this many days. */
+    newDays: 7,
+    /** Details / availability re-check interval (days) by tier, see `refreshTier` in tv-logic.ts. */
+    detailsEveryDays: { airing: 1, returning: 3, ended: 7 },
+    /** A show whose latest season premiered this recently (or whose next episode is this close) is "airing": the daily tier. */
+    airingDays: 90,
+    /** Discover again at most this often (ms); between cycles the run only works the details queue / ratings. */
+    recheckGapMs: 12 * 3_600_000,
+    /** Don't re-fetch an untracked show's details when they are this fresh (days). */
+    freshDetailsDays: 3,
+    detailsConcurrency: 8,
+    /** MDBList (show batches, 100 per call): TV's own daily allowance on top of the shared cap, and its refresh cadence. */
+    mdblist: {
+      dailyCap: 250,
+      /** Ratings refresh interval (days): a show with a season in the last 30 days or an episode in the next 7: 2; season in the last 90 days: 7; others: 30 (ended for over a year: 90). */
+      activeEveryDays: 2,
+      recentEveryDays: 7,
+      otherEveryDays: 30,
+      oldEndedEveryDays: 90,
+    },
+    /** Budgets: the TV step uses the run up to this share of the run's time; on-demand page views fetch at most this many new shows per UTC day. */
+    budgetShare: 0.9,
+    onDemandDailyBudget: 300,
+  },
+
   /** Discover passes: release types × monetization groups. */
   discover: {
     releaseTypes: ["2|3", "4", "5"],

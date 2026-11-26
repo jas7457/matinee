@@ -141,7 +141,7 @@ export async function fillServiceColors(db: SyncDb, opts: { all?: boolean } = {}
 }
 
 /** Upsert raw providers and the services they map to (in provider-priority order for logos). */
-async function upsertProviders(db: SyncDb, list: tmdb.TmdbProvider[]) {
+export async function upsertProviders(db: SyncDb, list: tmdb.TmdbProvider[]) {
   if (!list.length) return;
   const mapped = list.map((p) => ({ p, s: mapProvider(p) }));
   const serviceRows = new Map<string, { key: string; name: string; logoPath: string | null; sortOrder: number; isFeatured: boolean; primary: boolean }>();

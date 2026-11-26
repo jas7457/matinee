@@ -1,0 +1,637 @@
+import "server-only";
+import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, or, sql, type SQL } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import type { ExtractTablesWithRelations } from "drizzle-orm";
+import * as schema from "@/db/schema";
+import { addDays, todayUS } from "./format";
+import type { Thresholds, ScoreView, WhereGroup } from "./movies-query";
+import { safeColor, safePalette, type PosterPalette } from "./poster-color";
+import { brandColorFor } from "./services";
+import { ENDED_STATUSES, RETURNING_STATUSES, type ShowFilters } from "./show-filters";
+import { seasonsLabel, showChip, showRunLine, showSoon, showYears, tmdbShowWatchUrl, type ShowSoon } from "./show-format";
+import { pickSimilar } from "./similar";
+import { isYoutubeKey } from "./trailer";
+import { SYNC_CONFIG as CFG } from "@/sync/config";
+import { ensureShowBudgeted } from "@/sync/tv-ondemand";
+
+const { shows, showRatings, showAvailability, showGenres, tvGenres, providers, services } = schema;
+
+type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema, ExtractTablesWithRelations<typeof schema>>;
+
+export const SHOW_PAGE_SIZE = 24;
+export type ShowScope = "now" | "soon";
+
+/** One show on a poster card (the TV twin of `MovieItem`). Scores are the same `ScoreView`s the movie cards use, so `PosterScores` renders them. */
+export type ShowItem = {
+  tmdbId: number;
+  name: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  /** Dominant poster color ("#rrggbb"): tints hovers and glows. */
+  posterColor: string | null;
+  /** YouTube id of its trailer (null: none known). */
+  trailerKey: string | null;
+  overview: string | null;
+  /** TMDB status: Returning Series / Ended / Canceled / In Production / Planned / Pilot. */
+  status: string | null;
+  /** Seasons that have aired (specials excluded); null until the first one does. */
+  seasons: number | null;
+  episodes: number | null;
+  /** Typical episode length in minutes. */
+  episodeRunTime: number | null;
+  contentRating: string | null;
+  /** "2022–present", "2019–2024", "2019". */
+  years: string | null;
+  firstAirDate: string | null;
+  /** Poster chip on Now, computed on the server: "S5 · Jun 25", "New ep Dec 2", "S5 · 2019", "Ended". */
+  chip: string;
+  /** The latest season premiered in the last 7 days ("New this week"). */
+  recent: boolean;
+  /** The line under the title: "5 seasons · Drama". */
+  sub: string;
+  genres: string[];
+  tomatometer: ScoreView;
+  popcornmeter: ScoreView;
+  imdb: ScoreView;
+  /** Where to watch, grouped stream / free / rent / buy; every logo links to TMDB's watch page (`direct: false`). */
+  where: WhereGroup[];
+  /** Coming soon only: the announced season (poster chip "S6 · Dec 8", week group, ...). Null on Now. */
+  soon: ShowSoon | null;
+};
+
+export type ShowPage = { items: ShowItem[]; hasMore: boolean; page: number };
+
+/** Score only counts when its review count reaches the threshold. */
+function effective(score: AnyColumn, count: AnyColumn, min: number) {
+  return sql<number | null>`case when coalesce(${count}, 0) >= ${min} then ${score} end`;
+}
+function scoreView(value: number | null | undefined, count: number | null | undefined, min: number): ScoreView {
+  if (value === null || value === undefined) return { value: null, count: count ?? null, faded: false };
+  return { value, count: count ?? null, faded: (count ?? 0) < min };
+}
+
+function dbTypesOf(f: Pick<ShowFilters, "types">) {
+  const out = new Set<string>();
+  for (const t of f.types) {
+    if (t === "subscription") out.add("flatrate");
+    else if (t === "free") {
+      out.add("free");
+      out.add("ads");
+    } else out.add(t);
+  }
+  return out;
+}
+
+/** Soon: an announced season / premiere ahead (within a year), or one whose day has come but the show isn't on a service yet (release-day grace). */
+export function showSoonCond(today: string = todayUS()): SQL {
+  const col = shows.nextSeasonAirDate;
+  const from = addDays(today, -CFG.tv.arrivalGraceDays);
+  const to = addDays(today, CFG.tv.soonWindowDays);
+  return and(
+    eq(shows.isListed, true),
+    or(and(sql`${col} > ${today}`, sql`${col} <= ${to}`), and(sql`${col} >= ${from}`, sql`${col} <= ${today}`, eq(shows.isAvailable, false)))!,
+  )!;
+}
+
+/** Now: listed and on a US service. */
+export const showNowCond = (): SQL => and(eq(shows.isListed, true), eq(shows.isAvailable, true))!;
+
+/** "Status": returning (still going) and/or ended. Both or none = any. */
+export function statusCond(f: Pick<ShowFilters, "status">): SQL | undefined {
+  const s = new Set(f.status);
+  if (s.size === 0 || s.size === 2) return undefined;
+  return inArray(shows.status, s.has("returning") ? [...RETURNING_STATUSES] : [...ENDED_STATUSES]);
+}
+
+/** "Length": typical episode runtime at most `maxLen` minutes (an unknown runtime doesn't pass; no condition when no length is set). */
+export function showLengthCond(f: Pick<ShowFilters, "maxLen">): SQL | undefined {
+  return f.maxLen === null ? undefined : sql`${shows.episodeRunTime} <= ${f.maxLen}`;
+}
+
+/** "Released": the year range of the show's FIRST air date, inclusive. Now only. */
+export function showReleasedCond(f: Pick<ShowFilters, "releasedFrom" | "releasedTo">): SQL | undefined {
+  const parts: SQL[] = [];
+  if (f.releasedFrom !== null) parts.push(sql`${shows.firstAirDate} >= ${`${f.releasedFrom}-01-01`}`);
+  if (f.releasedTo !== null) parts.push(sql`${shows.firstAirDate} <= ${`${f.releasedTo}-12-31`}`);
+  return parts.length ? and(...parts) : undefined;
+}
+
+/** A show whose network is one of these services (jsonb containment on `shows.networks[].service`). */
+function onNetwork(serviceKeys: string[]): SQL {
+  return or(...serviceKeys.map((k) => sql`${shows.networks} @> ${JSON.stringify([{ service: k }])}::jsonb`))!;
+}
+
+/** WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). */
+function filterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { skipServices?: boolean } = {}): (SQL | undefined)[] {
+  const soon = scope === "soon";
+  const conds: (SQL | undefined)[] = [soon ? showSoonCond() : showNowCond(), soon ? undefined : showReleasedCond(f)];
+  const dbTypes = dbTypesOf(f);
+  const svcs = opts.skipServices ? [] : f.services;
+  if (!soon && (svcs.length || dbTypes.size)) {
+    // Services and "how you watch" must match the same offer.
+    conds.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(showAvailability)
+          .innerJoin(providers, eq(providers.id, showAvailability.providerId))
+          .where(
+            and(
+              eq(showAvailability.showId, shows.tmdbId),
+              svcs.length ? inArray(providers.serviceKey, svcs) : undefined,
+              dbTypes.size ? inArray(showAvailability.type, [...dbTypes] as never[]) : undefined,
+            ),
+          ),
+      ),
+    );
+  }
+  if (soon && svcs.length) {
+    // Coming soon: a show that is already on the service (a new season of it), or that airs on that network (a Netflix original). "How you watch" doesn't apply.
+    conds.push(
+      or(
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(showAvailability)
+            .innerJoin(providers, eq(providers.id, showAvailability.providerId))
+            .where(and(eq(showAvailability.showId, shows.tmdbId), inArray(providers.serviceKey, svcs))),
+        ),
+        onNetwork(svcs),
+      ),
+    );
+  }
+  if (f.genres.length) {
+    conds.push(exists(db.select({ one: sql`1` }).from(showGenres).where(and(eq(showGenres.showId, shows.tmdbId), inArray(showGenres.genreId, f.genres)))));
+  }
+  if (f.languages.length) conds.push(inArray(shows.originalLanguage, f.languages));
+  conds.push(showLengthCond(f), statusCond(f));
+  if (f.minRt !== null) conds.push(gte(effective(showRatings.rtCritic, showRatings.rtCriticCount, f.minCritics), f.minRt));
+  if (f.minPop !== null) conds.push(gte(effective(showRatings.rtAudience, showRatings.rtAudienceCount, f.minAudience), f.minPop));
+  if (f.minImdb !== null) conds.push(gte(effective(showRatings.imdbRating, showRatings.imdbVotes, f.minVotes), f.minImdb));
+  return conds;
+}
+
+export const SHOW_ITEM_COLUMNS = {
+  tmdbId: shows.tmdbId,
+  name: shows.name,
+  posterPath: shows.posterPath,
+  backdropPath: shows.backdropPath,
+  posterColor: shows.posterColor,
+  trailerKey: shows.trailerKey,
+  overview: shows.overview,
+  status: shows.status,
+  numberOfSeasons: shows.numberOfSeasons,
+  numberOfEpisodes: shows.numberOfEpisodes,
+  episodeRunTime: shows.episodeRunTime,
+  contentRating: shows.contentRating,
+  firstAirDate: shows.firstAirDate,
+  lastAirDate: shows.lastAirDate,
+  latestSeasonNumber: shows.latestSeasonNumber,
+  latestSeasonAirDate: shows.latestSeasonAirDate,
+  nextSeasonNumber: shows.nextSeasonNumber,
+  nextSeasonAirDate: shows.nextSeasonAirDate,
+  nextEpisodeAirDate: shows.nextEpisodeAirDate,
+  rtCritic: showRatings.rtCritic,
+  rtCriticCount: showRatings.rtCriticCount,
+  rtAudience: showRatings.rtAudience,
+  rtAudienceCount: showRatings.rtAudienceCount,
+  imdbRating: showRatings.imdbRating,
+  imdbVotes: showRatings.imdbVotes,
+};
+type ItemRow = { [K in keyof typeof SHOW_ITEM_COLUMNS]: (typeof SHOW_ITEM_COLUMNS)[K]["_"]["data"] | null } & { tmdbId: number; name: string };
+
+/** Turn DB rows into card data (genres, where to watch, scores with their faded flag, chips). */
+export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opts: { soon?: boolean } = {}): Promise<ShowItem[]> {
+  if (!rows.length) return [];
+  const { genresBy, whereFor } = await loadShowGenresAndWhere(db, rows.map((r) => r.tmdbId));
+  const today = todayUS();
+  return rows.map((r) => {
+    const dates = {
+      latestSeasonNumber: r.latestSeasonNumber, latestSeasonAirDate: r.latestSeasonAirDate, nextSeasonNumber: r.nextSeasonNumber,
+      nextSeasonAirDate: r.nextSeasonAirDate, nextEpisodeAirDate: r.nextEpisodeAirDate, status: r.status,
+    };
+    const genreNames = genresBy.get(r.tmdbId) ?? [];
+    const chip = showChip(dates, today);
+    const soon = opts.soon ? showSoon(dates, today) : null;
+    return {
+      tmdbId: r.tmdbId,
+      name: r.name,
+      posterPath: r.posterPath,
+      backdropPath: r.backdropPath,
+      posterColor: safeColor(r.posterColor),
+      trailerKey: isYoutubeKey(r.trailerKey) ? r.trailerKey : null,
+      overview: r.overview,
+      status: r.status,
+      seasons: r.numberOfSeasons,
+      episodes: r.numberOfEpisodes,
+      episodeRunTime: r.episodeRunTime,
+      contentRating: r.contentRating,
+      years: showYears(r, today),
+      firstAirDate: r.firstAirDate,
+      chip: chip.label,
+      recent: chip.recent,
+      sub: [seasonsLabel(r.numberOfSeasons), genreNames[0]].filter(Boolean).join(" · "),
+      genres: genreNames,
+      tomatometer: scoreView(r.rtCritic, r.rtCriticCount, t.minCritics),
+      popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, t.minAudience),
+      imdb: scoreView(r.imdbRating, r.imdbVotes, t.minVotes),
+      where: whereFor(r.tmdbId),
+      soon,
+    };
+  });
+}
+
+/**
+ * One page of shows. `scope`: "now" (listed and on a US service) or "soon" (an announced season / series premiere ahead).
+ * `page` is 1-based. Options: `limit` (default 24), `newSince` (Now: the latest season premiered on / after this date: the "New this week" rail),
+ * `newBefore` (Now: premiered before it, or no date: the grid under the rail).
+ */
+export async function queryShows(
+  db: AnyDb,
+  f: ShowFilters,
+  scope: ShowScope = "now",
+  page = 1,
+  opts: { limit?: number; newSince?: string; newBefore?: string } = {},
+): Promise<ShowPage> {
+  const limit = Math.min(Math.max(opts.limit ?? SHOW_PAGE_SIZE, 1), 100);
+  const pageNo = Math.max(Math.floor(page) || 1, 1);
+  const offset = (pageNo - 1) * limit;
+  const soon = scope === "soon";
+
+  const critic = effective(showRatings.rtCritic, showRatings.rtCriticCount, f.minCritics);
+  const audience = effective(showRatings.rtAudience, showRatings.rtAudienceCount, f.minAudience);
+  const imdb = effective(showRatings.imdbRating, showRatings.imdbVotes, f.minVotes);
+
+  const conds = filterConds(db, f, scope);
+  const today = todayUS();
+  if (!soon && opts.newSince) conds.push(and(sql`${shows.latestSeasonAirDate} >= ${opts.newSince}`, sql`${shows.latestSeasonAirDate} <= ${today}`));
+  if (!soon && opts.newBefore) conds.push(or(sql`${shows.latestSeasonAirDate} is null`, sql`${shows.latestSeasonAirDate} < ${opts.newBefore}`));
+
+  const tie = desc(shows.tmdbId);
+  const byNewest = sql`${shows.latestSeasonAirDate} desc nulls last`;
+  const byLastAired = sql`${shows.lastAirDate} desc nulls last`;
+  const popular = sql`${shows.tmdbPopularity} desc nulls last`;
+  const orderBy: SQL[] = (() => {
+    if (soon) {
+      const bySoonest = [asc(shows.nextSeasonAirDate), popular, tie];
+      switch (f.sort) {
+        case "popular": return [popular, tie];
+        case "tomatometer": return [sql`${critic} desc nulls last`, ...bySoonest];
+        case "popcornmeter": return [sql`${audience} desc nulls last`, ...bySoonest];
+        case "imdb": return [sql`${imdb} desc nulls last`, ...bySoonest];
+        case "title": return [asc(shows.sortName), asc(shows.tmdbId)];
+        default: return bySoonest;
+      }
+    }
+    switch (f.sort) {
+      case "popular": return [popular, tie];
+      case "tomatometer": return [sql`${critic} desc nulls last`, byNewest, byLastAired, tie];
+      case "popcornmeter": return [sql`${audience} desc nulls last`, byNewest, byLastAired, tie];
+      case "imdb": return [sql`${imdb} desc nulls last`, byNewest, byLastAired, tie];
+      case "title": return [asc(shows.sortName), asc(shows.tmdbId)];
+      default: return [byNewest, byLastAired, tie]; // newest season premiere first
+    }
+  })();
+
+  const rows = await db
+    .select(SHOW_ITEM_COLUMNS)
+    .from(shows)
+    .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
+    .where(and(...conds))
+    .orderBy(...orderBy)
+    .limit(limit + 1)
+    .offset(offset);
+  const hasMore = rows.length > limit;
+  return { items: await toShowItems(db, rows.slice(0, limit), f, { soon }), hasMore, page: pageNo };
+}
+
+/** How many shows match the filters (sorting is irrelevant). */
+export async function countShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now"): Promise<number> {
+  const [r] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(shows)
+    .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
+    .where(and(...filterConds(db, f, scope)));
+  return r?.n ?? 0;
+}
+
+/** Listed shows by id, in the order given (not listed ids are skipped, unless `includeUnlisted`: shelves / lists). */
+export async function getShowsByIds(db: AnyDb, ids: number[], t: Thresholds, opts: { includeUnlisted?: boolean } = {}): Promise<ShowItem[]> {
+  if (!ids.length) return [];
+  const rows = await db
+    .select(SHOW_ITEM_COLUMNS)
+    .from(shows)
+    .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
+    .where(and(opts.includeUnlisted ? eq(shows.adult, false) : eq(shows.isListed, true), inArray(shows.tmdbId, ids)));
+  const order = new Map(ids.map((id, i) => [id, i]));
+  rows.sort((a, b) => order.get(a.tmdbId)! - order.get(b.tmdbId)!);
+  return toShowItems(db, rows, t);
+}
+
+/**
+ * "More like this": shows we list and can be watched now. TMDB's recommendations (stored on the show) first, then listed shows with the
+ * most genres in common (same original language first on ties, better Tomatometer next). See `pickSimilar`.
+ */
+export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, limit = 6): Promise<ShowItem[]> {
+  const [me] = await db.select({ language: shows.originalLanguage, recommended: shows.recommendedIds }).from(shows).where(eq(shows.tmdbId, showId));
+  if (!me) return [];
+  const genreIds = (await db.select({ id: showGenres.genreId }).from(showGenres).where(eq(showGenres.showId, showId))).map((g) => g.id);
+  const recommended = me.recommended ?? [];
+  const sharesGenre = genreIds.length ? sql`${shows.tmdbId} in (select show_id from show_genres where genre_id in (${sql.join(genreIds.map((g) => sql`${g}`), sql`, `)}))` : undefined;
+  const pool = or(sharesGenre, recommended.length ? inArray(shows.tmdbId, recommended) : undefined);
+  if (!pool) return [];
+  const rows = await db
+    .select({
+      id: shows.tmdbId,
+      language: shows.originalLanguage,
+      rtCritic: showRatings.rtCritic,
+      rtCriticCount: showRatings.rtCriticCount,
+      genreIds: sql<number[]>`coalesce(array(select genre_id from show_genres where show_id = ${shows.tmdbId}), '{}')`,
+    })
+    .from(shows)
+    .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
+    .where(and(showNowCond(), sql`${shows.tmdbId} <> ${showId}`, pool));
+  const ids = pickSimilar({
+    id: showId,
+    genreIds,
+    language: me.language,
+    recommendedIds: recommended,
+    similarIds: [],
+    candidates: rows.map((r) => ({ id: r.id, language: r.language, genreIds: r.genreIds, score: (r.rtCriticCount ?? 0) >= t.minCritics ? r.rtCritic : null })),
+    limit,
+  });
+  return getShowsByIds(db, ids, t);
+}
+
+/** Genres and where-to-watch (grouped stream / free / rent / buy, services in display order) for some shows. */
+export async function loadShowGenresAndWhere(db: AnyDb, ids: number[]) {
+  const [genreRows, offerRows] = await Promise.all([
+    db
+      .select({ showId: showGenres.showId, name: tvGenres.name })
+      .from(showGenres)
+      .innerJoin(tvGenres, eq(tvGenres.id, showGenres.genreId))
+      .where(inArray(showGenres.showId, ids))
+      .orderBy(asc(tvGenres.name)),
+    db
+      .select({
+        showId: showAvailability.showId,
+        type: showAvailability.type,
+        providerId: providers.id,
+        providerName: providers.name,
+        providerLogo: providers.logoPath,
+        serviceKey: services.key,
+        serviceName: services.name,
+        serviceLogo: services.logoPath,
+        sortOrder: services.sortOrder,
+      })
+      .from(showAvailability)
+      .innerJoin(providers, eq(providers.id, showAvailability.providerId))
+      .leftJoin(services, eq(services.key, providers.serviceKey))
+      .where(inArray(showAvailability.showId, ids)),
+  ]);
+  const genresBy = new Map<number, string[]>();
+  for (const g of genreRows) (genresBy.get(g.showId) ?? genresBy.set(g.showId, []).get(g.showId)!).push(g.name);
+
+  const groupOf = (t: string): WhereGroup["type"] => (t === "flatrate" ? "stream" : t === "free" || t === "ads" ? "free" : (t as "rent" | "buy"));
+  const order: WhereGroup["type"][] = ["stream", "free", "rent", "buy"];
+  type Svc = { key: string; name: string; logoPath: string | null; o: number };
+  const offersBy = new Map<number, Map<WhereGroup["type"], Map<string, Svc>>>();
+  for (const o of offerRows) {
+    const m = offersBy.get(o.showId) ?? offersBy.set(o.showId, new Map()).get(o.showId)!;
+    const g = m.get(groupOf(o.type)) ?? m.set(groupOf(o.type), new Map()).get(groupOf(o.type))!;
+    const key = o.serviceKey ?? `p${o.providerId}`;
+    if (!g.has(key)) g.set(key, { key, name: o.serviceName ?? o.providerName, logoPath: o.serviceLogo ?? o.providerLogo, o: o.sortOrder ?? 1000 });
+  }
+  const whereFor = (id: number): WhereGroup[] =>
+    order.flatMap((type) => {
+      const g = offersBy.get(id)?.get(type);
+      if (!g) return [];
+      const list = [...g.values()].sort((a, b) => a.o - b.o || a.name.localeCompare(b.name));
+      return [{ type, services: list.map(({ key, name, logoPath }) => ({ key, name, logoPath, url: tmdbShowWatchUrl(id), direct: false })) }];
+    });
+  return { genresBy, whereFor };
+}
+
+export type ShowFilterOptions = {
+  /**
+   * Services with at least one listed show on them: featured first, then their display order. `matchCount` = how many shows pass the
+   * *other* filters (everything but services) and are on that service (Coming soon: already on it, or airing on that network).
+   */
+  services: { key: string; name: string; logoPath: string | null; isFeatured: boolean; brandColor: string | null; matchCount: number }[];
+  genres: { id: number; name: string; showCount: number }[];
+  /** Original languages of the shows in scope, most common first. */
+  languages: { code: string; count: number }[];
+};
+
+/** Services, genres and languages for the filter controls of a page (Now or Coming soon). */
+export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: ShowScope = "now"): Promise<ShowFilterOptions> {
+  const soon = scope === "soon";
+  const filters = f ?? undefined;
+  const inScope = soon ? showSoonCond() : filters && showReleasedCond(filters) ? and(showNowCond(), showReleasedCond(filters))! : showNowCond();
+  const otherConds = filters ? filterConds(db, filters, scope, { skipServices: true }) : [inScope];
+  const dbTypes = filters ? dbTypesOf(filters) : new Set<string>();
+  const showCount = sql<number>`count(distinct ${shows.tmdbId})::int`;
+  const langCount = sql<number>`count(*)::int`;
+
+  const svcQuery = db
+    .select({ key: services.key, name: services.name, logoPath: services.logoPath, isFeatured: services.isFeatured, brandColor: services.brandColor })
+    .from(services)
+    .where(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(providers)
+          .innerJoin(showAvailability, eq(showAvailability.providerId, providers.id))
+          .innerJoin(shows, and(eq(shows.tmdbId, showAvailability.showId), eq(shows.isListed, true)))
+          .where(eq(providers.serviceKey, services.key)),
+      ),
+    )
+    .orderBy(desc(services.isFeatured), asc(services.sortOrder), asc(services.name));
+
+  const matchCounts = async (): Promise<Map<string | null, number>> => {
+    if (soon) {
+      // The Coming soon set is small: count in memory (a show counts once per service it's on or airs on).
+      const rows = await db
+        .select({ id: shows.tmdbId, networks: shows.networks })
+        .from(shows)
+        .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
+        .where(and(...otherConds));
+      if (!rows.length) return new Map();
+      const avail = await db
+        .selectDistinct({ id: showAvailability.showId, key: providers.serviceKey })
+        .from(showAvailability)
+        .innerJoin(providers, eq(providers.id, showAvailability.providerId))
+        .where(inArray(showAvailability.showId, rows.map((r) => r.id)));
+      const keys = new Map<number, Set<string>>();
+      for (const r of rows) keys.set(r.id, new Set((r.networks ?? []).flatMap((n) => (n.service ? [n.service] : []))));
+      for (const a of avail) if (a.key) keys.get(a.id)?.add(a.key);
+      const out = new Map<string | null, number>();
+      for (const set of keys.values()) for (const k of set) out.set(k, (out.get(k) ?? 0) + 1);
+      return out;
+    }
+    // Distinct (service, show) pairs first, then counted: a hash aggregate instead of count(distinct).
+    const pairs = db
+      .selectDistinct({ key: providers.serviceKey, id: shows.tmdbId })
+      .from(providers)
+      .innerJoin(showAvailability, and(eq(showAvailability.providerId, providers.id), dbTypes.size ? inArray(showAvailability.type, [...dbTypes] as never[]) : undefined))
+      .innerJoin(shows, eq(shows.tmdbId, showAvailability.showId))
+      .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
+      .where(and(...otherConds))
+      .as("match_pairs");
+    const rows = await db.select({ key: pairs.key, n: sql<number>`count(*)::int` }).from(pairs).groupBy(pairs.key);
+    return new Map(rows.map((r) => [r.key, r.n]));
+  };
+
+  const [svc, matches, gen, langs] = await Promise.all([
+    svcQuery,
+    matchCounts(),
+    db
+      .select({ id: tvGenres.id, name: tvGenres.name, showCount })
+      .from(tvGenres)
+      .innerJoin(showGenres, eq(showGenres.genreId, tvGenres.id))
+      .innerJoin(shows, and(eq(shows.tmdbId, showGenres.showId), inScope))
+      .groupBy(tvGenres.id, tvGenres.name)
+      .orderBy(asc(tvGenres.name)),
+    db
+      .select({ code: shows.originalLanguage, count: langCount })
+      .from(shows)
+      .where(and(inScope, sql`${shows.originalLanguage} is not null`))
+      .groupBy(shows.originalLanguage)
+      .orderBy(desc(langCount)),
+  ]);
+  return {
+    services: svc.map((x) => ({ ...x, brandColor: safeColor(brandColorFor(x.key, x.brandColor)), matchCount: matches.get(x.key) ?? 0 })),
+    genres: gen.map((g) => ({ id: g.id, name: g.name, showCount: g.showCount })),
+    languages: langs.flatMap((l) => (l.code ? [{ code: l.code, count: l.count }] : [])),
+  };
+}
+
+export type ShowDetail = {
+  tmdbId: number;
+  imdbId: string | null;
+  name: string;
+  originalName: string | null;
+  tagline: string | null;
+  overview: string | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  posterColor: string | null;
+  /** Dominant / accent / shadow colors of the poster (null until computed). */
+  posterPalette: PosterPalette | null;
+  trailerKey: string | null;
+  originalLanguage: string | null;
+  firstAirDate: string | null;
+  lastAirDate: string | null;
+  /** "2022–present" / "2019–2024" / "2019". */
+  years: string | null;
+  /** TMDB status: Returning Series / Ended / Canceled / In Production / Planned / Pilot. */
+  status: string | null;
+  /** Scripted / Reality / Documentary / Miniseries / … */
+  type: string | null;
+  /** Seasons that have aired (specials excluded), episodes of those; null until the first season airs. */
+  seasons: number | null;
+  episodes: number | null;
+  /** Every season with its premiere date (specials excluded, announced ones included): "S1 Jun 2022 · S2 Jun 2023 …". */
+  seasonList: schema.ShowSeason[];
+  episodeRunTime: number | null;
+  contentRating: string | null;
+  networks: schema.ShowNetwork[];
+  createdBy: { id: number; name: string }[];
+  originCountry: string[];
+  latestSeason: { number: number; airDate: string } | null;
+  nextSeason: { number: number; airDate: string } | null;
+  nextEpisodeAirDate: string | null;
+  /** Hero status line: "Ended · Latest season Jun 25, 2026", "Season 3 premieres Mar 4", "Season 4 airing · New episode Dec 2", … */
+  runLine: string | null;
+  /** The chip the poster card shows (Now) and the Coming soon info (null without an announced date). */
+  chip: string;
+  soon: ShowSoon | null;
+  isListed: boolean;
+  isAvailable: boolean;
+  adult: boolean;
+  detailsFetchedAt: Date | null;
+  genres: string[];
+  genreIds: number[];
+  where: WhereGroup[];
+  tomatometer: ScoreView;
+  popcornmeter: ScoreView;
+  imdb: ScoreView;
+  metacritic: { value: number | null; count: number | null };
+  tmdb: { value: number | null; count: number | null };
+  /** RT path, e.g. "/tv/severance" (prefix with https://www.rottentomatoes.com). */
+  rtUrl: string | null;
+  ratingsFetchedAt: Date | null;
+  ratingsNextRefreshAt: Date | null;
+};
+
+/**
+ * One show with everything we store about it. Null when it doesn't exist (or is adult).
+ * `fetchIfMissing` (default true): an id we've never seen is fetched from TMDB and stored first (`ensureShowBudgeted`: at most 300 new
+ * shows per UTC day in total, unknown ids remembered for 10 minutes), so any valid show id opens; it is only *listed* when it passes the
+ * catalog rules. A page that needs to tell "unknown" from "daily budget spent" calls `ensureShowBudgeted` itself first.
+ */
+export async function getShowDetail(db: AnyDb, id: number, t: Thresholds, opts: { fetchIfMissing?: boolean } = {}): Promise<ShowDetail | null> {
+  const read = async () => (await db.select({ s: shows, r: showRatings }).from(shows).leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId)).where(eq(shows.tmdbId, id)))[0];
+  let r = await read();
+  if (!r && (opts.fetchIfMissing ?? true)) {
+    if ((await ensureShowBudgeted(db as never, id)) === "ok") r = await read();
+  }
+  if (!r || r.s.adult) return null;
+  const { s } = r;
+  const rt = r.r;
+  const today = todayUS();
+  const { genresBy, whereFor } = await loadShowGenresAndWhere(db, [id]);
+  const genreIds = (await db.select({ id: showGenres.genreId }).from(showGenres).where(eq(showGenres.showId, id))).map((g) => g.id);
+  const dates = {
+    latestSeasonNumber: s.latestSeasonNumber, latestSeasonAirDate: s.latestSeasonAirDate, nextSeasonNumber: s.nextSeasonNumber,
+    nextSeasonAirDate: s.nextSeasonAirDate, nextEpisodeAirDate: s.nextEpisodeAirDate, status: s.status,
+  };
+  return {
+    tmdbId: s.tmdbId,
+    imdbId: s.imdbId,
+    name: s.name,
+    originalName: s.originalName,
+    tagline: s.tagline,
+    overview: s.overview,
+    posterPath: s.posterPath,
+    backdropPath: s.backdropPath,
+    posterColor: safeColor(s.posterColor),
+    posterPalette: safePalette(s.posterPalette),
+    trailerKey: isYoutubeKey(s.trailerKey) ? s.trailerKey : null,
+    originalLanguage: s.originalLanguage,
+    firstAirDate: s.firstAirDate,
+    lastAirDate: s.lastAirDate,
+    years: showYears(s, today),
+    status: s.status,
+    type: s.type,
+    seasons: s.numberOfSeasons,
+    episodes: s.numberOfEpisodes,
+    seasonList: s.seasons ?? [],
+    episodeRunTime: s.episodeRunTime,
+    contentRating: s.contentRating,
+    networks: s.networks ?? [],
+    createdBy: s.createdBy ?? [],
+    originCountry: s.originCountry ?? [],
+    latestSeason: s.latestSeasonNumber !== null && s.latestSeasonAirDate ? { number: s.latestSeasonNumber, airDate: s.latestSeasonAirDate } : null,
+    nextSeason: s.nextSeasonAirDate ? { number: s.nextSeasonNumber ?? 1, airDate: s.nextSeasonAirDate } : null,
+    nextEpisodeAirDate: s.nextEpisodeAirDate,
+    runLine: showRunLine(dates, today),
+    chip: showChip(dates, today).label,
+    soon: showSoon(dates, today),
+    isListed: s.isListed,
+    isAvailable: s.isAvailable,
+    adult: s.adult,
+    detailsFetchedAt: s.detailsFetchedAt,
+    genres: genresBy.get(id) ?? [],
+    genreIds,
+    where: whereFor(id),
+    tomatometer: scoreView(rt?.rtCritic, rt?.rtCriticCount, t.minCritics),
+    popcornmeter: scoreView(rt?.rtAudience, rt?.rtAudienceCount, t.minAudience),
+    imdb: scoreView(rt?.imdbRating, rt?.imdbVotes, t.minVotes),
+    metacritic: { value: rt?.metacritic ?? null, count: rt?.metacriticCount ?? null },
+    tmdb: { value: rt?.tmdbScore ?? null, count: rt?.tmdbVotes ?? null },
+    rtUrl: rt?.rtUrl ?? null,
+    ratingsFetchedAt: rt?.fetchedAt ?? null,
+    ratingsNextRefreshAt: rt?.nextRefreshAt ?? null,
+  };
+}

@@ -120,6 +120,13 @@
       "when": 1795490167444,
       "tag": "0016_oval_gideon",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795707857442,
+      "tag": "0017_flimsy_karma",
+      "breakpoints": true
     }
   ]
 }

@@ -244,3 +244,114 @@ export async function getGenres() {
 export async function getUsProviders() {
   return (await get<{ results: TmdbProvider[] }>("/watch/providers/movie", { watch_region: "US" })).results;
 }
+
+/* ───────────────────────── TV ───────────────────────── */
+
+export interface TmdbTvDiscoverItem {
+  id: number;
+  name: string;
+  first_air_date?: string;
+  poster_path?: string | null;
+  popularity?: number;
+  vote_count?: number;
+  original_language?: string;
+  genre_ids?: number[];
+}
+export interface TmdbTvDiscoverPage {
+  page: number;
+  total_pages: number;
+  total_results: number;
+  results: TmdbTvDiscoverItem[];
+}
+export interface TmdbTvSeason {
+  season_number: number;
+  air_date?: string | null;
+  episode_count?: number;
+}
+export interface TmdbTvEpisode {
+  air_date?: string | null;
+  season_number?: number;
+  episode_number?: number;
+  runtime?: number | null;
+}
+export interface TmdbTvDetails {
+  id: number;
+  name: string;
+  original_name?: string;
+  original_language?: string;
+  overview?: string | null;
+  tagline?: string | null;
+  first_air_date?: string | null;
+  last_air_date?: string | null;
+  status?: string;
+  type?: string;
+  in_production?: boolean;
+  number_of_seasons?: number;
+  number_of_episodes?: number;
+  episode_run_time?: number[];
+  networks?: { id: number; name: string; logo_path?: string | null }[];
+  created_by?: { id: number; name: string }[];
+  origin_country?: string[];
+  genres?: TmdbGenre[];
+  seasons?: TmdbTvSeason[];
+  last_episode_to_air?: TmdbTvEpisode | null;
+  next_episode_to_air?: TmdbTvEpisode | null;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  popularity?: number;
+  vote_average?: number;
+  vote_count?: number;
+  adult?: boolean;
+  "watch/providers"?: { results: Record<string, TmdbWatchRegion> };
+  content_ratings?: { results: { iso_3166_1: string; rating?: string }[] };
+  external_ids?: { imdb_id?: string | null };
+  videos?: { results: TmdbVideo[] };
+  recommendations?: { results: { id: number }[] };
+}
+
+/**
+ * Shows that stream in the US (any monetization) between two first-air dates (or aired since `airDateGte`), with at least `minVotes`
+ * TMDB votes (sorted by votes) or by popularity. Genres in `withoutGenres` are skipped (pipe = any of them).
+ */
+export function discoverTv(p: {
+  page: number;
+  /** Only shows available on a US service (the catalog passes); false for announced premieres, which have no providers yet. */
+  watchable?: boolean;
+  monetization?: string;
+  firstAirFrom?: string;
+  firstAirTo?: string;
+  /** Any episode aired on or after this date (shows that began before the window but kept airing). */
+  airDateGte?: string;
+  minVotes?: number;
+  sortBy?: string;
+  withoutGenres?: readonly number[];
+}) {
+  return get<TmdbTvDiscoverPage>("/discover/tv", {
+    watch_region: p.watchable === false ? undefined : "US",
+    with_watch_monetization_types: p.watchable === false ? undefined : p.monetization,
+    "first_air_date.gte": p.firstAirFrom,
+    "first_air_date.lte": p.firstAirTo,
+    "air_date.gte": p.airDateGte,
+    "vote_count.gte": p.minVotes,
+    without_genres: p.withoutGenres?.length ? p.withoutGenres.join("|") : undefined,
+    sort_by: p.sortBy ?? "vote_count.desc",
+    include_adult: "false",
+    language: "en-US",
+    page: Math.min(p.page, 500),
+  });
+}
+
+export function getTv(id: number) {
+  return get<TmdbTvDetails>(`/tv/${id}`, {
+    language: "en-US",
+    append_to_response: "watch/providers,content_ratings,videos,recommendations,external_ids",
+  });
+}
+
+export async function getTvGenres() {
+  return (await get<{ genres: TmdbGenre[] }>("/genre/tv/list", { language: "en-US" })).genres;
+}
+
+export async function getUsTvProviders() {
+  return (await get<{ results: TmdbProvider[] }>("/watch/providers/tv", { watch_region: "US" })).results;
+}

@@ -639,3 +639,145 @@ export const listCollaborators = pgTable(
   },
   (t) => [primaryKey({ columns: [t.listId, t.userId] }), index("list_collaborators_user_idx").on(t.userId)],
 );
+
+/* ───────────────────────── TV shows ─────────────────────────
+ * Completely separate from movies: TMDB tv ids collide with movie ids, so shows have their own tables. They share only
+ * `providers` / `services` (a streaming service is the same thing on both sides). Sync: src/sync/tv.ts; queries: src/lib/shows-query.ts.
+ */
+
+/** TMDB's TV genres differ from the movie ones (Action & Adventure, Sci-Fi & Fantasy, Reality, Kids, …). */
+export const tvGenres = pgTable("tv_genres", {
+  id: integer("id").primaryKey(), // TMDB tv genre id
+  name: text("name").notNull(),
+});
+
+/** A network a show airs on, compact. `service` = our service key when the network is one we know (Netflix, Hulu, Apple TV …). */
+export type ShowNetwork = { id: number; name: string; logo: string | null; service: string | null };
+/** One season, compact (specials / season 0 are never stored). `airDate` null = no premiere date announced. */
+export type ShowSeason = { n: number; airDate: string | null; episodes: number };
+
+export const shows = pgTable(
+  "shows",
+  {
+    tmdbId: integer("tmdb_id").primaryKey(),
+    imdbId: text("imdb_id"),
+    name: text("name").notNull(),
+    /** Lowercased name without a leading "The", "A", "An" (for A–Z sort). */
+    sortName: text("sort_name").notNull(),
+    originalName: text("original_name"),
+    originalLanguage: text("original_language"),
+    overview: text("overview"),
+    tagline: text("tagline"),
+    firstAirDate: date("first_air_date"),
+    lastAirDate: date("last_air_date"),
+    /** TMDB: Returning Series / Ended / Canceled / In Production / Planned / Pilot. */
+    status: text("status"),
+    /** TMDB: Scripted / Reality / Documentary / Miniseries / Talk Show / News / Video. */
+    type: text("type"),
+    /** Seasons that have aired or are airing (specials / season 0 and announced-only seasons excluded). */
+    numberOfSeasons: integer("number_of_seasons"),
+    /** Episodes of those seasons (specials excluded). */
+    numberOfEpisodes: integer("number_of_episodes"),
+    /** Typical episode length in minutes. */
+    episodeRunTime: integer("episode_run_time"),
+    /** US content rating ("TV-MA"). */
+    contentRating: text("content_rating"),
+    networks: jsonb("networks").$type<ShowNetwork[]>(),
+    createdBy: jsonb("created_by").$type<{ id: number; name: string }[]>(),
+    originCountry: jsonb("origin_country").$type<string[]>(),
+    /** Seasons with their premiere dates (no specials): "S1 Jun 2022 · S2 Jun 2023 …" on the show page. */
+    seasons: jsonb("seasons").$type<ShowSeason[]>(),
+    posterPath: text("poster_path"),
+    backdropPath: text("backdrop_path"),
+    posterColor: text("poster_color"),
+    posterPalette: jsonb("poster_palette").$type<PosterPalette>(),
+    trailerKey: text("trailer_key"),
+    /** TMDB recommendation ids (best first) for "More like this" (intersected with listed shows at query time). */
+    recommendedIds: jsonb("recommended_ids").$type<number[]>(),
+    tmdbPopularity: real("tmdb_popularity"),
+    tmdbVoteAverage: real("tmdb_vote_average"),
+    tmdbVoteCount: integer("tmdb_vote_count"),
+    adult: boolean("adult").notNull().default(false),
+
+    /** The latest season with an air date on or before today (specials ignored): its number and premiere day. */
+    latestSeasonNumber: integer("latest_season_number"),
+    latestSeasonAirDate: date("latest_season_air_date"),
+    /** An announced future season premiere (a future dated season, or the next episode when it is episode 1); a show that hasn't premiered yet has season 1 here. */
+    nextSeasonNumber: integer("next_season_number"),
+    nextSeasonAirDate: date("next_season_air_date"),
+    /** TMDB's next episode to air (any episode: a new week of an airing season, or a premiere). */
+    nextEpisodeAirDate: date("next_episode_air_date"),
+
+    /** On at least one US service (flatrate / free / ads / rent / buy) as of the last details sync. */
+    isAvailable: boolean("is_available").notNull().default(false),
+    /** Passes the catalog rules (era, notability, genres, not adult); Now = listed + available, Coming soon = listed + an announced date. */
+    isListed: boolean("is_listed").notNull().default(false),
+    firstSeenAvailable: date("first_seen_available"),
+    detailsFetchedAt: timestamp("details_fetched_at", { withTimezone: true }),
+    availabilityCheckedAt: timestamp("availability_checked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Now: listed + available, newest season first.
+    index("shows_now_idx").on(t.isListed, t.isAvailable, t.latestSeasonAirDate),
+    index("shows_listed_first_air_idx").on(t.isListed, t.firstAirDate),
+    index("shows_next_season_idx").on(t.nextSeasonAirDate).where(sql`${t.nextSeasonAirDate} is not null`),
+    index("shows_imdb_idx").on(t.imdbId),
+    index("shows_sort_name_idx").on(t.sortName),
+  ],
+);
+
+export const showGenres = pgTable(
+  "show_genres",
+  {
+    showId: integer("show_id")
+      .notNull()
+      .references(() => shows.tmdbId, { onDelete: "cascade" }),
+    genreId: integer("genre_id")
+      .notNull()
+      .references(() => tvGenres.id),
+  },
+  (t) => [primaryKey({ columns: [t.showId, t.genreId] }), index("show_genres_genre_idx").on(t.genreId)],
+);
+
+/** Where a show can be watched in the US (same shape as `availability`). */
+export const showAvailability = pgTable(
+  "show_availability",
+  {
+    showId: integer("show_id")
+      .notNull()
+      .references(() => shows.tmdbId, { onDelete: "cascade" }),
+    providerId: integer("provider_id")
+      .notNull()
+      .references(() => providers.id),
+    type: text("type").$type<AvailabilityType>().notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.showId, t.providerId, t.type] }),
+    index("show_availability_provider_idx").on(t.providerId),
+  ],
+);
+
+/** Show-level scores from MDBList (same columns as `ratings`). */
+export const showRatings = pgTable("show_ratings", {
+  showId: integer("show_id")
+    .primaryKey()
+    .references(() => shows.tmdbId, { onDelete: "cascade" }),
+  rtCritic: integer("rt_critic"),
+  rtCriticCount: integer("rt_critic_count"),
+  rtAudience: integer("rt_audience"),
+  rtAudienceCount: integer("rt_audience_count"),
+  imdbRating: real("imdb_rating"),
+  imdbVotes: integer("imdb_votes"),
+  metacritic: integer("metacritic"),
+  metacriticCount: integer("metacritic_count"),
+  letterboxd: real("letterboxd"),
+  letterboxdVotes: integer("letterboxd_votes"),
+  tmdbScore: integer("tmdb_score"),
+  tmdbVotes: integer("tmdb_votes"),
+  rtUrl: text("rt_url"), // RT path, e.g. "/tv/severance"
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+  nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }),
+});

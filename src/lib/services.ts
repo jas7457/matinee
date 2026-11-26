@@ -139,6 +139,11 @@ function titleCase(s: string) {
   return s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 }
 
+/** Our service key for a name when it is one of the SERVICES above (a network name like "Netflix" or "HBO"), else null. */
+export function knownServiceKey(name: string): string | null {
+  return byName.get(normalizeProviderName(name))?.key ?? null;
+}
+
 /** Provider id whose logo represents a service (the first listed in SERVICES). */
 export function primaryProviderId(serviceKey: string): number | undefined {
   return SERVICES.find((s) => s.key === serviceKey)?.providerIds?.[0];

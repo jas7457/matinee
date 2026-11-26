@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests",
     "sync": "tsx scripts/sync.ts",
     "sync:links": "tsx scripts/sync-links.ts",
+    "sync:tv": "tsx scripts/sync-tv.ts",
     "sync:theaters": "tsx scripts/sync-theaters.ts",
     "sync:upcoming": "tsx scripts/sync-upcoming.ts",
     "sync:backfill": "tsx scripts/sync-backfill.ts",

@@ -137,21 +137,21 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   }
 }
 
-/** One batch request (1 API call). Returns raw items; use itemTmdbId to match. */
-export async function fetchBatch(tmdbIds: number[]): Promise<MdbItem[]> {
-  const res = await request("/tmdb/movie/", {
+/** One batch request (1 API call). Returns raw items; use itemTmdbId to match. `kind: "show"` = TV shows (POST /tmdb/show/, show-level scores). */
+export async function fetchBatch(tmdbIds: number[], kind: "movie" | "show" = "movie"): Promise<MdbItem[]> {
+  const res = await request(`/tmdb/${kind}/`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ids: tmdbIds }),
   });
   if (!res.ok) throw new Error(`MDBList batch ${res.status}: ${await res.text().catch(() => "")}`);
-  const json = (await res.json()) as MdbItem[] | { movies?: MdbItem[] };
-  return Array.isArray(json) ? json : (json.movies ?? []);
+  const json = (await res.json()) as MdbItem[] | { movies?: MdbItem[]; shows?: MdbItem[] };
+  return Array.isArray(json) ? json : ((kind === "show" ? json.shows : json.movies) ?? []);
 }
 
 /** Single-movie fallback (1 API call). Null when MDBList doesn't know it. */
-export async function fetchSingle(tmdbId: number): Promise<MdbItem | null> {
-  const res = await request(`/tmdb/movie/${tmdbId}`);
+export async function fetchSingle(tmdbId: number, kind: "movie" | "show" = "movie"): Promise<MdbItem | null> {
+  const res = await request(`/tmdb/${kind}/${tmdbId}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`MDBList ${res.status} for tmdb ${tmdbId}`);
   return (await res.json()) as MdbItem;
