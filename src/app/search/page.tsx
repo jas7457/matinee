@@ -9,10 +9,11 @@ import { SearchResults } from "@/components/search/search-results";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
+import { TV_ENABLED } from "@/lib/features";
 import { authEnabled } from "@/lib/auth-config";
 import { toCards } from "@/lib/search-cards";
-import { MAX_PAGE, normalizeQuery, peopleOutrank, QUERY_MAX } from "@/lib/search";
-import { searchMovies, searchPeople } from "@/lib/tmdb-search";
+import { MAX_PAGE, mergeTv, normalizeQuery, peopleOutrank, QUERY_MAX, tvOutranks } from "@/lib/search";
+import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-search";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 
@@ -62,18 +63,20 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
     return rawQ && rawQ.trim().length > QUERY_MAX ? (
       <Notice title="That’s a long search">Try something shorter (up to {QUERY_MAX} characters).</Notice>
     ) : (
-      <Notice title="Search Matinee">Type a movie, actor or director in the search box at the top. Use at least 2 letters.</Notice>
+      <Notice title="Search Matinee">{TV_ENABLED ? "Type a movie, show, actor or director in the search box at the top. Use at least 2 letters." : "Type a movie, actor or director in the search box at the top. Use at least 2 letters."}</Notice>
     );
   }
 
-  let movies, people;
+  let movies, people, shows, multi;
   try {
-    [movies, people] = await Promise.all([searchMovies(q, 1), searchPeople(q, 1)]);
+    // The multi search only tells which kind TMDB ranks first (a show named like the query beats a movie of the same name).
+    [movies, people, shows, multi] = await Promise.all([searchMovies(q, 1), searchPeople(q, 1), TV_ENABLED ? searchTv(q, 1) : null, TV_ENABLED ? searchMulti(q) : null]);
   } catch {
     return <Notice title="Search is unavailable">We couldn’t reach the movie database just now. Try again in a moment.</Notice>;
   }
   const cards = await toCards(movies.results);
-  if (cards.length === 0 && people.results.length === 0) {
+  const tv = shows ? mergeTv(shows.results) : [];
+  if (cards.length === 0 && tv.length === 0 && people.results.length === 0) {
     return <Notice title={`No results for “${q}”`}>Check the spelling, or try fewer words, like just the title.</Notice>;
   }
 
@@ -87,10 +90,14 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
       movies={cards}
       moviesMore={movies.page < Math.min(movies.totalPages, MAX_PAGE)}
       totalMovies={movies.totalResults}
+      tv={tv}
+      tvMore={!!shows && shows.page < Math.min(shows.totalPages, MAX_PAGE)}
+      totalTv={shows?.totalResults ?? 0}
+      tvFirst={!!shows && (!!multi?.tvFirst || tvOutranks(q, movies.results, shows.results))}
       people={people.results}
       peopleMore={people.page < Math.min(people.totalPages, MAX_PAGE)}
       totalPeople={people.totalResults}
-      peopleFirst={peopleOutrank(q, movies.results, people.results)}
+      peopleFirst={peopleOutrank(q, [...movies.results, ...(shows?.results.map((t) => ({ title: t.name })) ?? [])], people.results)}
     />
   );
   return (

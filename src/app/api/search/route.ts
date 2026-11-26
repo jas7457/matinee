@@ -3,10 +3,11 @@ import { db } from "@/db";
 import { todayUS } from "@/lib/format";
 import { clientIp } from "@/lib/ip-rate-limit";
 import { parseFilters } from "@/lib/movie-filters";
-import { DROPDOWN_MOVIES, DROPDOWN_PEOPLE, mergeMovies, parseSearchRequest, type SearchResponse } from "@/lib/search";
+import { TV_ENABLED } from "@/lib/features";
+import { dropdownGroups, mergeMovies, mergeTv, parseSearchRequest, type SearchResponse } from "@/lib/search";
 import { getKnownMovies } from "@/lib/search-db";
 import { searchLimiter } from "@/lib/search-limit";
-import { searchMovies, searchMulti, searchPeople } from "@/lib/tmdb-search";
+import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-search";
 
 /** Type-ahead and "load more" for the search page. The TMDB token stays here; responses are cached per normalized query. */
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -26,14 +27,18 @@ export async function GET(request: Request) {
       const known = await getKnownMovies(db, page.results.map((m) => m.id), t);
       return json({ q, movies: mergeMovies(page.results, known, today), people: [], page: page.page, totalPages: page.totalPages });
     }
+    if (req.type === "tv") {
+      if (!TV_ENABLED) return json({ q, movies: [], tv: [], people: [], page: 1, totalPages: 1 });
+      const page = await searchTv(q, req.page);
+      return json({ q, movies: [], tv: mergeTv(page.results), people: [], page: page.page, totalPages: page.totalPages });
+    }
     if (req.type === "person") {
       const page = await searchPeople(q, req.page);
       return json({ q, movies: [], people: page.results, page: page.page, totalPages: page.totalPages });
     }
-    const { movies, people, peopleFirst } = await searchMulti(q);
-    const top = movies.slice(0, DROPDOWN_MOVIES);
+    const { movies: top, tv, people, peopleFirst, tvFirst } = dropdownGroups(await searchMulti(q), TV_ENABLED);
     const known = await getKnownMovies(db, top.map((m) => m.id), t);
-    const body: SearchResponse = { q, movies: mergeMovies(top, known, today), people: people.slice(0, DROPDOWN_PEOPLE), peopleFirst };
+    const body: SearchResponse = { q, movies: mergeMovies(top, known, today), tv: mergeTv(tv), people, peopleFirst, tvFirst };
     return json(body);
   } catch (err) {
     console.error("search failed:", err instanceof Error ? err.message : err);

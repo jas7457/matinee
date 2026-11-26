@@ -81,7 +81,7 @@ export function LabHeader({ mode, active, overlay = false, accent }: { mode: Mod
           <HeaderLinks mode={mode} active={active} />
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-0.5 whitespace-nowrap min-[701px]:gap-2 [&>*]:ml-0!">
-          <HeaderSearch />
+          <HeaderSearch phoneIcon />
           <AccountMenu name="Jason W" email="jason@example.com" image={null} unread={2} />
         </div>
       </div>

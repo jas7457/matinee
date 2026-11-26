@@ -3,7 +3,7 @@
  * Never accent-colored, except inside the primary button (Play) and on filled badges (a check on a brand tile).
  * Size with `className` (size-4 …). Brand logos and the score glyphs (tomato, popcorn, IMDb) are not icons; they live elsewhere.
  */
-import { ArrowDown as LArrowDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
+import { ArrowDown as LArrowDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
 
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -27,6 +27,11 @@ export const Ellipsis = make(LEllipsis, { color: null });
 export const Search = make(LSearch);
 export const Close = make(LX, { color: null });
 export const Film = make(LFilm);
+/** Bottom tab bar (phone): the bar sets the color (active / muted), so these inherit it. */
+export const TabFilm = make(LFilm, { color: null });
+export const TabTv = make(LTv, { color: null });
+export const TabSearch = make(LSearch, { color: null });
+export const TabLibrary = make(LLibrary, { color: null });
 export const User = make(LUser);
 /** Revealed on hover next to an outbound text link. */
 export const External = make(ArrowUpRight);

@@ -8,11 +8,14 @@
  */
 import { sortsFor, type Scope, type When } from "./movie-filters";
 
-export function switchWhen(url: Record<string, string>, to: When, scope: Scope): Record<string, string> {
+/** The pages that have the switch: the two movie pages and TV's "Streaming" (its sorts aren't known here, so `sort` is dropped on a switch). */
+export type WhenScope = Scope | "tv";
+
+export function switchWhen(url: Record<string, string>, to: When, scope: WhenScope): Record<string, string> {
   const next: Record<string, string> = { ...url };
   delete next.do; // a pending sign-in action isn't a filter
   delete next.when;
   if (to === "soon") next.when = "soon";
-  if (next.sort !== undefined && !sortsFor(scope, to).some((s) => s.key === next.sort && s.key !== "newest")) delete next.sort;
+  if (next.sort !== undefined && (scope === "tv" || !sortsFor(scope, to).some((s) => s.key === next.sort && s.key !== "newest"))) delete next.sort;
   return next;
 }

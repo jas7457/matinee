@@ -26,7 +26,7 @@ export const metadata: Metadata = { title: "In Theaters · Matinee" };
 export default function TheatersPage({ searchParams }: PageProps<"/theaters">) {
   return (
     <>
-      <SiteHeader active="theaters" />
+      <SiteHeader />
       <main className="flex-1">
         <PageHeadSlot scope="theaters" searchParams={searchParams} />
         {/* Everything below reads the DB / search params at request time. */}

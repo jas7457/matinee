@@ -2,15 +2,15 @@
 
 import { useOptimistic, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { switchWhen } from "@/lib/when";
-import { WHEN_OPTIONS, type Scope, type When } from "@/lib/movie-filters";
+import { switchWhen, type WhenScope } from "@/lib/when";
+import { WHEN_OPTIONS, type When } from "@/lib/movie-filters";
 import { Segmented } from "./filters/popover-parts";
 
 /**
  * "Now / Coming soon" next to a page's title. Navigates to the same page with `?when=soon` (or without it), keeping the other
  * filters that make sense in the target view (see `switchWhen`). Reads the live query string when clicked, so it never goes stale.
  */
-export function WhenSwitch({ scope, when }: { scope: Scope; when: When }) {
+export function WhenSwitch({ scope, when }: { scope: WhenScope; when: When }) {
   const router = useRouter();
   const pathname = usePathname();
   const [, startTransition] = useTransition();

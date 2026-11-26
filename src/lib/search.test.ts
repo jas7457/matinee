@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MovieItem } from "./movies-query";
-import { mergeMovies, normalizeQuery, parseSearchRequest, splitMulti, toCardItem, type KnownMovie } from "./search";
+import { dropdownGroups, mergeMovies, mergeTv, normalizeQuery, parseSearchRequest, splitMulti, toCardItem, tvOutranks, type KnownMovie } from "./search";
 
 const today = "2026-11-23";
 const sp = (s: string) => new URLSearchParams(s);
@@ -25,7 +25,8 @@ describe("query validation", () => {
   it("parses type and page, rejecting anything out of range", () => {
     expect(parseSearchRequest(sp("q=nolan"))).toEqual({ q: "nolan", type: "multi", page: 1 });
     expect(parseSearchRequest(sp("q=nolan&type=movie&page=3"))).toEqual({ q: "nolan", type: "movie", page: 3 });
-    expect(parseSearchRequest(sp("q=nolan&type=tv"))).toBeNull();
+    expect(parseSearchRequest(sp("q=nolan&type=tv&page=2"))).toEqual({ q: "nolan", type: "tv", page: 2 });
+    expect(parseSearchRequest(sp("q=nolan&type=anime"))).toBeNull();
     expect(parseSearchRequest(sp("q=nolan&page=0"))).toBeNull();
     expect(parseSearchRequest(sp("q=nolan&page=999"))).toBeNull();
     expect(parseSearchRequest(sp("q=nolan&page=abc"))).toBeNull();
@@ -132,5 +133,64 @@ describe("toCardItem", () => {
     const c = toCardItem({ id: 98, title: "Oldie", releaseDate: "1994-10-14", posterPath: null }, undefined, today);
     expect(c.item.homeLabel).toBe("1994");
     expect(c.note).toBe(""); // the chip already says the year
+  });
+});
+
+const MULTI = [
+  { id: 95396, media_type: "tv", name: "Severance", first_air_date: "2022-02-18", poster_path: "/s.jpg" },
+  { id: 5072, media_type: "movie", title: "Severance", release_date: "2006-09-01", poster_path: "/m.jpg" },
+  { id: 7, media_type: "tv", name: "Severance: Making Of", first_air_date: "", poster_path: null },
+  { id: 8, media_type: "tv", name: "Adult Show", adult: true },
+  { id: 3, media_type: "person", name: "Joan Severance", known_for_department: "Acting", known_for: [{ title: "Lethal Weapon 3", media_type: "movie" }] },
+];
+
+describe("TV results", () => {
+  it("are dropped while the TV side is off (same answer as before TV existed)", () => {
+    const r = splitMulti(MULTI, "severance");
+    expect(r.tv).toEqual([]);
+    expect(r.tvFirst).toBe(false);
+    expect(r.movies.map((m) => m.id)).toEqual([5072]);
+    expect(r.peopleFirst).toBe(false);
+  });
+  it("are kept in TMDB's order, with year and poster, when it is on", () => {
+    const r = splitMulti(MULTI, "severance", true);
+    expect(r.tv).toEqual([
+      { id: 95396, name: "Severance", firstAirDate: "2022-02-18", posterPath: "/s.jpg" },
+      { id: 7, name: "Severance: Making Of", firstAirDate: null, posterPath: null },
+    ]);
+    expect(r.movies.map((m) => m.id)).toEqual([5072]);
+    expect(r.people.map((p) => p.id)).toEqual([3]);
+    // TMDB ranks the show first, so the dropdown lists it above the movie.
+    expect(r.tvFirst).toBe(true);
+    expect(r.peopleFirst).toBe(false);
+  });
+  it("a show named like the query outranks movies that only contain it", () => {
+    expect(tvOutranks("severance", [{ title: "The Severance Package" }], [{ name: "Severance" }])).toBe(true);
+    expect(tvOutranks("severance", [{ title: "Severance" }], [{ name: "Severance" }])).toBe(false);
+    expect(tvOutranks("", [], [{ name: "x" }])).toBe(false);
+  });
+  it("become result rows: first-air year, no duplicates", () => {
+    const hits = splitMulti([...MULTI, ...MULTI], "", true).tv;
+    expect(mergeTv(hits)).toEqual([
+      { id: 95396, name: "Severance", year: "2022", posterPath: "/s.jpg" },
+      { id: 7, name: "Severance: Making Of", year: null, posterPath: null },
+    ]);
+  });
+  it("the dropdown caps each group and shows no TV when the side is off", () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ id: 100 + i, media_type: "tv", name: `Show ${i}`, first_air_date: "2020-01-01" }));
+    const hits = splitMulti([...many, ...MULTI], "show", true);
+    const on = dropdownGroups(hits, true);
+    expect(on.tv).toHaveLength(3);
+    expect(on.movies).toHaveLength(1);
+    expect(on.tvFirst).toBe(true);
+    const off = dropdownGroups(hits, false);
+    expect(off.tv).toEqual([]);
+    expect(off.tvFirst).toBe(false);
+    expect(off.movies).toHaveLength(1);
+  });
+  it("a person whose name contains the query still comes first when no title starts with it", () => {
+    const r = splitMulti([{ id: 1, media_type: "tv", name: "Facing Nolan" }, { id: 3, media_type: "person", name: "Christopher Nolan" }], "nolan", true);
+    expect(r.peopleFirst).toBe(true);
+    expect(splitMulti([{ id: 1, media_type: "tv", name: "Nolan Show" }, { id: 3, media_type: "person", name: "Christopher Nolan" }], "nolan", true).peopleFirst).toBe(false);
   });
 });

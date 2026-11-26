@@ -3,23 +3,28 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import type { SearchMovie, SearchPerson } from "@/lib/search";
+import { TV_ENABLED } from "@/lib/features";
+import type { SearchMovie, SearchPerson, SearchTv } from "@/lib/search";
 import { Close, Search, User } from "../icons";
 import { ServiceLogo } from "../service-logo";
 import { useTypeahead, type Typeahead } from "./use-typeahead";
 
 const IMG = "https://image.tmdb.org/t/p";
 
-type Row = { id: string; href: string; kind: "movie" | "person" | "all"; movie?: SearchMovie; person?: SearchPerson };
+type Row = { id: string; href: string; kind: "movie" | "tv" | "person" | "all"; movie?: SearchMovie; tv?: SearchTv; person?: SearchPerson };
+
+const FIELD_LABEL = TV_ENABLED ? "Search movies, TV and people" : "Search movies and people";
 
 const searchHref = (q: string) => `/search?q=${encodeURIComponent(q)}`;
 
-/** Flat list of what's selectable: movies, then people, then "See all results". */
+/** Flat list of what's selectable: movies and TV shows (whichever ranks first on top), then people (or first), then "See all results". */
 function rowsOf(t: Typeahead, base: string): Row[] {
   if (!t.data) return [];
   const movies: Row[] = t.data.movies.map((m) => ({ id: `${base}-m${m.id}`, href: `/movie/${m.id}`, kind: "movie" as const, movie: m }));
   const people: Row[] = t.data.people.map((p) => ({ id: `${base}-p${p.id}`, href: `/person/${p.id}`, kind: "person" as const, person: p }));
-  const rows: Row[] = t.data.peopleFirst ? [...people, ...movies] : [...movies, ...people];
+  const shows: Row[] = (t.data.tv ?? []).map((v) => ({ id: `${base}-t${v.id}`, href: `/tv/${v.id}`, kind: "tv" as const, tv: v }));
+  const titles = t.data.tvFirst ? [...shows, ...movies] : [...movies, ...shows];
+  const rows: Row[] = t.data.peopleFirst ? [...people, ...titles] : [...titles, ...people];
   if (rows.length) rows.push({ id: `${base}-all`, href: searchHref(t.q), kind: "all" });
   return rows;
 }
@@ -106,16 +111,24 @@ function Thumb({ path, round }: { path: string | null; round?: boolean }) {
   );
 }
 
+/** "Movie" / "TV" tag on a result row. */
+function KindChip({ children }: { children: React.ReactNode }) {
+  return <span className="shrink-0 rounded-[5px] border border-line-2 px-1.5 py-px text-[10px] font-semibold uppercase leading-[1.4] tracking-[0.04em] text-fg-2">{children}</span>;
+}
+
 const optionClass = (selected: boolean) => `flex items-center gap-3 rounded-xl px-2.5 py-1.5 outline-none transition-colors ${selected ? "bg-white/[0.09]" : "hover:bg-white/[0.06]"}`;
 
 /** The dropdown / sheet body. Options are links (middle-click works); focus never leaves the input. */
 function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; large?: boolean }) {
   const { t, rows, active, listId } = c;
   const movies = rows.filter((r) => r.kind === "movie");
+  const shows = rows.filter((r) => r.kind === "tv");
+  // Movies carry a "Movie" chip only when TV shows are listed too (TV rows always say "TV").
+  const mixed = movies.length > 0 && shows.length > 0;
   const people = rows.filter((r) => r.kind === "person");
   const all = rows.find((r) => r.kind === "all");
   const empty = t.data && rows.length === 0;
-  const status = t.loading ? "Searching…" : t.error ? t.error : empty ? "No results" : t.data ? `${movies.length} movies, ${people.length} people` : "";
+  const status = t.loading ? "Searching…" : t.error ? t.error : empty ? "No results" : t.data ? `${movies.length} movies, ${shows.length} TV shows, ${people.length} people` : "";
 
   const option = (r: Row, children: React.ReactNode) => (
     <Link
@@ -150,8 +163,9 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
             <Thumb path={m.posterPath} />
             <span className="min-w-0 flex-1">
               <b className="block truncate text-[15px] font-medium">{m.title}</b>
-              <span className="mt-0.5 block truncate text-[13px] text-fg-3">
-                {[m.year, m.label].filter(Boolean).join(" · ")}
+              <span className="mt-0.5 flex items-center gap-1.5 truncate text-[13px] text-fg-3">
+                {mixed && <KindChip>Movie</KindChip>}
+                <span className="truncate">{[m.year, m.label].filter(Boolean).join(" · ")}</span>
               </span>
             </span>
             {m.services.length > 0 && (
@@ -161,6 +175,29 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
                 ))}
               </span>
             )}
+          </>,
+        );
+      })}
+    </div>
+  );
+  const tvGroup = shows.length > 0 && (
+    <div role="group" aria-labelledby={`${listId}-tv`}>
+      <h3 id={`${listId}-tv`} className="px-2.5 pb-1 pt-2 text-xs font-medium text-fg-3">
+        TV shows
+      </h3>
+      {shows.map((r) => {
+        const v = r.tv!;
+        return option(
+          r,
+          <>
+            <Thumb path={v.posterPath} />
+            <span className="min-w-0 flex-1">
+              <b className="block truncate text-[15px] font-medium">{v.name}</b>
+              <span className="mt-0.5 flex items-center gap-1.5 truncate text-[13px] text-fg-3">
+                <KindChip>TV</KindChip>
+                {v.year && <span>{v.year}</span>}
+              </span>
+            </span>
           </>,
         );
       })}
@@ -208,17 +245,19 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
         {t.error && <p className="px-4 py-5 text-sm text-fg-2">{t.error}</p>}
         {empty && <p className="px-4 py-5 text-sm text-fg-2">Nothing found for “{t.q}”.</p>}
         <div id={listId} role="listbox" aria-label="Search results" hidden={rows.length === 0} className="p-1.5">
-          {c.t.data?.peopleFirst ? (
+          {c.t.data?.peopleFirst ? peopleGroup : null}
+          {c.t.data?.tvFirst ? (
             <>
-              {peopleGroup}
+              {tvGroup}
               {movieGroup}
             </>
           ) : (
             <>
               {movieGroup}
-              {peopleGroup}
+              {tvGroup}
             </>
           )}
+          {c.t.data?.peopleFirst ? null : peopleGroup}
           {all &&
             option(
               all,
@@ -254,7 +293,7 @@ function DesktopSearch() {
   return (
     <div ref={box} role="search" className="relative w-[190px] transition-[width] duration-200 focus-within:w-[320px]">
       <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2" />
-      <input type="search" aria-label="Search movies and people" placeholder="Search" {...c.inputProps} className={`${field} [&::-webkit-search-cancel-button]:hidden`} />
+      <input type="search" aria-label={FIELD_LABEL} placeholder="Search" {...c.inputProps} className={`${field} [&::-webkit-search-cancel-button]:hidden`} />
       {c.showList && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(440px,calc(100vw-32px))] rounded-2xl border border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)]">
           <Results c={c} />
@@ -264,20 +303,8 @@ function DesktopSearch() {
   );
 }
 
-/** Phone: a search icon that opens a full-screen sheet. */
-function MobileSearch() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" aria-label="Search" aria-haspopup="dialog" onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-full text-fg-2 transition-colors hover:bg-white/10 hover:text-fg">
-        <Search className="size-5 text-current" />
-      </button>
-      {open && <Sheet onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-function Sheet({ onClose }: { onClose: () => void }) {
+/** Phone: the full-screen search sheet, opened by the bottom bar's Search tab. */
+export function SearchSheet({ onClose }: { onClose: () => void }) {
   const c = useCombobox(onClose);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -293,7 +320,7 @@ function Sheet({ onClose }: { onClose: () => void }) {
       <div role="search" className="flex items-center gap-2 border-b border-line px-3 py-2.5">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2" />
-          <input ref={input} type="search" aria-label="Search movies and people" placeholder="Search movies and people" {...c.inputProps} className={`${field} [&::-webkit-search-cancel-button]:hidden`} />
+          <input ref={input} type="search" aria-label={FIELD_LABEL} placeholder={FIELD_LABEL} {...c.inputProps} className={`${field} [&::-webkit-search-cancel-button]:hidden`} />
           {c.text && (
             <button type="button" aria-label="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => {
                 c.setText("");
@@ -314,15 +341,34 @@ function Sheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function HeaderSearch() {
+/** Phone: a search icon that opens the sheet (only for pages that have no bottom bar, like the design-lab mockups). */
+function MobileSearch() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" aria-label="Search" aria-haspopup="dialog" onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-full text-fg-2 transition-colors hover:bg-white/10 hover:text-fg">
+        <Search className="size-5 text-current" />
+      </button>
+      {open && <SearchSheet onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/**
+ * Desktop header search. On a phone the site's Search is a bottom tab (`nav/bottom-bar.tsx`) that opens `SearchSheet`, so the header
+ * shows nothing there unless `phoneIcon` (pages without the bottom bar).
+ */
+export function HeaderSearch({ phoneIcon = false }: { phoneIcon?: boolean }) {
   return (
     <>
       <div className="max-[700px]:hidden">
         <DesktopSearch />
       </div>
-      <div className="min-[701px]:hidden">
-        <MobileSearch />
-      </div>
+      {phoneIcon && (
+        <div className="min-[701px]:hidden">
+          <MobileSearch />
+        </div>
+      )}
     </>
   );
 }

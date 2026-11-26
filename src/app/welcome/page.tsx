@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Welcome · Matinee", robots: { index
 export default function WelcomePage({ searchParams }: PageProps<"/welcome">) {
   return (
     <>
-      <SiteHeader active={null} />
+      <SiteHeader />
       <main className="flex-1">
         <Suspense fallback={<div className="mx-auto mt-24 h-[360px] w-[min(400px,calc(100%-32px))]" />}>
           <Welcome searchParams={searchParams} />

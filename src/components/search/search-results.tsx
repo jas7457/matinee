@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { loadMoreSearch } from "@/app/search/actions";
 import type { SearchCard } from "@/lib/search-cards";
-import type { SearchPerson } from "@/lib/search";
+import type { SearchPerson, SearchTv } from "@/lib/search";
 import { GRID, MovieCard } from "../movie-card";
 import { User } from "../icons";
+import { TvCard } from "./tv-card";
 
 const IMG = "https://image.tmdb.org/t/p";
 
@@ -43,12 +44,16 @@ function Heading({ children, count }: { children: React.ReactNode; count: number
   );
 }
 
-/** Both sections with their own "Load more" (TMDB pages of ~20). */
+/** Movies, TV shows (only while the TV side is on) and people, each with its own "Load more" (TMDB pages of ~20). */
 export function SearchResults({
   q,
   movies: initialMovies,
   moviesMore,
   totalMovies,
+  tv: initialTv = [],
+  tvMore = false,
+  totalTv = 0,
+  tvFirst = false,
   people: initialPeople,
   peopleMore,
   totalPeople,
@@ -58,6 +63,11 @@ export function SearchResults({
   movies: SearchCard[];
   moviesMore: boolean;
   totalMovies: number;
+  tv?: SearchTv[];
+  tvMore?: boolean;
+  totalTv?: number;
+  /** List the TV shows before the movies (a show's name starts with the query). */
+  tvFirst?: boolean;
   people: SearchPerson[];
   peopleMore: boolean;
   totalPeople: number;
@@ -66,6 +76,9 @@ export function SearchResults({
 }) {
   const [movies, setMovies] = useState(initialMovies);
   const [people, setPeople] = useState(initialPeople);
+  const [tv, setTv] = useState(initialTv);
+  const [tMore, setTMore] = useState(tvMore);
+  const [tPage, setTPage] = useState(1);
   const [mMore, setMMore] = useState(moviesMore);
   const [pMore, setPMore] = useState(peopleMore);
   const [mPage, setMPage] = useState(1);
@@ -73,16 +86,20 @@ export function SearchResults({
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState(false);
 
-  const more = (type: "movie" | "person") =>
+  const more = (type: "movie" | "tv" | "person") =>
     start(async () => {
       setFailed(false);
       try {
-        const page = (type === "movie" ? mPage : pPage) + 1;
+        const page = (type === "movie" ? mPage : type === "tv" ? tPage : pPage) + 1;
         const r = await loadMoreSearch(q, type, page);
         if (type === "movie") {
           setMovies((cur) => [...cur, ...r.movies.filter((c) => !cur.some((x) => x.item.tmdbId === c.item.tmdbId))]);
           setMPage(page);
           setMMore(r.hasMore);
+        } else if (type === "tv") {
+          setTv((cur) => [...cur, ...r.tv.filter((t) => !cur.some((x) => x.id === t.id))]);
+          setTPage(page);
+          setTMore(r.hasMore);
         } else {
           setPeople((cur) => [...cur, ...r.people.filter((p) => !cur.some((x) => x.id === p.id))]);
           setPPage(page);
@@ -94,7 +111,7 @@ export function SearchResults({
     });
 
   const moviesSection = movies.length > 0 && (
-        <section aria-labelledby="results-movies" className={peopleFirst ? "mt-12" : "mt-8"}>
+        <section key="movies" aria-labelledby="results-movies">
           <Heading count={totalMovies}>
             <span id="results-movies">Movies</span>
           </Heading>
@@ -113,8 +130,28 @@ export function SearchResults({
         </section>
       );
 
+  const tvSection = tv.length > 0 && (
+        <section key="tv" aria-labelledby="results-tv">
+          <Heading count={totalTv}>
+            <span id="results-tv">TV shows</span>
+          </Heading>
+          <div className={GRID}>
+            {tv.map((t, i) => (
+              <TvCard key={t.id} show={t} priority={i < 6} />
+            ))}
+          </div>
+          {tMore && (
+            <div className="mt-8 flex justify-center">
+              <button type="button" disabled={pending} onClick={() => more("tv")} className="btn btn-text">
+                {pending ? "Loading…" : "Load more shows"}
+              </button>
+            </div>
+          )}
+        </section>
+      );
+
   const peopleSection = people.length > 0 && (
-        <section aria-labelledby="results-people" className={peopleFirst ? "mt-8" : "mt-12"}>
+        <section key="people" aria-labelledby="results-people">
           <Heading count={totalPeople}>
             <span id="results-people">People</span>
           </Heading>
@@ -129,19 +166,10 @@ export function SearchResults({
         </section>
       );
 
+  const titles = tvFirst ? [tvSection, moviesSection] : [moviesSection, tvSection];
   return (
     <>
-      {peopleFirst ? (
-        <>
-          {peopleSection}
-          {moviesSection}
-        </>
-      ) : (
-        <>
-          {moviesSection}
-          {peopleSection}
-        </>
-      )}
+      <div className="[&>section]:mt-12 [&>section:first-child]:mt-8">{peopleFirst ? [peopleSection, ...titles] : [...titles, peopleSection]}</div>
       {failed && <p role="alert" className="mt-6 text-center text-sm text-fg-2">Couldn’t load more. Try again in a moment.</p>}
     </>
   );

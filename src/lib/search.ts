@@ -1,6 +1,7 @@
 /**
- * Search: query validation and result merging (pure, no I/O). TMDB gives movies and people; we join the movies with what we
- * know (streaming services, US dates, scores) to say whether you can watch each one tonight.
+ * Search: query validation and result merging (pure, no I/O). TMDB gives movies, TV shows and people; we join the movies with
+ * what we know (streaming services, US dates, scores) to say whether you can watch each one tonight. TV shows are listed only
+ * while the TV side is on (`TV_ENABLED`).
  */
 import { z } from "zod";
 import type { MovieItem, WhereGroup } from "./movies-query";
@@ -12,6 +13,7 @@ export const QUERY_MAX = 80;
 /** Rows in the type-ahead dropdown. */
 export const DROPDOWN_MOVIES = 4;
 export const DROPDOWN_PEOPLE = 3;
+export const DROPDOWN_TV = 3;
 /** TMDB serves at most this many pages for a query. */
 export const MAX_PAGE = 10;
 
@@ -23,12 +25,12 @@ export function normalizeQuery(raw: unknown): string | null {
 }
 
 export const searchParams = z.object({
-  type: z.enum(["multi", "movie", "person"]).default("multi"),
+  type: z.enum(["multi", "movie", "tv", "person"]).default("multi"),
   page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1),
 });
 
 /** `?q=&type=&page=` → validated values, or null when `q` is missing, too short or too long. */
-export function parseSearchRequest(sp: URLSearchParams): { q: string; type: "multi" | "movie" | "person"; page: number } | null {
+export function parseSearchRequest(sp: URLSearchParams): { q: string; type: "multi" | "movie" | "tv" | "person"; page: number } | null {
   const q = normalizeQuery(sp.get("q"));
   if (q === null) return null;
   const rest = searchParams.safeParse({ type: sp.get("type") ?? undefined, page: sp.get("page") ?? undefined });
@@ -38,6 +40,7 @@ export function parseSearchRequest(sp: URLSearchParams): { q: string; type: "mul
 
 /** TMDB's results, trimmed to what we use. */
 export type TmdbMovieHit = { id: number; title: string; releaseDate: string | null; posterPath: string | null };
+export type TmdbTvHit = { id: number; name: string; firstAirDate: string | null; posterPath: string | null };
 export type TmdbPersonHit = { id: number; name: string; profilePath: string | null; department: string | null; knownFor: string[] };
 
 type RawMultiItem = {
@@ -47,6 +50,7 @@ type RawMultiItem = {
   title?: string;
   name?: string;
   release_date?: string;
+  first_air_date?: string;
   poster_path?: string | null;
   profile_path?: string | null;
   known_for_department?: string;
@@ -58,6 +62,11 @@ const isDate = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{
 export function toMovieHit(r: RawMultiItem): TmdbMovieHit | null {
   if (!Number.isInteger(r.id) || !r.title || r.adult) return null;
   return { id: r.id!, title: r.title, releaseDate: isDate(r.release_date) ? r.release_date : null, posterPath: r.poster_path ?? null };
+}
+
+export function toTvHit(r: RawMultiItem): TmdbTvHit | null {
+  if (!Number.isInteger(r.id) || !r.name || r.adult) return null;
+  return { id: r.id!, name: r.name, firstAirDate: isDate(r.first_air_date) ? r.first_air_date : null, posterPath: r.poster_path ?? null };
 }
 
 export function toPersonHit(r: RawMultiItem): TmdbPersonHit | null {
@@ -76,17 +85,36 @@ export function peopleOutrank(q: string, movies: { title: string }[], people: { 
   return !!needle && !!people[0]?.name.toLowerCase().includes(needle) && !movies.some((m) => m.title.toLowerCase().startsWith(needle));
 }
 
-/** `/search/multi`: keep movies and people (drop TV and anything else), each in TMDB's order. `q` only decides which group is listed first. */
-export function splitMulti(results: RawMultiItem[] | undefined, q = ""): { movies: TmdbMovieHit[]; people: TmdbPersonHit[]; peopleFirst: boolean } {
+/** The same idea for TV: a show whose name starts with the query ("severance") is listed before movies that merely contain it. */
+export function tvOutranks(q: string, movies: { title: string }[], tv: { name: string }[]): boolean {
+  const needle = q.trim().toLowerCase();
+  return !!needle && tv.some((t) => t.name.toLowerCase().startsWith(needle)) && !movies.some((m) => m.title.toLowerCase().startsWith(needle));
+}
+
+export type MultiHits = { movies: TmdbMovieHit[]; tv: TmdbTvHit[]; people: TmdbPersonHit[]; peopleFirst: boolean; tvFirst: boolean };
+
+/**
+ * `/search/multi`: keep movies and people, plus TV shows when `tv` is on (otherwise they are dropped, as before), each in
+ * TMDB's order. `q` only decides which group is listed first.
+ */
+export function splitMulti(results: RawMultiItem[] | undefined, q = "", tv = false): MultiHits {
   const movies: TmdbMovieHit[] = [];
+  const shows: TmdbTvHit[] = [];
   const people: TmdbPersonHit[] = [];
   // Which kind TMDB ranks first decides which group the dropdown lists first ("nolan" → the person; "odyssey" → movies).
   let peopleFirst = false;
+  let tvFirst = false;
   for (const r of results ?? []) {
-    const first = movies.length + people.length === 0;
+    const first = movies.length + shows.length + people.length === 0;
     if (r.media_type === "movie") {
       const m = toMovieHit(r);
       if (m) movies.push(m);
+    } else if (r.media_type === "tv" && tv) {
+      const t = toTvHit(r);
+      if (t) {
+        shows.push(t);
+        if (first) tvFirst = true;
+      }
     } else if (r.media_type === "person") {
       const p = toPersonHit(r);
       if (p) {
@@ -95,7 +123,7 @@ export function splitMulti(results: RawMultiItem[] | undefined, q = ""): { movie
       }
     }
   }
-  return { movies, people, peopleFirst: peopleFirst || peopleOutrank(q, movies, people) };
+  return { movies, tv: shows, people, peopleFirst: peopleFirst || peopleOutrank(q, [...movies, ...shows.map((t) => ({ title: t.name }))], people), tvFirst: tvFirst || tvOutranks(q, movies, shows) };
 }
 
 /** What we know of a movie from our own database. */
@@ -122,6 +150,8 @@ export type SearchMovie = {
   label: string;
   services: { key: string; name: string; logoPath: string | null }[];
 };
+/** A TV show in the results: poster, name, first-air year; links to `/tv/<id>`. */
+export type SearchTv = { id: number; name: string; year: string | null; posterPath: string | null };
 export type SearchPerson = { id: number; name: string; profilePath: string | null; department: string | null; knownFor: string[] };
 
 function statusOf(hit: TmdbMovieHit, known: KnownMovie | undefined, today: string): ReleaseStatus {
@@ -165,6 +195,21 @@ export function mergeMovies(hits: TmdbMovieHit[], known: Map<number, KnownMovie>
   return out;
 }
 
+/** TMDB's TV hits as result rows (TMDB's order, duplicates dropped). */
+export function mergeTv(hits: TmdbTvHit[]): SearchTv[] {
+  const seen = new Set<number>();
+  return hits.filter((h) => !seen.has(h.id) && seen.add(h.id)).map((h) => ({ id: h.id, name: h.name, year: h.firstAirDate?.slice(0, 4) ?? null, posterPath: h.posterPath }));
+}
+
+/**
+ * The dropdown's answer from `/search/multi` hits: movies (joined with what we know) and, when the TV side is on, TV shows;
+ * people always. Without TV the shape is the same as ever (`tv` is empty and `tvFirst` false).
+ */
+export function dropdownGroups(hits: MultiHits, tvOn: boolean) {
+  const tv = tvOn ? hits.tv.slice(0, DROPDOWN_TV) : [];
+  return { movies: hits.movies.slice(0, DROPDOWN_MOVIES), tv, people: hits.people.slice(0, DROPDOWN_PEOPLE), peopleFirst: hits.peopleFirst, tvFirst: tvOn && hits.tvFirst };
+}
+
 /** A poster card for a result: our full data when we know the movie, a TMDB-only card otherwise. */
 export function toCardItem(hit: TmdbMovieHit, known: KnownMovie | undefined, today: string): { item: MovieItem; note: string } {
   const m = mergeMovies([hit], known ? new Map([[hit.id, known]]) : new Map(), today)[0];
@@ -178,4 +223,14 @@ export function toCardItem(hit: TmdbMovieHit, known: KnownMovie | undefined, tod
   return { item: { ...base, title: hit.title, posterPath: hit.posterPath ?? base.posterPath, homeLabel: chip }, note: chip === m.year ? "" : (m.year ?? "") };
 }
 
-export type SearchResponse = { q: string; movies: SearchMovie[]; people: SearchPerson[]; /** List the people before the movies. */ peopleFirst?: boolean };
+export type SearchResponse = {
+  q: string;
+  movies: SearchMovie[];
+  /** TV shows (empty while the TV side is off). */
+  tv?: SearchTv[];
+  people: SearchPerson[];
+  /** List the people before the movies. */
+  peopleFirst?: boolean;
+  /** List TV shows before the movies. */
+  tvFirst?: boolean;
+};

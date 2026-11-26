@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
+import { TV_ENABLED } from "@/lib/features";
 
 export const metadata: Metadata = { title: "Privacy · Matinee" };
 
@@ -24,7 +25,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="text-fg">Technical data:</strong> a session cookie that keeps you signed in, a preferences cookie for your filter
-            defaults, and your IP address for a short time to limit abuse (rate limiting).
+            defaults, {TV_ENABLED ? "a small cookie that remembers whether you last browsed Movies or TV, " : ""}and your IP address for a short time to limit abuse (rate limiting).
           </li>
         </ul>
       </section>

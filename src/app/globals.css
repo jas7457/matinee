@@ -96,6 +96,13 @@ body {
   font-family: var(--font-sans);
 }
 
+/* Phone: keep the page's bottom (footer, last row) clear of the fixed tab bar (components/nav/bottom-bar.tsx). */
+@media (max-width: 700px) {
+  body:has([data-bottom-bar]) {
+    padding-bottom: calc(58px + env(safe-area-inset-bottom));
+  }
+}
+
 /* Tabular figures only where numbers line up (scores, counts), not in prose. */
 .num {
   font-feature-settings: "tnum" 1;

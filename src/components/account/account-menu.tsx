@@ -70,7 +70,7 @@ export function AccountMenu({ name, email, image, unread: unreadInitial, handle 
 
   return (
     <div ref={box} className="relative ml-auto flex items-center gap-1.5">
-      <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative grid size-9 place-items-center max-[700px]:hidden rounded-full text-fg-2 transition-colors hover:bg-white/10 hover:text-fg">
+      <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative grid size-9 place-items-center rounded-full text-fg-2 transition-colors hover:bg-white/10 hover:text-fg">
         <Bell className="size-[19px]" />
         {unread > 0 && (
           <span className="num absolute -right-0.5 -top-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-on-accent">{unread > 9 ? "9+" : unread}</span>
@@ -79,8 +79,6 @@ export function AccountMenu({ name, email, image, unread: unreadInitial, handle 
       <button type="button" aria-label="Account menu" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="rounded-full outline-offset-2 transition-opacity hover:opacity-85">
         <span className="relative block">
           <Avatar name={name} image={image} />
-          {/* Phone: no room for the bell in the header, so the unread count is a dot on the avatar. */}
-          {unread > 0 && <i aria-hidden className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-bg bg-accent min-[701px]:hidden" />}
         </span>
       </button>
       {open && (
