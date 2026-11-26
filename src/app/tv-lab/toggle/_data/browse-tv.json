@@ -1,0 +1,538 @@
+[
+  {
+    "id": 171802,
+    "name": "Blade Runner 2099",
+    "posterPath": "/d8IKBDXQvj3d6clsjqydT4xcw14.jpg",
+    "firstAirDate": "2026-11-24",
+    "lastAirDate": "2026-11-24",
+    "status": "Ended",
+    "seasons": 1,
+    "genre": "Sci-Fi & Fantasy",
+    "next": null,
+    "latestSeasonDate": "2026-11-24",
+    "voteAverage": 5.2,
+    "voteCount": 37,
+    "trailerless": true,
+    "services": []
+  },
+  {
+    "id": 84773,
+    "name": "The Lord of the Rings: The Rings of Power",
+    "posterPath": "/bMXWXKM9ydUmMTNvDnYo9QtCBRt.jpg",
+    "firstAirDate": "2022-09-01",
+    "lastAirDate": "2026-11-25",
+    "status": "Returning Series",
+    "seasons": 3,
+    "genre": "Action & Adventure",
+    "next": null,
+    "latestSeasonDate": "2026-11-11",
+    "voteAverage": 7.221,
+    "voteCount": 4146,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Amazon Prime Video",
+        "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+      },
+      {
+        "name": "Amazon Prime Video with Ads",
+        "logoPath": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png"
+      },
+      {
+        "name": "Amazon Prime Video Free with Ads",
+        "logoPath": "/fuVBtr57kxnYzOILZ38xqSmBeyR.png"
+      }
+    ]
+  },
+  {
+    "id": 244447,
+    "name": "The Hunting Wives",
+    "posterPath": "/knR0tDKgFwsUMxe0MqZSWQYhwpL.jpg",
+    "firstAirDate": "2025-07-21",
+    "lastAirDate": "2025-07-21",
+    "status": "Returning Series",
+    "seasons": 2,
+    "genre": "Drama",
+    "next": {
+      "airDate": "2026-11-26",
+      "season": 2
+    },
+    "latestSeasonDate": "2026-11-26",
+    "voteAverage": 7,
+    "voteCount": 118,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  },
+  {
+    "id": 326247,
+    "name": "Fool Night",
+    "posterPath": "/7kHLQwQZKbQOZJGx1mIDYIKeBYv.jpg",
+    "firstAirDate": "2026-11-26",
+    "lastAirDate": null,
+    "status": "Returning Series",
+    "seasons": 1,
+    "genre": "Animation",
+    "next": {
+      "airDate": "2026-11-26",
+      "season": 1
+    },
+    "latestSeasonDate": "2026-11-26",
+    "voteAverage": 0,
+    "voteCount": 0,
+    "trailerless": true,
+    "services": []
+  },
+  {
+    "id": 247718,
+    "name": "MobLand",
+    "posterPath": "/5Xc7WpWsgflfgEMoBlf9TmWhfbH.jpg",
+    "firstAirDate": "2025-03-30",
+    "lastAirDate": "2026-11-20",
+    "status": "Returning Series",
+    "seasons": 2,
+    "genre": "Crime",
+    "next": null,
+    "latestSeasonDate": "2026-09-18",
+    "voteAverage": 8.684,
+    "voteCount": 1315,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "fuboTV",
+        "logoPath": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png"
+      },
+      {
+        "name": "Paramount Plus Premium",
+        "logoPath": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png"
+      },
+      {
+        "name": "Paramount Plus Essential",
+        "logoPath": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png"
+      }
+    ]
+  },
+  {
+    "id": 300523,
+    "name": "The Blue Road",
+    "posterPath": "/cVbilrgtgKi7gN74KK4voyV7iDR.jpg",
+    "firstAirDate": "2026-11-20",
+    "lastAirDate": "2026-11-20",
+    "status": "Ended",
+    "seasons": 1,
+    "genre": "Crime",
+    "next": null,
+    "latestSeasonDate": "2026-11-20",
+    "voteAverage": 7.9,
+    "voteCount": 22,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  },
+  {
+    "id": 291507,
+    "name": "The Body",
+    "posterPath": "/195kCuy2RqGaEAZDDpGTx7gBUBZ.jpg",
+    "firstAirDate": "2026-11-11",
+    "lastAirDate": "2026-11-11",
+    "status": "Returning Series",
+    "seasons": 1,
+    "genre": "Mystery",
+    "next": null,
+    "latestSeasonDate": "2026-11-11",
+    "voteAverage": 8.1,
+    "voteCount": 141,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  },
+  {
+    "id": 279246,
+    "name": "The Remarried Empress",
+    "posterPath": "/zn3IXZzGavH3qle3o3g1r32eXDy.jpg",
+    "firstAirDate": "2026-11-03",
+    "lastAirDate": "2026-11-25",
+    "status": "Ended",
+    "seasons": 1,
+    "genre": "Drama",
+    "next": null,
+    "latestSeasonDate": "2026-11-03",
+    "voteAverage": 8.702,
+    "voteCount": 166,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Disney Plus",
+        "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+      },
+      {
+        "name": "Hulu",
+        "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+      }
+    ]
+  },
+  {
+    "id": 213375,
+    "name": "VisionQuest",
+    "posterPath": "/WGyAyBPncfuu8MZhLY9RtfZPM0.jpg",
+    "firstAirDate": "2026-10-13",
+    "lastAirDate": "2026-11-10",
+    "status": "Ended",
+    "seasons": 1,
+    "genre": "Sci-Fi & Fantasy",
+    "next": null,
+    "latestSeasonDate": "2026-10-13",
+    "voteAverage": 8.2,
+    "voteCount": 588,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Disney Plus",
+        "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+      }
+    ]
+  },
+  {
+    "id": 254630,
+    "name": "12 12 12",
+    "posterPath": "/8q6BvFQuKM1Rud4E9NQDaMGy9EL.jpg",
+    "firstAirDate": "2026-11-12",
+    "lastAirDate": "2026-11-19",
+    "status": "Returning Series",
+    "seasons": 1,
+    "genre": "Action & Adventure",
+    "next": {
+      "airDate": "2026-11-26",
+      "season": 1
+    },
+    "latestSeasonDate": "2026-11-12",
+    "voteAverage": 6.3,
+    "voteCount": 42,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Apple TV",
+        "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+      },
+      {
+        "name": "Apple TV Amazon Channel",
+        "logoPath": "/giKLP7saeUA0WykEPRyZUcOVv92.png"
+      },
+      {
+        "name": "Apple TV",
+        "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+      }
+    ]
+  },
+  {
+    "id": 310209,
+    "name": "Nine to Six",
+    "posterPath": "/1iVlL2Prt9Q5BWMfeZQ6d1ZAZBy.jpg",
+    "firstAirDate": "2026-11-25",
+    "lastAirDate": "2026-11-25",
+    "status": "Returning Series",
+    "seasons": 1,
+    "genre": "Drama",
+    "next": {
+      "airDate": "2026-11-26",
+      "season": 1
+    },
+    "latestSeasonDate": "2026-11-25",
+    "voteAverage": 5,
+    "voteCount": 1,
+    "trailerless": true,
+    "services": []
+  },
+  {
+    "id": 103540,
+    "name": "Percy Jackson and the Olympians",
+    "posterPath": "/zofPiEpwCRYaezOncTlQwXebHFU.jpg",
+    "firstAirDate": "2023-12-19",
+    "lastAirDate": "2026-11-20",
+    "status": "Returning Series",
+    "seasons": 3,
+    "genre": "Action & Adventure",
+    "next": {
+      "airDate": "2026-11-27",
+      "season": 3
+    },
+    "latestSeasonDate": "2026-11-20",
+    "voteAverage": 7.273,
+    "voteCount": 888,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Disney Plus",
+        "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+      },
+      {
+        "name": "Hulu",
+        "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+      }
+    ]
+  },
+  {
+    "id": 37854,
+    "name": "One Piece",
+    "posterPath": "/dB4EDhre2dsC2kxYDavyKWqLQwi.jpg",
+    "firstAirDate": "1999-10-20",
+    "lastAirDate": "2026-09-27",
+    "status": "Returning Series",
+    "seasons": 23,
+    "genre": "Action & Adventure",
+    "next": null,
+    "latestSeasonDate": "2019-07-08",
+    "voteAverage": 8.756,
+    "voteCount": 5673,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Hulu",
+        "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+      },
+      {
+        "name": "Crunchyroll",
+        "logoPath": "/uFL3c4Cq8M6WoLymlC5Y8bmGytV.png"
+      }
+    ]
+  },
+  {
+    "id": 303745,
+    "name": "Love in Disguise",
+    "posterPath": "/c9DEtqCDZBPL9i06WmbDrcndrBy.jpg",
+    "firstAirDate": "2026-10-19",
+    "lastAirDate": "2026-11-24",
+    "status": "Ended",
+    "seasons": 1,
+    "genre": "Comedy",
+    "next": null,
+    "latestSeasonDate": "2026-10-19",
+    "voteAverage": 8.865,
+    "voteCount": 111,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Amazon Prime Video",
+        "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+      },
+      {
+        "name": "Amazon Prime Video with Ads",
+        "logoPath": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png"
+      }
+    ]
+  },
+  {
+    "id": 259909,
+    "name": "Dexter: Resurrection",
+    "posterPath": "/o2Oyi3boT100bY5kCP4MBiTeetO.jpg",
+    "firstAirDate": "2025-07-13",
+    "lastAirDate": "2026-11-22",
+    "status": "Returning Series",
+    "seasons": 2,
+    "genre": "Crime",
+    "next": {
+      "airDate": "2026-11-29",
+      "season": 2
+    },
+    "latestSeasonDate": "2026-11-01",
+    "voteAverage": 8.527,
+    "voteCount": 782,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "fuboTV",
+        "logoPath": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png"
+      },
+      {
+        "name": "Paramount Plus Premium",
+        "logoPath": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png"
+      },
+      {
+        "name": "Paramount Plus Apple TV channel",
+        "logoPath": "/xu4LyKTwasTbta1Z0qWtZG48yZ3.png"
+      }
+    ]
+  },
+  {
+    "id": 117488,
+    "name": "Yellowjackets",
+    "posterPath": "/xRnGrn7Z7SC0KIBodocoU1QgDZF.jpg",
+    "firstAirDate": "2021-11-14",
+    "lastAirDate": "2026-11-22",
+    "status": "Returning Series",
+    "seasons": 4,
+    "genre": "Drama",
+    "next": {
+      "airDate": "2026-11-29",
+      "season": 4
+    },
+    "latestSeasonDate": "2026-11-22",
+    "voteAverage": 7.425,
+    "voteCount": 1088,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "fuboTV",
+        "logoPath": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png"
+      },
+      {
+        "name": "Paramount Plus Premium",
+        "logoPath": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png"
+      }
+    ]
+  },
+  {
+    "id": 2190,
+    "name": "South Park",
+    "posterPath": "/k7n2EVge7G77eMr3brztRGG1fFU.jpg",
+    "firstAirDate": "1997-08-13",
+    "lastAirDate": "2026-11-11",
+    "status": "Returning Series",
+    "seasons": 29,
+    "genre": "Comedy",
+    "next": null,
+    "latestSeasonDate": "2026-09-16",
+    "voteAverage": 8.333,
+    "voteCount": 5297,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "fuboTV",
+        "logoPath": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png"
+      },
+      {
+        "name": "Paramount Plus Premium",
+        "logoPath": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png"
+      },
+      {
+        "name": "Paramount Plus Essential",
+        "logoPath": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png"
+      }
+    ]
+  },
+  {
+    "id": 153312,
+    "name": "Tulsa King",
+    "posterPath": "/y13WOeZ2rz2Ezpws0RJ0I8sQpG4.jpg",
+    "firstAirDate": "2022-11-13",
+    "lastAirDate": "2026-11-13",
+    "status": "Returning Series",
+    "seasons": 4,
+    "genre": "Crime",
+    "next": {
+      "airDate": "2026-11-27",
+      "season": 4
+    },
+    "latestSeasonDate": "2026-10-16",
+    "voteAverage": 8.322,
+    "voteCount": 2981,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Paramount Plus Premium",
+        "logoPath": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png"
+      },
+      {
+        "name": "Paramount Plus Essential",
+        "logoPath": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png"
+      },
+      {
+        "name": "Paramount Plus Apple TV channel",
+        "logoPath": "/xu4LyKTwasTbta1Z0qWtZG48yZ3.png"
+      }
+    ]
+  },
+  {
+    "id": 290826,
+    "name": "DIG",
+    "posterPath": "/eyW6V0R0SzG3BqtYKhlZKGBaUCn.jpg",
+    "firstAirDate": "2026-11-23",
+    "lastAirDate": "2026-11-23",
+    "status": "Returning Series",
+    "seasons": 1,
+    "genre": "Comedy",
+    "next": null,
+    "latestSeasonDate": "2026-11-23",
+    "voteAverage": 5.882,
+    "voteCount": 17,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Peacock Premium",
+        "logoPath": "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png"
+      },
+      {
+        "name": "Peacock Premium Plus",
+        "logoPath": "/yrEwyMzEKdqAoGhaWUARtIxByol.png"
+      }
+    ]
+  },
+  {
+    "id": 292741,
+    "name": "Nocturne",
+    "posterPath": "/nyvXVcPnHEwVmqCdzjjCsu1jqhm.jpg",
+    "firstAirDate": "2026-10-29",
+    "lastAirDate": "2026-11-19",
+    "status": "Returning Series",
+    "seasons": 1,
+    "genre": "Crime",
+    "next": {
+      "airDate": "2026-11-26",
+      "season": 1
+    },
+    "latestSeasonDate": "2026-10-29",
+    "voteAverage": 7.653,
+    "voteCount": 72,
+    "trailerless": true,
+    "services": [
+      {
+        "name": "Apple TV",
+        "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+      },
+      {
+        "name": "Apple TV Amazon Channel",
+        "logoPath": "/giKLP7saeUA0WykEPRyZUcOVv92.png"
+      },
+      {
+        "name": "Apple TV",
+        "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+      }
+    ]
+  }
+]

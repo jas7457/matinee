@@ -1,0 +1,248 @@
+{
+  "id": 95396,
+  "name": "Severance",
+  "originalName": "Severance",
+  "originalLanguage": "en",
+  "tagline": "There's more to work than life.",
+  "overview": "Mark leads a team of office workers whose memories have been surgically divided between their work and personal lives. When a mysterious colleague appears outside of work, it begins a journey to discover the truth about their jobs.",
+  "status": "Returning Series",
+  "type": "Scripted",
+  "inProduction": true,
+  "firstAirDate": "2022-02-17",
+  "lastAirDate": "2025-03-20",
+  "numberOfSeasons": 3,
+  "numberOfEpisodes": 19,
+  "episodeRunTime": [],
+  "posterPath": "/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg",
+  "backdropPath": "/ixgFmf1X59PUZam2qbAfskx2gQr.jpg",
+  "genres": [
+    "Drama",
+    "Mystery",
+    "Sci-Fi & Fantasy"
+  ],
+  "networks": [
+    {
+      "name": "Apple TV",
+      "logoPath": "/bngHRFi794mnMq34gfVcm9nDxN1.png"
+    }
+  ],
+  "createdBy": [
+    {
+      "id": 3442409,
+      "name": "Dan Erickson"
+    }
+  ],
+  "productionCompanies": [
+    "Endeavor Content",
+    "Red Hour",
+    "Fifth Season"
+  ],
+  "imdbId": "tt11280740",
+  "homepage": "https://tv.apple.com/show/umc.cmc.1srk2goyh2q2zdxcx605w8vtx",
+  "seasons": [
+    {
+      "n": 1,
+      "episodes": 9,
+      "airDate": "2022-02-17"
+    },
+    {
+      "n": 2,
+      "episodes": 10,
+      "airDate": "2025-01-16"
+    },
+    {
+      "n": 3,
+      "episodes": 0,
+      "airDate": null
+    }
+  ],
+  "nextEpisodeToAir": null,
+  "lastEpisodeToAir": {
+    "airDate": "2025-03-20",
+    "season": 2,
+    "episode": 10
+  },
+  "contentRating": "TV-MA",
+  "trailerKey": "xEQP4VVuyrY",
+  "cast": [
+    {
+      "id": 36801,
+      "name": "Adam Scott",
+      "character": "Mark Scout",
+      "profilePath": "/b82C29R6fGiPoqIglQ4lzS6q2YX.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 973497,
+      "name": "Britt Lower",
+      "character": "Helly Riggs",
+      "profilePath": "/5XIcTMDSyj7hRICQAcnY9U83ujF.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 2028037,
+      "name": "Tramell Tillman",
+      "character": "Seth Milchick",
+      "profilePath": "/bEA15zMnkcXlRroYjKrFUWiiK7y.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 1838225,
+      "name": "Zach Cherry",
+      "character": "Dylan George",
+      "profilePath": "/fT3Wv8ef0Vn0daHWAObCp2Bd4Y.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 4687,
+      "name": "Patricia Arquette",
+      "character": "Harmony Cobel",
+      "profilePath": "/jeThSouMatiuRiLkjDvSBLHpmq0.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 1569165,
+      "name": "Jen Tullock",
+      "character": "Devon Scout-Hale",
+      "profilePath": "/91vck8hZ1VZGV6PTcwFWEEdzGE0.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 94797,
+      "name": "Dichen Lachman",
+      "character": "Ms. Casey",
+      "profilePath": "/yLrpMHBNtuUAu3M9EjaYHnn5EEY.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 1241,
+      "name": "John Turturro",
+      "character": "Irving Bailiff",
+      "profilePath": "/6O9W9cJW0kCqMzYeLupV9oH0ftn.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 4690,
+      "name": "Christopher Walken",
+      "character": "Burt Goodman",
+      "profilePath": "/ApgDL7nudR9T2GpjCG4vESgymO2.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 87070,
+      "name": "Michael Chernus",
+      "character": "Ricken Hale",
+      "profilePath": "/tqtVxv36oQf4LlHpR3nlfUCm6M4.jpg",
+      "episodes": 13
+    },
+    {
+      "id": 3905451,
+      "name": "Sarah Bock",
+      "character": "Eustice Huang",
+      "profilePath": "/om83G0zwTPDnL3mdmqbGMZqWbO.jpg",
+      "episodes": 10
+    },
+    {
+      "id": 3442851,
+      "name": "Sydney Cole Alexander",
+      "character": "Natalie Kalen",
+      "profilePath": "/yenCGtAl6GsRD6ofelurkSvfmHS.jpg",
+      "episodes": 7
+    }
+  ],
+  "providers": {
+    "link": "https://www.themoviedb.org/tv/95396-severance/watch?locale=US",
+    "flatrate": [
+      {
+        "name": "Apple TV",
+        "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+      },
+      {
+        "name": "Apple TV Amazon Channel",
+        "logoPath": "/giKLP7saeUA0WykEPRyZUcOVv92.png"
+      }
+    ],
+    "free": [],
+    "rent": [],
+    "buy": []
+  },
+  "recommendations": [
+    {
+      "id": 91962,
+      "name": "Emergence",
+      "posterPath": "/xqquBr7LURe9CWTbCkMnvXtsilu.jpg",
+      "year": "2019"
+    },
+    {
+      "id": 253372,
+      "name": "The Institute",
+      "posterPath": "/4MwXkOAMd9ObxdacasPFM32n9dZ.jpg",
+      "year": "2025"
+    },
+    {
+      "id": 70485,
+      "name": "Mr. Mercedes",
+      "posterPath": "/zZm3LidCf6Edv6yX3WMKo6KwICg.jpg",
+      "year": "2017"
+    },
+    {
+      "id": 93166,
+      "name": "The Capture",
+      "posterPath": "/6keUrgntgKt299a39UJCDYldb8b.jpg",
+      "year": "2019"
+    },
+    {
+      "id": 34639,
+      "name": "XIII: The Series",
+      "posterPath": "/jGr9iZFXCl8XOnHOAj17AYz85fr.jpg",
+      "year": "2011"
+    },
+    {
+      "id": 156819,
+      "name": "Rabbit Hole",
+      "posterPath": "/zb5MArsrMxK4mSSLzUmbfcXAc60.jpg",
+      "year": "2023"
+    },
+    {
+      "id": 72752,
+      "name": "Ghost Wars",
+      "posterPath": "/hdOWk4uAKXXPBdyLd54ejmbzpVP.jpg",
+      "year": "2017"
+    },
+    {
+      "id": 71693,
+      "name": "Blood Drive",
+      "posterPath": "/qB9PBQMyKrp8diKGxVpfayKZbgd.jpg",
+      "year": "2017"
+    },
+    {
+      "id": 125116,
+      "name": "Fantasy Island",
+      "posterPath": "/bl6qV6nO0Cd4N9boVJo08pJUoB2.jpg",
+      "year": "2021"
+    },
+    {
+      "id": 62196,
+      "name": "Stitchers",
+      "posterPath": "/wriOiQ3rdPhoMe1NofcLJRx9fns.jpg",
+      "year": "2015"
+    },
+    {
+      "id": 323411,
+      "name": "The Vampire Lestat",
+      "posterPath": "/gZcmNUcDDR1nR7lmroOJTCrhrhK.jpg",
+      "year": "2026"
+    },
+    {
+      "id": 95839,
+      "name": "Lisey's Story",
+      "posterPath": "/nBh4EuCmk3ZWfs16KKuhYHUqWdM.jpg",
+      "year": "2021"
+    }
+  ],
+  "palette": {
+    "dominant": "#5fa7c6",
+    "accent": "#5377e9",
+    "shadow": "#142329"
+  }
+}

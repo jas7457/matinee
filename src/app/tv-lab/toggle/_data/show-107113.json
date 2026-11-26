@@ -1,0 +1,271 @@
+{
+  "id": 107113,
+  "name": "Only Murders in the Building",
+  "originalName": "Only Murders in the Building",
+  "originalLanguage": "en",
+  "tagline": "The building always wins.",
+  "overview": "Three strangers share an obsession with true crime and suddenly find themselves wrapped up in one.",
+  "status": "Returning Series",
+  "type": "Scripted",
+  "inProduction": true,
+  "firstAirDate": "2021-08-31",
+  "lastAirDate": "2025-10-28",
+  "numberOfSeasons": 6,
+  "numberOfEpisodes": 60,
+  "episodeRunTime": [],
+  "posterPath": "/tvdmO28R440JQVdThrNPrOl5vBm.jpg",
+  "backdropPath": "/WCnEPf4ZNPjszndmrFlDxZ5Uvd.jpg",
+  "genres": [
+    "Comedy",
+    "Mystery",
+    "Crime"
+  ],
+  "networks": [
+    {
+      "name": "Hulu",
+      "logoPath": "/pqUTCleNUiTLAVlelGxUgWn1ELh.png"
+    }
+  ],
+  "createdBy": [
+    {
+      "id": 67773,
+      "name": "Steve Martin"
+    },
+    {
+      "id": 89113,
+      "name": "John Hoffman"
+    }
+  ],
+  "productionCompanies": [
+    "Rhode Island Ave. Productions",
+    "40 Share Productions",
+    "Another Hoffman Story Productions"
+  ],
+  "imdbId": "tt11691774",
+  "homepage": "https://www.hulu.com/series/only-murders-in-the-building-ef31c7e1-cd0f-4e07-848d-1cbfedb50ddf",
+  "seasons": [
+    {
+      "n": 1,
+      "episodes": 10,
+      "airDate": "2021-08-31"
+    },
+    {
+      "n": 2,
+      "episodes": 10,
+      "airDate": "2022-06-28"
+    },
+    {
+      "n": 3,
+      "episodes": 10,
+      "airDate": "2023-08-07"
+    },
+    {
+      "n": 4,
+      "episodes": 10,
+      "airDate": "2024-08-27"
+    },
+    {
+      "n": 5,
+      "episodes": 10,
+      "airDate": "2025-09-09"
+    },
+    {
+      "n": 6,
+      "episodes": 10,
+      "airDate": "2026-12-07"
+    }
+  ],
+  "nextEpisodeToAir": {
+    "airDate": "2026-12-08",
+    "season": 6,
+    "episode": 1
+  },
+  "lastEpisodeToAir": {
+    "airDate": "2025-10-28",
+    "season": 5,
+    "episode": 10
+  },
+  "contentRating": "TV-MA",
+  "trailerKey": null,
+  "cast": [
+    {
+      "id": 67773,
+      "name": "Steve Martin",
+      "character": "Charles-Haden Savage",
+      "profilePath": "/d0KthX8hVWU9BxTCG1QUO8FURRm.jpg",
+      "episodes": 60
+    },
+    {
+      "id": 519,
+      "name": "Martin Short",
+      "character": "Oliver Putnam",
+      "profilePath": "/vWoZIOk7K8TSKu1IN90akswsWjZ.jpg",
+      "episodes": 60
+    },
+    {
+      "id": 77948,
+      "name": "Selena Gomez",
+      "character": "Mabel Mora",
+      "profilePath": "/fLjGtchxniZtAxnZsFzDn2lsWmY.jpg",
+      "episodes": 60
+    },
+    {
+      "id": 1325715,
+      "name": "Michael Cyril Creighton",
+      "character": "Howard Morris",
+      "profilePath": "/nQ5CDkwEpLoscUNKq2xbu0u1UvD.jpg",
+      "episodes": 41
+    },
+    {
+      "id": 5385,
+      "name": "Jackie Hoffman",
+      "character": "Uma Heller",
+      "profilePath": "/jtvytvZxpRwGlJQxVMkvYRLjGWo.jpg",
+      "episodes": 25
+    },
+    {
+      "id": 1232538,
+      "name": "Teddy Coluca",
+      "character": "Lester",
+      "profilePath": "/jszbthMiyZ8KInginQVcuQ8DBuy.jpg",
+      "episodes": 21
+    },
+    {
+      "id": 22226,
+      "name": "Paul Rudd",
+      "character": "L.E.S.T.R. (voice)",
+      "profilePath": "/6jtwNOLKy0LdsRAKwZqgYMAfd5n.jpg",
+      "episodes": 19
+    },
+    {
+      "id": 1180099,
+      "name": "Da'Vine Joy Randolph",
+      "character": "Donna Williams",
+      "profilePath": "/7RuYeGxTwFRt2q8fkT8nuEz1nIC.jpg",
+      "episodes": 17
+    },
+    {
+      "id": 39388,
+      "name": "Amy Ryan",
+      "character": "Jan Bellows",
+      "profilePath": "/rE0YBJr3R6GcKu6Gw4K2lGW0ctC.jpg",
+      "episodes": 15
+    },
+    {
+      "id": 1232500,
+      "name": "Jayne Houdyshell",
+      "character": "Bunny Folger",
+      "profilePath": "/AlYIzwmfxuZ0yvU4L9F9h0tJGmZ.jpg",
+      "episodes": 14
+    },
+    {
+      "id": 21125,
+      "name": "Richard Kind",
+      "character": "Vince Fish",
+      "profilePath": "/yWmuVQeQUzb5OSMVDoWkR0IylCK.jpg",
+      "episodes": 12
+    },
+    {
+      "id": 143235,
+      "name": "Vanessa Aspillaga",
+      "character": "Ursula",
+      "profilePath": "/r6glFQRIQ7USNgJTG7HwJSf18CX.jpg",
+      "episodes": 11
+    }
+  ],
+  "providers": {
+    "link": "https://www.themoviedb.org/tv/107113-only-murders-in-the-building/watch?locale=US",
+    "flatrate": [
+      {
+        "name": "Disney Plus",
+        "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+      },
+      {
+        "name": "Hulu",
+        "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+      }
+    ],
+    "free": [],
+    "rent": [],
+    "buy": []
+  },
+  "recommendations": [
+    {
+      "id": 106454,
+      "name": "The Afterparty",
+      "posterPath": "/9iAxAxeX5RjB39ckhxPMDCJPpG9.jpg",
+      "year": "2022"
+    },
+    {
+      "id": 120998,
+      "name": "Poker Face",
+      "posterPath": "/8Xm5dyMQC9whMJKnGdFugUAW73C.jpg",
+      "year": "2023"
+    },
+    {
+      "id": 155594,
+      "name": "Murderville",
+      "posterPath": "/q55FVqMOG5C091tGENGixgRggcx.jpg",
+      "year": "2022"
+    },
+    {
+      "id": 242054,
+      "name": "The Residence",
+      "posterPath": "/cJZbg425I9LF3SlJVQDOg4nJEvq.jpg",
+      "year": "2025"
+    },
+    {
+      "id": 69470,
+      "name": "Santa Clarita Diet",
+      "posterPath": "/5rBjNm2sRubaXKBnU904NInFi7P.jpg",
+      "year": "2017"
+    },
+    {
+      "id": 202224,
+      "name": "Grimsburg",
+      "posterPath": "/j5UcgY1u00HTizz0Rf2WpVojK7N.jpg",
+      "year": "2024"
+    },
+    {
+      "id": 111838,
+      "name": "The Woman in the House Across the Street from the Girl in the Window",
+      "posterPath": "/riSoMsWYkwqed4ul5PgHOnbIVFp.jpg",
+      "year": "2022"
+    },
+    {
+      "id": 73552,
+      "name": "Heathers",
+      "posterPath": "/pbK7GvYCrkqUevhGLcNuyja3ngm.jpg",
+      "year": "2018"
+    },
+    {
+      "id": 96608,
+      "name": "The Stranger",
+      "posterPath": "/qKtjZ6f8ip6M7pYiDcVs0QXUAly.jpg",
+      "year": "2020"
+    },
+    {
+      "id": 45482,
+      "name": "A Touch of Cloth",
+      "posterPath": "/nMSkzU1yWltiqY1cqMgJDWFmWkc.jpg",
+      "year": "2012"
+    },
+    {
+      "id": 194728,
+      "name": "The Resort",
+      "posterPath": "/6pHkt81gCdR3bw41xHyzsoQccrj.jpg",
+      "year": "2022"
+    },
+    {
+      "id": 245746,
+      "name": "Ellis",
+      "posterPath": "/oKw4upUkkkCTlpI5GaOteY7bHFD.jpg",
+      "year": "2024"
+    }
+  ],
+  "palette": {
+    "dominant": "#c07d3f",
+    "accent": "#ece550",
+    "shadow": "#291e14"
+  }
+}

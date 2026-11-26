@@ -1,0 +1,282 @@
+[
+  {
+    "id": 1507696,
+    "title": "Apocalypse Z: New World",
+    "posterPath": "/wXln4DUrwcyjcFPwgQxFPYTlG1Z.jpg",
+    "releaseDate": "2026-10-09",
+    "runtime": 96,
+    "genre": "Action",
+    "voteAverage": 6.149,
+    "voteCount": 268,
+    "services": [
+      {
+        "name": "Amazon Prime Video",
+        "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+      },
+      {
+        "name": "Amazon Prime Video with Ads",
+        "logoPath": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png"
+      }
+    ]
+  },
+  {
+    "id": 1551025,
+    "title": "Guarding Stars",
+    "posterPath": "/5bsXFYXOlbzHBpl9mPaxmOPIQJ9.jpg",
+    "releaseDate": "2026-11-18",
+    "runtime": 109,
+    "genre": "Romance",
+    "voteAverage": 6.8,
+    "voteCount": 137,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  },
+  {
+    "id": 1616687,
+    "title": "Never Surrender",
+    "posterPath": "/hKROmLddpzpjkxKKVFYFRAOXX1b.jpg",
+    "releaseDate": "2026-11-11",
+    "runtime": 140,
+    "genre": "Action",
+    "voteAverage": 6.813,
+    "voteCount": 83,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  },
+  {
+    "id": 1595124,
+    "title": "Steps",
+    "posterPath": "/jtfCcWZ3ZyKdgi0u7JVOxEOSSJP.jpg",
+    "releaseDate": "2026-11-20",
+    "runtime": 107,
+    "genre": "Animation",
+    "voteAverage": 7.2,
+    "voteCount": 100,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  },
+  {
+    "id": 1813355,
+    "title": "A Story of Derry",
+    "posterPath": "/4PtzGcegF5Po1NmDAW9IklyvAUh.jpg",
+    "releaseDate": "2026-10-31",
+    "runtime": 30,
+    "genre": "Drama",
+    "voteAverage": 6.633,
+    "voteCount": 151,
+    "services": [
+      {
+        "name": "HBO Max Amazon Channel",
+        "logoPath": "/64fLWeSyZ1KQZhIdvTdy4QHeWty.png"
+      },
+      {
+        "name": "HBO Max",
+        "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+      }
+    ]
+  },
+  {
+    "id": 1568060,
+    "title": "Perfect Liars",
+    "posterPath": "/kej8EipJOvfHUHFg5wtT7gQ6bNb.jpg",
+    "releaseDate": "2026-11-20",
+    "runtime": 108,
+    "genre": "Drama",
+    "voteAverage": 7.233,
+    "voteCount": 43,
+    "services": [
+      {
+        "name": "Amazon Prime Video",
+        "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+      },
+      {
+        "name": "Amazon Prime Video with Ads",
+        "logoPath": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png"
+      }
+    ]
+  },
+  {
+    "id": 1611767,
+    "title": "Clashing Through the Snow",
+    "posterPath": "/95K1Y96ELBDL3M8kyTVb5wocCtX.jpg",
+    "releaseDate": "2026-11-23",
+    "runtime": 110,
+    "genre": "Romance",
+    "voteAverage": 6.693,
+    "voteCount": 57,
+    "services": [
+      {
+        "name": "Amazon Prime Video",
+        "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+      },
+      {
+        "name": "Amazon Prime Video with Ads",
+        "logoPath": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png"
+      }
+    ]
+  },
+  {
+    "id": 1596275,
+    "title": "Drive - The Pretenders",
+    "posterPath": "/s9syckECnUYhKePQ1A0DC0mFVZ9.jpg",
+    "releaseDate": "2026-10-27",
+    "runtime": 103,
+    "genre": "Romance",
+    "voteAverage": 7.584,
+    "voteCount": 191,
+    "services": [
+      {
+        "name": "Amazon Prime Video",
+        "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+      },
+      {
+        "name": "Amazon Prime Video with Ads",
+        "logoPath": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png"
+      }
+    ]
+  },
+  {
+    "id": 1131943,
+    "title": "Madden",
+    "posterPath": "/bRa83oPFFPqaAF3wrpVWPqqfFel.jpg",
+    "releaseDate": "2026-11-18",
+    "runtime": 110,
+    "genre": "Drama",
+    "voteAverage": 6.478,
+    "voteCount": 69,
+    "services": [
+      {
+        "name": "Amazon Prime Video",
+        "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+      },
+      {
+        "name": "Amazon Prime Video with Ads",
+        "logoPath": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png"
+      }
+    ]
+  },
+  {
+    "id": 1543469,
+    "title": "Heartland",
+    "posterPath": "/azArOQaVxKa3367XJv2l4ewjsdB.jpg",
+    "releaseDate": "2026-11-13",
+    "runtime": 114,
+    "genre": "Thriller",
+    "voteAverage": 6.2,
+    "voteCount": 130,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  },
+  {
+    "id": 1148365,
+    "title": "Matchbox the Movie",
+    "posterPath": "/aHhHRz6nOpwkqJs5ASeRGAdK2dt.jpg",
+    "releaseDate": "2026-10-05",
+    "runtime": 127,
+    "genre": "Action",
+    "voteAverage": 7.471,
+    "voteCount": 685,
+    "services": [
+      {
+        "name": "Apple TV",
+        "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+      },
+      {
+        "name": "Apple TV Amazon Channel",
+        "logoPath": "/giKLP7saeUA0WykEPRyZUcOVv92.png"
+      }
+    ]
+  },
+  {
+    "id": 1234139,
+    "title": "Jailer 2",
+    "posterPath": "/upwdEyhhYZ7pT2hD535fr2MGfpx.jpg",
+    "releaseDate": "2026-10-14",
+    "runtime": 165,
+    "genre": "Action",
+    "voteAverage": 8,
+    "voteCount": 40,
+    "services": [
+      {
+        "name": "Amazon Prime Video",
+        "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+      },
+      {
+        "name": "Amazon Prime Video with Ads",
+        "logoPath": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png"
+      }
+    ]
+  },
+  {
+    "id": 1570488,
+    "title": "A Dog's Perfect Christmas",
+    "posterPath": "/zvsNAohDHRWcGvbPSD7r3WojpKb.jpg",
+    "releaseDate": "2026-11-04",
+    "runtime": 102,
+    "genre": "Comedy",
+    "voteAverage": 7.121,
+    "voteCount": 87,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  },
+  {
+    "id": 1571955,
+    "title": "Collision Course",
+    "posterPath": "/s2eAK0uiODjlNUSIiOBwdp3at2u.jpg",
+    "releaseDate": "2026-10-30",
+    "runtime": 122,
+    "genre": "Thriller",
+    "voteAverage": 6.214,
+    "voteCount": 133,
+    "services": [
+      {
+        "name": "Netflix",
+        "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+      },
+      {
+        "name": "Netflix Standard with Ads",
+        "logoPath": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png"
+      }
+    ]
+  }
+]

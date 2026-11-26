@@ -1,0 +1,259 @@
+{
+  "id": 136315,
+  "name": "The Bear",
+  "originalName": "The Bear",
+  "originalLanguage": "en",
+  "tagline": "Back for seconds.",
+  "overview": "Carmy, a young fine-dining chef, comes home to Chicago to run his family sandwich shop. As he fights to transform the shop and himself, he works alongside a rough-around-the-edges crew that ultimately reveal themselves as his chosen family.",
+  "status": "Ended",
+  "type": "Scripted",
+  "inProduction": false,
+  "firstAirDate": "2022-06-23",
+  "lastAirDate": "2026-06-25",
+  "numberOfSeasons": 5,
+  "numberOfEpisodes": 46,
+  "episodeRunTime": [],
+  "posterPath": "/eKfVzzEazSIjJMrw9ADa2x8ksLz.jpg",
+  "backdropPath": "/aJtG4txtmiRHwAAqENQHZvBs6kY.jpg",
+  "genres": [
+    "Drama",
+    "Comedy"
+  ],
+  "networks": [
+    {
+      "name": "Hulu",
+      "logoPath": "/pqUTCleNUiTLAVlelGxUgWn1ELh.png"
+    }
+  ],
+  "createdBy": [
+    {
+      "id": 1057655,
+      "name": "Christopher Storer"
+    }
+  ],
+  "productionCompanies": [
+    "FX Productions"
+  ],
+  "imdbId": "tt14452776",
+  "homepage": "https://www.fxnetworks.com/shows/the-bear",
+  "seasons": [
+    {
+      "n": 1,
+      "episodes": 8,
+      "airDate": "2022-06-23"
+    },
+    {
+      "n": 2,
+      "episodes": 10,
+      "airDate": "2023-06-22"
+    },
+    {
+      "n": 3,
+      "episodes": 10,
+      "airDate": "2024-06-26"
+    },
+    {
+      "n": 4,
+      "episodes": 10,
+      "airDate": "2025-06-25"
+    },
+    {
+      "n": 5,
+      "episodes": 8,
+      "airDate": "2026-06-25"
+    }
+  ],
+  "nextEpisodeToAir": null,
+  "lastEpisodeToAir": {
+    "airDate": "2026-06-25",
+    "season": 5,
+    "episode": 8
+  },
+  "contentRating": "TV-MA",
+  "trailerKey": "WBlIUsFEnsw",
+  "cast": [
+    {
+      "id": 206905,
+      "name": "Jeremy Allen White",
+      "character": "Carmen 'Carmy' Berzatto",
+      "profilePath": "/pXRADDRhprgaQ4Bri44NH3bYeu6.jpg",
+      "episodes": 46
+    },
+    {
+      "id": 21042,
+      "name": "Ebon Moss-Bachrach",
+      "character": "Richard 'Richie' Jerimovich",
+      "profilePath": "/xD8GVNayMpiTZxLfahy2DseYcQq.jpg",
+      "episodes": 46
+    },
+    {
+      "id": 2195140,
+      "name": "Ayo Edebiri",
+      "character": "Sydney Adamu",
+      "profilePath": "/wrqYWaAmVPM2yueEEQUtMo6kCp2.jpg",
+      "episodes": 46
+    },
+    {
+      "id": 2320708,
+      "name": "Lionel Boyce",
+      "character": "Marcus Brooks",
+      "profilePath": "/hpIxX5nkfA3pWCW8rYkEUCSBVyS.jpg",
+      "episodes": 46
+    },
+    {
+      "id": 1240486,
+      "name": "Abby Elliott",
+      "character": "Natalie 'Sugar' Berzatto",
+      "profilePath": "/v7h08EsTce2pLHkZiaFe1QRuYbU.jpg",
+      "episodes": 46
+    },
+    {
+      "id": 59693,
+      "name": "Liza Colón-Zayas",
+      "character": "Bettina 'Tina' Marrero",
+      "profilePath": "/q2gHcef0wckji0AS8ZEO6cYx065.jpg",
+      "episodes": 46
+    },
+    {
+      "id": 1646864,
+      "name": "Matty Matheson",
+      "character": "Neil Fak",
+      "profilePath": "/p1H19bBP5ePOxNpfOXIYpMgRfS7.jpg",
+      "episodes": 44
+    },
+    {
+      "id": 1472895,
+      "name": "Edwin Lee Gibson",
+      "character": "Ebraheim",
+      "profilePath": "/wyDPu35soTnBi4VClpS8fv2atkE.jpg",
+      "episodes": 40
+    },
+    {
+      "id": 1531587,
+      "name": "Corey Hendrix",
+      "character": "Gary 'Sweeps' Woods",
+      "profilePath": "/jurlf1Ot0mofDsoFTqIBrezx68t.jpg",
+      "episodes": 34
+    },
+    {
+      "id": 17485,
+      "name": "Oliver Platt",
+      "character": "Uncle Jimmy 'Cicero' Kalinowski",
+      "profilePath": "/ipBzOzgWRdxxYoM5xNN1cfenFaC.jpg",
+      "episodes": 27
+    },
+    {
+      "id": 2999327,
+      "name": "Ricky Staffieri",
+      "character": "Theodore Fak",
+      "profilePath": "/yYyvZSV4mQxqesIZLUdcvyyhG9D.jpg",
+      "episodes": 26
+    },
+    {
+      "id": 3739374,
+      "name": "Jose M. Cervantes",
+      "character": "Angel",
+      "profilePath": null,
+      "episodes": 25
+    }
+  ],
+  "providers": {
+    "link": "https://www.themoviedb.org/tv/136315-the-bear/watch?locale=US",
+    "flatrate": [
+      {
+        "name": "Disney Plus",
+        "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+      },
+      {
+        "name": "Hulu",
+        "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+      },
+      {
+        "name": "YouTube TV",
+        "logoPath": "/48bVXEIyCLSL9pZUQ7gB9ToyWto.png"
+      }
+    ],
+    "free": [],
+    "rent": [],
+    "buy": []
+  },
+  "recommendations": [
+    {
+      "id": 34307,
+      "name": "Shameless",
+      "posterPath": "/Yi3WVT6hOkPahOwwvmLmif1jhs.jpg",
+      "year": "2011"
+    },
+    {
+      "id": 72071,
+      "name": "The Chi",
+      "posterPath": "/niD8X5pEXpmRUDhSPdDOgI3Gw5Q.jpg",
+      "year": "2018"
+    },
+    {
+      "id": 1274,
+      "name": "Six Feet Under",
+      "posterPath": "/sCgzLaVlFy8KxtxRPvt1V5MNTDb.jpg",
+      "year": "2001"
+    },
+    {
+      "id": 249039,
+      "name": "Black Rabbit",
+      "posterPath": "/4e9CraVtGY00jLP2YGwsuEtaIjR.jpg",
+      "year": "2025"
+    },
+    {
+      "id": 66316,
+      "name": "Feed the Beast",
+      "posterPath": "/4Mhojt4czfAlUkrkcdtIrS3Nmzc.jpg",
+      "year": "2016"
+    },
+    {
+      "id": 79410,
+      "name": "After Life",
+      "posterPath": "/6eJf4h9XcvqK64vbx27EFlLVURm.jpg",
+      "year": "2019"
+    },
+    {
+      "id": 76331,
+      "name": "Succession",
+      "posterPath": "/z0XiwdrCQ9yVIr4O0pxzaAYRxdW.jpg",
+      "year": "2018"
+    },
+    {
+      "id": 225634,
+      "name": "Monsters: The Lyle and Erik Menendez Story",
+      "posterPath": "/x9YC2rpXHUFMqI1hCekKDm9UE4w.jpg",
+      "year": "2024"
+    },
+    {
+      "id": 71199,
+      "name": "Claws",
+      "posterPath": "/3XtQTSWYpmv9NpC9MJt96nJ9fbf.jpg",
+      "year": "2017"
+    },
+    {
+      "id": 199318,
+      "name": "Bad Sisters",
+      "posterPath": "/z63D1Y8udrrFOhLFCT9YElcTr0w.jpg",
+      "year": "2022"
+    },
+    {
+      "id": 136311,
+      "name": "Shrinking",
+      "posterPath": "/zEFKMNPBKq6JG7uuDkzTQ9WwErn.jpg",
+      "year": "2023"
+    },
+    {
+      "id": 156933,
+      "name": "Presumed Innocent",
+      "posterPath": "/7MXg0BxuSRWz2yKc03M40du2mrc.jpg",
+      "year": "2024"
+    }
+  ],
+  "palette": {
+    "dominant": "#4a7cb5",
+    "accent": "#5655e7",
+    "shadow": "#151e28"
+  }
+}
