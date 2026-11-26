@@ -13,6 +13,7 @@ import {
   earlierPrompt,
   episodeCount,
   fmtWeekdayDate,
+  introHeadline,
   parsePendingTv,
   progressHeadline,
   reconcile,
@@ -280,7 +281,9 @@ export function SeasonsSection({ initial, initialSeason, initialEpisodes }: { in
   const d = tr.data;
   if (!d.hasEpisodes) return null;
   const all = [...d.seasons, ...(d.specials ? [d.specials] : [])];
-  const headline = progressHeadline(d, { pending: pending > 0 });
+  // Progress only means something once somebody signed in has marked something: otherwise neutral facts, no "0 of 9", no empty bars.
+  const tracking = signedIn && d.started;
+  const headline = tracking ? progressHeadline(d, { pending: pending > 0 }) : introHeadline(d, { start: signedIn });
   const openSeason = open === null ? null : all.find((s) => s.season === open) ?? null;
 
   const listFor = (s: SeasonUI) => (
@@ -310,7 +313,7 @@ export function SeasonsSection({ initial, initialSeason, initialEpisodes }: { in
       <ul className="border-t border-line">
         {all.map((s) => (
           <li key={s.season} className={`border-b border-line ${s.season === 0 ? "opacity-90" : ""}`}>
-            <SeasonRow season={s} open={open === s.season} phone={phone} onOpen={() => toggleOpen(s.season)} onMark={(w) => setSeason(s.season, w)} onRate={(q) => void rate(s.season, q)} />
+            <SeasonRow season={s} open={open === s.season} phone={phone} tracking={tracking} onOpen={() => toggleOpen(s.season)} onMark={(w) => setSeason(s.season, w)} onRate={(q) => void rate(s.season, q)} />
             {open === s.season && !phone && <div className="pb-4 pl-0 min-[701px]:pl-7">{listFor(s)}</div>}
           </li>
         ))}
@@ -324,7 +327,7 @@ export function SeasonsSection({ initial, initialSeason, initialEpisodes }: { in
               <div className="flex flex-none items-center gap-3 px-[18px] pb-2 pt-3">
                 <div className="min-w-0 flex-1">
                   <b className="block text-[17px] font-semibold">{seasonLabel(openSeason.season)}</b>
-                  <span className="text-[13px] text-fg-3">{seasonStat(openSeason)}</span>
+                  {(tracking || openSeason.upcoming) && <span className="text-[13px] text-fg-3">{seasonStat(openSeason)}</span>}
                 </div>
                 <MarkButton season={openSeason} onMark={(w) => setSeason(openSeason.season, w)} />
                 <button type="button" aria-label="Close" onClick={() => toggleOpen(openSeason.season)} className="btn btn-circle -mr-2 text-fg-2">
@@ -379,7 +382,7 @@ function MarkButton({ season, onMark }: { season: SeasonUI; onMark: (watched: bo
   );
 }
 
-function SeasonRow({ season: s, open, phone, onOpen, onMark, onRate }: { season: SeasonUI; open: boolean; phone: boolean; onOpen: () => void; onMark: (watched: boolean) => void; onRate: (q: number | null) => void }) {
+function SeasonRow({ season: s, open, phone, tracking, onOpen, onMark, onRate }: { season: SeasonUI; open: boolean; phone: boolean; tracking: boolean; onOpen: () => void; onMark: (watched: boolean) => void; onRate: (q: number | null) => void }) {
   const year = s.airDate?.slice(0, 4);
   const rateable = !s.upcoming && s.season > 0;
   return (
@@ -394,10 +397,10 @@ function SeasonRow({ season: s, open, phone, onOpen, onMark, onRate }: { season:
               {s.total > 0 && <span className="whitespace-nowrap"> · {episodeCount(s.total)}</span>}
             </span>
           </span>
-          <span className="num block text-[13px] leading-snug text-fg-3">{seasonStat(s)}</span>
+          {(tracking || s.upcoming) && <span className="num block text-[13px] leading-snug text-fg-3">{seasonStat(s)}</span>}
         </span>
       </button>
-      {!s.upcoming && <ProgressBar pct={s.pct} className="hidden w-28 min-[701px]:block" />}
+      {tracking && !s.upcoming && <ProgressBar pct={s.pct} className="hidden w-28 min-[701px]:block" />}
       {/* Fixed slots so the bars, stars and buttons line up from row to row. */}
       <span className="hidden w-[118px] items-center gap-2 min-[701px]:flex">
         {rateable && !phone && (
@@ -410,7 +413,7 @@ function SeasonRow({ season: s, open, phone, onOpen, onMark, onRate }: { season:
       <span className="flex w-[116px] justify-end max-[700px]:w-auto">
         <MarkButton season={s} onMark={onMark} />
       </span>
-      {!s.upcoming && <ProgressBar pct={s.pct} className="w-full min-[701px]:hidden" />}
+      {tracking && !s.upcoming && <ProgressBar pct={s.pct} className="w-full min-[701px]:hidden" />}
     </div>
   );
 }

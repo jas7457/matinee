@@ -154,6 +154,23 @@ export function dropLabel(d: { season: number; kind: DropKind; first: number; la
 /** "S3 · 4 of 10" (the library card's progress line): the season the viewer is in and how far through it. */
 export const seasonProgressLine = (p: { season: number; watched: number; aired: number }) => `S${p.season} · ${p.watched} of ${p.aired}`;
 
+/**
+ * The header when there is no progress to talk about: signed out (it must not read like tracking a stranger) or nothing marked yet.
+ * "2 seasons · 19 episodes · Season 3 date to be announced" / "… · Season 3 premieres Fri Dec 4" / "… · next episode Fri Dec 4";
+ * signed in with nothing marked: "19 episodes · Start with S1 E1".
+ */
+export function introHeadline(t: TrackingData, opts: { today?: string; start?: boolean } = {}): string | null {
+  const today = opts.today ?? todayUS();
+  if (!t.hasEpisodes) return null;
+  const total = t.seasons.reduce((n, s) => n + s.total, 0);
+  const count = total > 0 ? episodeCount(total) : null;
+  if (opts.start && t.upNext) return [count, `Start with ${episodeCode(t.upNext.season, t.upNext.episode)}`].filter(Boolean).join(" · ");
+  const seasons = t.seasons.length ? `${t.seasons.length} ${t.seasons.length === 1 ? "season" : "seasons"}` : null;
+  const ahead = t.seasons.find((s) => s.upcoming);
+  const next = ahead ? `${seasonLabel(ahead.season)} ${ahead.airDate ? `premieres ${fmtWeekdayDate(ahead.airDate, today)}` : "date to be announced"}` : t.nextDrop ? `${t.nextDrop.kind === "episode" || t.nextDrop.kind === "episodes" ? "next episode" : seasonLabel(t.nextDrop.season)} ${fmtWeekdayDate(t.nextDrop.date, today)}` : null;
+  return [seasons, count, next].filter(Boolean).join(" · ") || null;
+}
+
 /** "4 of 10 watched" (+ "· 3 to air" while the season is still airing); an upcoming season: "Premieres Dec 4" / "Not announced". */
 export function seasonStat(s: SeasonUI, today: string = todayUS()): string {
   if (s.upcoming) return s.airDate ? `Premieres ${fmtShort(s.airDate, today)}` : "Date to be announced";

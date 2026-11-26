@@ -8,6 +8,7 @@ import {
   effectiveNotifyMode,
   episodeCode,
   fmtWeekdayDate,
+  introHeadline,
   parsePendingTv,
   progressHeadline,
   rangeLabel,
@@ -80,6 +81,20 @@ describe("progressHeadline", () => {
     expect(progressHeadline(data({ aired: 0, upNext: null, nextDrop: { date: "2026-12-04", kind: "premiere", season: 1 } }), { today: TODAY })).toBe("Premieres Fri Dec 4");
     expect(progressHeadline(data({ aired: 0, upNext: null }), { today: TODAY })).toBe("Not aired yet");
     expect(progressHeadline(data({ hasEpisodes: false }), { today: TODAY })).toBeNull();
+  });
+});
+
+describe("introHeadline (signed out / nothing marked)", () => {
+  const two = [season(1, { total: 9 }), season(2, { total: 10 })];
+  it("signed out: seasons · episodes · the next season", () => {
+    expect(introHeadline(data({ seasons: [...two, season(3, { upcoming: true, aired: 0, total: 0, airDate: null })] }), { today: TODAY })).toBe("3 seasons · 19 episodes · Season 3 date to be announced");
+    expect(introHeadline(data({ seasons: [...two, season(3, { upcoming: true, aired: 0, total: 0, airDate: "2026-12-04" })] }), { today: TODAY })).toBe("3 seasons · 19 episodes · Season 3 premieres Fri Dec 4");
+    expect(introHeadline(data({ seasons: two, nextDrop: { date: "2026-12-04", kind: "episode", season: 2 } }), { today: TODAY })).toBe("2 seasons · 19 episodes · next episode Fri Dec 4");
+    expect(introHeadline(data({ seasons: [season(1, { total: 1 })] }), { today: TODAY })).toBe("1 season · 1 episode");
+    expect(introHeadline(data({ hasEpisodes: false }), { today: TODAY })).toBeNull();
+  });
+  it("signed in, nothing marked: start here", () => {
+    expect(introHeadline(data({ seasons: two }), { today: TODAY, start: true })).toBe("19 episodes · Start with S1 E1");
   });
 });
 
