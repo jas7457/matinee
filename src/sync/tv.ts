@@ -318,6 +318,24 @@ async function runDetails(db: SyncDb, c: TvCursor, deadline: number) {
 type Usage = { date: string; count: number };
 const usageOf = (u: Usage | null): Usage => (u && u.date === utcToday() ? u : { date: utcToday(), count: 0 });
 
+/** Atomically add `n` calls to a per-day counter in sync_state (same `{ date, count }` shape as `mdblist_usage`; a new day starts over) and return the new value. */
+async function addUsage(db: SyncDb, key: string, n: number, today = utcToday()): Promise<Usage> {
+  const [row] = await db
+    .insert(syncState)
+    .values({ key, value: { date: today, count: n } })
+    .onConflictDoUpdate({
+      target: syncState.key,
+      set: {
+        value: sql`case when ${syncState.value}->>'date' = ${today}
+          then jsonb_build_object('date', ${today}::text, 'count', coalesce((${syncState.value}->>'count')::int, 0) + ${n}::int)
+          else jsonb_build_object('date', ${today}::text, 'count', ${n}::int) end`,
+        updatedAt: new Date(),
+      },
+    })
+    .returning({ value: syncState.value });
+  return row.value as Usage;
+}
+
 /** Shows worth rating (catalog rules except notability, so IMDb votes can still qualify a quiet show) that are missing or due. */
 export async function dueShowRatings(db: SyncDb, limit: number, now = new Date()) {
   const today = todayUS(now);
@@ -366,11 +384,9 @@ export async function runShowRatings(db: SyncDb, deadline: number): Promise<{ fe
   let fetched = 0;
   let calls = 0;
   const count = async (n: number) => {
-    shared = { date: shared.date, count: shared.count + n };
-    own = { date: own.date, count: own.count + n };
-    // Re-read the shared counter so a concurrent writer isn't overwritten with a stale value (still one writer at a time in practice).
-    await setState(db, "mdblist_usage", shared);
-    await setState(db, "mdblist_tv_usage", own);
+    if (n <= 0) return;
+    shared = await addUsage(db, "mdblist_usage", n);
+    own = await addUsage(db, "mdblist_tv_usage", n);
   };
   while (Date.now() < deadline) {
     if (shared.count >= CFG.mdblistDailyCap || own.count >= TV.mdblist.dailyCap || (mdbState.remaining !== null && mdbState.remaining <= 50)) {

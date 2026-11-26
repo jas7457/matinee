@@ -139,6 +139,14 @@ function titleCase(s: string) {
   return s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 }
 
+/**
+ * Live-TV bundles (cable-style apps: Philo, Spectrum On Demand, YouTube TV, fuboTV, …). TMDB lists them as streaming "providers" for
+ * thousands of cable-network shows; they are a way to watch a channel, not a service you pick a show by, so the TV pages hide them
+ * from the services strip and from the logos next to a show that is also on a real service.
+ */
+export const LIVE_TV_NAME = /^(philo|spectrum on demand|youtube tv|fubotv|fubo|directv|dish|sling tv|xfinity|cox|frndly|vidgo|hulu \+ live tv|at&t tv)\b/i;
+export const isLiveTvService = (name: string): boolean => LIVE_TV_NAME.test(name.trim());
+
 /** Our service key for a name when it is one of the SERVICES above (a network name like "Netflix" or "HBO"), else null. */
 export function knownServiceKey(name: string): string | null {
   return byName.get(normalizeProviderName(name))?.key ?? null;

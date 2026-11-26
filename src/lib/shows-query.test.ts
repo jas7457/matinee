@@ -131,6 +131,22 @@ describe("ShowItem", () => {
   });
 });
 
+describe("live-TV bundles", () => {
+  it("are hidden from a show's logos when it is on a real service, kept when it is all there is, and not offered in the services strip", async () => {
+    await db.insert(s.services).values([{ key: "philo", name: "Philo", sortOrder: 5 }, { key: "youtube-tv", name: "YouTube TV", sortOrder: 6 }]);
+    await db.insert(s.providers).values([{ id: 2383, name: "Philo", logoPath: "/p.png", serviceKey: "philo" }, { id: 2528, name: "YouTube TV", logoPath: "/y.png", serviceKey: "youtube-tv" }]);
+    await show(60, { providers: [[8, "flatrate"], [2383, "flatrate"]], latestSeasonNumber: 1, latestSeasonAirDate: day(-2000) });
+    await show(61, { providers: [[2528, "flatrate"]], latestSeasonNumber: 1, latestSeasonAirDate: day(-2001) });
+    const items = (await queryShows(db, f(), "now", 1, { limit: 100 })).items;
+    expect(items.find((i) => i.tmdbId === 60)!.where[0].services.map((x) => x.key)).toEqual(["netflix"]);
+    expect(items.find((i) => i.tmdbId === 61)!.where[0].services.map((x) => x.key)).toEqual(["youtube-tv"]);
+    expect((await getShowFilterOptions(db, f(), "now")).services.map((x) => x.key)).not.toContain("philo");
+    // the filter itself still works for them
+    expect(await ids({ services: ["philo"] })).toEqual([60]);
+    await db.delete(s.shows).where((await import("drizzle-orm")).inArray(s.shows.tmdbId, [60, 61]));
+  });
+});
+
 describe("Coming soon", () => {
   it("lists announced season / series premieres within a year, soonest first; the 'out today' grace only while not on a service", async () => {
     expect(await ids({}, "soon")).toEqual([11, 9, 8]); // 11 "out" (3 days ago, not available), then 9 (day 10), 8 (day 40); 12's date came but it is on a service; 10 is 400 days away

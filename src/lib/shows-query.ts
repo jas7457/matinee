@@ -6,7 +6,7 @@ import * as schema from "@/db/schema";
 import { addDays, todayUS } from "./format";
 import type { Thresholds, ScoreView, WhereGroup } from "./movies-query";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
-import { brandColorFor } from "./services";
+import { brandColorFor, isLiveTvService } from "./services";
 import { ENDED_STATUSES, RETURNING_STATUSES, type ShowFilters } from "./show-filters";
 import { seasonsLabel, showChip, showRunLine, showSoon, showYears, tmdbShowWatchUrl, type ShowSoon } from "./show-format";
 import { pickSimilar } from "./similar";
@@ -402,11 +402,15 @@ export async function loadShowGenresAndWhere(db: AnyDb, ids: number[]) {
     const key = o.serviceKey ?? `p${o.providerId}`;
     if (!g.has(key)) g.set(key, { key, name: o.serviceName ?? o.providerName, logoPath: o.serviceLogo ?? o.providerLogo, o: o.sortOrder ?? 1000 });
   }
+  // Live-TV bundles (Philo, YouTube TV, ...) are dropped from a show's logos when it is also on a real service.
+  const hasReal = (id: number) => [...(offersBy.get(id)?.values() ?? [])].some((g) => [...g.values()].some((x) => !isLiveTvService(x.name)));
   const whereFor = (id: number): WhereGroup[] =>
     order.flatMap((type) => {
       const g = offersBy.get(id)?.get(type);
       if (!g) return [];
-      const list = [...g.values()].sort((a, b) => a.o - b.o || a.name.localeCompare(b.name));
+      const real = hasReal(id);
+      const list = [...g.values()].filter((x) => !real || !isLiveTvService(x.name)).sort((a, b) => a.o - b.o || a.name.localeCompare(b.name));
+      if (!list.length) return [];
       return [{ type, services: list.map(({ key, name, logoPath }) => ({ key, name, logoPath, url: tmdbShowWatchUrl(id), direct: false })) }];
     });
   return { genresBy, whereFor };
@@ -500,7 +504,8 @@ export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: Sh
       .orderBy(desc(langCount)),
   ]);
   return {
-    services: svc.map((x) => ({ ...x, brandColor: safeColor(brandColorFor(x.key, x.brandColor)), matchCount: matches.get(x.key) ?? 0 })),
+    // Live-TV bundles aren't offered in the services strip (see isLiveTvService).
+    services: svc.filter((x) => !isLiveTvService(x.name)).map((x) => ({ ...x, brandColor: safeColor(brandColorFor(x.key, x.brandColor)), matchCount: matches.get(x.key) ?? 0 })),
     genres: gen.map((g) => ({ id: g.id, name: g.name, showCount: g.showCount })),
     languages: langs.flatMap((l) => (l.code ? [{ code: l.code, count: l.count }] : [])),
   };
