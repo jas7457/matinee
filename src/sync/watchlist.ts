@@ -13,6 +13,7 @@
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { availability, movies, notifications, providers, services, userTitles, type NowInTheatersPayload, type NowStreamingPayload } from "../db/schema";
 import { addDays, todayUS } from "../lib/format";
+import { enabledRows } from "../lib/notification-prefs";
 import { SYNC_CONFIG as CFG } from "./config";
 import type { SyncDb } from "./run";
 
@@ -88,19 +89,17 @@ export async function notifyNowStreaming(db: SyncDb): Promise<number> {
   }
 
   const now = new Date();
+  // Users who switched "Now streaming" off still have the title marked as announced (so switching it on later doesn't flood them), but get no notification.
+  const wanted = await enabledRows(db, due, "now_streaming");
+  const rows = wanted.map((d) => ({
+    userId: d.userId,
+    type: "now_streaming" as const,
+    tmdbId: d.tmdbId,
+    payload: { title: d.title, posterPath: d.posterPath, services: (servicesBy.get(d.tmdbId) ?? []).slice(0, 6) } satisfies NowStreamingPayload,
+    createdAt: now,
+  }));
   await db.transaction(async (tx) => {
-    await tx
-      .insert(notifications)
-      .values(
-        due.map((d) => ({
-          userId: d.userId,
-          type: "now_streaming" as const,
-          tmdbId: d.tmdbId,
-          payload: { title: d.title, posterPath: d.posterPath, services: (servicesBy.get(d.tmdbId) ?? []).slice(0, 6) } satisfies NowStreamingPayload,
-          createdAt: now,
-        })),
-      )
-      .onConflictDoNothing(); // one per user and movie, ever
+    if (rows.length) await tx.insert(notifications).values(rows).onConflictDoNothing(); // one per user and movie, ever
     for (const d of due) {
       await tx
         .update(userTitles)
@@ -108,7 +107,7 @@ export async function notifyNowStreaming(db: SyncDb): Promise<number> {
         .where(and(eq(userTitles.userId, d.userId), eq(userTitles.mediaType, "movie"), eq(userTitles.tmdbId, d.tmdbId), WAITING));
     }
   });
-  return due.length;
+  return wanted.length;
 }
 
 /** A missed daily run still announces an opening for this many days. */
@@ -134,11 +133,12 @@ export async function notifyNowInTheaters(db: SyncDb, now = new Date()): Promise
         eq(movies.isAvailable, false),
       ),
     );
-  if (!due.length) return 0;
+  const wanted = await enabledRows(db, due, "now_in_theaters"); // the user's global toggle
+  if (!wanted.length) return 0;
   const created = await db
     .insert(notifications)
     .values(
-      due.map((d) => ({
+      wanted.map((d) => ({
         userId: d.userId,
         type: "now_in_theaters" as const,
         tmdbId: d.tmdbId,

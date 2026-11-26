@@ -267,12 +267,17 @@ export interface TmdbTvSeason {
   season_number: number;
   air_date?: string | null;
   episode_count?: number;
+  name?: string | null;
+  poster_path?: string | null;
 }
 export interface TmdbTvEpisode {
   air_date?: string | null;
   season_number?: number;
   episode_number?: number;
   runtime?: number | null;
+  name?: string | null;
+  still_path?: string | null;
+  overview?: string | null;
 }
 export interface TmdbTvDetails {
   id: number;
@@ -346,6 +351,32 @@ export function getTv(id: number) {
     language: "en-US",
     append_to_response: "watch/providers,content_ratings,videos,recommendations,external_ids",
   });
+}
+
+/** `/tv/{id}/season/{n}`: one season with all its episodes (`air_date` per episode). */
+export interface TmdbTvSeasonDetails extends TmdbTvSeason {
+  episodes?: TmdbTvEpisode[];
+}
+
+/** TMDB allows at most 20 `append_to_response` values per request. */
+export const TV_SEASON_APPENDS_MAX = 20;
+
+/**
+ * The show's season list plus the full detail (episodes) of the requested seasons, in ONE request (`append_to_response=season/1,season/2,…`,
+ * ≤ 20 seasons; season 0 = specials). A season TMDB doesn't have is simply absent from `details`. Throws TmdbError(404) for an unknown show.
+ */
+export async function getTvSeasons(id: number, seasonNumbers: number[]): Promise<{ seasons: TmdbTvSeason[]; details: Map<number, TmdbTvSeasonDetails> }> {
+  const nums = [...new Set(seasonNumbers)].slice(0, TV_SEASON_APPENDS_MAX);
+  const res = await get<{ seasons?: TmdbTvSeason[] } & Record<string, unknown>>(`/tv/${id}`, {
+    language: "en-US",
+    append_to_response: nums.length ? nums.map((n) => `season/${n}`).join(",") : undefined,
+  });
+  const details = new Map<number, TmdbTvSeasonDetails>();
+  for (const n of nums) {
+    const d = res[`season/${n}`] as TmdbTvSeasonDetails | undefined;
+    if (d && typeof d === "object") details.set(n, d);
+  }
+  return { seasons: res.seasons ?? [], details };
 }
 
 export async function getTvGenres() {

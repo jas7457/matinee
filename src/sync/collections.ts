@@ -14,6 +14,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-o
 import { availability, collections, movies, notifications, providers, services, userTitles, type CollectionPart, type SeriesArrivedPayload, type SeriesNewPartPayload } from "../db/schema";
 import { announceWhen, isAnnounceable, isNewPartFor, mergeParts, parseCollection, seriesName, type RawCollection } from "../lib/collections";
 import { todayUS } from "../lib/format";
+import { enabledRows } from "../lib/notification-prefs";
 import * as tmdb from "../lib/tmdb";
 import type { SyncDb } from "./run";
 
@@ -219,8 +220,9 @@ export async function notifySeriesNewParts(db: SyncDb, sync: (db: SyncDb, id: nu
     const payload: SeriesNewPartPayload = { title: m?.title ?? c.part.title, posterPath: m?.poster ?? c.part.poster, series: seriesName(c.collectionName), ...when };
     return [{ userId: c.userId, type: "series_new_part" as const, tmdbId: c.part.id, payload, createdAt: now }];
   });
-  if (!values.length) return 0;
-  const created = await db.insert(notifications).values(values).onConflictDoNothing().returning({ id: notifications.id });
+  const wanted = await enabledRows(db, values, "series_new_part"); // the user's global toggle
+  if (!wanted.length) return 0;
+  const created = await db.insert(notifications).values(wanted).onConflictDoNothing().returning({ id: notifications.id });
   return created.length;
 }
 
@@ -291,7 +293,9 @@ export async function notifySeriesArrivals(db: SyncDb, now = new Date()): Promis
       const payload: SeriesArrivedPayload = { title: was.title, posterPath: was.posterPath, series: was.series, kind, services: kind === "theaters" ? [] : (svcBy.get(p.tmdbId!) ?? []).slice(0, 6) };
       return { userId: p.userId, type: "series_part_arrived" as const, tmdbId: p.tmdbId!, payload, createdAt: now };
     });
-  const created = await db.insert(notifications).values(values).onConflictDoNothing().returning({ id: notifications.id });
+  const wanted = await enabledRows(db, values, "series_part_arrived"); // the user's global toggle
+  if (!wanted.length) return 0;
+  const created = await db.insert(notifications).values(wanted).onConflictDoNothing().returning({ id: notifications.id });
   return created.length;
 }
 

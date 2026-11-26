@@ -5,6 +5,7 @@ import * as schema from "../db/schema";
 import { isBlockedEitherWay } from "./friends";
 import { canEditNote, canRemoveItem, listAccess, type ListAccess, type ListVisibility, type ViewerFacts } from "./list-access";
 import { addItemsInput, collaboratorInput, createListInput, duplicateInput, joinInput, LIST_LIMITS, moveItemInput, noteInput, removeItemInput, slug as slugSchema, slugInput, updateListInput } from "./list-validation";
+import { isEnabled } from "./notification-prefs";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import { showAsMovie } from "./show-as-movie";
 import { getShowsByIds, type ShowItem } from "./shows-query";
@@ -235,6 +236,7 @@ export async function leaveList(db: Db, userId: string, raw: unknown): Promise<v
 /* ───────── notifications ───────── */
 
 async function notifyJoined(db: Db, ownerId: string, slug: string, actorId: string) {
+  if (!(await isEnabled(db, ownerId, "list_joined"))) return; // the owner's global toggle
   const [same] = await db
     .select({ id: notifications.id })
     .from(notifications)
@@ -246,6 +248,7 @@ async function notifyJoined(db: Db, ownerId: string, slug: string, actorId: stri
 
 /** "Someone added movies": at most one notification per list per hour (further adds inside the hour only raise its count). */
 async function notifyAdded(db: Db, ownerId: string, slug: string, actorId: string, count: number, now: Date) {
+  if (!(await isEnabled(db, ownerId, "list_items_added"))) return; // the owner's global toggle
   const since = new Date(now.getTime() - 3_600_000);
   const [recent] = await db
     .select({ id: notifications.id, payload: notifications.payload })

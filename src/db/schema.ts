@@ -437,7 +437,28 @@ export const rateLimit = pgTable("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-export type NotificationType = "now_streaming" | "now_in_theaters" | "friend_request" | "friend_accepted" | "list_joined" | "list_items_added" | "series_new_part" | "series_part_arrived";
+export type NotificationType =
+  | "now_streaming"
+  | "now_in_theaters"
+  | "friend_request"
+  | "friend_accepted"
+  | "list_joined"
+  | "list_items_added"
+  | "series_new_part"
+  | "series_part_arrived"
+  // TV (src/sync/tv-notify.ts): a release day ("drop") of a show on Watching, a new season announced, a season premiere, a Want-to-watch show reaching the user's services.
+  | "tv_new_episodes"
+  | "tv_season_announced"
+  | "tv_season_premiere"
+  | "tv_on_your_services";
+/** How a release day reads: one episode, a double / range, a premiere batch, a part of a split season, a whole season at once. */
+export type TvDropKind = "episode" | "episodes" | "premiere" | "part" | "season";
+/** Payload of tv_new_episodes and tv_season_premiere: one drop of one show (episodes that share an air date). `total` = episodes of the season we know; `part` / `parts` only for kind "part". */
+export type TvDropPayload = { showName: string; posterPath: string | null; season: number; kind: TvDropKind; first: number; last: number; count: number; total: number; part: number | null; parts: number | null; date: string };
+/** Payload of tv_season_announced: the season and its premiere date (`episodes` when TMDB lists them). */
+export type TvSeasonPayload = { showName: string; posterPath: string | null; season: number; date: string; episodes: number | null };
+/** Payload of tv_on_your_services: the user's services that now carry the show. */
+export type TvServicesPayload = { showName: string; posterPath: string | null; services: string[] };
 /** Payload of friend_request / friend_accepted: who did it (`userId` is only used server-side to resolve their current handle). */
 export type FriendPayload = { userId: string; name: string; image: string | null };
 /** Payload of list_joined / list_items_added: the list (by slug; its current name is looked up), who did it (`userId`, server-side only) and, for adds, how many movies since the notification started. */
@@ -476,12 +497,18 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | SeriesNewPartPayload | SeriesArrivedPayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | SeriesNewPartPayload | SeriesArrivedPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload>().notNull(),
+    /** Which occurrence of a repeating alert this is ("S2-2025-09-03" = a drop, "S3" = a season, "services"); NULL for the once-per-title types. */
+    dedupeKey: text("dedupe_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),
   },
   (t) => [
-    uniqueIndex("notifications_unique").on(t.userId, t.type, t.mediaType, t.tmdbId),
+    // Once per user, type and title for the types without a dedupe key. Partial because NULLs are distinct in a unique index
+    // (a plain index including dedupe_key would stop deduplicating the old types).
+    uniqueIndex("notifications_unique").on(t.userId, t.type, t.mediaType, t.tmdbId).where(sql`${t.dedupeKey} is null`),
+    // Once per user, type, title AND occurrence for the TV types (one alert per release day of a show).
+    uniqueIndex("notifications_unique_keyed").on(t.userId, t.type, t.mediaType, t.tmdbId, t.dedupeKey).where(sql`${t.dedupeKey} is not null`),
     index("notifications_user_created_idx").on(t.userId, t.createdAt),
   ],
 );
@@ -782,3 +809,111 @@ export const showRatings = pgTable("show_ratings", {
   fetchedAt: timestamp("fetched_at", { withTimezone: true }),
   nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }),
 });
+
+/* ───────────────────────── TV tracking: seasons, episodes, watches, notification settings ─────────────────────────
+ * Seasons and episodes are a cache filled lazily (src/sync/tv-seasons.ts) for shows someone tracks or views; the user tables are the
+ * truth. Rules and API: PLAN.md → "TV tracking & notifications".
+ */
+
+/** One season of a show (season 0 = specials, kept but excluded from progress). */
+export const showSeasons = pgTable(
+  "show_seasons",
+  {
+    showId: integer("show_id")
+      .notNull()
+      .references(() => shows.tmdbId, { onDelete: "cascade" }),
+    seasonNumber: integer("season_number").notNull(),
+    name: text("name"),
+    /** Premiere day (TMDB's season date, else the first episode's). NULL = no date announced. */
+    airDate: date("air_date"),
+    episodeCount: integer("episode_count"),
+    posterPath: text("poster_path"),
+    /** When we first saw this season, and when we first saw it WITH a date (NULL until then): "a new season was announced". */
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    datedSeenAt: timestamp("dated_seen_at", { withTimezone: true }),
+    /** Seen when the show's seasons were first stored: never announced (no spam about old seasons). */
+    baseline: boolean("baseline").notNull().default(false),
+    /** When the show's season list was last read (all rows of a show are touched together) / when this season's episodes were last read (NULL = never). */
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.showId, t.seasonNumber] })],
+);
+
+export const showEpisodes = pgTable(
+  "show_episodes",
+  {
+    showId: integer("show_id")
+      .notNull()
+      .references(() => shows.tmdbId, { onDelete: "cascade" }),
+    seasonNumber: integer("season_number").notNull(),
+    episodeNumber: integer("episode_number").notNull(),
+    name: text("name"),
+    airDate: date("air_date"),
+    runtime: integer("runtime"),
+    stillPath: text("still_path"),
+    /** Truncated to 500 characters to keep the table small. */
+    overview: text("overview"),
+  },
+  (t) => [primaryKey({ columns: [t.showId, t.seasonNumber, t.episodeNumber] }), index("show_episodes_air_idx").on(t.airDate)],
+);
+
+/** Episodes a user has watched (no foreign key to the episode cache: a TMDB renumbering must never delete someone's watches). */
+export const userEpisodeWatches = pgTable(
+  "user_episode_watches",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    showId: integer("show_id").notNull(),
+    seasonNumber: integer("season_number").notNull(),
+    episodeNumber: integer("episode_number").notNull(),
+    watchedAt: timestamp("watched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.showId, t.seasonNumber, t.episodeNumber] }), index("user_episode_watches_show_idx").on(t.showId)],
+);
+
+/** A user's rating of one season, quarter stars 1..20 like show ratings. */
+export const userSeasonRatings = pgTable(
+  "user_season_ratings",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    showId: integer("show_id").notNull(),
+    seasonNumber: integer("season_number").notNull(),
+    rating: integer("rating").notNull(),
+    ratedAt: timestamp("rated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.showId, t.seasonNumber] }), check("user_season_ratings_range", sql`${t.rating} between 1 and 20`)],
+);
+
+/** Global notification settings: one row per user and type the user changed (absent = on). */
+export const notificationPrefs = pgTable(
+  "notification_prefs",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: text("type").$type<NotificationType>().notNull(),
+    enabled: boolean("enabled").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.type] })],
+);
+
+export type TitleNotifyMode = "all" | "seasons" | "off";
+/** Per-title override of what a show alerts about (absent = the shelf's default): all drops / new seasons only / nothing. */
+export const titleNotify = pgTable(
+  "title_notify",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    mediaType: text("media_type").$type<MediaType>().notNull(),
+    tmdbId: integer("tmdb_id").notNull(),
+    mode: text("mode").$type<TitleNotifyMode>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.mediaType, t.tmdbId] }), check("title_notify_mode_valid", sql`${t.mode} in ('all','seasons','off')`)],
+);

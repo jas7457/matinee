@@ -1,0 +1,37 @@
+/** The notification types a user can switch on / off (global settings), grouped for the settings page. No server imports: used by the browser too. */
+export const NOTIFICATION_GROUPS = [
+  {
+    id: "tv",
+    label: "TV",
+    items: [
+      { type: "tv_season_announced", label: "New season announced", hint: "A show you follow gets a premiere date for a new season." },
+      { type: "tv_season_premiere", label: "Season premiere", hint: "A new season starts." },
+      { type: "tv_new_episodes", label: "New episodes", hint: "Every release day of a show you're watching (one alert per day, not per episode)." },
+      { type: "tv_on_your_services", label: "Arrives on my services", hint: "A show on your Want to watch shelf becomes available on one of your services." },
+    ],
+  },
+  {
+    id: "movies",
+    label: "Movies",
+    items: [
+      { type: "now_streaming", label: "Now streaming", hint: "A saved movie starts streaming." },
+      { type: "now_in_theaters", label: "Now in theaters", hint: "A saved movie opens in theaters." },
+      { type: "series_new_part", label: "New part of a series announced", hint: "A series you've watched gets a new movie." },
+      { type: "series_part_arrived", label: "New part of a series arrived", hint: "That new movie is out." },
+    ],
+  },
+  {
+    id: "social",
+    label: "Friends and lists",
+    items: [
+      { type: "friend_request", label: "Friend requests", hint: "" },
+      { type: "friend_accepted", label: "Friend request accepted", hint: "" },
+      { type: "list_joined", label: "Someone joins your list", hint: "" },
+      { type: "list_items_added", label: "Movies added to your list", hint: "" },
+    ],
+  },
+] as const;
+
+export type SettingsNotificationType = (typeof NOTIFICATION_GROUPS)[number]["items"][number]["type"];
+export const NOTIFICATION_TYPES: readonly SettingsNotificationType[] = NOTIFICATION_GROUPS.flatMap((g) => g.items.map((i) => i.type));
+export const isNotificationType = (s: string): s is SettingsNotificationType => (NOTIFICATION_TYPES as readonly string[]).includes(s);
