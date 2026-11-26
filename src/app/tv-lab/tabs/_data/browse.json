@@ -1,0 +1,1646 @@
+[
+ {
+  "id": 42009,
+  "name": "Black Mirror",
+  "posterPath": "/seN6rRfN0I6n8iDXjlSMk1QjNcq.jpg",
+  "firstAirDate": "2011-12-04",
+  "lastAirDate": "2025-04-10",
+  "status": "Returning Series",
+  "seasons": 7,
+  "nextAirDate": null,
+  "latestSeasonAir": "2025-04-10",
+  "genre": "Sci-Fi & Fantasy",
+  "voteAverage": 8.294,
+  "voteCount": 6739,
+  "where": [
+   {
+    "id": 8,
+    "name": "Netflix",
+    "logo": "/rK1KljqmbvO9HQa1PBFLILWah72.png",
+    "type": "stream"
+   },
+   {
+    "id": 1796,
+    "name": "Netflix Standard with Ads",
+    "logo": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 32573,
+  "name": "Strike Back",
+  "posterPath": "/c0ItaC2Grf4WVJ06G87BjNn9pRs.jpg",
+  "firstAirDate": "2010-05-05",
+  "lastAirDate": "2020-04-17",
+  "status": "Ended",
+  "seasons": 8,
+  "nextAirDate": null,
+  "latestSeasonAir": "2020-02-14",
+  "genre": "Drama",
+  "voteAverage": 7.415,
+  "voteCount": 422,
+  "where": [
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 4620,
+  "name": "Eureka",
+  "posterPath": "/f2l5hUk63hPqYTucnFy2HmElFV0.jpg",
+  "firstAirDate": "2006-07-18",
+  "lastAirDate": "2012-07-16",
+  "status": "Ended",
+  "seasons": 5,
+  "nextAirDate": null,
+  "latestSeasonAir": "2012-04-16",
+  "genre": "Sci-Fi & Fantasy",
+  "voteAverage": 7.727,
+  "voteCount": 761,
+  "where": [
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 1420,
+  "name": "New Girl",
+  "posterPath": "/8oCqMlKKomCArVtyOjRzMN6g40Z.jpg",
+  "firstAirDate": "2011-09-20",
+  "lastAirDate": "2018-05-15",
+  "status": "Ended",
+  "seasons": 7,
+  "nextAirDate": null,
+  "latestSeasonAir": "2018-04-10",
+  "genre": "Comedy",
+  "voteAverage": 7.361,
+  "voteCount": 1786,
+  "where": [
+   {
+    "id": 15,
+    "name": "Hulu",
+    "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+    "type": "stream"
+   },
+   {
+    "id": 386,
+    "name": "Peacock Premium",
+    "logo": "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png",
+    "type": "stream"
+   },
+   {
+    "id": 387,
+    "name": "Peacock Premium Plus",
+    "logo": "/yrEwyMzEKdqAoGhaWUARtIxByol.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 76331,
+  "name": "Succession",
+  "posterPath": "/z0XiwdrCQ9yVIr4O0pxzaAYRxdW.jpg",
+  "firstAirDate": "2018-06-03",
+  "lastAirDate": "2023-05-28",
+  "status": "Ended",
+  "seasons": 4,
+  "nextAirDate": null,
+  "latestSeasonAir": "2023-03-26",
+  "genre": "Drama",
+  "voteAverage": 8.308,
+  "voteCount": 1872,
+  "where": [
+   {
+    "id": 1825,
+    "name": "HBO Max Amazon Channel",
+    "logo": "/64fLWeSyZ1KQZhIdvTdy4QHeWty.png",
+    "type": "stream"
+   },
+   {
+    "id": 1899,
+    "name": "HBO Max",
+    "logo": "/skypuy7SXuugIQeYg0IglmzoKaS.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 1438,
+  "name": "The Wire",
+  "posterPath": "/4lbclFySvugI51fwsyxBTOm4DqK.jpg",
+  "firstAirDate": "2002-06-02",
+  "lastAirDate": "2008-03-09",
+  "status": "Ended",
+  "seasons": 5,
+  "nextAirDate": null,
+  "latestSeasonAir": "2008-01-06",
+  "genre": "Crime",
+  "voteAverage": 8.636,
+  "voteCount": 2927,
+  "where": [
+   {
+    "id": 1825,
+    "name": "HBO Max Amazon Channel",
+    "logo": "/64fLWeSyZ1KQZhIdvTdy4QHeWty.png",
+    "type": "stream"
+   },
+   {
+    "id": 1899,
+    "name": "HBO Max",
+    "logo": "/skypuy7SXuugIQeYg0IglmzoKaS.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 95480,
+  "name": "Slow Horses",
+  "posterPath": "/AdYr4DjOgXvDUMwu6vEhZy1Rnxk.jpg",
+  "firstAirDate": "2022-04-01",
+  "lastAirDate": "2026-10-21",
+  "status": "Returning Series",
+  "seasons": 6,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-09-16",
+  "genre": "Crime",
+  "voteAverage": 8.086,
+  "voteCount": 1157,
+  "where": [
+   {
+    "id": 350,
+    "name": "Apple TV",
+    "logo": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png",
+    "type": "stream"
+   },
+   {
+    "id": 2243,
+    "name": "Apple TV Amazon Channel",
+    "logo": "/giKLP7saeUA0WykEPRyZUcOVv92.png",
+    "type": "stream"
+   },
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "free"
+   },
+   {
+    "id": 350,
+    "name": "Apple TV",
+    "logo": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png",
+    "type": "free"
+   }
+  ]
+ },
+ {
+  "id": 1622,
+  "name": "Supernatural",
+  "posterPath": "/8iixmfGx5EIFPdpNvB2JvI3VIqX.jpg",
+  "firstAirDate": "2005-09-13",
+  "lastAirDate": "2020-11-19",
+  "status": "Ended",
+  "seasons": 15,
+  "nextAirDate": null,
+  "latestSeasonAir": "2019-10-10",
+  "genre": "Drama",
+  "voteAverage": 8.3,
+  "voteCount": 8860,
+  "where": [
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "stream"
+   },
+   {
+    "id": 386,
+    "name": "Peacock Premium",
+    "logo": "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png",
+    "type": "stream"
+   },
+   {
+    "id": 2100,
+    "name": "Amazon Prime Video with Ads",
+    "logo": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png",
+    "type": "stream"
+   },
+   {
+    "id": 387,
+    "name": "Peacock Premium Plus",
+    "logo": "/yrEwyMzEKdqAoGhaWUARtIxByol.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 1434,
+  "name": "Family Guy",
+  "posterPath": "/3PFsEuAiyLkWsP4GG6dIV37Q6gu.jpg",
+  "firstAirDate": "1999-01-31",
+  "lastAirDate": "2026-05-17",
+  "status": "Returning Series",
+  "seasons": 24,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-02-15",
+  "genre": "Animation",
+  "voteAverage": 7.418,
+  "voteCount": 5232,
+  "where": [
+   {
+    "id": 15,
+    "name": "Hulu",
+    "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+    "type": "stream"
+   },
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 2528,
+    "name": "YouTube TV",
+    "logo": "/48bVXEIyCLSL9pZUQ7gB9ToyWto.png",
+    "type": "stream"
+   },
+   {
+    "id": 123,
+    "name": "FXNow",
+    "logo": "/a7ZF6Ng3d6KDMylLUMH1OjAeTqW.png",
+    "type": "stream"
+   },
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "free"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 2691,
+  "name": "Two and a Half Men",
+  "posterPath": "/xgfjxyV3g1S68opzuvG6G87muDp.jpg",
+  "firstAirDate": "2003-09-22",
+  "lastAirDate": "2015-02-19",
+  "status": "Ended",
+  "seasons": 12,
+  "nextAirDate": null,
+  "latestSeasonAir": "2014-10-30",
+  "genre": "Comedy",
+  "voteAverage": 7.438,
+  "voteCount": 3864,
+  "where": [
+   {
+    "id": 386,
+    "name": "Peacock Premium",
+    "logo": "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png",
+    "type": "stream"
+   },
+   {
+    "id": 2383,
+    "name": "Philo",
+    "logo": "/mfbhzQwmQKjm7bLZPF5CTeu3Ilc.png",
+    "type": "stream"
+   },
+   {
+    "id": 2528,
+    "name": "YouTube TV",
+    "logo": "/48bVXEIyCLSL9pZUQ7gB9ToyWto.png",
+    "type": "stream"
+   },
+   {
+    "id": 322,
+    "name": "USA Network",
+    "logo": "/7Z4egOqWISqraA0SS5CldDzRyh3.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 5920,
+  "name": "The Mentalist",
+  "posterPath": "/k0kMdO52LpC5JWgd0uWEH7gqcCe.jpg",
+  "firstAirDate": "2008-09-23",
+  "lastAirDate": "2015-02-18",
+  "status": "Ended",
+  "seasons": 7,
+  "nextAirDate": null,
+  "latestSeasonAir": "2014-11-30",
+  "genre": "Crime",
+  "voteAverage": 8.421,
+  "voteCount": 5046,
+  "where": [
+   {
+    "id": 15,
+    "name": "Hulu",
+    "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 41727,
+  "name": "Banshee",
+  "posterPath": "/5nXFiz8Rn8eezVjSTZBd7HmnF1G.jpg",
+  "firstAirDate": "2013-01-11",
+  "lastAirDate": "2016-05-20",
+  "status": "Ended",
+  "seasons": 4,
+  "nextAirDate": null,
+  "latestSeasonAir": "2016-04-01",
+  "genre": "Crime",
+  "voteAverage": 7.981,
+  "voteCount": 1511,
+  "where": [
+   {
+    "id": 486,
+    "name": "Spectrum On Demand",
+    "logo": "/6qPtM96UZkt3Bu4ZFPsDeHFWUZ2.png",
+    "type": "stream"
+   },
+   {
+    "id": 1899,
+    "name": "HBO Max",
+    "logo": "/skypuy7SXuugIQeYg0IglmzoKaS.png",
+    "type": "stream"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 1413,
+  "name": "American Horror Story",
+  "posterPath": "/yCkPLQ10qKIUgRBXmQVVMF1h96d.jpg",
+  "firstAirDate": "2011-10-05",
+  "lastAirDate": "2026-10-29",
+  "status": "Returning Series",
+  "seasons": 13,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-09-24",
+  "genre": "Drama",
+  "voteAverage": 8.078,
+  "voteCount": 6320,
+  "where": [
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "stream"
+   },
+   {
+    "id": 337,
+    "name": "Disney Plus",
+    "logo": "/5eZ872CghnHFLB1j8grszbrx0dx.png",
+    "type": "stream"
+   },
+   {
+    "id": 15,
+    "name": "Hulu",
+    "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+    "type": "stream"
+   },
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 18347,
+  "name": "Community",
+  "posterPath": "/3KUjDt8XY7w2Ku70UE0SECmv1zP.jpg",
+  "firstAirDate": "2009-09-17",
+  "lastAirDate": "2015-06-02",
+  "status": "Ended",
+  "seasons": 6,
+  "nextAirDate": null,
+  "latestSeasonAir": "2015-03-17",
+  "genre": "Comedy",
+  "voteAverage": 7.991,
+  "voteCount": 2254,
+  "where": [
+   {
+    "id": 15,
+    "name": "Hulu",
+    "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+    "type": "stream"
+   },
+   {
+    "id": 386,
+    "name": "Peacock Premium",
+    "logo": "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png",
+    "type": "stream"
+   },
+   {
+    "id": 2383,
+    "name": "Philo",
+    "logo": "/mfbhzQwmQKjm7bLZPF5CTeu3Ilc.png",
+    "type": "stream"
+   },
+   {
+    "id": 387,
+    "name": "Peacock Premium Plus",
+    "logo": "/yrEwyMzEKdqAoGhaWUARtIxByol.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 1877,
+  "name": "Phineas and Ferb",
+  "posterPath": "/g6TidT7be954rrzPPBTIXkSmfXj.jpg",
+  "firstAirDate": "2007-08-17",
+  "lastAirDate": "2026-10-06",
+  "status": "Returning Series",
+  "seasons": 6,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-10-06",
+  "genre": "Animation",
+  "voteAverage": 7.894,
+  "voteCount": 1100,
+  "where": [
+   {
+    "id": 337,
+    "name": "Disney Plus",
+    "logo": "/5eZ872CghnHFLB1j8grszbrx0dx.png",
+    "type": "stream"
+   },
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 2528,
+    "name": "YouTube TV",
+    "logo": "/48bVXEIyCLSL9pZUQ7gB9ToyWto.png",
+    "type": "stream"
+   },
+   {
+    "id": 508,
+    "name": "DisneyNOW",
+    "logo": "/3Zp05yizjTStDH4AhEBPzEsf9jv.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 2734,
+  "name": "Law & Order: Special Victims Unit",
+  "posterPath": "/pHNhUwSXuDQ9jPZOCb8SgJaQZsc.jpg",
+  "firstAirDate": "1999-09-20",
+  "lastAirDate": "2026-11-12",
+  "status": "Returning Series",
+  "seasons": 28,
+  "nextAirDate": "2026-12-03",
+  "latestSeasonAir": "2026-10-08",
+  "genre": "Crime",
+  "voteAverage": 7.963,
+  "voteCount": 4428,
+  "where": [
+   {
+    "id": 15,
+    "name": "Hulu",
+    "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+    "type": "stream"
+   },
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 386,
+    "name": "Peacock Premium",
+    "logo": "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png",
+    "type": "stream"
+   },
+   {
+    "id": 2528,
+    "name": "YouTube TV",
+    "logo": "/48bVXEIyCLSL9pZUQ7gB9ToyWto.png",
+    "type": "stream"
+   },
+   {
+    "id": 79,
+    "name": "NBC",
+    "logo": "/geRNAmvuPF6hOLExMHLKpt7bGBD.png",
+    "type": "free"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 1411,
+  "name": "Person of Interest",
+  "posterPath": "/f8aIvYk5h7Z8EP3dinCmVgQFYow.jpg",
+  "firstAirDate": "2011-09-22",
+  "lastAirDate": "2016-06-21",
+  "status": "Ended",
+  "seasons": 5,
+  "nextAirDate": null,
+  "latestSeasonAir": "2016-05-03",
+  "genre": "Action & Adventure",
+  "voteAverage": 8.097,
+  "voteCount": 2245,
+  "where": [
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "stream"
+   },
+   {
+    "id": 386,
+    "name": "Peacock Premium",
+    "logo": "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png",
+    "type": "stream"
+   },
+   {
+    "id": 2100,
+    "name": "Amazon Prime Video with Ads",
+    "logo": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png",
+    "type": "stream"
+   },
+   {
+    "id": 387,
+    "name": "Peacock Premium Plus",
+    "logo": "/yrEwyMzEKdqAoGhaWUARtIxByol.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 247718,
+  "name": "MobLand",
+  "posterPath": "/5Xc7WpWsgflfgEMoBlf9TmWhfbH.jpg",
+  "firstAirDate": "2025-03-30",
+  "lastAirDate": "2026-11-20",
+  "status": "Returning Series",
+  "seasons": 3,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-09-18",
+  "genre": "Crime",
+  "voteAverage": 8.686,
+  "voteCount": 1317,
+  "where": [
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 2303,
+    "name": "Paramount Plus Premium",
+    "logo": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png",
+    "type": "stream"
+   },
+   {
+    "id": 2616,
+    "name": "Paramount Plus Essential",
+    "logo": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png",
+    "type": "stream"
+   },
+   {
+    "id": 1853,
+    "name": "Paramount Plus Apple TV channel",
+    "logo": "/xu4LyKTwasTbta1Z0qWtZG48yZ3.png",
+    "type": "stream"
+   },
+   {
+    "id": 2616,
+    "name": "Paramount Plus Essential",
+    "logo": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png",
+    "type": "free"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 83631,
+  "name": "What We Do in the Shadows",
+  "posterPath": "/wa3ZQE9kLnqwN3vQ0NNjg1NPsCa.jpg",
+  "firstAirDate": "2019-03-27",
+  "lastAirDate": "2024-12-16",
+  "status": "Ended",
+  "seasons": 6,
+  "nextAirDate": null,
+  "latestSeasonAir": "2024-10-21",
+  "genre": "Comedy",
+  "voteAverage": 8.005,
+  "voteCount": 1118,
+  "where": [
+   {
+    "id": 15,
+    "name": "Hulu",
+    "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 84773,
+  "name": "The Lord of the Rings: The Rings of Power",
+  "posterPath": "/bMXWXKM9ydUmMTNvDnYo9QtCBRt.jpg",
+  "firstAirDate": "2022-09-01",
+  "lastAirDate": "2026-11-25",
+  "status": "Returning Series",
+  "seasons": 3,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-11-11",
+  "genre": "Action & Adventure",
+  "voteAverage": 7.221,
+  "voteCount": 4149,
+  "where": [
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "stream"
+   },
+   {
+    "id": 2100,
+    "name": "Amazon Prime Video with Ads",
+    "logo": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png",
+    "type": "stream"
+   },
+   {
+    "id": 613,
+    "name": "Amazon Prime Video Free with Ads",
+    "logo": "/fuVBtr57kxnYzOILZ38xqSmBeyR.png",
+    "type": "free"
+   },
+   {
+    "id": 1898,
+    "name": "Amazon MX Player",
+    "logo": "/46U3TOB3PhVDjA7qaFOuYSaGMiq.png",
+    "type": "free"
+   }
+  ]
+ },
+ {
+  "id": 213375,
+  "name": "VisionQuest",
+  "posterPath": "/WGyAyBPncfuu8MZhLY9RtfZPM0.jpg",
+  "firstAirDate": "2026-10-13",
+  "lastAirDate": "2026-11-10",
+  "status": "Ended",
+  "seasons": 1,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-10-13",
+  "genre": "Sci-Fi & Fantasy",
+  "voteAverage": 8.2,
+  "voteCount": 588,
+  "where": [
+   {
+    "id": 337,
+    "name": "Disney Plus",
+    "logo": "/5eZ872CghnHFLB1j8grszbrx0dx.png",
+    "type": "stream"
+   }
+  ]
+ },
+ {
+  "id": 103540,
+  "name": "Percy Jackson and the Olympians",
+  "posterPath": "/zofPiEpwCRYaezOncTlQwXebHFU.jpg",
+  "firstAirDate": "2023-12-19",
+  "lastAirDate": "2026-11-20",
+  "status": "Returning Series",
+  "seasons": 3,
+  "nextAirDate": "2026-11-27",
+  "latestSeasonAir": "2026-11-20",
+  "genre": "Action & Adventure",
+  "voteAverage": 7.273,
+  "voteCount": 888,
+  "where": [
+   {
+    "id": 8,
+    "name": "Netflix",
+    "logo": "/rK1KljqmbvO9HQa1PBFLILWah72.png",
+    "type": "stream"
+   },
+   {
+    "id": 337,
+    "name": "Disney Plus",
+    "logo": "/5eZ872CghnHFLB1j8grszbrx0dx.png",
+    "type": "stream"
+   },
+   {
+    "id": 15,
+    "name": "Hulu",
+    "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+    "type": "stream"
+   },
+   {
+    "id": 1796,
+    "name": "Netflix Standard with Ads",
+    "logo": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png",
+    "type": "stream"
+   }
+  ]
+ },
+ {
+  "id": 259909,
+  "name": "Dexter: Resurrection",
+  "posterPath": "/o2Oyi3boT100bY5kCP4MBiTeetO.jpg",
+  "firstAirDate": "2025-07-13",
+  "lastAirDate": "2026-11-22",
+  "status": "Returning Series",
+  "seasons": 2,
+  "nextAirDate": "2026-11-29",
+  "latestSeasonAir": "2026-11-01",
+  "genre": "Crime",
+  "voteAverage": 8.527,
+  "voteCount": 782,
+  "where": [
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 2303,
+    "name": "Paramount Plus Premium",
+    "logo": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png",
+    "type": "stream"
+   },
+   {
+    "id": 1853,
+    "name": "Paramount Plus Apple TV channel",
+    "logo": "/xu4LyKTwasTbta1Z0qWtZG48yZ3.png",
+    "type": "stream"
+   },
+   {
+    "id": 582,
+    "name": "Paramount+ Amazon Channel",
+    "logo": "/bxX0YVOCY7bI85BKRlJAAQ2EjUR.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 117488,
+  "name": "Yellowjackets",
+  "posterPath": "/xRnGrn7Z7SC0KIBodocoU1QgDZF.jpg",
+  "firstAirDate": "2021-11-14",
+  "lastAirDate": "2026-11-22",
+  "status": "Returning Series",
+  "seasons": 4,
+  "nextAirDate": "2026-11-29",
+  "latestSeasonAir": "2026-11-22",
+  "genre": "Drama",
+  "voteAverage": 7.425,
+  "voteCount": 1088,
+  "where": [
+   {
+    "id": 8,
+    "name": "Netflix",
+    "logo": "/rK1KljqmbvO9HQa1PBFLILWah72.png",
+    "type": "stream"
+   },
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 2303,
+    "name": "Paramount Plus Premium",
+    "logo": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png",
+    "type": "stream"
+   },
+   {
+    "id": 1853,
+    "name": "Paramount Plus Apple TV channel",
+    "logo": "/xu4LyKTwasTbta1Z0qWtZG48yZ3.png",
+    "type": "stream"
+   },
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "free"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 2190,
+  "name": "South Park",
+  "posterPath": "/k7n2EVge7G77eMr3brztRGG1fFU.jpg",
+  "firstAirDate": "1997-08-13",
+  "lastAirDate": "2026-11-11",
+  "status": "Returning Series",
+  "seasons": 29,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-09-16",
+  "genre": "Comedy",
+  "voteAverage": 8.333,
+  "voteCount": 5297,
+  "where": [
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 2303,
+    "name": "Paramount Plus Premium",
+    "logo": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png",
+    "type": "stream"
+   },
+   {
+    "id": 2616,
+    "name": "Paramount Plus Essential",
+    "logo": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png",
+    "type": "stream"
+   },
+   {
+    "id": 2383,
+    "name": "Philo",
+    "logo": "/mfbhzQwmQKjm7bLZPF5CTeu3Ilc.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 153312,
+  "name": "Tulsa King",
+  "posterPath": "/y13WOeZ2rz2Ezpws0RJ0I8sQpG4.jpg",
+  "firstAirDate": "2022-11-13",
+  "lastAirDate": "2026-11-13",
+  "status": "Returning Series",
+  "seasons": 4,
+  "nextAirDate": "2026-11-27",
+  "latestSeasonAir": "2026-10-16",
+  "genre": "Crime",
+  "voteAverage": 8.3,
+  "voteCount": 2981,
+  "where": [
+   {
+    "id": 2303,
+    "name": "Paramount Plus Premium",
+    "logo": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png",
+    "type": "stream"
+   },
+   {
+    "id": 2616,
+    "name": "Paramount Plus Essential",
+    "logo": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png",
+    "type": "stream"
+   },
+   {
+    "id": 1853,
+    "name": "Paramount Plus Apple TV channel",
+    "logo": "/xu4LyKTwasTbta1Z0qWtZG48yZ3.png",
+    "type": "stream"
+   },
+   {
+    "id": 582,
+    "name": "Paramount+ Amazon Channel",
+    "logo": "/bxX0YVOCY7bI85BKRlJAAQ2EjUR.png",
+    "type": "stream"
+   },
+   {
+    "id": 2616,
+    "name": "Paramount Plus Essential",
+    "logo": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png",
+    "type": "free"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 299167,
+  "name": "Dutton Ranch",
+  "posterPath": "/xsiecCxd8lkcAluw0wWwbW5CwSv.jpg",
+  "firstAirDate": "2026-05-15",
+  "lastAirDate": "2026-07-03",
+  "status": "Returning Series",
+  "seasons": 1,
+  "nextAirDate": null,
+  "latestSeasonAir": "2026-05-15",
+  "genre": "Western",
+  "voteAverage": 9.115,
+  "voteCount": 671,
+  "where": [
+   {
+    "id": 2303,
+    "name": "Paramount Plus Premium",
+    "logo": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png",
+    "type": "stream"
+   },
+   {
+    "id": 2616,
+    "name": "Paramount Plus Essential",
+    "logo": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png",
+    "type": "stream"
+   },
+   {
+    "id": 1853,
+    "name": "Paramount Plus Apple TV channel",
+    "logo": "/xu4LyKTwasTbta1Z0qWtZG48yZ3.png",
+    "type": "stream"
+   },
+   {
+    "id": 582,
+    "name": "Paramount+ Amazon Channel",
+    "logo": "/bxX0YVOCY7bI85BKRlJAAQ2EjUR.png",
+    "type": "stream"
+   },
+   {
+    "id": 2616,
+    "name": "Paramount Plus Essential",
+    "logo": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png",
+    "type": "free"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 1396,
+  "name": "Breaking Bad",
+  "posterPath": "/anFx9aTOOYqgS3v7x3R84Kz67ly.jpg",
+  "firstAirDate": "2008-01-20",
+  "lastAirDate": "2013-09-29",
+  "status": "Ended",
+  "seasons": 5,
+  "nextAirDate": null,
+  "latestSeasonAir": "2012-07-15",
+  "genre": "Drama",
+  "voteAverage": 8.96,
+  "voteCount": 19187,
+  "where": [
+   {
+    "id": 8,
+    "name": "Netflix",
+    "logo": "/rK1KljqmbvO9HQa1PBFLILWah72.png",
+    "type": "stream"
+   },
+   {
+    "id": 1796,
+    "name": "Netflix Standard with Ads",
+    "logo": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png",
+    "type": "stream"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 85077,
+  "name": "The Chosen",
+  "posterPath": "/nr0r7YTn1l84KLG1iCSO5ofHTvO.jpg",
+  "firstAirDate": "2019-04-21",
+  "lastAirDate": "2026-11-22",
+  "status": "Returning Series",
+  "seasons": 6,
+  "nextAirDate": "2026-11-29",
+  "latestSeasonAir": "2026-11-15",
+  "genre": "Action & Adventure",
+  "voteAverage": 8.9,
+  "voteCount": 1092,
+  "where": [
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "stream"
+   },
+   {
+    "id": 257,
+    "name": "fuboTV",
+    "logo": "/3wF8xISfVlcrc8X3jaa3uMUFGAr.png",
+    "type": "stream"
+   },
+   {
+    "id": 278,
+    "name": "Pure Flix",
+    "logo": "/qAccuffS0YOegynkbRchQeBrw7W.png",
+    "type": "stream"
+   },
+   {
+    "id": 2100,
+    "name": "Amazon Prime Video with Ads",
+    "logo": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png",
+    "type": "stream"
+   },
+   {
+    "id": 2129,
+    "name": "BYUtv",
+    "logo": "/nIlP6X2QcJbnXA5Tm4hrsKsniAP.png",
+    "type": "free"
+   },
+   {
+    "id": 10,
+    "name": "Amazon Video",
+    "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+    "type": "buy"
+   },
+   {
+    "id": 2,
+    "name": "Apple TV Store",
+    "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+    "type": "buy"
+   },
+   {
+    "id": 3,
+    "name": "Google Play Movies",
+    "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+    "type": "buy"
+   },
+   {
+    "id": 7,
+    "name": "Fandango At Home",
+    "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+    "type": "buy"
+   }
+  ]
+ },
+ {
+  "id": 273240,
+  "name": "Off Campus",
+  "posterPath": "/tcPc5ZMBO4y2BtCJMe3o2nwZb2B.jpg",
+  "firstAirDate": "2026-05-13",
+  "lastAirDate": "2026-05-13",
+  "status": "Returning Series",
+  "seasons": 2,
+  "nextAirDate": "2027-04-28",
+  "latestSeasonAir": "2027-04-28",
+  "genre": "Drama",
+  "voteAverage": 8.835,
+  "voteCount": 927,
+  "where": [
+   {
+    "id": 9,
+    "name": "Amazon Prime Video",
+    "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+    "type": "stream"
+   },
+   {
+    "id": 2100,
+    "name": "Amazon Prime Video with Ads",
+    "logo": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png",
+    "type": "stream"
+   },
+   {
+    "id": 613,
+    "name": "Amazon Prime Video Free with Ads",
+    "logo": "/fuVBtr57kxnYzOILZ38xqSmBeyR.png",
+    "type": "free"
+   },
+   {
+    "id": 1898,
+    "name": "Amazon MX Player",
+    "logo": "/46U3TOB3PhVDjA7qaFOuYSaGMiq.png",
+    "type": "free"
+   }
+  ]
+ }
+]

@@ -1,0 +1,1220 @@
+{
+ "home": [
+  {
+   "id": 693134,
+   "title": "Dune: Part Two",
+   "posterPath": "/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
+   "releaseDate": "2024-02-27",
+   "genre": "Science Fiction",
+   "voteAverage": 8.142,
+   "voteCount": 9053,
+   "where": [
+    {
+     "id": 1825,
+     "name": "HBO Max Amazon Channel",
+     "logo": "/64fLWeSyZ1KQZhIdvTdy4QHeWty.png",
+     "type": "stream"
+    },
+    {
+     "id": 2528,
+     "name": "YouTube TV",
+     "logo": "/48bVXEIyCLSL9pZUQ7gB9ToyWto.png",
+     "type": "stream"
+    },
+    {
+     "id": 1899,
+     "name": "HBO Max",
+     "logo": "/skypuy7SXuugIQeYg0IglmzoKaS.png",
+     "type": "stream"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 1064213,
+   "title": "Anora",
+   "posterPath": "/cgXk2tNYhJZLXdBDO5DidAVzQ82.jpg",
+   "releaseDate": "2024-10-14",
+   "genre": "Drama",
+   "voteAverage": 7.076,
+   "voteCount": 3683,
+   "where": [
+    {
+     "id": 15,
+     "name": "Hulu",
+     "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+     "type": "stream"
+    },
+    {
+     "id": 191,
+     "name": "Kanopy",
+     "logo": "/cltb8XKan9ierp23ItPmCOcVLRa.png",
+     "type": "free"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 1096197,
+   "title": "No Way Up",
+   "posterPath": "/hu40Uxp9WtpL34jv3zyWLb5zEVY.jpg",
+   "releaseDate": "2024-01-18",
+   "genre": "Thriller",
+   "voteAverage": 6.209,
+   "voteCount": 1157,
+   "where": [
+    {
+     "id": 15,
+     "name": "Hulu",
+     "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+     "type": "stream"
+    },
+    {
+     "id": 2383,
+     "name": "Philo",
+     "logo": "/mfbhzQwmQKjm7bLZPF5CTeu3Ilc.png",
+     "type": "stream"
+    },
+    {
+     "id": 1854,
+     "name": "AMC Plus Apple TV channel",
+     "logo": "/wLl5LRLVC6UOSaUlsmuzY0H9LS1.png",
+     "type": "stream"
+    },
+    {
+     "id": 528,
+     "name": "AMC+ Amazon Channel",
+     "logo": "/tg5ufQ1GkYDCMxSSxemfeKWcvRe.png",
+     "type": "stream"
+    },
+    {
+     "id": 212,
+     "name": "Hoopla",
+     "logo": "/gtjNBzAoGgUtYzt0UKXmwG34WWL.png",
+     "type": "free"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 933260,
+   "title": "The Substance",
+   "posterPath": "/lqoMzCcZYEFK729d6qzt349fB4o.jpg",
+   "releaseDate": "2024-09-18",
+   "genre": "Horror",
+   "voteAverage": 7.132,
+   "voteCount": 6837,
+   "where": [
+    {
+     "id": 15,
+     "name": "Hulu",
+     "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+     "type": "stream"
+    },
+    {
+     "id": 11,
+     "name": "MUBI",
+     "logo": "/k7iSlvgWzZuO4zU5PcBjhABMuia.png",
+     "type": "stream"
+    },
+    {
+     "id": 201,
+     "name": "MUBI Amazon Channel",
+     "logo": "/w1hl8HszsPf5aAGT0mVY0O6LYP4.png",
+     "type": "stream"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 7,
+     "name": "Fandango At Home",
+     "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 7,
+     "name": "Fandango At Home",
+     "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 1233413,
+   "title": "Sinners",
+   "posterPath": "/fWPgbnt2LSqkQ6cdQc0SZN9CpLm.jpg",
+   "releaseDate": "2025-04-16",
+   "genre": "Horror",
+   "voteAverage": 7.522,
+   "voteCount": 5620,
+   "where": [
+    {
+     "id": 1825,
+     "name": "HBO Max Amazon Channel",
+     "logo": "/64fLWeSyZ1KQZhIdvTdy4QHeWty.png",
+     "type": "stream"
+    },
+    {
+     "id": 1899,
+     "name": "HBO Max",
+     "logo": "/skypuy7SXuugIQeYg0IglmzoKaS.png",
+     "type": "stream"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 402431,
+   "title": "Wicked",
+   "posterPath": "/xDGbZ0JJ3mYaGKy4Nzd9Kph6M9L.jpg",
+   "releaseDate": "2024-11-20",
+   "genre": "Drama",
+   "voteAverage": 6.902,
+   "voteCount": 3346,
+   "where": [
+    {
+     "id": 15,
+     "name": "Hulu",
+     "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+     "type": "stream"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 872585,
+   "title": "Oppenheimer",
+   "posterPath": "/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg",
+   "releaseDate": "2023-07-19",
+   "genre": "Drama",
+   "voteAverage": 8.023,
+   "voteCount": 12978,
+   "where": [
+    {
+     "id": 386,
+     "name": "Peacock Premium",
+     "logo": "/a1UIdq5BrkcAxnxcUhFsNbXnxeu.png",
+     "type": "stream"
+    },
+    {
+     "id": 2528,
+     "name": "YouTube TV",
+     "logo": "/48bVXEIyCLSL9pZUQ7gB9ToyWto.png",
+     "type": "stream"
+    },
+    {
+     "id": 387,
+     "name": "Peacock Premium Plus",
+     "logo": "/yrEwyMzEKdqAoGhaWUARtIxByol.png",
+     "type": "stream"
+    },
+    {
+     "id": 332,
+     "name": "Fandango at Home Free",
+     "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+     "type": "free"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 666277,
+   "title": "Past Lives",
+   "posterPath": "/k3waqVXSnvCZWfJYNtdamTgTtTA.jpg",
+   "releaseDate": "2023-06-02",
+   "genre": "Drama",
+   "voteAverage": 7.7,
+   "voteCount": 2575,
+   "where": [
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 929590,
+   "title": "Civil War",
+   "posterPath": "/sh7Rg8Er3tFcN9BpKIPOMvALgZd.jpg",
+   "releaseDate": "2024-04-10",
+   "genre": "War",
+   "voteAverage": 6.842,
+   "voteCount": 4756,
+   "where": [
+    {
+     "id": 235,
+     "name": "YouTube Free",
+     "logo": "/gqaJWT5oFiJyVDojVLYRSFPbhQ1.png",
+     "type": "free"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 7,
+     "name": "Fandango At Home",
+     "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 426063,
+   "title": "Nosferatu",
+   "posterPath": "/d0B8xDdqBZlzlPEzES8lu5LlNQn.jpg",
+   "releaseDate": "2024-12-25",
+   "genre": "Horror",
+   "voteAverage": 6.733,
+   "voteCount": 4196,
+   "where": [
+    {
+     "id": 15,
+     "name": "Hulu",
+     "logo": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png",
+     "type": "stream"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 974576,
+   "title": "Conclave",
+   "posterPath": "/m5x8D0bZ3eKqIVWZ5y7TnZ2oTVg.jpg",
+   "releaseDate": "2024-10-25",
+   "genre": "Drama",
+   "voteAverage": 7.19,
+   "voteCount": 3787,
+   "where": [
+    {
+     "id": 1794,
+     "name": "Starz Amazon Channel",
+     "logo": "/adymMNlhhLlJl5xccRCrsh3OehD.png",
+     "type": "stream"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 549509,
+   "title": "The Brutalist",
+   "posterPath": "/vP7Yd6couiAaw9jgMd5cjMRj3hQ.jpg",
+   "releaseDate": "2024-12-20",
+   "genre": "Drama",
+   "voteAverage": 6.93,
+   "voteCount": 1921,
+   "where": [
+    {
+     "id": 1825,
+     "name": "HBO Max Amazon Channel",
+     "logo": "/64fLWeSyZ1KQZhIdvTdy4QHeWty.png",
+     "type": "stream"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  }
+ ],
+ "theaters": [
+  {
+   "id": 1300968,
+   "title": "The Hunger Games: Sunrise on the Reaping",
+   "posterPath": "/5ffVOGY3x3Sn3jovzvycJeizpks.jpg",
+   "releaseDate": "2026-11-20",
+   "genre": "Science Fiction",
+   "voteAverage": 7.8,
+   "voteCount": 367,
+   "where": []
+  },
+  {
+   "id": 1595124,
+   "title": "Steps",
+   "posterPath": "/jtfCcWZ3ZyKdgi0u7JVOxEOSSJP.jpg",
+   "releaseDate": "2026-11-20",
+   "genre": "Animation",
+   "voteAverage": 7.144,
+   "voteCount": 101,
+   "where": [
+    {
+     "id": 8,
+     "name": "Netflix",
+     "logo": "/rK1KljqmbvO9HQa1PBFLILWah72.png",
+     "type": "stream"
+    },
+    {
+     "id": 1796,
+     "name": "Netflix Standard with Ads",
+     "logo": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png",
+     "type": "stream"
+    }
+   ]
+  },
+  {
+   "id": 1496696,
+   "title": "Breeder",
+   "posterPath": "/alsb3UC17kxIcytLWvwkmL0STgU.jpg",
+   "releaseDate": "2026-10-28",
+   "genre": "Horror",
+   "voteAverage": 7.411,
+   "voteCount": 28,
+   "where": [
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 1294189,
+   "title": "The Mongoose",
+   "posterPath": "/eSS5mvSG84UUuvtbHel5Yu3Wik4.jpg",
+   "releaseDate": "2026-10-30",
+   "genre": "Action",
+   "voteAverage": 6.629,
+   "voteCount": 271,
+   "where": [
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 1562642,
+   "title": "Ghost Soldier",
+   "posterPath": "/8Y4oJ5iUs3hgPcDB3SIEmsNYjZk.jpg",
+   "releaseDate": "2026-11-11",
+   "genre": "Action",
+   "voteAverage": 9,
+   "voteCount": 35,
+   "where": []
+  },
+  {
+   "id": 1567605,
+   "title": "Ebenezer",
+   "posterPath": "/6H2N59jJW1hZEzn2ZdrMvJw5vNI.jpg",
+   "releaseDate": "2026-11-13",
+   "genre": "Fantasy",
+   "voteAverage": 7.535,
+   "voteCount": 199,
+   "where": []
+  },
+  {
+   "id": 1195803,
+   "title": "Wicker",
+   "posterPath": "/6FcBZOKvyrLCKGCyBG0ySCR4okt.jpg",
+   "releaseDate": "2026-10-23",
+   "genre": "Romance",
+   "voteAverage": 7.5,
+   "voteCount": 72,
+   "where": [
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 7,
+     "name": "Fandango At Home",
+     "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 1131943,
+   "title": "Madden",
+   "posterPath": "/bRa83oPFFPqaAF3wrpVWPqqfFel.jpg",
+   "releaseDate": "2026-11-18",
+   "genre": "Drama",
+   "voteAverage": 6.478,
+   "voteCount": 69,
+   "where": [
+    {
+     "id": 9,
+     "name": "Amazon Prime Video",
+     "logo": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png",
+     "type": "stream"
+    },
+    {
+     "id": 2100,
+     "name": "Amazon Prime Video with Ads",
+     "logo": "/tpwTT1FpWqLLhxUfAuDavIXDDfI.png",
+     "type": "stream"
+    }
+   ]
+  },
+  {
+   "id": 1458300,
+   "title": "The Mosquito Bowl",
+   "posterPath": "/uxYs0bNTF4XzM8LThJk2x3AJ0Iv.jpg",
+   "releaseDate": "2026-10-30",
+   "genre": "War",
+   "voteAverage": 7.2,
+   "voteCount": 20,
+   "where": [
+    {
+     "id": 8,
+     "name": "Netflix",
+     "logo": "/rK1KljqmbvO9HQa1PBFLILWah72.png",
+     "type": "stream"
+    },
+    {
+     "id": 1796,
+     "name": "Netflix Standard with Ads",
+     "logo": "/eGUwOOIxcazwEBxqJpSN5sWEu6V.png",
+     "type": "stream"
+    }
+   ]
+  },
+  {
+   "id": 1538497,
+   "title": "Hexed",
+   "posterPath": "/yykeYKbDBM9eUMJUucaaDo2mi1p.jpg",
+   "releaseDate": "2026-11-25",
+   "genre": "Adventure",
+   "voteAverage": 5.711,
+   "voteCount": 19,
+   "where": []
+  },
+  {
+   "id": 693134,
+   "title": "Dune: Part Two",
+   "posterPath": "/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
+   "releaseDate": "2024-03-01",
+   "genre": "Science Fiction",
+   "voteAverage": 8.142,
+   "voteCount": 9053,
+   "where": [
+    {
+     "id": 1825,
+     "name": "HBO Max Amazon Channel",
+     "logo": "/64fLWeSyZ1KQZhIdvTdy4QHeWty.png",
+     "type": "stream"
+    },
+    {
+     "id": 2528,
+     "name": "YouTube TV",
+     "logo": "/48bVXEIyCLSL9pZUQ7gB9ToyWto.png",
+     "type": "stream"
+    },
+    {
+     "id": 1899,
+     "name": "HBO Max",
+     "logo": "/skypuy7SXuugIQeYg0IglmzoKaS.png",
+     "type": "stream"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "rent"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "rent"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "rent"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "rent"
+    },
+    {
+     "id": 10,
+     "name": "Amazon Video",
+     "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png",
+     "type": "buy"
+    },
+    {
+     "id": 2,
+     "name": "Apple TV Store",
+     "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png",
+     "type": "buy"
+    },
+    {
+     "id": 3,
+     "name": "Google Play Movies",
+     "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png",
+     "type": "buy"
+    },
+    {
+     "id": 192,
+     "name": "YouTube",
+     "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png",
+     "type": "buy"
+    }
+   ]
+  },
+  {
+   "id": 1400336,
+   "title": "Focker In-Law",
+   "posterPath": "/iHJhSfqFpDMOyeMc6h6BOeHxse2.jpg",
+   "releaseDate": "2026-11-25",
+   "genre": "Comedy",
+   "voteAverage": 6.8,
+   "voteCount": 13,
+   "where": [
+    {
+     "id": 7,
+     "name": "Fandango At Home",
+     "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png",
+     "type": "buy"
+    }
+   ]
+  }
+ ]
+}
