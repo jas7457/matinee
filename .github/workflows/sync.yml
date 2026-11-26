@@ -56,10 +56,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Apply pending migrations
+        id: migrate
         run: pnpm db:migrate
       - name: Sync TV shows, availability and scores
         run: pnpm sync:tv --minutes=45
       # Seasons / episodes of the shows people track and the TV notifications (one per release day). Runs even when the catalog sync ran out of time.
       - name: Sync TV tracking (seasons, episodes, notifications)
-        if: ${{ always() && !cancelled() }}
+        if: ${{ always() && !cancelled() && steps.migrate.outcome == 'success' }}
         run: pnpm sync:tv-tracking --minutes=8
