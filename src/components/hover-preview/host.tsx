@@ -19,13 +19,14 @@ type Open = { id: number; card: HTMLElement; via: "pointer" | "keyboard"; seq: n
 const cardOf = (n: EventTarget | null) => (n instanceof Element ? (n.closest(SELECTOR) as HTMLElement | null) : null);
 const idOf = (card: HTMLElement) => {
   const n = Number(card.dataset.preview);
-  return Number.isInteger(n) && n > 0 ? n : null;
+  // A show's key is negative (title-key.ts), a movie's its id.
+  return Number.isInteger(n) && n !== 0 ? n : null;
 };
 /** The link that opens the movie (focus returns to it when the panel closes). */
 const mainLink = (card: HTMLElement) => card.querySelector<HTMLElement>("h3 a");
 
 /**
- * The hover preview card for every `MovieCard` / rail card (`data-preview="<tmdb id>"` on the card): one delegated set of
+ * The hover preview card for every `MovieCard` / rail card (`data-preview="<title key>"` on the card: the TMDB id of a movie, minus the id of a show): one delegated set of
  * listeners, so the grid HTML carries nothing extra. Mouse devices only (hover + fine pointer): on touch nothing happens and a
  * tap still goes straight to the movie page. Mounted inside TitlesProvider so the panel's buttons share the page's shelf state.
  */

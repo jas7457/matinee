@@ -9,6 +9,7 @@ import { CardShelfButton } from "./shelf-menu";
 import { PosterScores } from "./scores";
 import { ServiceLogo } from "./service-logo";
 import { TrailerPlay } from "./trailer-play";
+import { titleKey } from "@/lib/title-key";
 import type { MediaType } from "@/lib/validation";
 
 /** Services that look identical on a poster (same brand logo): show only the first one. */
@@ -109,9 +110,9 @@ export function PosterCard({
   sub?: string | null;
   children?: React.ReactNode;
 }) {
-  // No hover preview for shows yet: the preview host would look the id up as a movie.
   return (
-    <article data-preview={media === "tv" ? undefined : id} data-media={media === "tv" ? "tv" : undefined} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": posterColor ?? undefined } as React.CSSProperties}>
+    // data-preview is the title key (minus the id for a show), so the hover host knows which preview route to ask.
+    <article data-preview={titleKey(media, id)} data-media={media === "tv" ? "tv" : undefined} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": posterColor ?? undefined } as React.CSSProperties}>
       <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
         <div className="size-full transition-transform duration-500 ease-out-soft group-hover/card:scale-[1.035]">
           <Poster title={title} posterPath={posterPath} priority={priority} />

@@ -4,6 +4,9 @@
  */
 import type { WhereGroup } from "./movies-query";
 
+/** The preview host's key for a card: the TMDB id of a movie, or minus the id of a show (see title-key.ts). */
+export const previewUrl = (key: number, part: "" | "/me" = "") => (key < 0 ? `/api/show-preview/${-key}${part}` : `/api/movie-preview/${key}${part}`);
+
 /** Same rule as the movie page: digits only (no "1e3", signs or decimals), at most 8 of them, not zero. */
 export function parsePreviewId(raw: unknown): number | null {
   if (typeof raw !== "string" || !/^\d{1,8}$/.test(raw)) return null;
@@ -14,7 +17,16 @@ export function parsePreviewId(raw: unknown): number | null {
 export type RawScore = { value: number | null; count: number | null };
 
 export type PreviewPublic = {
+  /** The TMDB id (a show's too: `media` says which kind). */
   id: number;
+  /** Absent = a movie. */
+  media?: "movie" | "tv";
+  /** TV: the meta line bits ("TV-MA", "2022–present", "2 seasons · 19 episodes", "Drama"), replacing year / runtime / certification / genres. */
+  meta?: string[];
+  /** TV: where the show is in its run ("Season 3 premieres Jan 10, 2027"), the network and the creators. */
+  runLine?: string | null;
+  network?: string | null;
+  creators?: string[];
   /** In our database (scores, where to watch). false = only what TMDB gives (a person page's TMDB-only card). */
   known: boolean;
   title: string;

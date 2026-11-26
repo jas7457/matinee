@@ -110,14 +110,14 @@ describe("show data assembly + generalized cards (PGlite)", () => {
     expect(await getShowDetail(db, 99999, t, { fetchIfMissing: false })).toBeNull();
   });
 
-  it("a show renders on the same poster card as a movie (chip, scores, link to /tv/<id>), without the movie hover preview", async () => {
+  it("a show renders on the same poster card as a movie (chip, scores, link to /tv/<id>), with the hover key of a show", async () => {
     const [show] = await getShowsByIds(db, [10], t);
     const html = renderToStaticMarkup(createElement(ShowCard, { show }));
     expect(html).toContain('href="/tv/10"');
     expect(html).toContain("S2 · Jan 17"); // the latest season's premiere is the chip
     expect(html).toContain("2 seasons");
     expect(html).toContain("97%");
-    expect(html).not.toContain("data-preview");
+    expect(html).toContain('data-preview="-10"'); // a show's key is negative: the hover host asks the show preview route
     expect(renderToStaticMarkup(createElement(ShowCard, { show, chip: { label: "TV" }, note: "Stopped Nov 26" }))).toMatch(/>TV<[\s\S]*Stopped Nov 26/);
     // The movie card is unchanged: links to /movie, keeps the preview hook.
     const movie = renderToStaticMarkup(

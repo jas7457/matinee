@@ -117,10 +117,10 @@ const yearOf = (d: string | null | undefined) => (d && /^\d{4}/.test(d) ? Number
  * (each friend's own visibility rules apply, see getFriendsOnTitle). Computed per request from the session: never cache this publicly.
  * The viewer's own shelf and rating are already in the browser (TitlesProvider), so they're not repeated here.
  */
-export async function getPreviewMe(id: number): Promise<PreviewMe> {
+export async function getPreviewMe(id: number, mediaType: "movie" | "tv" = "movie"): Promise<PreviewMe> {
   const { prefs, user } = await getDefaults();
   const f = parseFilters(prefs);
-  const social = user ? await getFriendsOnTitle(db, user.id, id).catch(() => null) : null;
+  const social = user ? await getFriendsOnTitle(db, user.id, id, mediaType).catch(() => null) : null;
   return {
     signedIn: !!user,
     services: f.services,

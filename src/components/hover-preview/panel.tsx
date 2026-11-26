@@ -94,6 +94,9 @@ function Scores({ pub, me }: { pub: PreviewPublic; me: PreviewMe | null | undefi
   );
 }
 
+/** Where the preview's title leads: the movie page, or the show page. */
+const pageOf = (pub: { id: number; media?: "movie" | "tv" }) => `/${pub.media === "tv" ? "tv" : "movie"}/${pub.id}`;
+
 function Where({ pub, me }: { pub: PreviewPublic; me: PreviewMe | null | undefined }) {
   const mine = me?.services ?? NONE;
   const offers = useMemo(() => mergeOffers(pub.where, mine), [pub.where, mine]);
@@ -119,7 +122,7 @@ function Where({ pub, me }: { pub: PreviewPublic; me: PreviewMe | null | undefin
           ))}
           {more > 0 && (
             <li>
-              <Link href={`/movie/${pub.id}`} className="-mx-1.5 flex h-7 items-center rounded-lg px-1.5 text-xs text-fg-3 hover:text-fg">
+              <Link href={pageOf(pub)} className="-mx-1.5 flex h-7 items-center rounded-lg px-1.5 text-xs text-fg-3 hover:text-fg">
                 +{more} more
               </Link>
             </li>
@@ -137,7 +140,7 @@ function You({ id, me }: { id: number; me: PreviewMe | null | undefined }) {
   const cur = titles?.signedIn ? titles.get(id) : undefined;
   const friends = friendsLine(me?.friends ?? null);
   if (!cur && !friends) return null;
-  const shelf = cur ? (cur.status === "want_to_watch" ? "On your Want to watch" : cur.status === "watching" ? "You’re watching this" : "You watched this") : null;
+  const shelf = cur ? (cur.status === "want_to_watch" ? "On your Want to watch" : cur.status === "watching" ? "You’re watching this" : cur.status === "stopped" ? "You stopped watching this" : "You watched this") : null;
   return (
     <section aria-label="You and your friends" className="space-y-1 border-t border-line pt-3 text-[13px] text-fg-2">
       {cur && (
@@ -265,9 +268,17 @@ export function PreviewPanel({ id, card, cardTitle, tone, via, onEnter, onLeave,
   // Opened with the keyboard: leave focus where it is (on the card); Tab from the card's title goes into the panel (see the host).
   const title = pub?.title ?? cardTitle;
   const toneColor = pub?.posterColor ?? tone ?? undefined;
-  const meta = pub ? [pub.year, fmtRuntime(pub.runtime), pub.certification, pub.genres.slice(0, 2).join(", ")].filter(Boolean).join(" · ") : "";
+  // A show's meta line comes ready-made from the server ("TV-MA · 2022–present · 2 seasons · Drama").
+  const meta = pub ? (pub.meta ?? [pub.year, fmtRuntime(pub.runtime), pub.certification, pub.genres.slice(0, 2).join(", ")]).filter(Boolean).join(" · ") : "";
   const tagline = pub?.tagline && pub.tagline.length <= TAGLINE_MAX ? pub.tagline : null;
-  const people = pub ? [pub.directors.length ? `Directed by ${pub.directors.join(", ")}` : null, pub.cast.length ? `With ${pub.cast.join(", ")}` : null].filter(Boolean) : [];
+  const people = pub
+    ? [
+        pub.directors.length ? `Directed by ${pub.directors.join(", ")}` : null,
+        pub.creators?.length ? `Created by ${pub.creators.join(", ")}` : null,
+        pub.network ? `On ${pub.network}` : null,
+        pub.cast.length ? `With ${pub.cast.join(", ")}` : null,
+      ].filter(Boolean)
+    : [];
 
   return (
     <div
@@ -306,7 +317,7 @@ export function PreviewPanel({ id, card, cardTitle, tone, via, onEnter, onLeave,
         )}
         <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 via-50% to-transparent" />
         <h2 className="absolute inset-x-4 bottom-3 line-clamp-2 text-[19px] font-semibold leading-[1.15] tracking-[-0.01em] text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.45)]">
-          <Link href={`/movie/${id}`} className="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent-hi">
+          <Link href={pub ? pageOf(pub) : `/${id < 0 ? "tv" : "movie"}/${Math.abs(id)}`} className="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-accent-hi">
             {title}
           </Link>
         </h2>
@@ -320,6 +331,7 @@ export function PreviewPanel({ id, card, cardTitle, tone, via, onEnter, onLeave,
         <div className="space-y-3 px-4 pb-3 pt-3.5">
           <div>
             {meta && <p className="text-[13px] text-fg-3">{meta}</p>}
+            {pub.runLine && <p className="mt-1 text-[13px] font-medium text-fg-2">{pub.runLine}</p>}
             {tagline && <p className="mt-2 font-serif text-[17px] italic leading-snug text-fg-2">{tagline}</p>}
             {pub.overview && <p className={`${meta || tagline ? "mt-2" : ""} line-clamp-4 text-[13.5px] leading-[1.45] text-fg-2`}>{pub.overview}</p>}
             {people.length > 0 && (

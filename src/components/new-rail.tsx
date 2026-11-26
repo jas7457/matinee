@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtDate, fmtRuntime } from "@/lib/format";
+import { titleKey } from "@/lib/title-key";
 import type { MovieItem } from "@/lib/movies-query";
 import type { ShowItem } from "@/lib/shows-query";
 import type { FilterScope } from "./filters-provider";
@@ -33,7 +34,7 @@ function RailCard({ item, selected, scope }: { item: MovieItem | ShowItem; selec
   const chipTitle = tv ? ((item as ShowItem).years ?? "") : theaters ? `Opened ${fmtDate((item as MovieItem).usTheatricalDate)}` : `At home ${fmtDate((item as MovieItem).homeReleaseDate)}`;
   return (
     <article
-      data-preview={tv ? undefined : movie.tmdbId}
+      data-preview={titleKey(tv ? "tv" : "movie", movie.tmdbId)}
       data-media={tv ? "tv" : undefined}
       className="poster-card group/rc @container/card relative w-[min(310px,82vw)] shrink-0 snap-start transition-transform duration-300 ease-out-soft hover:-translate-y-0.5 min-[701px]:w-[380px] min-[1181px]:w-[420px]"
       style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}
