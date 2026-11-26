@@ -1,0 +1,1874 @@
+{
+ "76331": {
+  "id": 76331,
+  "name": "Succession",
+  "tagline": "Make your move.",
+  "overview": "Follow the lives of the Roy family as they contemplate their future once their aging father begins to step back from the media and entertainment conglomerate they control.",
+  "posterPath": "/z0XiwdrCQ9yVIr4O0pxzaAYRxdW.jpg",
+  "backdropPath": "/d87JXX3DLkRJMfm5StCmmnmhHuX.jpg",
+  "palette": {
+   "dominant": "#b57a4a",
+   "accent": "#e7db55",
+   "shadow": "#281e15"
+  },
+  "firstAirDate": "2018-06-03",
+  "lastAirDate": "2023-05-28",
+  "status": "Ended",
+  "inProduction": false,
+  "seasons": 4,
+  "episodes": 39,
+  "runtime": 89,
+  "networks": [
+   "HBO"
+  ],
+  "genres": [
+   "Drama",
+   "Comedy"
+  ],
+  "creators": [
+   {
+    "id": 62946,
+    "name": "Jesse Armstrong"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2023-05-28",
+   "season": 4,
+   "episode": 10
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2018-06-03",
+    "episodes": 10
+   },
+   {
+    "n": 2,
+    "airDate": "2019-08-11",
+    "episodes": 10
+   },
+   {
+    "n": 3,
+    "airDate": "2021-10-17",
+    "episodes": 9
+   },
+   {
+    "n": 4,
+    "airDate": "2023-03-26",
+    "episodes": 10
+   }
+  ],
+  "imdbId": "tt7660850",
+  "homepage": "https://www.hbo.com/succession",
+  "trailerKey": "ZO-XX1UpsqY",
+  "providers": [
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "HBO Max",
+     "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+    }
+   ],
+   "buy": [
+    {
+     "name": "Amazon Video",
+     "logoPath": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+    },
+    {
+     "name": "Apple TV Store",
+     "logoPath": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png"
+    },
+    {
+     "name": "Google Play Movies",
+     "logoPath": "/aZRENwYILujqs0RVOZutTh0BVGV.png"
+    }
+   ]
+  },
+  "cast": []
+ },
+ "83867": {
+  "id": 83867,
+  "name": "Andor",
+  "tagline": "The Rebellion begins.",
+  "overview": "In an era filled with danger, deception and intrigue, Cassian Andor will discover the difference he can make in the struggle against the tyrannical Galactic Empire. He embarks on a path that is destined to turn him into a rebel hero.",
+  "posterPath": "/khZqmwHQicTYoS7Flreb9EddFZC.jpg",
+  "backdropPath": "/ajztm40qDPqMONaSJhQ2PaNe2Xd.jpg",
+  "palette": {
+   "dominant": "#b97f46",
+   "accent": "#e7e255",
+   "shadow": "#281f15"
+  },
+  "firstAirDate": "2022-09-21",
+  "lastAirDate": "2025-05-13",
+  "status": "Ended",
+  "inProduction": false,
+  "seasons": 2,
+  "episodes": 24,
+  "runtime": 49,
+  "networks": [
+   "Disney+"
+  ],
+  "genres": [
+   "Sci-Fi & Fantasy",
+   "Action & Adventure",
+   "War & Politics"
+  ],
+  "creators": [
+   {
+    "id": 19242,
+    "name": "Tony Gilroy"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-14",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2025-05-13",
+   "season": 2,
+   "episode": 12
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2022-09-21",
+    "episodes": 12
+   },
+   {
+    "n": 2,
+    "airDate": "2025-04-22",
+    "episodes": 12
+   }
+  ],
+  "imdbId": "tt9253284",
+  "homepage": "https://www.disneyplus.com/browse/entity-faba988a-a9f5-45f2-a074-0775a7d6f67a",
+  "trailerKey": "duN-KQgOjYs",
+  "providers": [
+   {
+    "name": "Disney Plus",
+    "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Disney Plus",
+     "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": []
+ },
+ "94605": {
+  "id": 94605,
+  "name": "Arcane",
+  "tagline": "The hunt is on.",
+  "overview": "Amid the stark discord of twin cities Piltover and Zaun, two sisters fight on rival sides of a war between magic technologies and clashing convictions.",
+  "posterPath": "/87C0wecB8bHb1PsrKBI4kJiEkgV.jpg",
+  "backdropPath": "/5cvnxEHT3e39DvT6ARw4GNCFrB0.jpg",
+  "palette": {
+   "dominant": "#8f9bb3",
+   "accent": "#b7c4e6",
+   "shadow": "#141827"
+  },
+  "firstAirDate": "2021-11-06",
+  "lastAirDate": "2024-11-23",
+  "status": "Ended",
+  "inProduction": false,
+  "seasons": 2,
+  "episodes": 18,
+  "runtime": 51,
+  "networks": [
+   "Netflix"
+  ],
+  "genres": [
+   "Animation",
+   "Action & Adventure",
+   "Sci-Fi & Fantasy"
+  ],
+  "creators": [
+   {
+    "id": 2000007,
+    "name": "Christian Linke"
+   },
+   {
+    "id": 3299121,
+    "name": "Alex Yee"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-14",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2024-11-23",
+   "season": 2,
+   "episode": 9
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2021-11-06",
+    "episodes": 9
+   },
+   {
+    "n": 2,
+    "airDate": "2024-11-09",
+    "episodes": 9
+   }
+  ],
+  "imdbId": "tt11126994",
+  "homepage": "https://arcane.com",
+  "trailerKey": "W4gLFBNGgiY",
+  "providers": [
+   {
+    "name": "Netflix",
+    "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Netflix",
+     "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+    }
+   ],
+   "buy": [
+    {
+     "name": "Amazon Video",
+     "logoPath": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+    },
+    {
+     "name": "Apple TV Store",
+     "logoPath": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png"
+    },
+    {
+     "name": "Google Play Movies",
+     "logoPath": "/aZRENwYILujqs0RVOZutTh0BVGV.png"
+    }
+   ]
+  },
+  "cast": []
+ },
+ "95396": {
+  "id": 95396,
+  "name": "Severance",
+  "tagline": "There's more to work than life.",
+  "overview": "Mark leads a team of office workers whose memories have been surgically divided between their work and personal lives. When a mysterious colleague appears outside of work, it begins a journey to discover the truth about their jobs.",
+  "posterPath": "/pPHpeI2X1qEd1CS1SeyrdhZ4qnT.jpg",
+  "backdropPath": "/ixgFmf1X59PUZam2qbAfskx2gQr.jpg",
+  "palette": {
+   "dominant": "#5fa7c6",
+   "accent": "#5377e9",
+   "shadow": "#142329"
+  },
+  "firstAirDate": "2022-02-17",
+  "lastAirDate": "2025-03-20",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 3,
+  "episodes": 19,
+  "runtime": 80,
+  "networks": [
+   "Apple TV"
+  ],
+  "genres": [
+   "Drama",
+   "Mystery",
+   "Sci-Fi & Fantasy"
+  ],
+  "creators": [
+   {
+    "id": 3442409,
+    "name": "Dan Erickson"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2025-03-20",
+   "season": 2,
+   "episode": 10
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2022-02-17",
+    "episodes": 9
+   },
+   {
+    "n": 2,
+    "airDate": "2025-01-16",
+    "episodes": 10
+   },
+   {
+    "n": 3,
+    "airDate": null,
+    "episodes": 0
+   }
+  ],
+  "imdbId": "tt11280740",
+  "homepage": "https://tv.apple.com/show/umc.cmc.1srk2goyh2q2zdxcx605w8vtx",
+  "trailerKey": "xEQP4VVuyrY",
+  "providers": [
+   {
+    "name": "Apple TV",
+    "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Apple TV",
+     "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": [
+   {
+    "id": 36801,
+    "name": "Adam Scott",
+    "profilePath": "/b82C29R6fGiPoqIglQ4lzS6q2YX.jpg",
+    "character": "Mark Scout",
+    "episodes": 19
+   },
+   {
+    "id": 973497,
+    "name": "Britt Lower",
+    "profilePath": "/5XIcTMDSyj7hRICQAcnY9U83ujF.jpg",
+    "character": "Helly Riggs",
+    "episodes": 19
+   },
+   {
+    "id": 2028037,
+    "name": "Tramell Tillman",
+    "profilePath": "/bEA15zMnkcXlRroYjKrFUWiiK7y.jpg",
+    "character": "Seth Milchick",
+    "episodes": 19
+   },
+   {
+    "id": 1838225,
+    "name": "Zach Cherry",
+    "profilePath": "/fT3Wv8ef0Vn0daHWAObCp2Bd4Y.jpg",
+    "character": "Dylan George",
+    "episodes": 19
+   },
+   {
+    "id": 4687,
+    "name": "Patricia Arquette",
+    "profilePath": "/jeThSouMatiuRiLkjDvSBLHpmq0.jpg",
+    "character": "Harmony Cobel",
+    "episodes": 19
+   },
+   {
+    "id": 1569165,
+    "name": "Jen Tullock",
+    "profilePath": "/91vck8hZ1VZGV6PTcwFWEEdzGE0.jpg",
+    "character": "Devon Scout-Hale",
+    "episodes": 19
+   },
+   {
+    "id": 94797,
+    "name": "Dichen Lachman",
+    "profilePath": "/yLrpMHBNtuUAu3M9EjaYHnn5EEY.jpg",
+    "character": "Ms. Casey",
+    "episodes": 19
+   },
+   {
+    "id": 1241,
+    "name": "John Turturro",
+    "profilePath": "/6O9W9cJW0kCqMzYeLupV9oH0ftn.jpg",
+    "character": "Irving Bailiff",
+    "episodes": 19
+   },
+   {
+    "id": 4690,
+    "name": "Christopher Walken",
+    "profilePath": "/ApgDL7nudR9T2GpjCG4vESgymO2.jpg",
+    "character": "Burt Goodman",
+    "episodes": 19
+   },
+   {
+    "id": 87070,
+    "name": "Michael Chernus",
+    "profilePath": "/tqtVxv36oQf4LlHpR3nlfUCm6M4.jpg",
+    "character": "Ricken Hale",
+    "episodes": 13
+   },
+   {
+    "id": 3905451,
+    "name": "Sarah Bock",
+    "profilePath": "/om83G0zwTPDnL3mdmqbGMZqWbO.jpg",
+    "character": "Eustice Huang",
+    "episodes": 10
+   },
+   {
+    "id": 3442851,
+    "name": "Sydney Cole Alexander",
+    "profilePath": "/yenCGtAl6GsRD6ofelurkSvfmHS.jpg",
+    "character": "Natalie Kalen",
+    "episodes": 7
+   }
+  ]
+ },
+ "95480": {
+  "id": 95480,
+  "name": "Slow Horses",
+  "tagline": "MI5's most unruly spies are back and under attack.",
+  "overview": "Follow a dysfunctional team of MI5 agents—and their obnoxious boss, the notorious Jackson Lamb—as they navigate the espionage world's smoke and mirrors to defend England from sinister forces.",
+  "posterPath": "/AdYr4DjOgXvDUMwu6vEhZy1Rnxk.jpg",
+  "backdropPath": "/gPQppUnLx9vqPDLz3WwZ2HJsNbt.jpg",
+  "palette": {
+   "dominant": "#8f9bb3",
+   "accent": "#b7c4e6",
+   "shadow": "#141827"
+  },
+  "firstAirDate": "2022-04-01",
+  "lastAirDate": "2026-10-21",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 6,
+  "episodes": 36,
+  "runtime": 62,
+  "networks": [
+   "Apple TV"
+  ],
+  "genres": [
+   "Crime",
+   "Drama",
+   "Mystery"
+  ],
+  "creators": [],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2026-10-21",
+   "season": 6,
+   "episode": 6
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2022-04-01",
+    "episodes": 6
+   },
+   {
+    "n": 2,
+    "airDate": "2022-12-02",
+    "episodes": 6
+   },
+   {
+    "n": 3,
+    "airDate": "2023-11-29",
+    "episodes": 6
+   },
+   {
+    "n": 4,
+    "airDate": "2024-09-04",
+    "episodes": 6
+   },
+   {
+    "n": 5,
+    "airDate": "2025-09-24",
+    "episodes": 6
+   },
+   {
+    "n": 6,
+    "airDate": "2026-09-16",
+    "episodes": 6
+   }
+  ],
+  "imdbId": "tt5875444",
+  "homepage": "https://tv.apple.com/show/umc.cmc.2szz3fdt71tl1ulnbp8utgq5o",
+  "trailerKey": "O9ZJChzPn0U",
+  "providers": [
+   {
+    "name": "Apple TV",
+    "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Apple TV",
+     "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": []
+ },
+ "97546": {
+  "id": 97546,
+  "name": "Ted Lasso",
+  "tagline": "Ted's back.",
+  "overview": "Ted Lasso, an American football coach, moves to England when he's hired to manage a soccer team—despite having no experience. With cynical players and a doubtful town, will he get them to see the Ted Lasso Way?",
+  "posterPath": "/uRHsiw1wLxPHFXkkv4Ix1s0O6f4.jpg",
+  "backdropPath": "/4bG49jVR7NrCNQjahDUsDqvIwle.jpg",
+  "palette": {
+   "dominant": "#bc6043",
+   "accent": "#2e82fa",
+   "shadow": "#291914"
+  },
+  "firstAirDate": "2020-08-14",
+  "lastAirDate": "2026-10-06",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 4,
+  "episodes": 44,
+  "runtime": 56,
+  "networks": [
+   "Apple TV"
+  ],
+  "genres": [
+   "Drama",
+   "Comedy"
+  ],
+  "creators": [
+   {
+    "id": 1216859,
+    "name": "Bill Lawrence"
+   },
+   {
+    "id": 58224,
+    "name": "Jason Sudeikis"
+   },
+   {
+    "id": 1222180,
+    "name": "Joe Kelly"
+   },
+   {
+    "id": 1113365,
+    "name": "Brendan Hunt"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2026-10-06",
+   "season": 4,
+   "episode": 10
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2020-08-14",
+    "episodes": 10
+   },
+   {
+    "n": 2,
+    "airDate": "2021-07-23",
+    "episodes": 12
+   },
+   {
+    "n": 3,
+    "airDate": "2023-03-14",
+    "episodes": 12
+   },
+   {
+    "n": 4,
+    "airDate": "2026-08-04",
+    "episodes": 10
+   }
+  ],
+  "imdbId": "tt10986410",
+  "homepage": "https://tv.apple.com/show/umc.cmc.vtoh0mn0xn7t3c643xqonfzy",
+  "trailerKey": "BwPcMIDFVKw",
+  "providers": [
+   {
+    "name": "Apple TV",
+    "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Apple TV",
+     "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": []
+ },
+ "100088": {
+  "id": 100088,
+  "name": "The Last of Us",
+  "tagline": "Every path has a price.",
+  "overview": "Twenty years after modern civilization has been destroyed, Joel, a hardened survivor, is hired to smuggle Ellie, a 14-year-old girl, out of an oppressive quarantine zone. What starts as a small job soon becomes a brutal, heartbreaking journey, as they both must traverse the United States and depend on each other for survival.",
+  "posterPath": "/dmo6TYuuJgaYinXBPjrgG9mB5od.jpg",
+  "backdropPath": "/lY2DhbA7Hy44fAKddr06UrXWWaQ.jpg",
+  "palette": {
+   "dominant": "#8f9bb3",
+   "accent": "#b7c4e6",
+   "shadow": "#141827"
+  },
+  "firstAirDate": "2023-01-15",
+  "lastAirDate": "2025-05-25",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 2,
+  "episodes": 16,
+  "runtime": 50,
+  "networks": [
+   "HBO"
+  ],
+  "genres": [
+   "Drama"
+  ],
+  "creators": [
+   {
+    "id": 1295692,
+    "name": "Neil Druckmann"
+   },
+   {
+    "id": 35796,
+    "name": "Craig Mazin"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2025-05-25",
+   "season": 2,
+   "episode": 7
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2023-01-15",
+    "episodes": 9
+   },
+   {
+    "n": 2,
+    "airDate": "2025-04-13",
+    "episodes": 7
+   }
+  ],
+  "imdbId": "tt3581920",
+  "homepage": "https://www.hbo.com/the-last-of-us",
+  "trailerKey": "uLtkt8BonwM",
+  "providers": [
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "HBO Max",
+     "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+    }
+   ],
+   "buy": [
+    {
+     "name": "Amazon Video",
+     "logoPath": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+    },
+    {
+     "name": "Apple TV Store",
+     "logoPath": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png"
+    },
+    {
+     "name": "Google Play Movies",
+     "logoPath": "/aZRENwYILujqs0RVOZutTh0BVGV.png"
+    }
+   ]
+  },
+  "cast": []
+ },
+ "106379": {
+  "id": 106379,
+  "name": "Fallout",
+  "tagline": "Let the end times roll.",
+  "overview": "The story of haves and have-nots in a world in which there's almost nothing left to have. 200 years after the apocalypse, the gentle denizens of luxury fallout shelters are forced to return to the irradiated hellscape their ancestors left behind — and are shocked to discover an incredibly complex, gleefully weird, and highly violent universe waiting for them.",
+  "posterPath": "/c15BtJxCXMrISLVmysdsnZUPQft.jpg",
+  "backdropPath": "/coaPCIqQBPUZsOnJcWZxhaORcDT.jpg",
+  "palette": {
+   "dominant": "#bea559",
+   "accent": "#c7e755",
+   "shadow": "#282315"
+  },
+  "firstAirDate": "2024-04-10",
+  "lastAirDate": "2026-02-03",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 2,
+  "episodes": 16,
+  "runtime": 57,
+  "networks": [
+   "Prime Video"
+  ],
+  "genres": [
+   "Action & Adventure",
+   "Sci-Fi & Fantasy",
+   "Drama"
+  ],
+  "creators": [
+   {
+    "id": 1807680,
+    "name": "Graham Wagner"
+   },
+   {
+    "id": 1612453,
+    "name": "Geneva Robertson-Dworet"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2026-02-03",
+   "season": 2,
+   "episode": 8
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2024-04-10",
+    "episodes": 8
+   },
+   {
+    "n": 2,
+    "airDate": "2025-12-16",
+    "episodes": 8
+   }
+  ],
+  "imdbId": "tt12637874",
+  "homepage": "https://www.amazon.com/dp/B0CN4HV16N",
+  "trailerKey": "7h8zJHywjAw",
+  "providers": [
+   {
+    "name": "Amazon Prime Video",
+    "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Amazon Prime Video",
+     "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": []
+ },
+ "107113": {
+  "id": 107113,
+  "name": "Only Murders in the Building",
+  "tagline": "The building always wins.",
+  "overview": "Three strangers share an obsession with true crime and suddenly find themselves wrapped up in one.",
+  "posterPath": "/tvdmO28R440JQVdThrNPrOl5vBm.jpg",
+  "backdropPath": "/WCnEPf4ZNPjszndmrFlDxZ5Uvd.jpg",
+  "palette": {
+   "dominant": "#c07d3f",
+   "accent": "#ece550",
+   "shadow": "#291e14"
+  },
+  "firstAirDate": "2021-08-31",
+  "lastAirDate": "2025-10-28",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 6,
+  "episodes": 60,
+  "runtime": 41,
+  "networks": [
+   "Hulu"
+  ],
+  "genres": [
+   "Comedy",
+   "Mystery",
+   "Crime"
+  ],
+  "creators": [
+   {
+    "id": 67773,
+    "name": "Steve Martin"
+   },
+   {
+    "id": 89113,
+    "name": "John Hoffman"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": {
+   "airDate": "2026-12-08",
+   "season": 6,
+   "episode": 1
+  },
+  "lastEpisode": {
+   "airDate": "2025-10-28",
+   "season": 5,
+   "episode": 10
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2021-08-31",
+    "episodes": 10
+   },
+   {
+    "n": 2,
+    "airDate": "2022-06-28",
+    "episodes": 10
+   },
+   {
+    "n": 3,
+    "airDate": "2023-08-07",
+    "episodes": 10
+   },
+   {
+    "n": 4,
+    "airDate": "2024-08-27",
+    "episodes": 10
+   },
+   {
+    "n": 5,
+    "airDate": "2025-09-09",
+    "episodes": 10
+   },
+   {
+    "n": 6,
+    "airDate": "2026-12-07",
+    "episodes": 10
+   }
+  ],
+  "imdbId": "tt11691774",
+  "homepage": "https://www.hulu.com/series/only-murders-in-the-building-ef31c7e1-cd0f-4e07-848d-1cbfedb50ddf",
+  "trailerKey": "UNVGmVP2f_E",
+  "providers": [
+   {
+    "name": "Disney Plus",
+    "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+   },
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Disney Plus",
+     "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+    },
+    {
+     "name": "Hulu",
+     "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": [
+   {
+    "id": 67773,
+    "name": "Steve Martin",
+    "profilePath": "/d0KthX8hVWU9BxTCG1QUO8FURRm.jpg",
+    "character": "Charles-Haden Savage",
+    "episodes": 60
+   },
+   {
+    "id": 519,
+    "name": "Martin Short",
+    "profilePath": "/vWoZIOk7K8TSKu1IN90akswsWjZ.jpg",
+    "character": "Oliver Putnam",
+    "episodes": 60
+   },
+   {
+    "id": 77948,
+    "name": "Selena Gomez",
+    "profilePath": "/fLjGtchxniZtAxnZsFzDn2lsWmY.jpg",
+    "character": "Mabel Mora",
+    "episodes": 60
+   },
+   {
+    "id": 1325715,
+    "name": "Michael Cyril Creighton",
+    "profilePath": "/nQ5CDkwEpLoscUNKq2xbu0u1UvD.jpg",
+    "character": "Howard Morris",
+    "episodes": 41
+   },
+   {
+    "id": 5385,
+    "name": "Jackie Hoffman",
+    "profilePath": "/jtvytvZxpRwGlJQxVMkvYRLjGWo.jpg",
+    "character": "Uma Heller",
+    "episodes": 25
+   },
+   {
+    "id": 1232538,
+    "name": "Teddy Coluca",
+    "profilePath": "/jszbthMiyZ8KInginQVcuQ8DBuy.jpg",
+    "character": "Lester",
+    "episodes": 21
+   },
+   {
+    "id": 22226,
+    "name": "Paul Rudd",
+    "profilePath": "/6jtwNOLKy0LdsRAKwZqgYMAfd5n.jpg",
+    "character": "L.E.S.T.R. (voice)",
+    "episodes": 19
+   },
+   {
+    "id": 1180099,
+    "name": "Da'Vine Joy Randolph",
+    "profilePath": "/7RuYeGxTwFRt2q8fkT8nuEz1nIC.jpg",
+    "character": "Donna Williams",
+    "episodes": 17
+   },
+   {
+    "id": 39388,
+    "name": "Amy Ryan",
+    "profilePath": "/rE0YBJr3R6GcKu6Gw4K2lGW0ctC.jpg",
+    "character": "Jan Bellows",
+    "episodes": 15
+   },
+   {
+    "id": 1232500,
+    "name": "Jayne Houdyshell",
+    "profilePath": "/AlYIzwmfxuZ0yvU4L9F9h0tJGmZ.jpg",
+    "character": "Bunny Folger",
+    "episodes": 14
+   },
+   {
+    "id": 21125,
+    "name": "Richard Kind",
+    "profilePath": "/yWmuVQeQUzb5OSMVDoWkR0IylCK.jpg",
+    "character": "Vince Fish",
+    "episodes": 12
+   },
+   {
+    "id": 143235,
+    "name": "Vanessa Aspillaga",
+    "profilePath": "/r6glFQRIQ7USNgJTG7HwJSf18CX.jpg",
+    "character": "Ursula",
+    "episodes": 11
+   }
+  ]
+ },
+ "108978": {
+  "id": 108978,
+  "name": "Reacher",
+  "tagline": "Reacher's back.",
+  "overview": "Jack Reacher, a veteran military police investigator, has just recently entered civilian life. Reacher is a drifter, carrying no phone and the barest of essentials as he travels the country and explores the nation he once served.",
+  "posterPath": "/f1VCQIG2iCyOookdgOzwtUpwWC0.jpg",
+  "backdropPath": "/pF0qkRsrHkdYadPWY9AMeFZfcwk.jpg",
+  "palette": {
+   "dominant": "#e21d33",
+   "accent": "#2e4efa",
+   "shadow": "#2f0e12"
+  },
+  "firstAirDate": "2022-02-03",
+  "lastAirDate": "2026-09-16",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 4,
+  "episodes": 32,
+  "runtime": 56,
+  "networks": [
+   "Prime Video"
+  ],
+  "genres": [
+   "Action & Adventure",
+   "Crime"
+  ],
+  "creators": [
+   {
+    "id": 78417,
+    "name": "Nick Santora"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2026-09-16",
+   "season": 4,
+   "episode": 8
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2022-02-03",
+    "episodes": 8
+   },
+   {
+    "n": 2,
+    "airDate": "2023-12-14",
+    "episodes": 8
+   },
+   {
+    "n": 3,
+    "airDate": "2025-02-20",
+    "episodes": 8
+   },
+   {
+    "n": 4,
+    "airDate": "2026-08-12",
+    "episodes": 8
+   }
+  ],
+  "imdbId": "tt9288030",
+  "homepage": "https://www.amazon.com/dp/B09ML1ZF3D",
+  "trailerKey": "GSycMV-_Csw",
+  "providers": [
+   {
+    "name": "Amazon Prime Video",
+    "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Amazon Prime Video",
+     "logoPath": "/gMZdpavHmxFNnLpMHwVxfqeux2g.png"
+    }
+   ],
+   "buy": [
+    {
+     "name": "Amazon Video",
+     "logoPath": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+    },
+    {
+     "name": "Apple TV Store",
+     "logoPath": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png"
+    },
+    {
+     "name": "Google Play Movies",
+     "logoPath": "/aZRENwYILujqs0RVOZutTh0BVGV.png"
+    }
+   ]
+  },
+  "cast": []
+ },
+ "111803": {
+  "id": 111803,
+  "name": "The White Lotus",
+  "tagline": "Same luxury. New reservations.",
+  "overview": "Follow the exploits of various guests and employees at an exclusive tropical resort over the span of a week as with each passing day, a darker complexity emerges in these picture-perfect travelers, the hotel’s cheerful employees and the idyllic locale itself.",
+  "posterPath": "/gbSaK9v1CbcYH1ISgbM7XObD2dW.jpg",
+  "backdropPath": "/qVBIAcZkK5j6WRq7JehJcOMbdgb.jpg",
+  "palette": {
+   "dominant": "#8f9bb3",
+   "accent": "#b7c4e6",
+   "shadow": "#141827"
+  },
+  "firstAirDate": "2021-07-11",
+  "lastAirDate": "2025-04-06",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 3,
+  "episodes": 21,
+  "runtime": 87,
+  "networks": [
+   "HBO"
+  ],
+  "genres": [
+   "Comedy",
+   "Drama",
+   "Mystery"
+  ],
+  "creators": [
+   {
+    "id": 17735,
+    "name": "Mike White"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2025-04-06",
+   "season": 3,
+   "episode": 8
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2021-07-11",
+    "episodes": 6
+   },
+   {
+    "n": 2,
+    "airDate": "2022-10-30",
+    "episodes": 7
+   },
+   {
+    "n": 3,
+    "airDate": "2025-02-16",
+    "episodes": 8
+   }
+  ],
+  "imdbId": "tt13406094",
+  "homepage": "https://www.hbo.com/the-white-lotus",
+  "trailerKey": "TGLq7_MonZ4",
+  "providers": [
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "HBO Max",
+     "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+    }
+   ],
+   "buy": [
+    {
+     "name": "Amazon Video",
+     "logoPath": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+    },
+    {
+     "name": "Google Play Movies",
+     "logoPath": "/aZRENwYILujqs0RVOZutTh0BVGV.png"
+    },
+    {
+     "name": "Fandango At Home",
+     "logoPath": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png"
+    }
+   ]
+  },
+  "cast": []
+ },
+ "124101": {
+  "id": 124101,
+  "name": "Hacks",
+  "tagline": "Saving the best for last.",
+  "overview": "Explore a dark mentorship that forms between Deborah Vance, a legendary Las Vegas comedian, and an entitled, outcast 25-year-old.",
+  "posterPath": "/ca5XiEFgyGsI38QT3wEKa1QVGX.jpg",
+  "backdropPath": "/bbAR4qKxjnjyKAt4YMrL725Mtfw.jpg",
+  "palette": {
+   "dominant": "#b68149",
+   "accent": "#fa2e50",
+   "shadow": "#281f15"
+  },
+  "firstAirDate": "2021-05-13",
+  "lastAirDate": "2026-05-28",
+  "status": "Ended",
+  "inProduction": false,
+  "seasons": 5,
+  "episodes": 47,
+  "runtime": 47,
+  "networks": [
+   "HBO Max",
+   "Max",
+   "HBO Max"
+  ],
+  "genres": [
+   "Comedy",
+   "Drama"
+  ],
+  "creators": [
+   {
+    "id": 1480620,
+    "name": "Lucia Aniello"
+   },
+   {
+    "id": 1607044,
+    "name": "Paul W. Downs"
+   },
+   {
+    "id": 1356008,
+    "name": "Jen Statsky"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2026-05-28",
+   "season": 5,
+   "episode": 10
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2021-05-13",
+    "episodes": 10
+   },
+   {
+    "n": 2,
+    "airDate": "2022-05-12",
+    "episodes": 8
+   },
+   {
+    "n": 3,
+    "airDate": "2024-05-02",
+    "episodes": 9
+   },
+   {
+    "n": 4,
+    "airDate": "2025-04-10",
+    "episodes": 10
+   },
+   {
+    "n": 5,
+    "airDate": "2026-04-09",
+    "episodes": 10
+   }
+  ],
+  "imdbId": "tt11815682",
+  "homepage": "https://www.hbomax.com/shows/hacks/67e940b7-aab2-46ce-a62b-c7308cde9de7",
+  "trailerKey": "pJcfoJCCJ50",
+  "providers": [
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "HBO Max",
+     "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+    }
+   ],
+   "buy": [
+    {
+     "name": "Amazon Video",
+     "logoPath": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+    },
+    {
+     "name": "Apple TV Store",
+     "logoPath": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png"
+    },
+    {
+     "name": "Fandango At Home",
+     "logoPath": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png"
+    }
+   ]
+  },
+  "cast": []
+ },
+ "125935": {
+  "id": 125935,
+  "name": "Abbott Elementary",
+  "tagline": "Catching a break... Any way they can.",
+  "overview": "In this workplace comedy, a group of dedicated, passionate teachers — and a slightly tone-deaf principal — are brought together in a Philadelphia public school where, despite the odds stacked against them, they are determined to help their students succeed in life. Though these incredible public servants may be outnumbered and underfunded, they love what they do — even if they don’t love the school district’s less-than-stellar attitude toward educating children.",
+  "posterPath": "/zk2aNVIHoapdWKOcaYp7PhX9SxD.jpg",
+  "backdropPath": "/s3owzvmihtDrunVxB2DyGjn9iJt.jpg",
+  "palette": {
+   "dominant": "#b57a4a",
+   "accent": "#e7da55",
+   "shadow": "#281e15"
+  },
+  "firstAirDate": "2021-12-07",
+  "lastAirDate": "2026-11-11",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 6,
+  "episodes": 101,
+  "runtime": 22,
+  "networks": [
+   "ABC"
+  ],
+  "genres": [
+   "Comedy"
+  ],
+  "creators": [
+   {
+    "id": 1745988,
+    "name": "Quinta Brunson"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-14",
+  "nextEpisode": {
+   "airDate": "2026-12-02",
+   "season": 6,
+   "episode": 7
+  },
+  "lastEpisode": {
+   "airDate": "2026-11-11",
+   "season": 6,
+   "episode": 6
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2021-12-07",
+    "episodes": 13
+   },
+   {
+    "n": 2,
+    "airDate": "2022-09-21",
+    "episodes": 22
+   },
+   {
+    "n": 3,
+    "airDate": "2024-02-07",
+    "episodes": 13
+   },
+   {
+    "n": 4,
+    "airDate": "2024-10-09",
+    "episodes": 22
+   },
+   {
+    "n": 5,
+    "airDate": "2025-10-01",
+    "episodes": 22
+   },
+   {
+    "n": 6,
+    "airDate": "2026-10-07",
+    "episodes": 9
+   }
+  ],
+  "imdbId": "tt14218830",
+  "homepage": "https://abc.com/shows/abbott-elementary",
+  "trailerKey": "l4lP8roLz3I",
+  "providers": [
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   },
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Hulu",
+     "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+    },
+    {
+     "name": "HBO Max",
+     "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+    }
+   ],
+   "buy": [
+    {
+     "name": "Amazon Video",
+     "logoPath": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+    },
+    {
+     "name": "Apple TV Store",
+     "logoPath": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png"
+    },
+    {
+     "name": "Google Play Movies",
+     "logoPath": "/aZRENwYILujqs0RVOZutTh0BVGV.png"
+    }
+   ]
+  },
+  "cast": []
+ },
+ "125988": {
+  "id": 125988,
+  "name": "Silo",
+  "tagline": "The key to the future lies in the past.",
+  "overview": "In a ruined and toxic future, thousands live in a giant silo deep underground. After its sheriff breaks a cardinal rule and residents die mysteriously, engineer Juliette starts to uncover shocking secrets and the truth about the silo.",
+  "posterPath": "/r2QXomqKjkKHVtYGGtkf2l2Y7go.jpg",
+  "backdropPath": "/lfxJ4XNXClsJTKhweJtV4644lya.jpg",
+  "palette": {
+   "dominant": "#8f9bb3",
+   "accent": "#b7c4e6",
+   "shadow": "#141827"
+  },
+  "firstAirDate": "2023-05-04",
+  "lastAirDate": "2026-09-03",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 4,
+  "episodes": 31,
+  "runtime": 61,
+  "networks": [
+   "Apple TV"
+  ],
+  "genres": [
+   "Sci-Fi & Fantasy",
+   "Drama"
+  ],
+  "creators": [
+   {
+    "id": 21206,
+    "name": "Graham Yost"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": {
+   "airDate": "2027-07-08",
+   "season": 4,
+   "episode": 1
+  },
+  "lastEpisode": {
+   "airDate": "2026-09-03",
+   "season": 3,
+   "episode": 10
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2023-05-04",
+    "episodes": 10
+   },
+   {
+    "n": 2,
+    "airDate": "2024-11-14",
+    "episodes": 10
+   },
+   {
+    "n": 3,
+    "airDate": "2026-07-02",
+    "episodes": 10
+   },
+   {
+    "n": 4,
+    "airDate": "2027-07-08",
+    "episodes": 1
+   }
+  ],
+  "imdbId": "tt14688458",
+  "homepage": "https://tv.apple.com/show/umc.cmc.3yksgc857px0k0rqe5zd4jice",
+  "trailerKey": "8ZYhuvIv1pA",
+  "providers": [
+   {
+    "name": "Apple TV",
+    "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Apple TV",
+     "logoPath": "/v9SnyvYt0U3KGgBH3Sbh3z4yODe.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": []
+ },
+ "126308": {
+  "id": 126308,
+  "name": "Shōgun",
+  "tagline": "An epic saga of war, passion, and power set in Feudal Japan.",
+  "overview": "In Japan in the year 1600, at the dawn of a century-defining civil war, Lord Yoshii Toranaga is fighting for his life as his enemies on the Council of Regents unite against him, when a mysterious European ship is found marooned in a nearby fishing village.",
+  "posterPath": "/7O4iVfOMQmdCSxhOg1WnzG1AgYT.jpg",
+  "backdropPath": "/bwSmgmd90hCWwqOKQYTEraeOZhJ.jpg",
+  "palette": {
+   "dominant": "#e1291e",
+   "accent": "#40e0e7",
+   "shadow": "#2f100e"
+  },
+  "firstAirDate": "2024-02-27",
+  "lastAirDate": "2024-04-23",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 1,
+  "episodes": 10,
+  "runtime": 63,
+  "networks": [
+   "FX",
+   "Hulu"
+  ],
+  "genres": [
+   "Drama",
+   "War & Politics"
+  ],
+  "creators": [
+   {
+    "id": 3102407,
+    "name": "Rachel Kondo"
+   },
+   {
+    "id": 78428,
+    "name": "Justin Marks"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2024-04-23",
+   "season": 1,
+   "episode": 10
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2024-02-27",
+    "episodes": 10
+   }
+  ],
+  "imdbId": "tt2788316",
+  "homepage": "https://www.fxnetworks.com/shows/shogun/viewers-guide",
+  "trailerKey": "HIs9x49DK7I",
+  "providers": [
+   {
+    "name": "Disney Plus",
+    "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+   },
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Disney Plus",
+     "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+    },
+    {
+     "name": "Hulu",
+     "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": []
+ },
+ "136315": {
+  "id": 136315,
+  "name": "The Bear",
+  "tagline": "Back for seconds.",
+  "overview": "Carmy, a young fine-dining chef, comes home to Chicago to run his family sandwich shop. As he fights to transform the shop and himself, he works alongside a rough-around-the-edges crew that ultimately reveal themselves as his chosen family.",
+  "posterPath": "/eKfVzzEazSIjJMrw9ADa2x8ksLz.jpg",
+  "backdropPath": "/aJtG4txtmiRHwAAqENQHZvBs6kY.jpg",
+  "palette": {
+   "dominant": "#4a7cb5",
+   "accent": "#5655e7",
+   "shadow": "#151e28"
+  },
+  "firstAirDate": "2022-06-23",
+  "lastAirDate": "2026-06-25",
+  "status": "Ended",
+  "inProduction": false,
+  "seasons": 5,
+  "episodes": 46,
+  "runtime": 62,
+  "networks": [
+   "Hulu"
+  ],
+  "genres": [
+   "Drama",
+   "Comedy"
+  ],
+  "creators": [
+   {
+    "id": 1057655,
+    "name": "Christopher Storer"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2026-06-25",
+   "season": 5,
+   "episode": 8
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2022-06-23",
+    "episodes": 8
+   },
+   {
+    "n": 2,
+    "airDate": "2023-06-22",
+    "episodes": 10
+   },
+   {
+    "n": 3,
+    "airDate": "2024-06-26",
+    "episodes": 10
+   },
+   {
+    "n": 4,
+    "airDate": "2025-06-25",
+    "episodes": 10
+   },
+   {
+    "n": 5,
+    "airDate": "2026-06-25",
+    "episodes": 8
+   }
+  ],
+  "imdbId": "tt14452776",
+  "homepage": "https://www.fxnetworks.com/shows/the-bear",
+  "trailerKey": "WBlIUsFEnsw",
+  "providers": [
+   {
+    "name": "Disney Plus",
+    "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+   },
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Disney Plus",
+     "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+    },
+    {
+     "name": "Hulu",
+     "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": [
+   {
+    "id": 206905,
+    "name": "Jeremy Allen White",
+    "profilePath": "/pXRADDRhprgaQ4Bri44NH3bYeu6.jpg",
+    "character": "Carmen 'Carmy' Berzatto",
+    "episodes": 46
+   },
+   {
+    "id": 21042,
+    "name": "Ebon Moss-Bachrach",
+    "profilePath": "/xD8GVNayMpiTZxLfahy2DseYcQq.jpg",
+    "character": "Richard 'Richie' Jerimovich",
+    "episodes": 46
+   },
+   {
+    "id": 2195140,
+    "name": "Ayo Edebiri",
+    "profilePath": "/wrqYWaAmVPM2yueEEQUtMo6kCp2.jpg",
+    "character": "Sydney Adamu",
+    "episodes": 46
+   },
+   {
+    "id": 2320708,
+    "name": "Lionel Boyce",
+    "profilePath": "/hpIxX5nkfA3pWCW8rYkEUCSBVyS.jpg",
+    "character": "Marcus Brooks",
+    "episodes": 46
+   },
+   {
+    "id": 1240486,
+    "name": "Abby Elliott",
+    "profilePath": "/v7h08EsTce2pLHkZiaFe1QRuYbU.jpg",
+    "character": "Natalie 'Sugar' Berzatto",
+    "episodes": 46
+   },
+   {
+    "id": 59693,
+    "name": "Liza Colón-Zayas",
+    "profilePath": "/q2gHcef0wckji0AS8ZEO6cYx065.jpg",
+    "character": "Bettina 'Tina' Marrero",
+    "episodes": 46
+   },
+   {
+    "id": 1646864,
+    "name": "Matty Matheson",
+    "profilePath": "/p1H19bBP5ePOxNpfOXIYpMgRfS7.jpg",
+    "character": "Neil Fak",
+    "episodes": 44
+   },
+   {
+    "id": 1472895,
+    "name": "Edwin Lee Gibson",
+    "profilePath": "/wyDPu35soTnBi4VClpS8fv2atkE.jpg",
+    "character": "Ebraheim",
+    "episodes": 40
+   },
+   {
+    "id": 1531587,
+    "name": "Corey Hendrix",
+    "profilePath": "/jurlf1Ot0mofDsoFTqIBrezx68t.jpg",
+    "character": "Gary 'Sweeps' Woods",
+    "episodes": 34
+   },
+   {
+    "id": 17485,
+    "name": "Oliver Platt",
+    "profilePath": "/ipBzOzgWRdxxYoM5xNN1cfenFaC.jpg",
+    "character": "Uncle Jimmy 'Cicero' Kalinowski",
+    "episodes": 27
+   },
+   {
+    "id": 2999327,
+    "name": "Ricky Staffieri",
+    "profilePath": "/yYyvZSV4mQxqesIZLUdcvyyhG9D.jpg",
+    "character": "Theodore Fak",
+    "episodes": 26
+   },
+   {
+    "id": 3739374,
+    "name": "Jose M. Cervantes",
+    "profilePath": null,
+    "character": "Angel",
+    "episodes": 25
+   }
+  ]
+ },
+ "249042": {
+  "id": 249042,
+  "name": "Adolescence",
+  "tagline": "A child accused. Everyone left to answer.",
+  "overview": "When a 13-year-old is accused of the murder of a classmate, his family, the psychological expert and the detective in charge are all left asking: what really happened?",
+  "posterPath": "/20i4nShZZg1g1VFHSB8xpaYM4r7.jpg",
+  "backdropPath": "/llZodlkVKRkTdUsiRxvn8h80hhx.jpg",
+  "palette": {
+   "dominant": "#b5784a",
+   "accent": "#e7d855",
+   "shadow": "#281d15"
+  },
+  "firstAirDate": "2025-03-13",
+  "lastAirDate": "2025-03-13",
+  "status": "Ended",
+  "inProduction": false,
+  "seasons": 1,
+  "episodes": 4,
+  "runtime": 61,
+  "networks": [
+   "Netflix"
+  ],
+  "genres": [
+   "Drama",
+   "Crime"
+  ],
+  "creators": [
+   {
+    "id": 1115,
+    "name": "Stephen Graham"
+   },
+   {
+    "id": 207132,
+    "name": "Jack Thorne"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": null,
+  "lastEpisode": {
+   "airDate": "2025-03-13",
+   "season": 1,
+   "episode": 4
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2025-03-13",
+    "episodes": 4
+   }
+  ],
+  "imdbId": "tt31806037",
+  "homepage": "https://www.netflix.com/title/81756069",
+  "trailerKey": "Wk5OxqtpBR4",
+  "providers": [
+   {
+    "name": "Netflix",
+    "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "Netflix",
+     "logoPath": "/rK1KljqmbvO9HQa1PBFLILWah72.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": []
+ },
+ "250307": {
+  "id": 250307,
+  "name": "The Pitt",
+  "tagline": "The work never stops.",
+  "overview": "The staff of Pittsburgh's Trauma Medical Center work around the clock to save lives in an overcrowded and underfunded emergency department.",
+  "posterPath": "/kvFSpESyBZMjaeOJDx7RS3P1jey.jpg",
+  "backdropPath": "/z3BkMbCy5ajZPMyKEUwsPHuz2cV.jpg",
+  "palette": {
+   "dominant": "#b57f4a",
+   "accent": "#e7e255",
+   "shadow": "#281f15"
+  },
+  "firstAirDate": "2025-01-09",
+  "lastAirDate": "2026-04-16",
+  "status": "Returning Series",
+  "inProduction": true,
+  "seasons": 3,
+  "episodes": 30,
+  "runtime": 50,
+  "networks": [
+   "Max",
+   "HBO Max"
+  ],
+  "genres": [
+   "Drama"
+  ],
+  "creators": [
+   {
+    "id": 1227308,
+    "name": "R. Scott Gemmill"
+   }
+  ],
+  "language": "en",
+  "certification": "TV-MA",
+  "nextEpisode": {
+   "airDate": "2027-01-07",
+   "season": 3,
+   "episode": 1
+  },
+  "lastEpisode": {
+   "airDate": "2026-04-16",
+   "season": 2,
+   "episode": 15
+  },
+  "seasonList": [
+   {
+    "n": 1,
+    "airDate": "2025-01-09",
+    "episodes": 15
+   },
+   {
+    "n": 2,
+    "airDate": "2026-01-08",
+    "episodes": 15
+   },
+   {
+    "n": 3,
+    "airDate": "2027-01-07",
+    "episodes": 10
+   }
+  ],
+  "imdbId": "tt31938062",
+  "homepage": "https://www.hbomax.com/shows/pitt-2024/e6e7bad9-d48d-4434-b334-7c651ffc4bdf",
+  "trailerKey": "ufR_08V38sQ",
+  "providers": [
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   }
+  ],
+  "providerAll": {
+   "stream": [
+    {
+     "name": "HBO Max",
+     "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+    }
+   ],
+   "buy": []
+  },
+  "cast": []
+ }
+}

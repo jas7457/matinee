@@ -1,0 +1,184 @@
+{
+ "402431": {
+  "id": 402431,
+  "title": "Wicked",
+  "posterPath": "/xDGbZ0JJ3mYaGKy4Nzd9Kph6M9L.jpg",
+  "color": "#c3956c",
+  "releaseDate": "2024-11-20",
+  "runtime": 162,
+  "genre": "Drama",
+  "providers": [
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   }
+  ]
+ },
+ "426063": {
+  "id": 426063,
+  "title": "Nosferatu",
+  "posterPath": "/d0B8xDdqBZlzlPEzES8lu5LlNQn.jpg",
+  "color": "#8f9bb3",
+  "releaseDate": "2024-12-25",
+  "runtime": 133,
+  "genre": "Horror",
+  "providers": [
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   }
+  ]
+ },
+ "549509": {
+  "id": 549509,
+  "title": "The Brutalist",
+  "posterPath": "/vP7Yd6couiAaw9jgMd5cjMRj3hQ.jpg",
+  "color": "#88b3d3",
+  "releaseDate": "2024-12-20",
+  "runtime": 215,
+  "genre": "Drama",
+  "providers": []
+ },
+ "661539": {
+  "id": 661539,
+  "title": "A Complete Unknown",
+  "posterPath": "/llWl3GtNoXosbvYboelmoT459NM.jpg",
+  "color": "#8f9bb3",
+  "releaseDate": "2024-12-25",
+  "runtime": 141,
+  "genre": "Drama",
+  "providers": [
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   }
+  ]
+ },
+ "693134": {
+  "id": 693134,
+  "title": "Dune: Part Two",
+  "posterPath": "/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
+  "color": "#ea8d2c",
+  "releaseDate": "2024-02-27",
+  "runtime": 167,
+  "genre": "Science Fiction",
+  "providers": [
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   }
+  ]
+ },
+ "937287": {
+  "id": 937287,
+  "title": "Challengers",
+  "posterPath": "/H6vke7zGiuLsz4v4RPeReb9rsv.jpg",
+  "color": "#b57a4a",
+  "releaseDate": "2024-04-18",
+  "runtime": 132,
+  "genre": "Drama",
+  "providers": [
+   {
+    "name": "Paramount Plus Premium",
+    "logoPath": "/4N4BMd0Mm0kHAmF7RZgL5lW3cwc.png"
+   },
+   {
+    "name": "Paramount Plus Essential",
+    "logoPath": "/uPWQPyF4nqwtfPNmGcFcenU57HG.png"
+   }
+  ]
+ },
+ "974576": {
+  "id": 974576,
+  "title": "Conclave",
+  "posterPath": "/m5x8D0bZ3eKqIVWZ5y7TnZ2oTVg.jpg",
+  "color": "#8bbed0",
+  "releaseDate": "2024-10-25",
+  "runtime": 120,
+  "genre": "Drama",
+  "providers": []
+ },
+ "986056": {
+  "id": 986056,
+  "title": "Thunderbolts*",
+  "posterPath": "/hqcexYHbiTBfDIdDWxrxPtVndBX.jpg",
+  "color": "#b57d4a",
+  "releaseDate": "2025-04-30",
+  "runtime": 127,
+  "genre": "Action",
+  "providers": [
+   {
+    "name": "Disney Plus",
+    "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+   }
+  ]
+ },
+ "1064213": {
+  "id": 1064213,
+  "title": "Anora",
+  "posterPath": "/cgXk2tNYhJZLXdBDO5DidAVzQ82.jpg",
+  "color": "#bc4351",
+  "releaseDate": "2024-10-14",
+  "runtime": 139,
+  "genre": "Drama",
+  "providers": [
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   }
+  ]
+ },
+ "1084199": {
+  "id": 1084199,
+  "title": "Companion",
+  "posterPath": "/oCoTgC3UyWGfyQ9thE10ulWR7bn.jpg",
+  "color": "#b5774a",
+  "releaseDate": "2025-01-22",
+  "runtime": 97,
+  "genre": "Horror",
+  "providers": [
+   {
+    "name": "Hulu",
+    "logoPath": "/44uAnmSqvA4yBOdbPWN8YgQHjWm.png"
+   },
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   },
+   {
+    "name": "Cinemax Apple TV channel",
+    "logoPath": "/eArBCdklkA9DKiESboGkyv3rVQ7.png"
+   }
+  ]
+ },
+ "1233413": {
+  "id": 1233413,
+  "title": "Sinners",
+  "posterPath": "/fWPgbnt2LSqkQ6cdQc0SZN9CpLm.jpg",
+  "color": "#ec3613",
+  "releaseDate": "2025-04-16",
+  "runtime": 138,
+  "genre": "Horror",
+  "providers": [
+   {
+    "name": "HBO Max",
+    "logoPath": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+   }
+  ]
+ },
+ "1241982": {
+  "id": 1241982,
+  "title": "Moana 2",
+  "posterPath": "/aLVkiINlIeCkcZIzb7XHzPYgO6L.jpg",
+  "color": "#4a5ab5",
+  "releaseDate": "2024-11-21",
+  "runtime": 100,
+  "genre": "Adventure",
+  "providers": [
+   {
+    "name": "Disney Plus",
+    "logoPath": "/5eZ872CghnHFLB1j8grszbrx0dx.png"
+   }
+  ]
+ }
+}
