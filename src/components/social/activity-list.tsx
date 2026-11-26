@@ -24,8 +24,9 @@ export function ActivityList({ items }: { items: ActivityItem[] }) {
     <ul className="max-w-[720px] divide-y divide-line border-y border-line">
       {items.map((a) => {
         const stars = a.rating ? ` · ${fmtStars(a.rating)}★` : "";
+        const href = `/${a.mediaType === "tv" ? "tv" : "movie"}/${a.tmdbId}`;
         return (
-          <li key={`${a.who.handle}-${a.tmdbId}`} className="flex items-start gap-4 py-4">
+          <li key={`${a.who.handle}-${a.mediaType}-${a.tmdbId}`} className="flex items-start gap-4 py-4">
             <Link href={`/u/${a.who.handle}`} aria-label={a.who.name}>
               <Avatar name={a.who.name} image={a.who.image} className="size-10 text-sm" />
             </Link>
@@ -37,15 +38,16 @@ export function ActivityList({ items }: { items: ActivityItem[] }) {
                 <span className="text-fg-2">
                   {a.kind === "review" ? "reviewed" : a.kind === "rating" ? "rated" : a.status ? VERB[a.status] : "updated"}
                 </span>{" "}
-                <Link href={`/movie/${a.tmdbId}`} className="font-semibold hover:underline">
+                <Link href={href} className="font-semibold hover:underline">
                   {a.title}
                 </Link>
+                {a.mediaType === "tv" && <span className="ml-1.5 rounded-md border border-line-2 px-1.5 py-[3px] align-[1px] text-[11px] font-semibold leading-none text-fg-3">TV</span>}
                 <span className="num text-fg-2">{stars}</span>
               </p>
               {a.review && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-[14px] leading-[1.55] text-fg-2">{a.review}</p>}
               <p className="mt-1 text-[13px] text-fg-3">{ago(a.at)}</p>
             </div>
-            <Link href={`/movie/${a.tmdbId}`} tabIndex={-1} aria-hidden className="relative h-[60px] w-10 shrink-0 overflow-hidden rounded-md bg-s2 ring-1 ring-white/10">
+            <Link href={href} tabIndex={-1} aria-hidden className="relative h-[60px] w-10 shrink-0 overflow-hidden rounded-md bg-s2 ring-1 ring-white/10">
               <Poster title={a.title} posterPath={a.posterPath} size="w185" />
             </Link>
           </li>
