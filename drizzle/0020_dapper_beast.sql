@@ -1,0 +1,2 @@
+ALTER TABLE "lists" ADD COLUMN "cover_media_type" text DEFAULT 'movie' NOT NULL;--> statement-breakpoint
+ALTER TABLE "lists" ADD CONSTRAINT "lists_cover_media_valid" CHECK ("lists"."cover_media_type" in ('movie','tv'));

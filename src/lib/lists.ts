@@ -63,6 +63,8 @@ export type ListSummary = {
   visibility: ListVisibility;
   collaborative: boolean;
   coverMovieId: number | null;
+  /** What the cover id is: a movie or a TV show on the list. */
+  coverMediaType: MediaType;
   updatedAt: Date;
 };
 type ListRow = typeof lists.$inferSelect;
@@ -75,6 +77,7 @@ const summary = (r: ListRow): ListSummary => ({
   visibility: r.visibility,
   collaborative: r.collaborative,
   coverMovieId: r.coverMovieId,
+  coverMediaType: r.coverMediaType,
   updatedAt: r.updatedAt,
 });
 
@@ -159,9 +162,10 @@ export async function updateList(db: Db, userId: string, raw: unknown, now = new
   const a = await access(db, userId, list);
   if (!a.canView) throw new ListError(NOT_FOUND);
   if (!a.canEditDetails) throw new ListError("Only the owner can change this list.");
+  const coverType: MediaType = input.coverMediaType ?? "movie";
   if (input.coverMovieId) {
-    const [on] = await db.select({ n: sql<number>`1` }).from(listItems).where(and(eq(listItems.listId, list.id), eq(listItems.mediaType, "movie"), eq(listItems.tmdbId, input.coverMovieId)));
-    if (!on) throw new ListError("The cover has to be a movie on the list.");
+    const [on] = await db.select({ n: sql<number>`1` }).from(listItems).where(and(eq(listItems.listId, list.id), eq(listItems.mediaType, coverType), eq(listItems.tmdbId, input.coverMovieId)));
+    if (!on) throw new ListError("The cover has to be a title on the list.");
   }
   const [r] = await db
     .update(lists)
@@ -171,7 +175,7 @@ export async function updateList(db: Db, userId: string, raw: unknown, now = new
       ...(input.ranked !== undefined ? { ranked: input.ranked } : {}),
       ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
       ...(input.collaborative !== undefined ? { collaborative: input.collaborative } : {}),
-      ...(input.coverMovieId !== undefined ? { coverMovieId: input.coverMovieId } : {}),
+      ...(input.coverMovieId !== undefined ? { coverMovieId: input.coverMovieId, coverMediaType: input.coverMovieId === null ? "movie" : coverType } : {}),
       updatedAt: now,
     })
     .where(and(eq(lists.id, list.id), eq(lists.ownerId, userId)))
@@ -324,7 +328,7 @@ export async function removeItem(db: Db, userId: string, raw: unknown, now = new
   if (!item) return;
   if (!canRemoveItem(a, userId, item.addedBy)) throw new ListError("You can only remove movies you added.");
   await db.delete(listItems).where(and(eq(listItems.listId, list.id), eq(listItems.mediaType, input.mediaType), eq(listItems.tmdbId, input.tmdbId)));
-  await db.update(lists).set({ updatedAt: now, ...(input.mediaType === "movie" && list.coverMovieId === input.tmdbId ? { coverMovieId: null } : {}) }).where(eq(lists.id, list.id));
+  await db.update(lists).set({ updatedAt: now, ...(list.coverMediaType === input.mediaType && list.coverMovieId === input.tmdbId ? { coverMovieId: null, coverMediaType: "movie" as const } : {}) }).where(eq(lists.id, list.id));
 }
 
 /** Edit the note of an item: whoever added it, or the owner. Empty text clears it. */
@@ -560,8 +564,8 @@ async function decorate(db: Db, rows: ListRow[], roleOf: (r: ListRow) => ListCar
     .from(listItems)
     .where(inArray(listItems.listId, ids))
     .as("ranked");
-  const coverIds = [...new Set(rows.flatMap((r) => (r.coverMovieId ? [r.coverMovieId] : [])))];
-  const [first, counts, owners, covers] = await Promise.all([
+  const coverIds = (mt: MediaType) => [...new Set(rows.flatMap((r) => (r.coverMovieId && r.coverMediaType === mt ? [r.coverMovieId] : [])))];
+  const [first, counts, owners, covers, showCovers] = await Promise.all([
     db
       .select({ listId: ranked.listId, posterPath: movies.posterPath, showPoster: shows.posterPath, rn: ranked.rn })
       .from(ranked)
@@ -571,17 +575,18 @@ async function decorate(db: Db, rows: ListRow[], roleOf: (r: ListRow) => ListCar
       .orderBy(asc(ranked.rn)),
     db.select({ listId: listItems.listId, n: sql<number>`count(*)::int` }).from(listItems).where(inArray(listItems.listId, ids)).groupBy(listItems.listId),
     personsByIds(db, [...new Set(rows.map((r) => r.ownerId))]),
-    coverIds.length ? db.select({ id: movies.tmdbId, backdrop: movies.backdropPath }).from(movies).where(inArray(movies.tmdbId, coverIds)) : Promise.resolve([]),
+    coverIds("movie").length ? db.select({ id: movies.tmdbId, backdrop: movies.backdropPath }).from(movies).where(inArray(movies.tmdbId, coverIds("movie"))) : Promise.resolve([]),
+    coverIds("tv").length ? db.select({ id: shows.tmdbId, backdrop: shows.backdropPath }).from(shows).where(inArray(shows.tmdbId, coverIds("tv"))) : Promise.resolve([]),
   ]);
   const posters = new Map<string, (string | null)[]>();
   for (const f of first) posters.set(f.listId, [...(posters.get(f.listId) ?? []), f.posterPath ?? f.showPoster]);
   const n = new Map(counts.map((c) => [c.listId, c.n]));
-  const backdrop = new Map(covers.map((c) => [c.id, c.backdrop]));
+  const backdrop = new Map([...covers.map((c) => [titleKey("movie", c.id), c.backdrop] as const), ...showCovers.map((c) => [titleKey("tv", c.id), c.backdrop] as const)]);
   return rows.map((r) => ({
     ...summary(r),
     itemCount: n.get(r.id) ?? 0,
     posters: posters.get(r.id) ?? [],
-    coverBackdrop: r.coverMovieId ? (backdrop.get(r.coverMovieId) ?? null) : null,
+    coverBackdrop: r.coverMovieId ? (backdrop.get(titleKey(r.coverMediaType, r.coverMovieId)) ?? null) : null,
     owner: owners.get(r.ownerId) ?? SOMEONE,
     role: roleOf(r),
   }));

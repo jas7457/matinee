@@ -189,3 +189,11 @@ export function genreCounts(entries: readonly Pick<ViewEntry, "movie">[]): { nam
   for (const e of entries) for (const g of e.movie.genres) m.set(g, (m.get(g) ?? 0) + 1);
   return [...m].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
+
+/** What a list holds, for counts: "movies", "shows", or "titles" when both (or nothing yet: "movies"). */
+export function listUnit(entries: readonly { mediaType?: string }[]): "movies" | "shows" | "titles" {
+  const tv = entries.filter((e) => e.mediaType === "tv").length;
+  return tv === 0 ? "movies" : tv === entries.length ? "shows" : "titles";
+}
+/** "1 movie" / "3 shows" / "5 titles" (a single title is "1 title"). */
+export const unitLabel = (n: number, unit: "movies" | "shows" | "titles") => (n === 1 ? unit.slice(0, -1) : unit);

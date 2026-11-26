@@ -617,6 +617,8 @@ export const lists = pgTable(
     collaborative: boolean("collaborative").notNull().default(false),
     shareToken: text("share_token").notNull(),
     coverMovieId: integer("cover_movie_id"),
+    /** Which table `cover_movie_id` (a TMDB id) points into: a movie, or a TV show on the list. */
+    coverMediaType: text("cover_media_type").$type<MediaType>().notNull().default("movie"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -626,6 +628,7 @@ export const lists = pgTable(
     check("lists_name_len", sql`char_length(${t.name}) between 1 and 80`),
     check("lists_description_len", sql`char_length(${t.description}) <= 1000`),
     check("lists_visibility_valid", sql`${t.visibility} in ('private','link','friends','public')`),
+    check("lists_cover_media_valid", sql`${t.coverMediaType} in ('movie','tv')`),
   ],
 );
 

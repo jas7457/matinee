@@ -94,8 +94,9 @@ export function ListItems(p: Props) {
     } else router.refresh();
   };
 
-  const setCover = async (tmdbId: number) => {
-    const r = await updateListAction({ slug: p.slug, coverMovieId: tmdbId });
+  const setCover = async (key: number) => {
+    const { tmdbId, mediaType } = fromTitleKey(key);
+    const r = await updateListAction({ slug: p.slug, coverMovieId: tmdbId, coverMediaType: mediaType });
     if (!r.ok) fail(r.error);
     else router.refresh();
   };
@@ -136,7 +137,7 @@ export function ListItems(p: Props) {
       canNote={it.canNote}
       canRemove={it.canRemove}
       canMove={draggable}
-      canCover={p.isOwner && !it.show}
+      canCover={p.isOwner}
       first={i === 0}
       last={i === items.length - 1}
       onNote={() => setEditing(it.key)}

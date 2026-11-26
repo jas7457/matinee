@@ -221,7 +221,7 @@ export function toCardItem(hit: TmdbMovieHit, known: KnownMovie | undefined, tod
 export type SearchResponse = {
   q: string;
   movies: SearchMovie[];
-  /** TV shows (empty while the TV side is off). */
+  /** TV shows. */
   tv?: SearchTv[];
   people: SearchPerson[];
   /** List the people before the movies. */
@@ -229,3 +229,13 @@ export type SearchResponse = {
   /** List TV shows before the movies. */
   tvFirst?: boolean;
 };
+
+/** A search hit the list's "Add titles" panel can add: a movie or a TV show. `key` is the browser's title key (minus the id for a show). */
+export type AddHit = { key: number; id: number; media: "movie" | "tv"; title: string; year: string | null; posterPath: string | null; label: string };
+
+/** The dropdown answer as one list of addable titles; the group TMDB ranks first leads. */
+export function addTitleHits(data: { movies?: SearchMovie[]; tv?: SearchTv[]; tvFirst?: boolean } | null | undefined): AddHit[] {
+  const movies: AddHit[] = (data?.movies ?? []).map((m) => ({ key: m.id, id: m.id, media: "movie", title: m.title, year: m.year, posterPath: m.posterPath, label: m.label }));
+  const shows: AddHit[] = (data?.tv ?? []).map((s) => ({ key: -s.id, id: s.id, media: "tv", title: s.name, year: s.year, posterPath: s.posterPath, label: "TV show" }));
+  return data?.tvFirst ? [...shows, ...movies] : [...movies, ...shows];
+}

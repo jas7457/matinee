@@ -7,7 +7,8 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { ZodError } from "zod";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
-import { addItems, getListEntries, listsWithMovie, moveItem, pickerLists, removeItem, setNote, createList, watchedAmong, type EnsureMovie } from "./lists";
+import { addItems, getListEntries, getListView, listsWithMovie, moveItem, myLists, pickerLists, removeItem, setNote, createList, updateList, watchedAmong, type EnsureMovie } from "./lists";
+import { listUnit, unitLabel } from "./list-view";
 import { getShowShelf, getTitle, getTitleStates, removeTitle, setRating, setReview, setStatus, shelfCounts } from "./titles";
 import { rateInput, removeInput, reviewInput, setStatusInput } from "./validation";
 import { dueWatchlistMovies, notifyNowStreaming } from "../sync/watchlist";
@@ -187,6 +188,36 @@ describe("TV accounts: shelves, ratings, reviews, lists (PGlite)", () => {
       expect(await listsWithMovie(db, null, 5)).toEqual([]);
       await setStatus(db, "a", { tmdbId: 5, mediaType: "tv", status: "watched" }, fetchTitle);
       expect([...(await watchedAmong(db, "a", [{ tmdbId: 5, mediaType: "tv" }, { tmdbId: 5 }]))]).toEqual([-5]);
+    });
+
+    it("a show can be the list's cover (backdrop of the show); a movie with the same id is a different cover; removing the cover show resets it", async () => {
+      await db.update(shows).set({ backdropPath: "/show-backdrop.jpg" }).where(eq(shows.tmdbId, 5));
+      await db.update(movies).set({ backdropPath: "/movie-backdrop.jpg" }).where(eq(movies.tmdbId, 5));
+      const slug = await mk();
+      await addItems(db, "a", { slug, tmdbIds: [5], mediaType: "tv" }, ensure);
+      // The movie with id 5 isn't on the list: it can't be the cover.
+      await expect(updateList(db, "a", { slug, coverMovieId: 5 })).rejects.toThrow(/cover has to be a title on the list/);
+      await updateList(db, "a", { slug, coverMovieId: 5, coverMediaType: "tv" });
+      const view = (await getListView(db, "a", slug))!;
+      expect(view.list).toMatchObject({ coverMovieId: 5, coverMediaType: "tv" });
+      expect((await myLists(db, "a"))[0].coverBackdrop).toBe("/show-backdrop.jpg");
+      await addItems(db, "a", { slug, tmdbIds: [5] }, ensure);
+      await removeItem(db, "a", { slug, tmdbId: 5 }); // the MOVIE with the same id: the cover (the show) stays
+      expect((await getListView(db, "a", slug))!.list.coverMovieId).toBe(5);
+      await removeItem(db, "a", { slug, tmdbId: 5, mediaType: "tv" });
+      expect((await getListView(db, "a", slug))!.list).toMatchObject({ coverMovieId: null, coverMediaType: "movie" });
+      await expect(updateList(db, "a", { slug, coverMovieId: 5, coverMediaType: "series" })).rejects.toBeInstanceOf(ZodError);
+    });
+
+    it("the count word: movies, shows, or titles when mixed", () => {
+      expect(listUnit([])).toBe("movies");
+      expect(listUnit([{ mediaType: "movie" }])).toBe("movies");
+      expect(listUnit([{ mediaType: "tv" }, { mediaType: "tv" }])).toBe("shows");
+      expect(listUnit([{ mediaType: "tv" }, { mediaType: "movie" }])).toBe("titles");
+      expect(unitLabel(1, "movies")).toBe("movie");
+      expect(unitLabel(1, "shows")).toBe("show");
+      expect(unitLabel(1, "titles")).toBe("title");
+      expect(unitLabel(4, "titles")).toBe("titles");
     });
   });
 });

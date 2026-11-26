@@ -15,7 +15,7 @@ import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { canEditNote, canRemoveItem } from "@/lib/list-access";
-import { applyListView, filtersActive, genreCounts, parseListParams, ranksOf, type ViewEntry } from "@/lib/list-view";
+import { applyListView, filtersActive, genreCounts, listUnit, parseListParams, ranksOf, unitLabel, type ViewEntry } from "@/lib/list-view";
 import { getListEntries, getListView, watchedAmong, type ListEntry } from "@/lib/lists";
 import { parseFilters } from "@/lib/movie-filters";
 import { SLUG_RE } from "@/lib/list-validation";
@@ -131,7 +131,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
         ...keyStates(await getTitleStates(db, user.id, shown.filter((e) => e.show).map((e) => e.tmdbId), "tv").catch(() => ({})), "tv"),
       }
     : {};
-  const cover = list.coverMovieId ? (entries.find((e) => !e.show && e.tmdbId === list.coverMovieId)?.movie.backdropPath ?? null) : null;
+  const cover = list.coverMovieId ? (entries.find((e) => e.mediaType === list.coverMediaType && e.tmdbId === list.coverMovieId)?.movie.backdropPath ?? null) : null;
   const token = view.shareToken ?? (view.tokenOk ? (kRaw ?? null) : null);
   const watchedCount = entries.filter((e) => watched.has(e.key)).length;
   const size = entries.length;
@@ -147,7 +147,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
             <People owner={view.owner} collaborators={view.collaborators} />
             <VisibilityBadge v={list.visibility} collaborative={list.collaborative} />
             <span>
-              <b className="num font-medium text-fg">{size}</b> {entries.some((e) => e.show) ? (size === 1 ? "title" : "titles") : size === 1 ? "movie" : "movies"}
+              <b className="num font-medium text-fg">{size}</b> {unitLabel(size, listUnit(entries))}
               {user && size > 0 && (
                 <>
                   {" · "}Watched <b className="num font-medium text-fg">{watchedCount}</b> of <span className="num">{size}</span>
@@ -180,7 +180,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
       </div>
 
       {size > 0 && (
-        <ListToolbar slug={slug} k={view.tokenOk ? (kRaw ?? null) : null} params={params2} genres={genreCounts(entries)} total={filtered.length} size={size} ranked={list.ranked} signedIn={!!user} />
+        <ListToolbar unit={listUnit(entries)} slug={slug} k={view.tokenOk ? (kRaw ?? null) : null} params={params2} genres={genreCounts(entries)} total={filtered.length} size={size} ranked={list.ranked} signedIn={!!user} />
       )}
 
       <div className="wrap pt-6">
@@ -188,11 +188,11 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
           <div className="mx-auto max-w-[460px] px-5 pb-12 pt-6 text-center text-fg-2">
             <Film className="mx-auto mb-[18px] size-12 text-fg-3" strokeWidth={1.25} />
             <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing here yet</h2>
-            <p className="leading-normal">{access.canAdd ? "Use Add movies above, or the “Add to list” button on any movie." : "No movies have been added to this list yet."}</p>
+            <p className="leading-normal">{access.canAdd ? "Use Add titles above, or the “Add to list” button on any movie or show." : "Nothing has been added to this list yet."}</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="mx-auto max-w-[460px] px-5 pb-12 pt-6 text-center text-fg-2">
-            <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">No movies match</h2>
+            <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">{listUnit(entries) === "movies" ? "No movies match" : listUnit(entries) === "shows" ? "No shows match" : "No titles match"}</h2>
             <p className="leading-normal">
               Nothing on this list matches those filters.
               {params2.mine && f.services.length === 0 && (

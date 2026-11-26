@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MovieItem } from "./movies-query";
-import { dropdownGroups, mergeMovies, mergeTv, normalizeQuery, parseSearchRequest, splitMulti, toCardItem, tvOutranks, type KnownMovie } from "./search";
+import { addTitleHits, dropdownGroups, mergeMovies, mergeTv, normalizeQuery, parseSearchRequest, splitMulti, toCardItem, tvOutranks, type KnownMovie } from "./search";
 
 const today = "2026-11-23";
 const sp = (s: string) => new URLSearchParams(s);
@@ -181,5 +181,17 @@ describe("TV results", () => {
     const r = splitMulti([{ id: 1, media_type: "tv", name: "Facing Nolan" }, { id: 3, media_type: "person", name: "Christopher Nolan" }], "nolan");
     expect(r.peopleFirst).toBe(true);
     expect(splitMulti([{ id: 1, media_type: "tv", name: "Nolan Show" }, { id: 3, media_type: "person", name: "Christopher Nolan" }], "nolan").peopleFirst).toBe(false);
+  });
+});
+
+describe("addTitleHits (list: Add titles)", () => {
+  const movies = [{ id: 5, title: "Movie", year: "2020", posterPath: null, label: "Streaming" }] as never;
+  const tv = [{ id: 5, name: "Show", year: "2022", posterPath: "/s.jpg" }];
+  it("lists movies and shows with distinct keys (a show's is negative), the group TMDB ranks first leading", () => {
+    expect(addTitleHits({ movies, tv }).map((h) => [h.key, h.media, h.title])).toEqual([[5, "movie", "Movie"], [-5, "tv", "Show"]]);
+    expect(addTitleHits({ movies, tv, tvFirst: true }).map((h) => h.media)).toEqual(["tv", "movie"]);
+    expect(addTitleHits({ movies, tv })[1]).toMatchObject({ id: 5, label: "TV show", year: "2022" });
+    expect(addTitleHits(null)).toEqual([]);
+    expect(addTitleHits({ movies })).toHaveLength(1);
   });
 });

@@ -1,7 +1,7 @@
 /** Validation of everything a user sends about lists (shared by server code and tests; no I/O). Plain text only, see validation.ts. */
 import { z } from "zod";
 import { LIMITS } from "./limits";
-import { cleanLine, cleanMultiline, handleRef, mediaType, tmdbId } from "./validation";
+import { cleanLine, cleanMultiline, handleRef, MEDIA_TYPES, mediaType, tmdbId } from "./validation";
 
 export const LIST_LIMITS = { name: 80, description: 1000, note: 500, listsPerUser: 100, itemsPerList: 1000, collaborators: 50, addBatch: 25 } as const;
 
@@ -42,8 +42,9 @@ export const updateListInput = z.object({
   ranked: z.boolean().optional(),
   visibility: listVisibility.optional(),
   collaborative: z.boolean().optional(),
-  /** A movie on the list whose backdrop is the cover; null = the automatic collage. */
+  /** A movie or show on the list whose backdrop is the cover (`coverMediaType`, default movie); null = the automatic collage. */
   coverMovieId: tmdbId.nullable().optional(),
+  coverMediaType: z.enum(MEDIA_TYPES).optional(),
 });
 export const slugInput = z.object({ slug });
 export const joinInput = z.object({ slug, token: z.string().max(80).regex(/^[A-Za-z0-9_-]{16,64}$/, "That link doesn’t work any more.") });

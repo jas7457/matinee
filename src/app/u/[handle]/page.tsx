@@ -97,7 +97,6 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   const tab: TabId = visibleTabs.find((t) => t.id === wanted)?.id ?? (profile.shelvesVisible ? "watched" : "reviews");
   const f = parseFilters(prefs);
   const self = profile.relation === "self";
-  const tv = media === "tv";
   const tabHref = (id: TabId, m: MediaType = media) => `/u/${profile.handle}?tab=${id}${m === "tv" && id !== "friends" && id !== "lists" ? "&type=tv" : ""}`;
   const perMedia = tab !== "friends" && tab !== "lists";
   const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "ratings" ? counts.ratings : id === "reviews" ? counts.reviews : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);

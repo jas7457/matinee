@@ -14,7 +14,7 @@ import {
   updateListAction,
 } from "@/app/list-actions";
 import { listPath, shareInfo, type ListVisibility } from "@/lib/list-access";
-import type { SearchMovie } from "@/lib/search";
+import { addTitleHits, type AddHit } from "@/lib/search";
 import { Avatar } from "../account/account-menu";
 import { Check, Close, Copy, Pencil, Plus, PlusBare, Search, Share } from "../icons";
 import { useTypeahead } from "../search/use-typeahead";
@@ -100,7 +100,7 @@ export function ListActionsBar(p: ListBarProps) {
         {p.canAdd && (
           <button type="button" onClick={() => toggle("add")} aria-expanded={panel === "add"} className={panel === "edit" ? outlined : "btn btn-primary"}>
             <PlusBare className="size-4" />
-            Add movies
+            Add titles
           </button>
         )}
         <button type="button" onClick={() => toggle("share")} aria-expanded={panel === "share"} className={outlined}>
@@ -345,7 +345,7 @@ function EditPanel(p: ListBarProps & { onDone: () => void }) {
 
 const IMG = "https://image.tmdb.org/t/p";
 
-/** Search for movies (our own /api/search) and add them: one tap each. Movies we don't know yet are fetched on the server. */
+/** Search for movies and TV shows (our own /api/search) and add them: one tap each. Titles we don't know yet are fetched on the server. */
 function AddPanel({ slug, token, onClose }: { slug: string; token: string | null; onClose: () => void }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -353,18 +353,18 @@ function AddPanel({ slug, token, onClose }: { slug: string; token: string | null
   const [pending, setPending] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const t = useTypeahead(text);
-  const movies: SearchMovie[] = t.data?.movies ?? [];
-  const add = async (m: SearchMovie) => {
-    setPending(m.id);
+  const movies = addTitleHits(t.data);
+  const add = async (m: AddHit) => {
+    setPending(m.key);
     setError(null);
-    const r = await addToListAction({ slug, tmdbIds: [m.id], token: token ?? undefined });
+    const r = await addToListAction({ slug, tmdbIds: [m.id], mediaType: m.media, token: token ?? undefined });
     setPending(null);
     if (!r.ok) {
       if (!r.signedIn) router.push(signInThen());
       else setError(r.error);
       return;
     }
-    setAdded((s) => new Set(s).add(m.id));
+    setAdded((s) => new Set(s).add(m.key));
     router.refresh();
   };
   return (
@@ -376,8 +376,8 @@ function AddPanel({ slug, token, onClose }: { slug: string; token: string | null
             value={text}
             onChange={(e) => setText(e.target.value)}
             autoFocus
-            aria-label="Search for a movie to add"
-            placeholder="Search for a movie…"
+            aria-label="Search for a movie or show to add"
+            placeholder="Search for a movie or show…"
             maxLength={80}
             className="h-11 w-full rounded-xl border border-line-2 bg-bg pl-10 pr-3 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
           />
@@ -393,11 +393,11 @@ function AddPanel({ slug, token, onClose }: { slug: string; token: string | null
       )}
       {t.error && <p className="mt-3 text-sm text-fg-3">{t.error}</p>}
       {t.loading && <p className="mt-3 text-sm text-fg-3">Searching…</p>}
-      {t.data && movies.length === 0 && <p className="mt-3 text-sm text-fg-3">No movies found.</p>}
+      {t.data && movies.length === 0 && <p className="mt-3 text-sm text-fg-3">No movies or shows found.</p>}
       {movies.length > 0 && (
         <ul className="mt-3 divide-y divide-line border-y border-line">
           {movies.map((m) => (
-            <li key={m.id} className="flex items-center gap-3.5 py-2.5">
+            <li key={m.key} className="flex items-center gap-3.5 py-2.5">
               <span className="relative h-[60px] w-10 shrink-0 overflow-hidden rounded-md bg-s2 ring-1 ring-white/10">
                 {m.posterPath && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -405,17 +405,17 @@ function AddPanel({ slug, token, onClose }: { slug: string; token: string | null
                 )}
               </span>
               <span className="min-w-0 flex-1">
-                <Link href={`/movie/${m.id}`} className="block truncate text-[15px] font-medium hover:underline">
+                <Link href={`/${m.media === "tv" ? "tv" : "movie"}/${m.id}`} className="block truncate text-[15px] font-medium hover:underline">
                   {m.title}
                 </Link>
                 <span className="block truncate text-[13px] text-fg-3">{[m.year, m.label].filter(Boolean).join(" · ")}</span>
               </span>
-              {added.has(m.id) ? (
+              {added.has(m.key) ? (
                 <span className="inline-flex items-center gap-1.5 text-sm text-fg-2">
                   <Check className="size-3.5" /> Added
                 </span>
               ) : (
-                <button type="button" disabled={pending === m.id} onClick={() => add(m)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3 disabled:opacity-50">
+                <button type="button" disabled={pending === m.key} onClick={() => add(m)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3 disabled:opacity-50">
                   <Plus className="size-3.5" />
                   Add
                 </button>

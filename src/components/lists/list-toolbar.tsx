@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { pickedLabel } from "@/lib/filter-labels";
-import { LIST_SORTS, LIST_PAGE, filtersActive, lenText, listQuery, releasedText, type ListViewParams, type WatchedFilter } from "@/lib/list-view";
+import { LIST_SORTS, LIST_PAGE, filtersActive, lenText, listQuery, releasedText, unitLabel, type ListViewParams, type WatchedFilter } from "@/lib/list-view";
 import { LENGTH_PRESETS, lengthLabel, parseReleased, releasedPresets } from "@/lib/movie-filters";
 import { Check, ChevronDown, Grid, Rows, Search } from "../icons";
 import { CheckRow, PopBody, PopHead } from "../filters/popover-parts";
@@ -25,12 +25,14 @@ type Props = {
   /** Movies matching now / on the list. */
   total: number;
   size: number;
+  /** What the list holds: movies, shows, or titles when mixed. */
+  unit?: "movies" | "shows" | "titles";
   ranked: boolean;
   signedIn: boolean;
 };
 
 /** Search, filter and sort inside one list. State lives in the URL (the server re-renders the list), so a link keeps the view. */
-export function ListToolbar({ slug, k, params, genres, total, size, ranked, signedIn }: Props) {
+export function ListToolbar({ slug, k, params, genres, total, size, unit = "movies", ranked, signedIn }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, start] = useTransition();
@@ -164,7 +166,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, ranked, sign
           <div className="ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap text-sm text-fg-3">
             <span className="hidden min-[901px]:inline">
               <b className="num font-semibold text-fg-2">{total}</b>
-              {total !== size ? ` of ${size}` : ""} {size === 1 ? "movie" : "movies"}
+              {total !== size ? ` of ${size}` : ""} {unitLabel(size, unit)}
             </span>
             {pill("sort", false, sortText)}
             <span role="group" aria-label="View" className="hidden items-center rounded-full bg-white/[0.07] p-0.5 min-[701px]:flex">
@@ -250,7 +252,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, ranked, sign
                 </>
               )}
               <button type="button" onClick={close} className="btn btn-primary mx-4 mb-[18px] mt-1.5 h-[50px] text-base min-[701px]:hidden">
-                Show {total} {total === 1 ? "movie" : "movies"}
+                Show {total} {unitLabel(total, unit)}
               </button>
             </div>
           </>,
