@@ -4,7 +4,7 @@
  * strip control and direction-override characters. Text is only ever rendered through React (escaped), never as HTML.
  */
 import { z } from "zod";
-import { SHELVES } from "./shelves";
+import { isShelfFor, SHELVES } from "./shelves";
 
 import { LIMITS } from "./limits";
 export { fmtStars, LIMITS } from "./limits";
@@ -38,8 +38,10 @@ export function cleanMultiline(s: string): string {
 
 export const tmdbId = z.number().int().min(1).max(99_999_999);
 export const shelf = z.enum(SHELVES);
-/** Only movies today; TV arrives later (the column and the unique key already have it). */
-export const mediaType = z.literal("movie").default("movie");
+/** Movies and TV shows (the column and the unique key of `user_titles` / `list_items` carry it). Omitted = movie. */
+export const MEDIA_TYPES = ["movie", "tv"] as const;
+export type MediaType = (typeof MEDIA_TYPES)[number];
+export const mediaType = z.enum(MEDIA_TYPES).default("movie");
 /** Quarter stars: 1..20 = 0.25..5. */
 export const quarters = z.number().int().min(1).max(20);
 export const visibility = z.enum(["private", "friends", "public"]);
@@ -119,7 +121,7 @@ export const settingsInput = z.object({
 });
 export type SettingsInput = z.input<typeof settingsInput>;
 
-export const setStatusInput = z.object({ tmdbId, mediaType, status: shelf });
+export const setStatusInput = z.object({ tmdbId, mediaType, status: shelf }).refine((v) => isShelfFor(v.mediaType, v.status), { message: "Movies can’t be on that shelf.", path: ["status"] });
 export const removeInput = z.object({ tmdbId, mediaType });
 export const rateInput = z.object({ tmdbId, mediaType, rating: quarters.nullable() });
 export const reviewInput = z.object({ tmdbId, mediaType, text: reviewText, visibility: visibility.default("friends") });

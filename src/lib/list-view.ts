@@ -103,6 +103,8 @@ export function fold(s: string): string {
 
 export type ViewEntry = {
   tmdbId: number;
+  /** Title key (minus the id for a TV show); `watched` holds keys. Missing: the movie's id. */
+  key?: number;
   position: number;
   addedAt: Date | string;
   note: string | null;
@@ -129,7 +131,7 @@ export function matches(e: ViewEntry, p: ListViewParams, ctx: ViewCtx): boolean 
     if (y === null || (r.from !== null && y < r.from) || (r.to !== null && y > r.to)) return false;
   }
   if (p.len !== null && !(e.movie.runtime !== null && e.movie.runtime <= p.len)) return false;
-  if (p.watched !== "any" && ctx.watched.has(e.tmdbId) !== (p.watched === "watched")) return false;
+  if (p.watched !== "any" && ctx.watched.has(e.key ?? e.tmdbId) !== (p.watched === "watched")) return false;
   return true;
 }
 
@@ -176,9 +178,9 @@ export function applyListView<T extends ViewEntry>(entries: readonly T[], p: Lis
 }
 
 /** Rank (1-based) of each movie in list order, over the WHOLE list (filters never change a movie's rank). */
-export function ranksOf(entries: readonly Pick<ViewEntry, "tmdbId" | "position" | "addedAt">[]): Map<number, number> {
+export function ranksOf(entries: readonly Pick<ViewEntry, "tmdbId" | "key" | "position" | "addedAt">[]): Map<number, number> {
   const sorted = [...entries].sort((a, b) => a.position - b.position || time(a.addedAt) - time(b.addedAt) || a.tmdbId - b.tmdbId);
-  return new Map(sorted.map((e, i) => [e.tmdbId, i + 1]));
+  return new Map(sorted.map((e, i) => [e.key ?? e.tmdbId, i + 1]));
 }
 
 /** Genres present on the list, with how many movies have each (most first), for the Genre filter. */

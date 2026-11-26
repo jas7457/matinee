@@ -10,6 +10,8 @@ import type { SavedView } from "@/lib/saved-views";
 import { viewToUrlParams } from "@/lib/view-params";
 import { PREF_KEYS, writePrefs, type PrefKey, type Prefs } from "@/lib/prefs";
 
+/** The pages that use the filter bar. */
+export type FilterScope = Scope | "tv";
 export type ThresholdKey = "critics" | "audience" | "votes";
 export const THRESHOLD_DEFAULTS: Record<ThresholdKey, number> = {
   critics: DEFAULT_THRESHOLDS.minCritics,
@@ -18,8 +20,10 @@ export const THRESHOLD_DEFAULTS: Record<ThresholdKey, number> = {
 };
 
 type Ctx = {
-  /** Which page: At Home (default) or In Theaters (no services, no "how you watch", its own sorts). */
-  scope: Scope;
+  /** Which page: At Home (default), In Theaters (no services, no "how you watch", its own sorts) or TV ("Streaming": shows, its own sorts, a Status filter). */
+  scope: FilterScope;
+  /** The saved-views scope of the page (TV has no saved views; "home" there is never used). */
+  viewScope: Scope;
   /** The page's view: what's out now, or coming soon (`?when=soon`). */
   when: When;
   options: FilterOptions;
@@ -80,9 +84,10 @@ export function FiltersProvider({
   otherLanguages,
   signedIn,
   views = NO_VIEWS,
+  keepReleased,
   children,
 }: {
-  scope?: Scope;
+  scope?: FilterScope;
   options: FilterOptions;
   defaults: Prefs;
   url: Record<string, string>;
@@ -90,6 +95,8 @@ export function FiltersProvider({
   otherLanguages: number;
   signedIn: boolean;
   views?: SavedView[];
+  /** TV: "Released" there is the first-air year, not a default you set for movies. The movie default (kept as is when saving defaults from this page). */
+  keepReleased?: string;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -127,11 +134,16 @@ export function FiltersProvider({
       return Number.isFinite(n) ? n : THRESHOLD_DEFAULTS[k];
     };
     const anyActive = Object.keys(explicit).length > 0;
-    const effectivePrefs = prefsFromParams(params);
-    const canSaveDefaults = (PREF_KEYS as readonly string[]).some((k) => k in explicit);
+    const tv = scope === "tv";
+    const prefKeys = (PREF_KEYS as readonly string[]).filter((k) => !(tv && k === "released"));
+    const { released: _released, ...prefsNoReleased } = prefsFromParams(params);
+    void _released;
+    const effectivePrefs: Prefs = tv ? { ...prefsNoReleased, ...(keepReleased ? { released: keepReleased } : {}) } : prefsFromParams(params);
+    const canSaveDefaults = prefKeys.some((k) => k in explicit);
 
     return {
       scope,
+      viewScope: scope === "tv" ? "home" : scope,
       when,
       options,
       params,
@@ -156,10 +168,10 @@ export function FiltersProvider({
       canSaveDefaults,
       views,
       signedIn,
-      applyView: (viewParams) => navigate(viewToUrlParams(viewParams, mine, scope)),
+      applyView: (viewParams) => navigate(viewToUrlParams(viewParams, mine, scope === "tv" ? "home" : scope)),
       saveAsDefault: () => {
         // The page's pref filters become my defaults, so they leave the URL.
-        const rest = Object.fromEntries(Object.entries(view).filter(([k]) => !(PREF_KEYS as readonly string[]).includes(k)));
+        const rest = Object.fromEntries(Object.entries(view).filter(([k]) => !prefKeys.includes(k)));
         if (signedIn) navigate(rest, effectivePrefs, saveDefaults(effectivePrefs));
         else {
           writePrefs(effectivePrefs);
@@ -167,7 +179,7 @@ export function FiltersProvider({
         }
       },
     };
-  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, views]);
+  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, views, keepReleased]);
 
   return <FiltersCtx.Provider value={value}>{children}</FiltersCtx.Provider>;
 }

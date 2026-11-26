@@ -1,17 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadMoreMovies } from "@/app/actions";
+import { loadMoreMovies, loadMoreShows } from "@/app/actions";
 import { loadsOnScroll } from "@/lib/paging";
-import type { Scope } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
+import type { ShowItem } from "@/lib/shows-query";
 import { Film } from "./icons";
-import { useFilters } from "./filters-provider";
+import { useFilters, type FilterScope } from "./filters-provider";
 import { CardSkeleton, GRID, MovieCard } from "./movie-card";
+import { ShowCard } from "./show-card";
+
+type Item = MovieItem | ShowItem;
+
+/** One card, by what it is: the TV pages list shows, the movie pages movies. */
+function Card({ item, scope, sort, selected, priority }: { item: Item; scope: FilterScope; sort?: string; selected: string[]; priority: boolean }) {
+  return scope === "tv" ? (
+    <ShowCard show={item as ShowItem} sort={sort} selectedServices={selected} priority={priority} />
+  ) : (
+    <MovieCard movie={item as MovieItem} sort={sort} selectedServices={selected} priority={priority} scope={scope} />
+  );
+}
 
 /** Consecutive cards with the same week label ("This week", "Next week", "Fri, Dec 5"), in order. */
-function weeks(items: MovieItem[]): { label: string; items: MovieItem[] }[] {
-  const out: { label: string; items: MovieItem[] }[] = [];
+function weeks(items: Item[]): { label: string; items: Item[] }[] {
+  const out: { label: string; items: Item[] }[] = [];
   for (const m of items) {
     const label = m.soon?.week ?? "Later";
     const last = out[out.length - 1];
@@ -34,18 +46,20 @@ export function MovieList({
   count,
   scope = "home",
 }: {
-  initialItems: MovieItem[];
+  initialItems: Item[];
   initialHasMore: boolean;
   params: Record<string, string>;
   heading: string;
   count: number;
-  scope?: Scope;
+  scope?: FilterScope;
 }) {
   const { reset, otherLanguages, languages, set, when, anyActive } = useFilters();
   const soon = when === "soon";
   // Coming soon, soonest first: the grid is split into weeks (the server sorted by date, so each week is one run of cards).
   const byWeek = soon && (params.sort ?? "newest") === "newest";
-  const [items, setItems] = useState(initialItems);
+  const tv = scope === "tv";
+  const unit = (n: number) => (tv ? (n === 1 ? "show" : "shows") : n === 1 ? "movie" : "movies");
+  const [items, setItems] = useState<Item[]>(initialItems);
   const groups = byWeek ? weeks(items) : [];
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loading, setLoading] = useState(false);
@@ -64,7 +78,7 @@ export function MovieList({
     setLoading(true);
     setFailed(false);
     try {
-      const page = await loadMoreMovies(params, offset.current, scope);
+      const page = tv ? await loadMoreShows(params, offset.current) : await loadMoreMovies(params, offset.current, scope);
       offset.current += page.items.length;
       setItems((prev) => {
         const seen = new Set(prev.map((m) => m.tmdbId));
@@ -78,7 +92,7 @@ export function MovieList({
       busy.current = false;
       setLoading(false);
     }
-  }, [params, scope]);
+  }, [params, scope, tv]);
 
   useEffect(() => {
     const el = sentinel.current;
@@ -99,7 +113,9 @@ export function MovieList({
           <Film className="mx-auto mb-[18px] size-14" strokeWidth={1.25} />
           <h3 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing announced yet</h3>
           <p className="leading-normal">
-            {scope === "home"
+            {tv
+              ? "New seasons and premieres show up here once a date is announced. Check back soon."
+              : scope === "home"
               ? "Home release dates are usually announced one to two weeks ahead, so this list fills up as they are. Check back soon."
               : "No upcoming theatrical release is announced yet. Check back soon."}
           </p>
@@ -112,7 +128,11 @@ export function MovieList({
         <h3 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing in the dark matches</h3>
         <p className="mb-[22px] leading-normal">
           {allLangs
-            ? `${otherLanguages} ${otherLanguages === 1 ? "movie matches" : "movies match"} if you include other original languages.`
+            ? `${otherLanguages} ${otherLanguages === 1 ? `${unit(1)} matches` : `${unit(2)} match`} if you include other original languages.`
+            : tv
+              ? soon
+                ? "No announced season passes every filter at once. Try fewer services, a lower score, or another status."
+                : "No show passes every filter at once. Try fewer services, a lower score, or lower review-count minimums."
             : soon
               ? scope === "home"
                 ? "No announced release passes every filter at once. Home dates are usually announced one to two weeks ahead, so try fewer services, a lower score, or another way to watch."
@@ -142,7 +162,7 @@ export function MovieList({
           {heading}
         </h2>
         <span className="pb-[3px] text-sm text-fg-3">
-          <b className="num font-medium text-fg-2">{count}</b> {count === 1 ? "movie" : "movies"}
+          <b className="num font-medium text-fg-2">{count}</b> {unit(count)}
         </span>
       </div>
       {byWeek ? (
@@ -154,7 +174,7 @@ export function MovieList({
             </h3>
             <div className={GRID}>
               {w.items.map((m, i) => (
-                <MovieCard key={m.tmdbId} movie={m} sort={params.sort} selectedServices={selected} priority={wi === 0 && i < 6} scope={scope} />
+                <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={wi === 0 && i < 6} />
               ))}
               {loading && wi === groups.length - 1 && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
             </div>
@@ -163,7 +183,7 @@ export function MovieList({
       ) : (
         <div className={GRID}>
           {items.map((m, i) => (
-            <MovieCard key={m.tmdbId} movie={m} sort={params.sort} selectedServices={selected} priority={i < 6} scope={scope} />
+            <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={i < 6} />
           ))}
           {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
         </div>
@@ -188,7 +208,7 @@ export function MovieList({
           </button>
         </div>
       )}
-      {!hasMore && <p className="mt-10 text-center text-sm text-fg-3">That’s a wrap · {items.length} {items.length === 1 ? "movie" : "movies"}</p>}
+      {!hasMore && <p className="mt-10 text-center text-sm text-fg-3">That’s a wrap · {items.length} {unit(items.length)}</p>}
     </section>
   );
 }

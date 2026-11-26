@@ -14,6 +14,7 @@ import { type Prefs } from "@/lib/prefs";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 import { removeTitle, setRating, setReview, setStatus } from "@/lib/titles";
 import { syncMovie, type SyncDb } from "@/sync/run";
+import { syncShow } from "@/sync/tv";
 
 /**
  * Server actions are POSTs with Next's built-in origin check (CSRF), and the user is ALWAYS taken from the session cookie on
@@ -22,7 +23,8 @@ import { syncMovie, type SyncDb } from "@/sync/run";
  */
 export type ActionResult = { ok: true } | { ok: false; signedIn: boolean; error: string };
 
-const fetchMovie = (id: number) => syncMovie(db as unknown as SyncDb, id);
+/** A title we've never seen gets its row first (movie: `syncMovie`, TV show: `syncShow`). */
+const fetchMovie = (id: number, mediaType: "movie" | "tv" = "movie") => (mediaType === "tv" ? syncShow(db as unknown as SyncDb, id) : syncMovie(db as unknown as SyncDb, id));
 
 async function run(bucket: keyof typeof WRITE_LIMITS, fn: (u: SessionUser) => Promise<void>): Promise<ActionResult> {
   const u = await getSessionUser();
@@ -41,7 +43,7 @@ async function run(bucket: keyof typeof WRITE_LIMITS, fn: (u: SessionUser) => Pr
 
 /* ───────── shelves, ratings, reviews ───────── */
 
-/** Put a title on a shelf: { tmdbId, status }. */
+/** Put a title on a shelf: { tmdbId, status, mediaType? } (mediaType "movie" unless "tv"). */
 export async function setTitleStatus(input: unknown): Promise<ActionResult> {
   return run("write", (u) => setStatus(db, u.id, input, fetchMovie));
 }

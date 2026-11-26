@@ -9,6 +9,7 @@ import { CardShelfButton } from "./shelf-menu";
 import { PosterScores } from "./scores";
 import { ServiceLogo } from "./service-logo";
 import { TrailerPlay } from "./trailer-play";
+import type { MediaType } from "@/lib/validation";
 
 /** Services that look identical on a poster (same brand logo): show only the first one. */
 const SAME_BRAND: Record<string, string> = {
@@ -73,6 +74,91 @@ export function ServiceLogos({ movie, selected = [], className = "", compact = f
   );
 }
 
+/**
+ * The poster card chrome shared by movies and TV shows: poster with the date chip (top left) and the scores (bottom), the trailer ▶,
+ * the shelf / list buttons, then title, a sub line and whatever `children` adds (service logos). `media` picks where it links.
+ */
+export function PosterCard({
+  id,
+  media = "movie",
+  title,
+  posterPath,
+  posterColor,
+  trailerKey,
+  priority = false,
+  chipLabel,
+  chipTitle,
+  highlight = false,
+  scores,
+  sub,
+  children,
+}: {
+  id: number;
+  media?: MediaType;
+  title: string;
+  posterPath: string | null;
+  posterColor: string | null;
+  trailerKey: string | null;
+  priority?: boolean;
+  chipLabel: string;
+  chipTitle: string;
+  /** Fill the chip with the accent (watchlist: "Now streaming"). */
+  highlight?: boolean;
+  /** The score strip's content, or null for none. */
+  scores: React.ReactNode;
+  sub?: string | null;
+  children?: React.ReactNode;
+}) {
+  // No hover preview for shows yet: the preview host would look the id up as a movie.
+  return (
+    <article data-preview={media === "tv" ? undefined : id} data-media={media === "tv" ? "tv" : undefined} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": posterColor ?? undefined } as React.CSSProperties}>
+      <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
+        <div className="size-full transition-transform duration-500 ease-out-soft group-hover/card:scale-[1.035]">
+          <Poster title={title} posterPath={posterPath} priority={priority} />
+        </div>
+        <div className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]" />
+
+        {/* date chip */}
+        <span
+          title={chipTitle}
+          className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none ${highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
+        >
+          <i aria-hidden className={`size-1.5 rounded-full ${highlight ? "bg-on-accent" : "bg-[var(--tone,#8f9bb3)]"}`} />
+          {chipLabel}
+        </span>
+
+        {/* scores: three spread across the strip; one or two sit side by side from the left */}
+        {scores && (
+          <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-start gap-x-3.5 rounded-[10px] has-[>:nth-child(3)]:justify-between has-[>:nth-child(3)]:gap-x-1 border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
+            {scores}
+          </div>
+        )}
+      </div>
+
+      {/*
+        Not inside the poster frame: the frame's hover transform makes it a stacking context, which would put the ▶ under
+        the card's stretched link. Here it shares a context with the link and the logos (z-10), centered on the poster
+        (a poster is 2:3, so its center is 75% of the card's width down; cqw = the card's width).
+      */}
+      <TrailerPlay videoKey={trailerKey} title={title} group="card" className="top-[75cqw] -translate-y-1/2" />
+
+      <CardShelfButton tmdbId={id} title={title} media={media} />
+      <CardListButton tmdbId={id} title={title} media={media} />
+
+      <div className="px-0.5 pt-2.5">
+        <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em] transition-colors duration-200 group-hover/card:text-[color-mix(in_srgb,var(--tone)_45%,white)]" title={title}>
+          {/* Stretched link: the whole card opens the page; scores and service logos sit above it. */}
+          <Link href={`/${media === "tv" ? "tv" : "movie"}/${id}`} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">
+            {title}
+          </Link>
+        </h3>
+        {sub && <p className="mt-1 truncate text-xs text-fg-3">{sub}</p>}
+        {children}
+      </div>
+    </article>
+  );
+}
+
 /** One movie: poster with the home date (top left) and the scores (bottom), title, meta and where to watch. */
 export function MovieCard({
   movie,
@@ -106,62 +192,32 @@ export function MovieCard({
   const soonHome = soon?.kind === "home" ? (soon.out && soon.outText !== "Out today" ? "Arriving on services" : homeSoonText(soon.date, soon.service?.name ?? null)) : null;
   const sub = note ?? soonHome ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
   return (
-    <article data-preview={movie.tmdbId} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": movie.posterColor ?? undefined } as React.CSSProperties}>
-      <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
-        <div className="size-full transition-transform duration-500 ease-out-soft group-hover/card:scale-[1.035]">
-          <Poster title={movie.title} posterPath={movie.posterPath} priority={priority} />
-        </div>
-        <div className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]" />
-
-        {/* home release date */}
-        <span
-          title={soon ? (soon.outText ?? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}`) : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
-          className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none ${chip?.highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
-        >
-          <i aria-hidden className={`size-1.5 rounded-full ${chip?.highlight ? "bg-on-accent" : "bg-[var(--tone,#8f9bb3)]"}`} />
-          {chip?.label ?? soon?.chip ?? (theaters ? movie.theatersLabel : movie.homeLabel)}
-        </span>
-
-        {/* scores: three spread across the strip; one or two sit side by side from the left */}
-        {!hideScores && (
-          <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex items-center justify-start gap-x-3.5 rounded-[10px] has-[>:nth-child(3)]:justify-between has-[>:nth-child(3)]:gap-x-1 border border-line-2 bg-bg/90 px-2 py-[7px] @[190px]/card:px-2.5">
-            <PosterScores movie={movie} sortKey={sort} />
+    <PosterCard
+      id={movie.tmdbId}
+      title={movie.title}
+      posterPath={movie.posterPath}
+      posterColor={movie.posterColor}
+      trailerKey={movie.trailerKey}
+      priority={priority}
+      highlight={chip?.highlight}
+      chipLabel={chip?.label ?? soon?.chip ?? (theaters ? movie.theatersLabel : movie.homeLabel)}
+      chipTitle={soon ? (soon.outText ?? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}`) : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+      scores={hideScores ? null : <PosterScores movie={movie} sortKey={sort} />}
+      sub={sub}
+    >
+      {soon ? (
+        // The service is only a label (its page isn't up yet): no link.
+        soon.service && (
+          <div className="relative mt-2 flex items-center gap-1.5">
+            <ServiceLogo name={soon.service.name} logoPath={soon.service.logoPath} />
           </div>
-        )}
-      </div>
-
-      {/*
-        Not inside the poster frame: the frame's hover transform makes it a stacking context, which would put the ▶ under
-        the card's stretched link. Here it shares a context with the link and the logos (z-10), centered on the poster
-        (a poster is 2:3, so its center is 75% of the card's width down; cqw = the card's width).
-      */}
-      <TrailerPlay videoKey={movie.trailerKey} title={movie.title} group="card" className="top-[75cqw] -translate-y-1/2" />
-
-      <CardShelfButton tmdbId={movie.tmdbId} title={movie.title} />
-      <CardListButton tmdbId={movie.tmdbId} title={movie.title} />
-
-      <div className="px-0.5 pt-2.5">
-        <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em] transition-colors duration-200 group-hover/card:text-[color-mix(in_srgb,var(--tone)_45%,white)]" title={movie.title}>
-          {/* Stretched link: the whole card opens the movie page; scores and service logos sit above it. */}
-          <Link href={`/movie/${movie.tmdbId}`} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">
-            {movie.title}
-          </Link>
-        </h3>
-        {sub && <p className="mt-1 truncate text-xs text-fg-3">{sub}</p>}
-        {soon ? (
-          // The service is only a label (its page isn't up yet): no link.
-          soon.service && (
-            <div className="relative mt-2 flex items-center gap-1.5">
-              <ServiceLogo name={soon.service.name} logoPath={soon.service.logoPath} />
-            </div>
-          )
-        ) : theaters ? (
-          movie.atHome && <p className="mt-2 text-xs font-medium text-accent">Also at home</p>
-        ) : (
-          <ServiceLogos movie={movie} selected={selectedServices} className="relative mt-2" />
-        )}
-      </div>
-    </article>
+        )
+      ) : theaters ? (
+        movie.atHome && <p className="mt-2 text-xs font-medium text-accent">Also at home</p>
+      ) : (
+        <ServiceLogos movie={movie} selected={selectedServices} className="relative mt-2" />
+      )}
+    </PosterCard>
   );
 }
 

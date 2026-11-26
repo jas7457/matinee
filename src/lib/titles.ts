@@ -3,13 +3,15 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import type { Shelf } from "./shelves";
-import { rateInput, removeInput, reviewInput, setStatusInput } from "./validation";
+import { getShowsByIds, type ShowItem } from "./shows-query";
+import { rateInput, removeInput, reviewInput, setStatusInput, type MediaType } from "./validation";
 
-const { movies, userTitles } = schema;
+const { movies, shows, userTitles } = schema;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
-type FetchMovie = (tmdbId: number) => Promise<void>;
+/** Fetches a title we've never seen (movie: `syncMovie`, tv: `syncShow`) so it has a row. */
+type FetchMovie = (tmdbId: number, mediaType: MediaType) => Promise<void>;
 
 /**
  * Everything here acts on `userId` ONLY: the caller passes the id of the signed-in user (from the session, never from the
@@ -17,19 +19,22 @@ type FetchMovie = (tmdbId: number) => Promise<void>;
  * shelves, ratings or reviews. All input goes through the zod schemas in validation.ts first; all SQL is parameterized.
  */
 
-/** The movie's row (fetching it from TMDB first if we've never seen it), for "is it streamable right now". */
-async function knownMovie(db: Db, tmdbId: number, fetchMovie: FetchMovie): Promise<{ isAvailable: boolean }> {
-  const find = async () => (await db.select({ isAvailable: movies.isAvailable }).from(movies).where(eq(movies.tmdbId, tmdbId)))[0];
+/** The title's row (fetching it from TMDB first if we've never seen it), for "is it streamable right now". Adult titles don't exist for us. */
+async function knownMovie(db: Db, tmdbId: number, fetchMovie: FetchMovie, mediaType: MediaType = "movie"): Promise<{ isAvailable: boolean }> {
+  const find = async () =>
+    mediaType === "tv"
+      ? (await db.select({ isAvailable: shows.isAvailable, adult: shows.adult }).from(shows).where(eq(shows.tmdbId, tmdbId)))[0]
+      : (await db.select({ isAvailable: movies.isAvailable, adult: movies.adult }).from(movies).where(eq(movies.tmdbId, tmdbId)))[0];
   let m = await find();
   if (!m) {
-    await fetchMovie(tmdbId);
+    await fetchMovie(tmdbId, mediaType);
     m = await find();
-    if (!m) throw new Error("Movie not found");
   }
+  if (!m || m.adult) throw new Error(mediaType === "tv" ? "Show not found" : "Movie not found");
   return m;
 }
 
-async function existing(db: Db, userId: string, mediaType: "movie", tmdbId: number) {
+async function existing(db: Db, userId: string, mediaType: MediaType, tmdbId: number) {
   const [r] = await db
     .select()
     .from(userTitles)
@@ -41,7 +46,7 @@ async function existing(db: Db, userId: string, mediaType: "movie", tmdbId: numb
 export async function setStatus(db: Db, userId: string, raw: unknown, fetchMovie: FetchMovie, now = new Date()): Promise<void> {
   const { tmdbId, mediaType, status } = setStatusInput.parse(raw);
   const row = await existing(db, userId, mediaType, tmdbId);
-  const m = row && status !== "want_to_watch" ? { isAvailable: row.availableAtAdd } : await knownMovie(db, tmdbId, fetchMovie);
+  const m = row && status !== "want_to_watch" ? { isAvailable: row.availableAtAdd } : await knownMovie(db, tmdbId, fetchMovie, mediaType);
   if (!row) {
     await db
       .insert(userTitles)
@@ -82,7 +87,7 @@ export async function setRating(db: Db, userId: string, raw: unknown, fetchMovie
     await db.update(userTitles).set({ rating, ratedAt: now, updatedAt: now }).where(where);
     return;
   }
-  const m = await knownMovie(db, tmdbId, fetchMovie);
+  const m = await knownMovie(db, tmdbId, fetchMovie, mediaType);
   await db
     .insert(userTitles)
     .values({ userId, mediaType, tmdbId, status: "watched", addedAt: now, statusChangedAt: now, watchedAt: now, availableAtAdd: m.isAvailable, rating, ratedAt: now })
@@ -105,7 +110,7 @@ export async function setReview(db: Db, userId: string, raw: unknown, fetchMovie
       .where(where);
     return;
   }
-  const m = await knownMovie(db, tmdbId, fetchMovie);
+  const m = await knownMovie(db, tmdbId, fetchMovie, mediaType);
   await db
     .insert(userTitles)
     .values({ userId, mediaType, tmdbId, status: "watched", addedAt: now, statusChangedAt: now, watchedAt: now, availableAtAdd: m.isAvailable, review: text, reviewVisibility: visibility, reviewCreatedAt: now, reviewUpdatedAt: now })
@@ -125,21 +130,21 @@ export type TitleState = {
   reviewUpdatedAt: Date | null;
 };
 
-/** The user's own entry for one movie (null: not on a shelf). */
-export async function getTitle(db: Db, userId: string, tmdbId: number): Promise<TitleState | null> {
-  const r = await existing(db, userId, "movie", tmdbId);
+/** The user's own entry for one title (null: not on a shelf). */
+export async function getTitle(db: Db, userId: string, tmdbId: number, mediaType: MediaType = "movie"): Promise<TitleState | null> {
+  const r = await existing(db, userId, mediaType, tmdbId);
   return r
     ? { status: r.status, rating: r.rating, review: r.review, reviewVisibility: r.reviewVisibility, reviewCreatedAt: r.reviewCreatedAt, reviewUpdatedAt: r.reviewUpdatedAt }
     : null;
 }
 
-/** Shelf and rating of every movie the user has, or of just `ids` (for the bookmark on every card). */
-export async function getTitleStates(db: Db, userId: string, ids?: number[]): Promise<Record<number, { status: Shelf; rating: number | null }>> {
+/** Shelf and rating of every title of one media type the user has, or of just `ids` (for the bookmark on every card). */
+export async function getTitleStates(db: Db, userId: string, ids?: number[], mediaType: MediaType = "movie"): Promise<Record<number, { status: Shelf; rating: number | null }>> {
   if (ids && ids.length === 0) return {};
   const rows = await db
     .select({ id: userTitles.tmdbId, status: userTitles.status, rating: userTitles.rating })
     .from(userTitles)
-    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, "movie"), ids ? inArray(userTitles.tmdbId, ids) : undefined));
+    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), ids ? inArray(userTitles.tmdbId, ids) : undefined));
   return Object.fromEntries(rows.map((r) => [r.id, { status: r.status, rating: r.rating }]));
 }
 
@@ -155,13 +160,13 @@ export type ShelfEntry = {
   nowStreaming: boolean;
 };
 
-export async function shelfCounts(db: Db, userId: string): Promise<Record<Shelf, number>> {
+export async function shelfCounts(db: Db, userId: string, mediaType: MediaType = "movie"): Promise<Record<Shelf, number>> {
   const rows = await db
     .select({ status: userTitles.status, n: sql<number>`count(*)::int` })
     .from(userTitles)
-    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, "movie")))
+    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType)))
     .groupBy(userTitles.status);
-  const out: Record<Shelf, number> = { want_to_watch: 0, watching: 0, watched: 0 };
+  const out: Record<Shelf, number> = { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 };
   for (const r of rows) out[r.status] = r.n;
   return out;
 }
@@ -190,5 +195,21 @@ export async function getShelf(db: Db, userId: string, status: Shelf, t: Thresho
           },
         ]
       : [];
+  });
+}
+
+export type ShowShelfEntry = Omit<ShelfEntry, "movie" | "nowStreaming"> & { show: ShowItem };
+
+/** One TV shelf, most recently moved first. (No "now streaming" step for TV: nothing is notified.) */
+export async function getShowShelf(db: Db, userId: string, status: Shelf, t: Thresholds): Promise<ShowShelfEntry[]> {
+  const rows = await db
+    .select()
+    .from(userTitles)
+    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, "tv"), eq(userTitles.status, status)))
+    .orderBy(desc(userTitles.statusChangedAt), desc(userTitles.tmdbId));
+  const items = new Map((await getShowsByIds(db as never, rows.map((r) => r.tmdbId), t, { includeUnlisted: true })).map((m) => [m.tmdbId, m]));
+  return rows.flatMap((r) => {
+    const show = items.get(r.tmdbId);
+    return show ? [{ show, status: r.status, addedAt: r.addedAt, statusChangedAt: r.statusChangedAt, watchedAt: r.watchedAt, rating: r.rating, hasReview: r.review !== null }] : [];
   });
 }

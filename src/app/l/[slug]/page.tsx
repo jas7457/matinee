@@ -20,6 +20,7 @@ import { getListEntries, getListView, watchedAmong, type ListEntry } from "@/lib
 import { parseFilters } from "@/lib/movie-filters";
 import { SLUG_RE } from "@/lib/list-validation";
 import { getSessionUser } from "@/lib/session";
+import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 
@@ -103,7 +104,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
 
   const f = parseFilters(prefs);
   const entries: ListEntry[] = await getListEntries(db, slug, user?.id ?? null, f);
-  const watched = user ? await watchedAmong(db, user.id, entries.map((e) => e.tmdbId)) : new Set<number>();
+  const watched = user ? await watchedAmong(db, user.id, entries) : new Set<number>();
   const params2 = parseListParams(sp);
   const thisYear = new Date().getFullYear();
   const filtered = applyListView(entries as (ListEntry & ViewEntry)[], params2, { myServices: f.services, watched, thisYear });
@@ -113,19 +114,26 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
   const inOrder = params2.sort === "list" && !filtersActive(params2);
 
   const items: ItemView[] = shown.map((e) => ({
+    key: e.key,
     movie: e.movie,
+    show: e.show,
     note: e.note,
     addedBy: e.addedBy ? { name: e.addedBy.name, handle: e.addedBy.handle } : null,
-    rank: ranks.get(e.tmdbId) ?? 0,
+    rank: ranks.get(e.key) ?? 0,
     canRemove: canRemoveItem(access, user?.id ?? null, e.mine ? (user?.id ?? null) : "someone-else"),
     canNote: canEditNote(access, user?.id ?? null, e.mine ? (user?.id ?? null) : "someone-else"),
     year: e.firstReleaseDate?.slice(0, 4) ?? null,
   }));
 
-  const mine: Record<number, ClientTitle> = user ? await getTitleStates(db, user.id, shown.map((e) => e.tmdbId)).catch(() => ({})) : {};
-  const cover = list.coverMovieId ? (entries.find((e) => e.tmdbId === list.coverMovieId)?.movie.backdropPath ?? null) : null;
+  const mine: Record<number, ClientTitle> = user
+    ? {
+        ...(await getTitleStates(db, user.id, shown.filter((e) => !e.show).map((e) => e.tmdbId)).catch(() => ({}))),
+        ...keyStates(await getTitleStates(db, user.id, shown.filter((e) => e.show).map((e) => e.tmdbId), "tv").catch(() => ({})), "tv"),
+      }
+    : {};
+  const cover = list.coverMovieId ? (entries.find((e) => !e.show && e.tmdbId === list.coverMovieId)?.movie.backdropPath ?? null) : null;
   const token = view.shareToken ?? (view.tokenOk ? (kRaw ?? null) : null);
-  const watchedCount = entries.filter((e) => watched.has(e.tmdbId)).length;
+  const watchedCount = entries.filter((e) => watched.has(e.key)).length;
   const size = entries.length;
 
   const body = (
@@ -139,7 +147,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
             <People owner={view.owner} collaborators={view.collaborators} />
             <VisibilityBadge v={list.visibility} collaborative={list.collaborative} />
             <span>
-              <b className="num font-medium text-fg">{size}</b> {size === 1 ? "movie" : "movies"}
+              <b className="num font-medium text-fg">{size}</b> {entries.some((e) => e.show) ? (size === 1 ? "title" : "titles") : size === 1 ? "movie" : "movies"}
               {user && size > 0 && (
                 <>
                   {" · "}Watched <b className="num font-medium text-fg">{watchedCount}</b> of <span className="num">{size}</span>

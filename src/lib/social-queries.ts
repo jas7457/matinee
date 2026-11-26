@@ -102,7 +102,7 @@ export async function getProfileCounts(db: Db, viewerId: string, profile: Profil
     .select({ n: sql<number>`count(*)::int` })
     .from(ut)
     .where(and(eq(ut.userId, profile.id), eq(ut.mediaType, "movie"), isNotNull(ut.review), inArray(ut.reviewVisibility, visibleTo(rel))));
-  if (!profile.shelvesVisible) return { shelves: { want_to_watch: 0, watching: 0, watched: 0 }, ratings: 0, reviews: reviews?.n ?? 0 };
+  if (!profile.shelvesVisible) return { shelves: { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 }, ratings: 0, reviews: reviews?.n ?? 0 };
   const [shelves, [rated]] = await Promise.all([
     shelfCounts(db, profile.id),
     db.select({ n: sql<number>`count(*)::int` }).from(ut).where(and(eq(ut.userId, profile.id), eq(ut.mediaType, "movie"), isNotNull(ut.rating))),
@@ -239,7 +239,7 @@ export type FriendOnTitle = Person & { status: Shelf | null; rating: number | nu
  * My friends' entries for one movie (shelf, rating, review), each field only if I may see it, and "Friends' average" when at
  * least 2 friends' ratings are visible. Empty when I have no friends or none of them has it.
  */
-export async function getFriendsOnTitle(db: Db, me: string, tmdbId: number): Promise<{ entries: FriendOnTitle[]; average: { stars: number; count: number } | null }> {
+export async function getFriendsOnTitle(db: Db, me: string, tmdbId: number, mediaType: "movie" | "tv" = "movie"): Promise<{ entries: FriendOnTitle[]; average: { stars: number; count: number } | null }> {
   const rows = await db
     .select({
       status: ut.status,
@@ -257,7 +257,7 @@ export async function getFriendsOnTitle(db: Db, me: string, tmdbId: number): Pro
     .innerJoin(fs, and(eq(fs.status, "accepted"), or(and(eq(fs.requesterId, me), eq(fs.addresseeId, ut.userId)), and(eq(fs.addresseeId, me), eq(fs.requesterId, ut.userId)))))
     .innerJoin(user, eq(user.id, ut.userId))
     .innerJoin(userSettings, eq(userSettings.userId, ut.userId))
-    .where(and(eq(ut.mediaType, "movie"), eq(ut.tmdbId, tmdbId), isNotNull(userSettings.handle)))
+    .where(and(eq(ut.mediaType, mediaType), eq(ut.tmdbId, tmdbId), isNotNull(userSettings.handle)))
     .orderBy(desc(ut.statusChangedAt))
     .limit(100);
   const entries: FriendOnTitle[] = [];

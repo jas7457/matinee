@@ -1,7 +1,7 @@
 /** Validation of everything a user sends about lists (shared by server code and tests; no I/O). Plain text only, see validation.ts. */
 import { z } from "zod";
 import { LIMITS } from "./limits";
-import { cleanLine, cleanMultiline, handleRef, tmdbId } from "./validation";
+import { cleanLine, cleanMultiline, handleRef, mediaType, tmdbId } from "./validation";
 
 export const LIST_LIMITS = { name: 80, description: 1000, note: 500, listsPerUser: 100, itemsPerList: 1000, collaborators: 50, addBatch: 25 } as const;
 
@@ -47,10 +47,10 @@ export const updateListInput = z.object({
 });
 export const slugInput = z.object({ slug });
 export const joinInput = z.object({ slug, token: z.string().max(80).regex(/^[A-Za-z0-9_-]{16,64}$/, "That link doesn’t work any more.") });
-export const addItemsInput = z.object({ slug, tmdbIds: z.array(tmdbId).min(1).max(LIST_LIMITS.addBatch).transform((a) => [...new Set(a)]), note: itemNote.optional(), token: shareToken });
-export const removeItemInput = z.object({ slug, tmdbId });
-export const noteInput = z.object({ slug, tmdbId, note: itemNote });
-export const moveItemInput = z.object({ slug, tmdbId, to: z.number().int().min(0).max(LIST_LIMITS.itemsPerList) });
+export const addItemsInput = z.object({ slug, tmdbIds: z.array(tmdbId).min(1).max(LIST_LIMITS.addBatch).transform((a) => [...new Set(a)]), note: itemNote.optional(), token: shareToken, mediaType });
+export const removeItemInput = z.object({ slug, tmdbId, mediaType });
+export const noteInput = z.object({ slug, tmdbId, mediaType, note: itemNote });
+export const moveItemInput = z.object({ slug, tmdbId, mediaType, to: z.number().int().min(0).max(LIST_LIMITS.itemsPerList) });
 export const collaboratorInput = z.object({ slug, handle: handleRef });
 export const duplicateInput = z.object({ slug, token: shareToken });
-export const pickerInput = z.object({ tmdbId });
+export const pickerInput = z.object({ tmdbId, mediaType });

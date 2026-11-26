@@ -6,18 +6,22 @@ import { useEffect, useState } from "react";
 import { addToListAction, createListWithMovieAction, listPickerAction, removeFromListAction, type PickerList } from "@/app/list-actions";
 import { LIST_LIMITS } from "@/lib/list-validation";
 import { Check, ListPlus, Plus } from "../icons";
+import { fromTitleKey, titleKey } from "@/lib/title-key";
+import type { MediaType } from "@/lib/validation";
 import { useTitles } from "../titles-provider";
 import { FloatingMenu, MENU_ROW } from "./floating-menu";
 import { VisibilityIcon } from "./list-ui";
 
-/** `?do=addlist.<tmdbId>`: back from sign-in after clicking "Add to list", the picker opens by itself. */
-const PENDING = /^addlist\.(\d{1,8})$/;
+/** `?do=addlist.<key>`: back from sign-in after clicking "Add to list", the picker opens by itself (a TV show's key is negative, see title-key.ts). */
+const PENDING = /^addlist\.(-?\d{1,8})$/;
 
 /**
  * The "Add to list" picker for one movie: my lists and the ones I collaborate on, a check on the lists that already hold it (tap to
  * add or remove), and "New list…" inline. Loaded when opened (one server action); every change is validated and authorized on the server.
  */
-export function Picker({ tmdbId, anchor, align, onClose }: { tmdbId: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void }) {
+export function Picker({ tmdbId: key, anchor, align, onClose }: { tmdbId: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void }) {
+  // `key` = movie id, or minus the show's id.
+  const { tmdbId, mediaType } = fromTitleKey(key);
   const router = useRouter();
   const [lists, setLists] = useState<PickerList[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +31,7 @@ export function Picker({ tmdbId, anchor, align, onClose }: { tmdbId: number; anc
 
   useEffect(() => {
     let live = true;
-    listPickerAction({ tmdbId }).then((r) => {
+    listPickerAction({ tmdbId, mediaType }).then((r) => {
       if (!live) return;
       if (r.ok) setLists(r.lists);
       else {
@@ -38,12 +42,12 @@ export function Picker({ tmdbId, anchor, align, onClose }: { tmdbId: number; anc
     return () => {
       live = false;
     };
-  }, [tmdbId]);
+  }, [tmdbId, mediaType]);
 
   const toggle = async (l: PickerList) => {
     setBusy(l.slug);
     setError(null);
-    const r = l.has ? await removeFromListAction({ slug: l.slug, tmdbId }) : await addToListAction({ slug: l.slug, tmdbIds: [tmdbId] });
+    const r = l.has ? await removeFromListAction({ slug: l.slug, tmdbId, mediaType }) : await addToListAction({ slug: l.slug, tmdbIds: [tmdbId], mediaType });
     setBusy(null);
     if (!r.ok) return setError(r.error);
     setLists((cur) => cur?.map((x) => (x.slug === l.slug ? { ...x, has: !l.has, itemCount: x.itemCount + (l.has ? -1 : 1) } : x)) ?? cur);
@@ -55,7 +59,7 @@ export function Picker({ tmdbId, anchor, align, onClose }: { tmdbId: number; anc
     if (!n) return;
     setBusy("new");
     setError(null);
-    const r = await createListWithMovieAction({ name: n, tmdbId });
+    const r = await createListWithMovieAction({ name: n, tmdbId, mediaType });
     setBusy(null);
     if (!r.ok) return setError(r.error);
     setName("");
@@ -129,6 +133,7 @@ export function Picker({ tmdbId, anchor, align, onClose }: { tmdbId: number; anc
 
 /** Opens the picker, or sends a signed-out visitor to sign-in and back (then the picker opens by itself). */
 export function useListPicker(tmdbId: number) {
+  // `tmdbId` here is already a title key.
   const t = useTitles();
   const router = useRouter();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -164,7 +169,8 @@ export function useListPicker(tmdbId: number) {
 }
 
 /** Movie page: "Add to list" next to the shelf button. */
-export function PageListButton({ tmdbId }: { tmdbId: number }) {
+export function PageListButton({ tmdbId: id, media = "movie" }: { tmdbId: number; media?: MediaType }) {
+  const tmdbId = titleKey(media, id);
   const { available, anchor, setEl, toggle, close } = useListPicker(tmdbId);
   if (!available) return null;
   return (
@@ -186,7 +192,8 @@ export function PageListButton({ tmdbId }: { tmdbId: number }) {
 }
 
 /** Poster cards: a second round button under the bookmark, on desktop hover (like the trailer ▶ and the bookmark). Phones use the movie page. */
-export function CardListButton({ tmdbId, title, group = "card" }: { tmdbId: number; title: string; group?: "card" | "rc" }) {
+export function CardListButton({ tmdbId: id, title, group = "card", media = "movie" }: { tmdbId: number; title: string; group?: "card" | "rc"; media?: MediaType }) {
+  const tmdbId = titleKey(media, id);
   const { available, anchor, setEl, toggle, close } = useListPicker(tmdbId);
   if (!available) return null;
   const hover = group === "rc" ? "group-hover/rc:opacity-100" : "group-hover/card:opacity-100";

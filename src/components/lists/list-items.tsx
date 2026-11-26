@@ -7,14 +7,21 @@ import { moveItemAction, removeFromListAction, setNoteAction, updateListAction }
 import { LIST_LIMITS } from "@/lib/list-validation";
 import { fmtRuntime } from "@/lib/format";
 import type { MovieItem } from "@/lib/movies-query";
+import type { ShowItem } from "@/lib/shows-query";
+import { fromTitleKey } from "@/lib/title-key";
 import { ArrowDown, ArrowUp, Ellipsis, Film, Grip, Pencil, Trash } from "../icons";
 import { GRID, MovieCard, ServiceLogos } from "../movie-card";
 import { Poster } from "../poster";
+import { ShowCard } from "../show-card";
 import { PosterScores } from "../scores";
 import { FloatingMenu, MENU_ROW } from "./floating-menu";
 
 export type ItemView = {
+  /** Title key (see title-key.ts): the id, or minus a TV show's id. Unique within the list. */
+  key: number;
   movie: MovieItem;
+  /** Set for a TV show (`movie` is then its movie-shaped twin for sorting; cards use this). */
+  show?: ShowItem;
   note: string | null;
   /** Who added it (shown on collaborative lists). */
   addedBy: { name: string; handle: string | null } | null;
@@ -59,10 +66,10 @@ export function ListItems(p: Props) {
     setError(msg);
     setTimeout(() => setError(null), 6000);
   };
-  const noteOf = (it: ItemView) => (it.movie.tmdbId in notes ? notes[it.movie.tmdbId] : it.note);
+  const noteOf = (it: ItemView) => (it.key in notes ? notes[it.key] : it.note);
 
-  const move = async (tmdbId: number, toIndex: number) => {
-    const from = items.findIndex((i) => i.movie.tmdbId === tmdbId);
+  const move = async (key: number, toIndex: number) => {
+    const from = items.findIndex((i) => i.key === key);
     if (from < 0 || toIndex < 0 || toIndex >= items.length || from === toIndex) return;
     const next = [...items];
     const [it] = next.splice(from, 1);
@@ -70,17 +77,17 @@ export function ListItems(p: Props) {
     // Ranks follow the new order.
     const base = Math.min(...items.map((i) => i.rank));
     setState((s) => ({ base: s.base, items: next.map((x, i) => ({ ...x, rank: base + i })) }));
-    const r = await moveItemAction({ slug: p.slug, tmdbId, to: toIndex + base - 1 });
+    const r = await moveItemAction({ slug: p.slug, ...fromTitleKey(key), to: toIndex + base - 1 });
     if (!r.ok) {
       setState((s) => ({ base: s.base, items }));
       fail(r.error);
     } else router.refresh();
   };
 
-  const remove = async (tmdbId: number) => {
+  const remove = async (key: number) => {
     const prev = items;
-    setState((s) => ({ base: s.base, items: s.items.filter((i) => i.movie.tmdbId !== tmdbId) }));
-    const r = await removeFromListAction({ slug: p.slug, tmdbId });
+    setState((s) => ({ base: s.base, items: s.items.filter((i) => i.key !== key) }));
+    const r = await removeFromListAction({ slug: p.slug, ...fromTitleKey(key) });
     if (!r.ok) {
       setState((s) => ({ base: s.base, items: prev }));
       fail(r.error);
@@ -99,9 +106,9 @@ export function ListItems(p: Props) {
       ? {
           draggable: true,
           onDragStart: (e: React.DragEvent) => {
-            setDragging(it.movie.tmdbId);
+            setDragging(it.key);
             e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("text/plain", String(it.movie.tmdbId));
+            e.dataTransfer.setData("text/plain", String(it.key));
           },
           onDragEnd: () => {
             setDragging(null);
@@ -110,11 +117,11 @@ export function ListItems(p: Props) {
           onDragOver: (e: React.DragEvent) => {
             if (dragging === null) return;
             e.preventDefault();
-            setOver(it.movie.tmdbId);
+            setOver(it.key);
           },
           onDrop: (e: React.DragEvent) => {
             e.preventDefault();
-            const to = items.findIndex((i) => i.movie.tmdbId === it.movie.tmdbId);
+            const to = items.findIndex((i) => i.movie.tmdbId === it.key);
             if (dragging !== null) void move(dragging, to);
             setDragging(null);
             setOver(null);
@@ -129,14 +136,14 @@ export function ListItems(p: Props) {
       canNote={it.canNote}
       canRemove={it.canRemove}
       canMove={draggable}
-      canCover={p.isOwner}
+      canCover={p.isOwner && !it.show}
       first={i === 0}
       last={i === items.length - 1}
-      onNote={() => setEditing(it.movie.tmdbId)}
-      onUp={() => move(it.movie.tmdbId, i - 1)}
-      onDown={() => move(it.movie.tmdbId, i + 1)}
-      onCover={() => setCover(it.movie.tmdbId)}
-      onRemove={() => remove(it.movie.tmdbId)}
+      onNote={() => setEditing(it.key)}
+      onUp={() => move(it.key, i - 1)}
+      onDown={() => move(it.key, i + 1)}
+      onCover={() => setCover(it.key)}
+      onRemove={() => remove(it.key)}
     />
   );
 
@@ -144,15 +151,15 @@ export function ListItems(p: Props) {
     const note = noteOf(it);
     const hasControls = it.canNote || it.canRemove || draggable || p.isOwner;
     const by = p.showAddedBy && it.addedBy ? it.addedBy : null;
-    if (editing === it.movie.tmdbId) {
+    if (editing === it.key) {
       return (
         <NoteEditor
           initial={note ?? ""}
           onCancel={() => setEditing(null)}
           onSave={async (text) => {
-            const r = await setNoteAction({ slug: p.slug, tmdbId: it.movie.tmdbId, note: text });
+            const r = await setNoteAction({ slug: p.slug, ...fromTitleKey(it.key), note: text });
             if (!r.ok) return r.error;
-            setNotes((n) => ({ ...n, [it.movie.tmdbId]: r.note }));
+            setNotes((n) => ({ ...n, [it.key]: r.note }));
             setEditing(null);
             router.refresh();
             return null;
@@ -193,18 +200,18 @@ export function ListItems(p: Props) {
       {p.view === "list" ? (
         <ul className="divide-y divide-line border-y border-line">
           {items.map((it, i) => (
-            <li key={it.movie.tmdbId} {...dnd(it)} className={`flex gap-3.5 py-4 min-[701px]:gap-5 ${over === it.movie.tmdbId && dragging !== it.movie.tmdbId ? "bg-white/[0.05]" : ""} ${dragging === it.movie.tmdbId ? "opacity-40" : ""}`}>
+            <li key={it.key} {...dnd(it)} className={`flex gap-3.5 py-4 min-[701px]:gap-5 ${over === it.key && dragging !== it.key ? "bg-white/[0.05]" : ""} ${dragging === it.key ? "opacity-40" : ""}`}>
               {p.ranked && <span className="num w-7 shrink-0 pt-1 text-right text-[22px] font-semibold leading-none text-fg-3 min-[701px]:w-9 min-[701px]:text-[26px]">{it.rank}</span>}
-              <Link href={`/movie/${it.movie.tmdbId}`} className="relative aspect-[2/3] w-[64px] shrink-0 self-start overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10 min-[701px]:w-[84px]">
+              <Link href={it.show ? `/tv/${it.movie.tmdbId}` : `/movie/${it.movie.tmdbId}`} className="relative aspect-[2/3] w-[64px] shrink-0 self-start overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10 min-[701px]:w-[84px]">
                 <Poster title={it.movie.title} posterPath={it.movie.posterPath} size="w185" />
               </Link>
               <div className="min-w-0 flex-1">
                 <h3 className="text-[16px] font-semibold leading-tight tracking-[-0.005em]">
-                  <Link href={`/movie/${it.movie.tmdbId}`} className="hover:underline">
+                  <Link href={it.show ? `/tv/${it.movie.tmdbId}` : `/movie/${it.movie.tmdbId}`} className="hover:underline">
                     {it.movie.title}
                   </Link>
                 </h3>
-                <p className="mt-1 truncate text-[13px] text-fg-3">{[it.year, fmtRuntime(it.movie.runtime), it.movie.genres.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}</p>
+                <p className="mt-1 truncate text-[13px] text-fg-3">{[it.show ? "TV" : null, it.year, it.show ? it.show.sub.split(" · ")[0] : fmtRuntime(it.movie.runtime), it.movie.genres.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}</p>
                 <div className="@container/card mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
                   <div className="flex items-center gap-4">
                     <PosterScores movie={it.movie} />
@@ -220,8 +227,12 @@ export function ListItems(p: Props) {
       ) : (
         <div className={GRID}>
           {items.map((it, i) => (
-            <div key={it.movie.tmdbId} {...dnd(it)} className={`min-w-0 rounded-xl ${over === it.movie.tmdbId && dragging !== it.movie.tmdbId ? "ring-2 ring-accent-hi ring-offset-4 ring-offset-bg" : ""} ${dragging === it.movie.tmdbId ? "opacity-40" : ""}`}>
-              <MovieCard movie={it.movie} priority={i < 6} chip={p.ranked ? { label: `#${it.rank}` } : undefined} />
+            <div key={it.key} {...dnd(it)} className={`min-w-0 rounded-xl ${over === it.key && dragging !== it.key ? "ring-2 ring-accent-hi ring-offset-4 ring-offset-bg" : ""} ${dragging === it.key ? "opacity-40" : ""}`}>
+              {it.show ? (
+                <ShowCard show={it.show} priority={i < 6} chip={{ label: p.ranked ? `#${it.rank} · TV` : "TV" }} />
+              ) : (
+                <MovieCard movie={it.movie} priority={i < 6} chip={p.ranked ? { label: `#${it.rank}` } : undefined} />
+              )}
               {footer(it, i)}
             </div>
           ))}

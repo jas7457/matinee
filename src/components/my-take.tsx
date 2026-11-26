@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtShort } from "@/lib/format";
 import { LIMITS, fmtStars } from "@/lib/limits";
+import { titleKey } from "@/lib/title-key";
+import type { MediaType } from "@/lib/validation";
 import { StarInput } from "./star-rating";
 import { type ReviewVisibility, useTitles } from "./titles-provider";
 
@@ -13,8 +15,10 @@ const day = (iso: string | null | undefined) => (iso ? fmtShort(iso.slice(0, 10)
  * "Your rating" (quarter stars) and "Your review" on the movie page. Always shown: signed out, using it sends you to sign-in
  * and back. The review is plain text, shown with `white-space: pre-wrap` through React's normal escaping (never as HTML).
  */
-export function MyTake({ tmdbId, friendsAverage, defaultVisibility = "friends" }: { tmdbId: number; friendsAverage?: { stars: number; count: number } | null; defaultVisibility?: ReviewVisibility }) {
+export function MyTake({ tmdbId: id, media = "movie", friendsAverage, defaultVisibility = "friends" }: { tmdbId: number; media?: MediaType; friendsAverage?: { stars: number; count: number } | null; defaultVisibility?: ReviewVisibility }) {
   const t = useTitles();
+  // The browser keys a TV show by the negative of its id (see title-key.ts).
+  const tmdbId = titleKey(media, id);
   const cur = t?.get(tmdbId);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
@@ -63,7 +67,7 @@ export function MyTake({ tmdbId, friendsAverage, defaultVisibility = "friends" }
           </button>
         )}
       </div>
-      {!cur && <p className="mt-1.5 text-[13px] text-fg-3">Rating a movie adds it to Watched.</p>}
+      {!cur && <p className="mt-1.5 text-[13px] text-fg-3">Rating {media === "tv" ? "a show" : "a movie"} adds it to Watched.</p>}
 
       <div className="mt-5">
         {editing ? (

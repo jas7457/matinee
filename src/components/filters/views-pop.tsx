@@ -35,7 +35,7 @@ export function ViewsPop({ saved, startSaving, onPick, onDeleted }: { saved: Sav
   const views = saved.views;
 
   async function submitSave(replace = false) {
-    const r = await saved.save(f.scope, name, f.params, replace);
+    const r = await saved.save(f.viewScope, name, f.params, replace);
     if (r.ok) {
       setSaving(false);
       setName("");
@@ -63,7 +63,7 @@ export function ViewsPop({ saved, startSaving, onPick, onDeleted }: { saved: Sav
         ) : (
           <ul ref={list} className="grid gap-0.5">
             {views.map((v) => {
-              const on = matchesView(f.params, v.params, f.scope);
+              const on = matchesView(f.params, v.params, f.viewScope);
               const r = row?.id === v.id ? row : null;
               return (
                 <li key={v.id} className="group/view">

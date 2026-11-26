@@ -16,7 +16,7 @@ export function Section({ title, first = false, children }: { title: string; fir
   );
 }
 
-const CREDIT = (
+export const CREDIT = (
   <>
     Streaming data provided by{" "}
     <a href="https://www.justwatch.com" target="_blank" rel="noopener noreferrer" className="text-fg-2 transition-colors hover:text-fg">
@@ -100,8 +100,8 @@ function Release({ theatrical, home, first }: { theatrical: string | null; home:
 }
 
 /** Metacritic, Letterboxd and TMDB: the scores not in the hero. Each value is a single unbreakable run. */
-function Ratings({ movie }: { movie: Pick<MovieDetail, "metacritic" | "letterboxd" | "tmdb"> }) {
-  const { metacritic: mc, letterboxd: lb, tmdb } = movie;
+export function Ratings({ movie }: { movie: Pick<MovieDetail, "metacritic" | "tmdb"> & Partial<Pick<MovieDetail, "letterboxd">> }) {
+  const { metacritic: mc, letterboxd: lb = { value: null, count: null }, tmdb } = movie;
   const items: { name: string; value: ReactNode; dot?: string; title: string }[] = [];
   if (mc.value !== null) items.push({ name: "Metacritic", value: mc.value, dot: mc.value >= 61 ? "#5fc23a" : mc.value >= 40 ? "#f2b705" : "#e5392f", title: mc.count ? `Metascore · ${fmtCount(mc.count, "critic")}` : "Metascore" });
   if (lb.value !== null)
@@ -153,6 +153,11 @@ function LinkList({ movie, homepage }: { movie: Pick<MovieDetail, "rtUrl" | "imd
     { href: `https://www.themoviedb.org/movie/${movie.tmdbId}/watch?locale=US`, label: "TMDB" },
     homepage && { href: homepage, label: "Official site" },
   ].filter((l): l is { href: string; label: string } => !!l);
+  return <LinkSection links={links} />;
+}
+
+/** The Links section: plain text links out (shared with the TV page). */
+export function LinkSection({ links }: { links: { href: string; label: string }[] }) {
   return (
     <Section title="Links">
       <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-fg-2">

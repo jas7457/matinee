@@ -3,6 +3,7 @@ import { db as appDb } from "@/db";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import { orderParts, partChip, partNumber, seenCount, seriesPhrase, seriesTitle } from "./collections";
 import { todayUS } from "./format";
+import type { Shelf } from "./shelves";
 import { getTitleStates } from "./titles";
 import { ensureCollection } from "@/sync/ondemand";
 
@@ -31,7 +32,7 @@ export type SeriesView = {
   /** The weekly refresh is due: the caller refreshes it after the response. */
   stale: boolean;
   /** Shelf states of the parts, for the page's TitlesProvider. */
-  states: Record<number, { status: "want_to_watch" | "watching" | "watched"; rating: number | null }>;
+  states: Record<number, { status: Shelf; rating: number | null }>;
 };
 
 /** A part we don't hold: TMDB's poster, title and year, no scores or services. */

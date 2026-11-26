@@ -55,7 +55,7 @@ describe("shelves, ratings, reviews (PGlite)", () => {
     r = await row("a", 1);
     expect(r.watchedAt).toEqual(t2);
     expect(await db.select().from(userTitles)).toHaveLength(1);
-    expect(await shelfCounts(db, "a")).toEqual({ want_to_watch: 0, watching: 0, watched: 1 });
+    expect(await shelfCounts(db, "a")).toEqual({ want_to_watch: 0, watching: 0, watched: 1, stopped: 0 });
     // same status again: nothing changes
     await setStatus(db, "a", { tmdbId: 1, status: "watched" }, noFetch, new Date());
     expect((await row("a", 1)).statusChangedAt).toEqual(t2);

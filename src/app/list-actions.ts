@@ -24,6 +24,7 @@ import { createListInput, pickerInput } from "@/lib/list-validation";
 import { checkRate, RateLimitError } from "@/lib/rate-limit";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 import { ensureMovieBudgeted } from "@/sync/ondemand";
+import { ensureShowBudgeted } from "@/sync/tv-ondemand";
 import { z } from "zod";
 
 /**
@@ -47,7 +48,7 @@ async function run<T>(fn: (u: SessionUser) => Promise<T>): Promise<ListResult<T>
   }
 }
 
-const ensure = (id: number) => ensureMovieBudgeted(db, id);
+const ensure = (id: number, mediaType: "movie" | "tv" = "movie") => (mediaType === "tv" ? ensureShowBudgeted(db, id) : ensureMovieBudgeted(db, id));
 
 /** { name, description?, ranked?, visibility?, collaborative? } → { slug } */
 export async function createListAction(input: unknown) {
@@ -99,10 +100,10 @@ export async function addToListAction(input: unknown) {
 /** { name, tmdbId }: a new private list that starts with this movie (the picker's "New list…"). */
 export async function createListWithMovieAction(input: unknown) {
   return run(async (u) => {
-    const { name, tmdbId } = z.object({ name: createListInput.shape.name, tmdbId: pickerInput.shape.tmdbId }).parse(input ?? {});
+    const { name, tmdbId, mediaType } = z.object({ name: createListInput.shape.name, tmdbId: pickerInput.shape.tmdbId, mediaType: pickerInput.shape.mediaType }).parse(input ?? {});
     const { slug: s } = await createList(db, u.id, { name });
     try {
-      await addItems(db, u.id, { slug: s, tmdbIds: [tmdbId] }, ensure);
+      await addItems(db, u.id, { slug: s, tmdbIds: [tmdbId], mediaType }, ensure);
     } catch (e) {
       await deleteList(db, u.id, { slug: s });
       throw e;
@@ -139,7 +140,10 @@ export async function duplicateListAction(input: unknown) {
 
 /** The picker's data for one movie: my lists and the ones I collaborate on, with a flag for those that already hold it. */
 export async function listPickerAction(input: unknown): Promise<ListResult<{ lists: PickerList[] }>> {
-  return run(async (u) => ({ lists: await pickerLists(db, u.id, pickerInput.parse(input ?? {}).tmdbId) }));
+  return run(async (u) => {
+    const p = pickerInput.parse(input ?? {});
+    return { lists: await pickerLists(db, u.id, p.tmdbId, p.mediaType) };
+  });
 }
 
 export type { PickerList };

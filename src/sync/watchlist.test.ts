@@ -68,7 +68,7 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
   it("accepts a movie we don't know yet (fetches it first) and fails for an unknown id", async () => {
     const fetchMovie = vi.fn(async (id: number) => void (await movie(id, { isAvailable: false })));
     await addToWatchlist(db, "a", 777, fetchMovie);
-    expect(fetchMovie).toHaveBeenCalledWith(777);
+    expect(fetchMovie).toHaveBeenCalledWith(777, "movie");
     expect(Object.keys(await getTitleStates(db, "a"))).toEqual(["777"]);
     await expect(addToWatchlist(db, "a", 778, async () => {})).rejects.toThrow("Movie not found");
     await expect(addToWatchlist(db, "a", -1, noFetch)).rejects.toThrow();

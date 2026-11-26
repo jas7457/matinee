@@ -3,12 +3,14 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { rateTitle, removeTitleAction, reviewTitle, setTitleStatus, type ActionResult } from "@/app/account-actions";
-import { SHELVES, type Shelf } from "@/lib/shelves";
+import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
+import { fromTitleKey } from "@/lib/title-key";
 import { HoverPreviewHost } from "./hover-preview/host";
 
 export type ReviewVisibility = "private" | "friends" | "public";
 
 /** What the browser knows about one title of the signed-in user. Dates are ISO strings (they cross the server boundary). */
+/** Ids here are title keys (see `title-key.ts`): a movie's TMDB id, or the negative of a TV show's. */
 export type ClientTitle = {
   status: Shelf;
   /** Quarter stars 1..20. */
@@ -36,8 +38,8 @@ type Ctx = {
 const TitlesCtx = createContext<Ctx | null>(null);
 export const useTitles = () => useContext(TitlesCtx);
 
-/** Pending actions travel through sign-in as `?do=status.watched.123`, `rate.17.123`, `review.0.123`. */
-const PENDING = /^(status|rate|review)\.([a-z0-9_]{1,16})\.(\d{1,8})$/;
+/** Pending actions travel through sign-in as `?do=status.watched.123`, `rate.17.123`, `review.0.123` (a TV show's key is negative: `…-123`). */
+const PENDING = /^(status|rate|review)\.([a-z0-9_]{1,16})\.(-?\d{1,8})$/;
 
 function signInUrl(action: string) {
   const url = new URL(window.location.href);
@@ -106,10 +108,10 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
     const api: Ctx = {
       signedIn,
       get: (id) => titles[id],
-      setStatus: (id, status) => void mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ tmdbId: id, status })),
-      remove: (id) => void mutate(id, `status.remove.${id}`, () => undefined, () => removeTitleAction({ tmdbId: id })),
+      setStatus: (id, status) => void mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ ...fromTitleKey(id), status })),
+      remove: (id) => void mutate(id, `status.remove.${id}`, () => undefined, () => removeTitleAction(fromTitleKey(id))),
       rate: (id, q) =>
-        void mutate(id, q === null ? `rate.0.${id}` : `rate.${q}.${id}`, (c) => (c ? { ...c, rating: q } : q === null ? undefined : { ...blank("watched"), rating: q }), () => rateTitle({ tmdbId: id, rating: q })),
+        void mutate(id, q === null ? `rate.0.${id}` : `rate.${q}.${id}`, (c) => (c ? { ...c, rating: q } : q === null ? undefined : { ...blank("watched"), rating: q }), () => rateTitle({ ...fromTitleKey(id), rating: q })),
       review: (id, text, visibility) => {
         const t = text.trim();
         const now = new Date().toISOString();
@@ -120,7 +122,7 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
             const base = c ?? blank("watched");
             return t ? { ...base, review: t, reviewVisibility: visibility, reviewCreatedAt: base.reviewCreatedAt ?? now, reviewUpdatedAt: now } : { ...base, review: null, reviewCreatedAt: null, reviewUpdatedAt: null };
           },
-          () => reviewTitle({ tmdbId: id, text, visibility }),
+          () => reviewTitle({ ...fromTitleKey(id), text, visibility }),
         );
       },
       openReviewFor,
@@ -141,7 +143,7 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
     window.history.replaceState(null, "", url.pathname + url.search);
     const [, verb, arg, idStr] = m;
     const id = Number(idStr);
-    if (verb === "status" && (SHELVES as readonly string[]).includes(arg)) api.setStatus(id, arg as Shelf);
+    if (verb === "status" && (SHELVES as readonly string[]).includes(arg) && isShelfFor(id < 0 ? "tv" : "movie", arg as Shelf)) api.setStatus(id, arg as Shelf);
     else if (verb === "status" && arg === "remove") api.remove(id);
     else if (verb === "rate" && /^\d+$/.test(arg)) api.rate(id, Number(arg) >= 1 && Number(arg) <= 20 ? Number(arg) : null);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to the URL (an external system), once

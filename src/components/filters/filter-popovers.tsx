@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SHOW_LENGTH_PRESETS, SHOW_STATUSES, showSortsFor } from "@/lib/show-filters";
 import { LEN_MAX, LEN_MIN, LENGTH_PRESETS, lengthLabel, parseLen, formatReleased, parseReleased, releasedPresets, RELEASED_MIN_YEAR, resolveReleased, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { langName, todayUS } from "@/lib/format";
 import { Check, CheckMark, Search } from "../icons";
@@ -10,7 +11,7 @@ import { type ThresholdKey, useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { CheckRow, MinSlider, PopBody, PopHead, Segmented } from "./popover-parts";
 
-export type MenuName = "more" | "genre" | "language" | "released" | "length" | "scores" | "how" | "sort" | "views";
+export type MenuName = "status" | "more" | "genre" | "language" | "released" | "length" | "scores" | "how" | "sort" | "views";
 
 export function MoreServices() {
   const { options, csv, toggle, set } = useFilters();
@@ -69,13 +70,13 @@ export function MoreServices() {
 }
 
 export function GenrePop() {
-  const { options, csv, toggle, set } = useFilters();
+  const { options, csv, toggle, set, scope } = useFilters();
   const genres = csv("genres");
   return (
     <>
       <PopHead title="Genre" onClear={genres.length ? () => set("genres", null) : undefined} />
       <PopBody>
-        <p className="mb-3 text-[13px] leading-snug text-fg-3">Movies with any of the genres you pick.</p>
+        <p className="mb-3 text-[13px] leading-snug text-fg-3">{scope === "tv" ? "Shows" : "Movies"} with any of the genres you pick.</p>
         <div className="grid grid-cols-2 gap-x-2 gap-y-0.5">
           {options.genres.map((g) => (
             <CheckRow key={g.id} on={genres.includes(String(g.id))} onClick={() => toggle("genres", genres, String(g.id))} label={g.name} count={g.movieCount} />
@@ -87,13 +88,13 @@ export function GenrePop() {
 }
 
 export function LanguagePop() {
-  const { options, languages, toggleLang, set, clear } = useFilters();
+  const { options, languages, toggleLang, set, clear, scope } = useFilters();
   const isDefault = languages.length === 1 && languages[0] === "en";
   return (
     <>
       <PopHead title="Original language" clearLabel="Reset" onClear={!isDefault ? () => clear(["lang"]) : undefined} />
       <PopBody>
-        <p className="mb-3 text-[13px] leading-snug text-fg-3">Only movies originally made in a ticked language are shown. English is on by default.</p>
+        <p className="mb-3 text-[13px] leading-snug text-fg-3">Only {scope === "tv" ? "shows" : "movies"} originally made in a ticked language are shown. English is on by default.</p>
         <div className="grid gap-0.5">
           <CheckRow on={languages.length === 0} onClick={() => set("lang", "all")} label="Any language" />
           {options.languages.map((l) => (
@@ -107,7 +108,7 @@ export function LanguagePop() {
 
 /** "Released": the year of a movie's first US release. Any year, presets (This year, Last 5 years) and a custom range (from / to year). */
 export function ReleasedPop() {
-  const { params, set, clear, changed } = useFilters();
+  const { params, set, clear, changed, scope } = useFilters();
   const thisYear = Number(todayUS().slice(0, 4));
   const spec = parseReleased(params.released);
   const range = resolveReleased(spec, thisYear);
@@ -120,7 +121,7 @@ export function ReleasedPop() {
     <>
       <PopHead title="Released" clearLabel="Reset" onClear={changed("released") ? () => clear(["released"]) : undefined} />
       <PopBody>
-        <p className="mb-2.5 text-[13px] leading-snug text-fg-3">The year of a movie’s first US release (in theaters, or digital / physical when it skipped theaters).</p>
+        <p className="mb-2.5 text-[13px] leading-snug text-fg-3">{scope === "tv" ? "The year a show first aired." : "The year of a movie’s first US release (in theaters, or digital / physical when it skipped theaters)."}</p>
         <div role="radiogroup" aria-label="Released" className="grid gap-0.5">
           {rows.map((p) => {
             const on = spec.kind === p.key;
@@ -175,9 +176,11 @@ export function ReleasedPop() {
 
 /** "Length": the longest runtime you have time for. Presets plus a custom maximum in minutes. */
 export function LengthPop() {
-  const { params, set } = useFilters();
+  const { params, set, scope } = useFilters();
+  const tv = scope === "tv";
+  const presets: readonly number[] = tv ? SHOW_LENGTH_PRESETS : LENGTH_PRESETS;
   const max = parseLen(params.len);
-  const custom = max !== null && !(LENGTH_PRESETS as readonly number[]).includes(max);
+  const custom = max !== null && !presets.includes(max);
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft === null) return;
@@ -189,9 +192,9 @@ export function LengthPop() {
     <>
       <PopHead title="Length" onClear={max !== null ? () => set("len", null) : undefined} />
       <PopBody>
-        <p className="mb-2.5 text-[13px] leading-snug text-fg-3">Only movies that fit in the time you have. Movies with no known runtime are left out while a length is set.</p>
+        <p className="mb-2.5 text-[13px] leading-snug text-fg-3">{tv ? "Only shows whose episodes fit in the time you have. Shows with no known episode length are left out while a length is set." : "Only movies that fit in the time you have. Movies with no known runtime are left out while a length is set."}</p>
         <div role="radiogroup" aria-label="Length" className="grid gap-0.5">
-          {LENGTH_PRESETS.map((m) => {
+          {presets.map((m) => {
             const on = max === m;
             return (
               <button
@@ -202,7 +205,7 @@ export function LengthPop() {
                 onClick={() => set("len", on ? null : String(m))}
                 className={`flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 text-left text-[15px] transition-colors hover:bg-s3 ${on ? "bg-s3 font-semibold" : ""}`}
               >
-                <span className="flex-1">{lengthLabel(m)}</span>
+                <span className="flex-1">{tv ? `${m} min or less` : lengthLabel(m)}</span>
                 {on && <CheckMark className="size-4 text-fg" />}
               </button>
             );
@@ -294,7 +297,7 @@ export function ScoresPop() {
 }
 
 export function HowPop() {
-  const { csv, toggle, set, when } = useFilters();
+  const { csv, toggle, set, when, scope } = useFilters();
   const types = csv("types");
   // Coming soon: the kind of arrival (a streaming premiere, or a digital release to rent or buy).
   const hints: Record<string, string> = when === "soon"
@@ -314,7 +317,7 @@ export function HowPop() {
     <>
       <PopHead title="How you watch" onClear={types.length ? () => set("types", null) : undefined} />
       <PopBody>
-        <p className="mb-3 text-[13px] leading-snug text-fg-3">{when === "soon" ? "Narrow to the kind of arrival. Combines with your services." : "Narrow to movies available a certain way. Combines with your services."}</p>
+        <p className="mb-3 text-[13px] leading-snug text-fg-3">{when === "soon" ? "Narrow to the kind of arrival. Combines with your services." : `Narrow to ${scope === "tv" ? "shows" : "movies"} available a certain way. Combines with your services.`}</p>
         <div className="grid gap-0.5">
           {WATCH_TYPES.map((t) => (
             <CheckRow key={t.key} on={types.includes(t.key)} onClick={() => toggle("types", types, t.key)} label={t.label} hint={hints[t.key]} />
@@ -331,7 +334,7 @@ export function SortPop({ onPick }: { onPick: () => void }) {
   return (
     <PopBody className="!p-2">
       <div role="radiogroup" className="grid gap-0.5">
-        {sortsFor(scope, when).map((s) => (
+        {(scope === "tv" ? showSortsFor(when) : sortsFor(scope, when)).map((s) => (
           <button
             key={s.key}
             type="button"
@@ -349,5 +352,24 @@ export function SortPop({ onPick }: { onPick: () => void }) {
         ))}
       </div>
     </PopBody>
+  );
+}
+
+/** TV: "Status": returning (still going) or ended. Both or none = any. */
+export function StatusPop() {
+  const { csv, toggle, set } = useFilters();
+  const status = csv("status");
+  const hints: Record<string, string> = { returning: "Still going, or on the way back", ended: "Finished or canceled" };
+  return (
+    <>
+      <PopHead title="Status" onClear={status.length ? () => set("status", null) : undefined} />
+      <PopBody>
+        <div className="grid gap-0.5">
+          {SHOW_STATUSES.map((s) => (
+            <CheckRow key={s.key} on={status.includes(s.key)} onClick={() => toggle("status", status, s.key)} label={s.label} hint={hints[s.key]} />
+          ))}
+        </div>
+      </PopBody>
+    </>
   );
 }

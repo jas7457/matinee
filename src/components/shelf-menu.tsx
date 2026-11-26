@@ -2,8 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { SHELF_LABEL, SHELVES, type Shelf } from "@/lib/shelves";
-import { Bookmark, BookmarkFilled, Check, ChevronDown, CircleCheck, Eye, Trash } from "./icons";
+import { SHELF_LABEL, shelvesFor, type Shelf } from "@/lib/shelves";
+import { Bookmark, BookmarkFilled, Check, ChevronDown, CircleCheck, CirclePause, Eye, Trash } from "./icons";
+import { titleKey } from "@/lib/title-key";
+import type { MediaType } from "@/lib/validation";
 import { useTitles } from "./titles-provider";
 
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -11,6 +13,7 @@ const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () =>
 export function ShelfIcon({ status, className = "size-4" }: { status: Shelf | undefined; className?: string }) {
   if (status === "watching") return <Eye className={className} />;
   if (status === "watched") return <CircleCheck className={className} />;
+  if (status === "stopped") return <CirclePause className={className} />;
   return status ? <BookmarkFilled className={className} /> : <Bookmark className={className} />;
 }
 
@@ -68,7 +71,8 @@ export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLE
       style={pos ? { top: pos.top, left: pos.left } : { visibility: "hidden" }}
       className="fixed z-[75] w-[220px] rounded-2xl border border-line-2 bg-pop p-1.5 shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)]"
     >
-      {SHELVES.map((s) => (
+      {/* "Stopped watching" is for TV shows only (a show's key is negative, see title-key.ts). */}
+      {shelvesFor(id < 0 ? "tv" : "movie").map((s) => (
         <button
           key={s}
           type="button"
@@ -135,12 +139,13 @@ export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLE
  * The bookmark over a poster (desktop hover only, like the trailer ▶; on touch it lives on the movie page).
  * Not on a shelf: one click = Want to watch. On a shelf: it shows the shelf and a click opens the menu.
  */
-export function CardShelfButton({ tmdbId, title, group = "card", className = "right-2 top-2" }: { tmdbId: number; title: string; group?: "card" | "rc"; className?: string }) {
+export function CardShelfButton({ tmdbId, title, group = "card", className = "right-2 top-2", media = "movie" }: { tmdbId: number; title: string; group?: "card" | "rc"; className?: string; media?: MediaType }) {
   const t = useTitles();
+  const key = titleKey(media, tmdbId);
   const isClient = useIsClient();
   const [open, setOpen] = useState<HTMLElement | null>(null);
   if (!t) return null;
-  const cur = t.get(tmdbId);
+  const cur = t.get(key);
   const hover = group === "rc" ? "group-hover/rc:opacity-100" : "group-hover/card:opacity-100";
   return (
     <>
@@ -151,25 +156,26 @@ export function CardShelfButton({ tmdbId, title, group = "card", className = "ri
         aria-label={cur ? `${title}: ${SHELF_LABEL[cur.status]}. Change shelf` : `Want to watch ${title}`}
         title={cur ? SHELF_LABEL[cur.status] : "Want to watch"}
         onClick={(e) => {
-          if (!cur) t.setStatus(tmdbId, "want_to_watch");
+          if (!cur) t.setStatus(key, "want_to_watch");
           else setOpen(open ? null : e.currentTarget);
         }}
         className={`absolute ${className} z-10 hidden size-9 place-items-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm transition-[opacity,transform,background-color] duration-200 hover:scale-105 hover:bg-white/20 focus-visible:opacity-100 ${hover} [@media(hover:hover)_and_(pointer:fine)]:grid ${cur || open ? "opacity-100" : "opacity-0"}`}
       >
         <ShelfIcon status={cur?.status} />
       </button>
-      {isClient && open && <Menu id={tmdbId} anchor={open} align="right" onClose={() => setOpen(null)} />}
+      {isClient && open && <Menu id={key} anchor={open} align="right" onClose={() => setOpen(null)} />}
     </>
   );
 }
 
 /** Movie page: "Want to watch" (one click); once set it shows the shelf and opens the menu. A chevron beside the unset button opens the menu too. */
-export function PageShelfButton({ tmdbId }: { tmdbId: number }) {
+export function PageShelfButton({ tmdbId, media = "movie" }: { tmdbId: number; media?: MediaType }) {
   const t = useTitles();
+  const key = titleKey(media, tmdbId);
   const isClient = useIsClient();
   const [open, setOpen] = useState<HTMLElement | null>(null);
   if (!t) return null;
-  const cur = t.get(tmdbId);
+  const cur = t.get(key);
   const base = "inline-flex h-11 items-center gap-2 border text-[15px] font-semibold leading-none text-fg transition-colors";
   return (
     <span className="inline-flex">
@@ -187,7 +193,7 @@ export function PageShelfButton({ tmdbId }: { tmdbId: number }) {
         </button>
       ) : (
         <>
-          <button type="button" onClick={() => t.setStatus(tmdbId, "want_to_watch")} className={`${base} rounded-l-full border-r-0 border-line-3 bg-white/[0.08] pl-4 pr-3.5 hover:bg-white/[0.14]`}>
+          <button type="button" onClick={() => t.setStatus(key, "want_to_watch")} className={`${base} rounded-l-full border-r-0 border-line-3 bg-white/[0.08] pl-4 pr-3.5 hover:bg-white/[0.14]`}>
             <Bookmark className="size-4" />
             Want to watch
           </button>
@@ -203,7 +209,7 @@ export function PageShelfButton({ tmdbId }: { tmdbId: number }) {
           </button>
         </>
       )}
-      {isClient && open && <Menu id={tmdbId} anchor={open} align="left" onClose={() => setOpen(null)} />}
+      {isClient && open && <Menu id={key} anchor={open} align="left" onClose={() => setOpen(null)} />}
     </span>
   );
 }

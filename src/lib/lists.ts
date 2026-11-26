@@ -6,11 +6,15 @@ import { isBlockedEitherWay } from "./friends";
 import { canEditNote, canRemoveItem, listAccess, type ListAccess, type ListVisibility, type ViewerFacts } from "./list-access";
 import { addItemsInput, collaboratorInput, createListInput, duplicateInput, joinInput, LIST_LIMITS, moveItemInput, noteInput, removeItemInput, slug as slugSchema, slugInput, updateListInput } from "./list-validation";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
+import { showAsMovie } from "./show-as-movie";
+import { getShowsByIds, type ShowItem } from "./shows-query";
+import { titleKey } from "./title-key";
+import type { MediaType } from "./validation";
 import { safeImage, type Relation } from "./social";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
-const { lists, listItems, listCollaborators, user, userSettings, friendships, userBlocks, notifications, movies, userTitles } = schema;
+const { lists, listItems, listCollaborators, user, userSettings, friendships, userBlocks, notifications, movies, shows, userTitles } = schema;
 
 /**
  * Lists. Every function takes the id of the signed-in user (`userId`, from the session, never from the request; null = signed out
@@ -259,8 +263,8 @@ async function notifyAdded(db: Db, ownerId: string, slug: string, actorId: strin
 
 /* ───────── items ───────── */
 
-/** Make sure the movie is in our `movies` table (fetching it from TMDB within the on-demand budget): "ok", "missing" (TMDB doesn't know it) or "budget". */
-export type EnsureMovie = (tmdbId: number) => Promise<"ok" | "missing" | "budget">;
+/** Make sure the title is in our `movies` / `shows` table (fetching it from TMDB within the on-demand budget): "ok", "missing" (TMDB doesn't know it) or "budget". */
+export type EnsureMovie = (tmdbId: number, mediaType: MediaType) => Promise<"ok" | "missing" | "budget">;
 
 export async function addItems(db: Db, userId: string, raw: unknown, ensure: EnsureMovie, now = new Date()): Promise<{ added: number; total: number }> {
   const input = addItemsInput.parse(raw);
@@ -269,26 +273,29 @@ export async function addItems(db: Db, userId: string, raw: unknown, ensure: Ens
   const a = await access(db, userId, list, input.token);
   if (!a.canView) throw new ListError(NOT_FOUND);
   if (!a.canAdd) throw new ListError(a.canJoin ? "Join the list to add movies." : "You can’t add movies to this list.");
-  // Unknown / over-budget movies are refused before anything is written.
+  const mt = input.mediaType;
+  const noun = mt === "tv" ? "show" : "movie";
+  // Unknown / over-budget titles are refused before anything is written.
   for (const id of input.tmdbIds) {
-    const got = await ensure(id);
-    if (got === "missing") throw new ListError("We couldn’t find that movie.");
-    if (got === "budget") throw new ListError("We’ve looked up a lot of new movies today. Try again tomorrow.");
+    const got = await ensure(id, mt);
+    if (got === "missing") throw new ListError(`We couldn’t find that ${noun}.`);
+    if (got === "budget") throw new ListError(`We’ve looked up a lot of new ${noun}s today. Try again tomorrow.`);
   }
-  const known = new Set((await db.select({ id: movies.tmdbId, adult: movies.adult }).from(movies).where(inArray(movies.tmdbId, input.tmdbIds))).filter((m) => !m.adult).map((m) => m.id));
-  if (input.tmdbIds.some((id) => !known.has(id))) throw new ListError("We couldn’t find that movie.");
+  const rows = mt === "tv" ? await db.select({ id: shows.tmdbId, adult: shows.adult }).from(shows).where(inArray(shows.tmdbId, input.tmdbIds)) : await db.select({ id: movies.tmdbId, adult: movies.adult }).from(movies).where(inArray(movies.tmdbId, input.tmdbIds));
+  const known = new Set(rows.filter((m) => !m.adult).map((m) => m.id));
+  if (input.tmdbIds.some((id) => !known.has(id))) throw new ListError(`We couldn’t find that ${noun}.`);
   const result = await locked(db, `list:${list.id}`, async (tx) => {
     const [{ n, top }] = await tx
       .select({ n: sql<number>`count(*)::int`, top: sql<number>`coalesce(max(${listItems.position}), -1)::int` })
       .from(listItems)
       .where(eq(listItems.listId, list.id));
-    const existing = new Set((await tx.select({ id: listItems.tmdbId }).from(listItems).where(and(eq(listItems.listId, list.id), inArray(listItems.tmdbId, input.tmdbIds)))).map((r) => r.id));
+    const existing = new Set((await tx.select({ id: listItems.tmdbId }).from(listItems).where(and(eq(listItems.listId, list.id), eq(listItems.mediaType, mt), inArray(listItems.tmdbId, input.tmdbIds)))).map((r) => r.id));
     const fresh = input.tmdbIds.filter((id) => !existing.has(id));
     if (n + fresh.length > LIST_LIMITS.itemsPerList) throw new ListError(`A list can hold up to ${LIST_LIMITS.itemsPerList} movies.`);
     if (fresh.length) {
       await tx
         .insert(listItems)
-        .values(fresh.map((id, i) => ({ listId: list.id, mediaType: "movie" as const, tmdbId: id, position: top + 1 + i, note: input.note && fresh.length === 1 ? input.note : null, addedBy: userId, addedAt: now })))
+        .values(fresh.map((id, i) => ({ listId: list.id, mediaType: mt, tmdbId: id, position: top + 1 + i, note: input.note && fresh.length === 1 ? input.note : null, addedBy: userId, addedAt: now })))
         .onConflictDoNothing();
       await tx.update(lists).set({ updatedAt: now }).where(eq(lists.id, list.id));
     }
@@ -298,8 +305,8 @@ export async function addItems(db: Db, userId: string, raw: unknown, ensure: Ens
   return result;
 }
 
-async function loadItem(db: Db, listId: string, tmdbId: number) {
-  const [r] = await db.select().from(listItems).where(and(eq(listItems.listId, listId), eq(listItems.mediaType, "movie"), eq(listItems.tmdbId, tmdbId)));
+async function loadItem(db: Db, listId: string, mediaType: MediaType, tmdbId: number) {
+  const [r] = await db.select().from(listItems).where(and(eq(listItems.listId, listId), eq(listItems.mediaType, mediaType), eq(listItems.tmdbId, tmdbId)));
   return r ?? null;
 }
 
@@ -310,11 +317,11 @@ export async function removeItem(db: Db, userId: string, raw: unknown, now = new
   if (!list) throw new ListError(NOT_FOUND);
   const a = await access(db, userId, list);
   if (!a.canView) throw new ListError(NOT_FOUND);
-  const item = await loadItem(db, list.id, input.tmdbId);
+  const item = await loadItem(db, list.id, input.mediaType, input.tmdbId);
   if (!item) return;
   if (!canRemoveItem(a, userId, item.addedBy)) throw new ListError("You can only remove movies you added.");
-  await db.delete(listItems).where(and(eq(listItems.listId, list.id), eq(listItems.mediaType, "movie"), eq(listItems.tmdbId, input.tmdbId)));
-  await db.update(lists).set({ updatedAt: now, ...(list.coverMovieId === input.tmdbId ? { coverMovieId: null } : {}) }).where(eq(lists.id, list.id));
+  await db.delete(listItems).where(and(eq(listItems.listId, list.id), eq(listItems.mediaType, input.mediaType), eq(listItems.tmdbId, input.tmdbId)));
+  await db.update(lists).set({ updatedAt: now, ...(input.mediaType === "movie" && list.coverMovieId === input.tmdbId ? { coverMovieId: null } : {}) }).where(eq(lists.id, list.id));
 }
 
 /** Edit the note of an item: whoever added it, or the owner. Empty text clears it. */
@@ -324,17 +331,17 @@ export async function setNote(db: Db, userId: string, raw: unknown, now = new Da
   if (!list) throw new ListError(NOT_FOUND);
   const a = await access(db, userId, list);
   if (!a.canView) throw new ListError(NOT_FOUND);
-  const item = await loadItem(db, list.id, input.tmdbId);
+  const item = await loadItem(db, list.id, input.mediaType, input.tmdbId);
   if (!item) throw new ListError("That movie isn’t on the list any more.");
   if (!canEditNote(a, userId, item.addedBy)) throw new ListError("You can only edit notes on movies you added.");
   const note = input.note === "" ? null : input.note;
-  await db.update(listItems).set({ note }).where(and(eq(listItems.listId, list.id), eq(listItems.mediaType, "movie"), eq(listItems.tmdbId, input.tmdbId)));
+  await db.update(listItems).set({ note }).where(and(eq(listItems.listId, list.id), eq(listItems.mediaType, input.mediaType), eq(listItems.tmdbId, input.tmdbId)));
   await db.update(lists).set({ updatedAt: now }).where(eq(lists.id, list.id));
   return { note };
 }
 
 /** The list's items in order: position, then date added. */
-const ORDER = [asc(listItems.position), asc(listItems.addedAt), asc(listItems.tmdbId)];
+const ORDER = [asc(listItems.position), asc(listItems.addedAt), asc(listItems.mediaType), asc(listItems.tmdbId)];
 
 /** Owner only: move one movie to position `to` (0-based; clamped), renumbering the whole list 0..n-1. */
 export async function moveItem(db: Db, userId: string, raw: unknown, now = new Date()): Promise<void> {
@@ -345,13 +352,13 @@ export async function moveItem(db: Db, userId: string, raw: unknown, now = new D
   if (!a.canView) throw new ListError(NOT_FOUND);
   if (!a.canReorder) throw new ListError("Only the owner can reorder the list.");
   await locked(db, `list:${list.id}`, async (tx) => {
-    const ids = (await tx.select({ id: listItems.tmdbId }).from(listItems).where(eq(listItems.listId, list.id)).orderBy(...ORDER)).map((r) => r.id);
-    const from = ids.indexOf(input.tmdbId);
-    if (from < 0) throw new ListError("That movie isn’t on the list any more.");
-    ids.splice(from, 1);
-    ids.splice(Math.min(input.to, ids.length), 0, input.tmdbId);
-    const values = sql.join(ids.map((id, i) => sql`(${id}::int, ${i}::int)`), sql`, `);
-    await tx.execute(sql`update list_items set position = v.p from (values ${values}) as v(id, p) where list_items.list_id = ${list.id} and list_items.media_type = 'movie' and list_items.tmdb_id = v.id`);
+    const ids = (await tx.select({ id: listItems.tmdbId, mt: listItems.mediaType }).from(listItems).where(eq(listItems.listId, list.id)).orderBy(...ORDER)).map((r) => ({ id: r.id, mt: r.mt }));
+    const from = ids.findIndex((x) => x.id === input.tmdbId && x.mt === input.mediaType);
+    if (from < 0) throw new ListError("That title isn’t on the list any more.");
+    const [moved] = ids.splice(from, 1);
+    ids.splice(Math.min(input.to, ids.length), 0, moved);
+    const values = sql.join(ids.map((x, i) => sql`(${x.mt}::text, ${x.id}::int, ${i}::int)`), sql`, `);
+    await tx.execute(sql`update list_items set position = v.p from (values ${values}) as v(mt, id, p) where list_items.list_id = ${list.id} and list_items.media_type = v.mt and list_items.tmdb_id = v.id`);
     await tx.update(lists).set({ updatedAt: now }).where(eq(lists.id, list.id));
   });
 }
@@ -424,6 +431,9 @@ export async function getListView(db: Db, userId: string | null, slugRaw: unknow
 
 export type ListItemRow = {
   tmdbId: number;
+  mediaType: MediaType;
+  /** The browser's key for it (see title-key.ts): the id, or minus the id of a TV show. */
+  key: number;
   position: number;
   note: string | null;
   addedAt: Date;
@@ -439,41 +449,76 @@ export async function getListItems(db: Db, slugRaw: unknown, viewerId: string | 
   const list = await findList(db, slugRaw);
   if (!list) return [];
   const rows = await db
-    .select({ tmdbId: listItems.tmdbId, position: listItems.position, note: listItems.note, addedAt: listItems.addedAt, addedBy: listItems.addedBy, first: movies.firstUsReleaseDate, sortTitle: movies.sortTitle })
+    .select({
+      tmdbId: listItems.tmdbId,
+      mediaType: listItems.mediaType,
+      position: listItems.position,
+      note: listItems.note,
+      addedAt: listItems.addedAt,
+      addedBy: listItems.addedBy,
+      first: movies.firstUsReleaseDate,
+      sortTitle: movies.sortTitle,
+      showFirst: shows.firstAirDate,
+      showSort: shows.sortName,
+    })
     .from(listItems)
-    .leftJoin(movies, eq(movies.tmdbId, listItems.tmdbId))
+    .leftJoin(movies, and(eq(listItems.mediaType, "movie"), eq(movies.tmdbId, listItems.tmdbId)))
+    .leftJoin(shows, and(eq(listItems.mediaType, "tv"), eq(shows.tmdbId, listItems.tmdbId)))
     .where(eq(listItems.listId, list.id))
     .orderBy(...ORDER);
   const people = await personsByIds(db, [...new Set(rows.flatMap((r) => (r.addedBy ? [r.addedBy] : [])))]);
   return rows.map((r) => ({
     tmdbId: r.tmdbId,
+    mediaType: r.mediaType,
+    key: titleKey(r.mediaType, r.tmdbId),
     position: r.position,
     note: r.note,
     addedAt: r.addedAt,
     addedBy: r.addedBy ? (people.get(r.addedBy) ?? null) : null,
     mine: !!viewerId && r.addedBy === viewerId,
-    firstReleaseDate: r.first ?? null,
-    sortTitle: r.sortTitle ?? "",
+    firstReleaseDate: (r.mediaType === "tv" ? r.showFirst : r.first) ?? null,
+    sortTitle: (r.mediaType === "tv" ? r.showSort : r.sortTitle) ?? "",
   }));
 }
 
-export type ListEntry = ListItemRow & { movie: MovieItem };
+/** An item with its card data: `movie` is always set (a show in movie shape, for sorting / filtering); `show` is the real item of a TV show. */
+export type ListEntry = ListItemRow & { movie: MovieItem; show?: ShowItem };
 
-/** Items joined with their movies (card data). Items whose movie row is gone are skipped. */
+/** Items joined with their movies / shows (card data). Items whose row is gone are skipped. */
 export async function getListEntries(db: Db, slugRaw: unknown, viewerId: string | null, t: Thresholds): Promise<ListEntry[]> {
   const rows = await getListItems(db, slugRaw, viewerId);
-  const items = new Map((await getMoviesByIds(db as never, rows.map((r) => r.tmdbId), t, { includeUnlisted: true })).map((m) => [m.tmdbId, m]));
-  return rows.flatMap((r) => (items.has(r.tmdbId) ? [{ ...r, movie: items.get(r.tmdbId)! }] : []));
+  const ids = (mt: MediaType) => rows.filter((r) => r.mediaType === mt).map((r) => r.tmdbId);
+  const [ms, ss] = await Promise.all([
+    getMoviesByIds(db as never, ids("movie"), t, { includeUnlisted: true }),
+    ids("tv").length ? getShowsByIds(db as never, ids("tv"), t, { includeUnlisted: true }) : Promise.resolve([]),
+  ]);
+  const movieItems = new Map(ms.map((m) => [m.tmdbId, m]));
+  const showItems = new Map(ss.map((m) => [m.tmdbId, m]));
+  return rows.flatMap((r): ListEntry[] => {
+    if (r.mediaType === "tv") {
+      const show = showItems.get(r.tmdbId);
+      return show ? [{ ...r, movie: showAsMovie(show), show }] : [];
+    }
+    const movie = movieItems.get(r.tmdbId);
+    return movie ? [{ ...r, movie }] : [];
+  });
 }
 
-/** Which of these movies the viewer has marked Watched (for "Watched 4 of 12" and the watched filter). */
-export async function watchedAmong(db: Db, userId: string, ids: number[]): Promise<Set<number>> {
-  if (!ids.length) return new Set();
-  const rows = await db
-    .select({ id: userTitles.tmdbId })
-    .from(userTitles)
-    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, "movie"), eq(userTitles.status, "watched"), inArray(userTitles.tmdbId, ids)));
-  return new Set(rows.map((r) => r.id));
+/** Which of these titles the viewer has marked Watched, as title keys (for "Watched 4 of 12" and the watched filter). */
+export async function watchedAmong(db: Db, userId: string, items: { tmdbId: number; mediaType?: MediaType }[] | number[]): Promise<Set<number>> {
+  const list = (items as (number | { tmdbId: number; mediaType?: MediaType })[]).map((i) => (typeof i === "number" ? { tmdbId: i, mediaType: "movie" as MediaType } : { tmdbId: i.tmdbId, mediaType: i.mediaType ?? "movie" }));
+  if (!list.length) return new Set();
+  const out = new Set<number>();
+  for (const mt of ["movie", "tv"] as const) {
+    const ids = list.filter((i) => i.mediaType === mt).map((i) => i.tmdbId);
+    if (!ids.length) continue;
+    const rows = await db
+      .select({ id: userTitles.tmdbId })
+      .from(userTitles)
+      .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mt), eq(userTitles.status, "watched"), inArray(userTitles.tmdbId, ids)));
+    for (const r of rows) out.add(titleKey(mt, r.id));
+  }
+  return out;
 }
 
 /** Posters of the first 4 items in list order, for the collage (list page header, OG image). */
@@ -481,13 +526,14 @@ export async function collagePosters(db: Db, slugRaw: unknown): Promise<(string 
   const list = await findList(db, slugRaw);
   if (!list) return [];
   const rows = await db
-    .select({ p: movies.posterPath })
+    .select({ p: movies.posterPath, sp: shows.posterPath })
     .from(listItems)
-    .leftJoin(movies, eq(movies.tmdbId, listItems.tmdbId))
+    .leftJoin(movies, and(eq(listItems.mediaType, "movie"), eq(movies.tmdbId, listItems.tmdbId)))
+    .leftJoin(shows, and(eq(listItems.mediaType, "tv"), eq(shows.tmdbId, listItems.tmdbId)))
     .where(eq(listItems.listId, list.id))
     .orderBy(...ORDER)
     .limit(4);
-  return rows.map((r) => r.p);
+  return rows.map((r) => r.p ?? r.sp);
 }
 
 /* ───────── listings ───────── */
@@ -507,19 +553,25 @@ async function decorate(db: Db, rows: ListRow[], roleOf: (r: ListRow) => ListCar
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
   const ranked = db
-    .select({ listId: listItems.listId, tmdbId: listItems.tmdbId, rn: sql<number>`row_number() over (partition by ${listItems.listId} order by ${listItems.position}, ${listItems.addedAt}, ${listItems.tmdbId})`.as("rn") })
+    .select({ listId: listItems.listId, tmdbId: listItems.tmdbId, mediaType: listItems.mediaType, rn: sql<number>`row_number() over (partition by ${listItems.listId} order by ${listItems.position}, ${listItems.addedAt}, ${listItems.tmdbId})`.as("rn") })
     .from(listItems)
     .where(inArray(listItems.listId, ids))
     .as("ranked");
   const coverIds = [...new Set(rows.flatMap((r) => (r.coverMovieId ? [r.coverMovieId] : [])))];
   const [first, counts, owners, covers] = await Promise.all([
-    db.select({ listId: ranked.listId, posterPath: movies.posterPath, rn: ranked.rn }).from(ranked).leftJoin(movies, eq(movies.tmdbId, ranked.tmdbId)).where(sql`${ranked.rn} <= 4`).orderBy(asc(ranked.rn)),
+    db
+      .select({ listId: ranked.listId, posterPath: movies.posterPath, showPoster: shows.posterPath, rn: ranked.rn })
+      .from(ranked)
+      .leftJoin(movies, and(eq(ranked.mediaType, "movie"), eq(movies.tmdbId, ranked.tmdbId)))
+      .leftJoin(shows, and(eq(ranked.mediaType, "tv"), eq(shows.tmdbId, ranked.tmdbId)))
+      .where(sql`${ranked.rn} <= 4`)
+      .orderBy(asc(ranked.rn)),
     db.select({ listId: listItems.listId, n: sql<number>`count(*)::int` }).from(listItems).where(inArray(listItems.listId, ids)).groupBy(listItems.listId),
     personsByIds(db, [...new Set(rows.map((r) => r.ownerId))]),
     coverIds.length ? db.select({ id: movies.tmdbId, backdrop: movies.backdropPath }).from(movies).where(inArray(movies.tmdbId, coverIds)) : Promise.resolve([]),
   ]);
   const posters = new Map<string, (string | null)[]>();
-  for (const f of first) posters.set(f.listId, [...(posters.get(f.listId) ?? []), f.posterPath]);
+  for (const f of first) posters.set(f.listId, [...(posters.get(f.listId) ?? []), f.posterPath ?? f.showPoster]);
   const n = new Map(counts.map((c) => [c.listId, c.n]));
   const backdrop = new Map(covers.map((c) => [c.id, c.backdrop]));
   return rows.map((r) => ({
@@ -580,7 +632,7 @@ export type ListWithMovie = { slug: string; name: string; itemCount: number; own
  * "Lists with this movie": lists that contain it and that this viewer would see in a listing: their own, ones they collaborate on,
  * friends' friends-visible lists and public lists (never private or link lists of others). Signed-out viewers: public lists only.
  */
-export async function listsWithMovie(db: Db, userId: string | null, tmdbId: number, limit = 8): Promise<ListWithMovie[]> {
+export async function listsWithMovie(db: Db, userId: string | null, tmdbId: number, limit = 8, mediaType: MediaType = "movie"): Promise<ListWithMovie[]> {
   const visible = userId
     ? or(
         eq(lists.ownerId, userId),
@@ -601,7 +653,7 @@ export async function listsWithMovie(db: Db, userId: string | null, tmdbId: numb
     .select({ l: lists })
     .from(listItems)
     .innerJoin(lists, eq(lists.id, listItems.listId))
-    .where(and(eq(listItems.mediaType, "movie"), eq(listItems.tmdbId, tmdbId), visible))
+    .where(and(eq(listItems.mediaType, mediaType), eq(listItems.tmdbId, tmdbId), visible))
     .orderBy(desc(lists.updatedAt))
     .limit(Math.min(Math.max(1, limit), 24));
   if (!rows.length) return [];
@@ -626,14 +678,14 @@ export async function listsWithMovie(db: Db, userId: string | null, tmdbId: numb
 export type PickerList = { slug: string; name: string; visibility: ListVisibility; itemCount: number; role: "owner" | "collaborator"; has: boolean };
 
 /** The "Add to list" picker: my lists and the ones I collaborate on, with a flag for the ones that already hold this movie. */
-export async function pickerLists(db: Db, userId: string, tmdbId: number): Promise<PickerList[]> {
+export async function pickerLists(db: Db, userId: string, tmdbId: number, mediaType: MediaType = "movie"): Promise<PickerList[]> {
   const mine = await myLists(db, userId);
   if (!mine.length) return [];
   const rows = await db
     .select({ slug: lists.slug })
     .from(listItems)
     .innerJoin(lists, eq(lists.id, listItems.listId))
-    .where(and(eq(listItems.mediaType, "movie"), eq(listItems.tmdbId, tmdbId), inArray(lists.slug, mine.map((m) => m.slug))));
+    .where(and(eq(listItems.mediaType, mediaType), eq(listItems.tmdbId, tmdbId), inArray(lists.slug, mine.map((m) => m.slug))));
   const has = new Set(rows.map((r) => r.slug));
   return mine.map((m) => ({ slug: m.slug, name: m.name, visibility: m.visibility, itemCount: m.itemCount, role: m.role === "owner" ? "owner" : "collaborator", has: has.has(m.slug) }));
 }

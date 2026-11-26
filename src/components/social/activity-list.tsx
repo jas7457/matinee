@@ -4,7 +4,7 @@ import type { ActivityItem } from "@/lib/social-queries";
 import { Avatar } from "../account/account-menu";
 import { Poster } from "../poster";
 
-const VERB = { want_to_watch: "wants to watch", watching: "is watching", watched: "watched" } as const;
+const VERB = { want_to_watch: "wants to watch", watching: "is watching", watched: "watched", stopped: "stopped watching" } as const;
 
 /** "5m", "3h", "2d" ago. */
 export function ago(d: Date, now = new Date()): string {

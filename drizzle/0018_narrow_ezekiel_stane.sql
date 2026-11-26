@@ -1,0 +1,3 @@
+ALTER TABLE "user_titles" DROP CONSTRAINT "user_titles_status_valid";--> statement-breakpoint
+ALTER TABLE "user_titles" ADD CONSTRAINT "user_titles_stopped_tv_only" CHECK ("user_titles"."status" <> 'stopped' or "user_titles"."media_type" = 'tv');--> statement-breakpoint
+ALTER TABLE "user_titles" ADD CONSTRAINT "user_titles_status_valid" CHECK ("user_titles"."status" in ('want_to_watch','watching','watched','stopped'));
