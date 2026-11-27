@@ -4,9 +4,8 @@
  *
  *  enterCard      → after `prefetchDelay` the data starts loading; after `openDelay` the panel opens
  *                   (`warmDelay` when another panel is already open, so moving along a row feels instant)
- *  leaveCard      → a pending open is cancelled; an open panel closes after `closeDelay` unless the pointer reached the panel
- *  enterPanel / leavePanel → the grace period that lets the pointer cross the gap and click the panel's buttons
- *  pin / unpin    → something launched from the panel (trailer, shelf menu, list picker) is open: stay open
+ *  leaveCard      → a pending open is cancelled; an open panel closes after a short grace period (`closeDelay`, so a pointer
+ *                   skimming the card's edge doesn't flicker it). The panel is a non-interactive peek: the pointer never goes into it.
  */
 export type HoverIntentOptions = { prefetchDelay: number; openDelay: number; warmDelay: number; closeDelay: number; keyDelay: number };
 
@@ -20,8 +19,6 @@ export function createHoverIntent<K>(cb: HoverCallbacks<K>, opts: Partial<HoverI
   let pending: K | null = null;
   let hovered: K | null = null; // the card the pointer is on
   let focused: K | null = null; // the card with keyboard focus
-  let overPanel = false;
-  let pins = 0;
   let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
   let openTimer: ReturnType<typeof setTimeout> | undefined;
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -35,15 +32,12 @@ export function createHoverIntent<K>(cb: HoverCallbacks<K>, opts: Partial<HoverI
   const doClose = () => {
     clearPending();
     clearClose();
-    // The panel is going away, and with it whatever pointer / focus / menu was keeping it open.
-    overPanel = false;
-    pins = 0;
     if (openKey !== null) {
       openKey = null;
       cb.close();
     }
   };
-  const holdsOpen = () => pins > 0 || overPanel || (openKey !== null && (hovered === openKey || focused === openKey));
+  const holdsOpen = () => (openKey !== null && (hovered === openKey || focused === openKey));
   const maybeClose = () => {
     clearClose();
     if (openKey === null || holdsOpen()) return;
@@ -94,22 +88,6 @@ export function createHoverIntent<K>(cb: HoverCallbacks<K>, opts: Partial<HoverI
       openKey = key;
       cb.open(key, via);
     },
-    enterPanel() {
-      overPanel = true;
-      clearClose();
-    },
-    leavePanel() {
-      overPanel = false;
-      maybeClose();
-    },
-    pin() {
-      pins++;
-      clearClose();
-    },
-    unpin() {
-      pins = Math.max(0, pins - 1);
-      if (pins === 0) maybeClose();
-    },
     /** Esc, scroll, navigation: close at once. The next hover starts from scratch. */
     close: doClose,
     /** The panel unmounted by itself. */
@@ -117,10 +95,7 @@ export function createHoverIntent<K>(cb: HoverCallbacks<K>, opts: Partial<HoverI
       clearPending();
       clearClose();
       openKey = null;
-      overPanel = false;
-      pins = 0;
     },
     isOpen: () => openKey !== null,
-    isPinned: () => pins > 0,
   };
 }

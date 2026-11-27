@@ -1,8 +1,11 @@
 import { previewUrl, type PreviewMe, type PreviewPublic } from "@/lib/preview";
 
+/** The peek's element id (the card's title link points at it with aria-describedby). */
+export const PANEL_ID = "hover-preview-panel";
+
 /**
  * In-memory (per tab) cache of preview data, keyed by title key (a movie's id, minus a show's id). The public part is kept for the whole session; the viewer's part
- * (friends) for a minute, so a friend's new rating shows up soon. In flight requests are shared; failures aren't kept.
+ * (friends, review-count minimums) for a minute, so a friend's new rating shows up soon. In flight requests are shared; failures aren't kept.
  */
 const ME_TTL = 60_000;
 

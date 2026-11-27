@@ -51,23 +51,14 @@ describe("show preview data (PGlite)", () => {
     if (onService) await db.insert(showAvailability).values({ showId: 136315, providerId: 15, type: "flatrate" });
   };
 
-  it("a show we hold: TV facts (years, seasons, run line, network, creators), cast, scores, services", async () => {
+  it("a show we hold: the TV meta line, overview and scores, nothing else", async () => {
     await addShow();
     const p = (await mod.getShowPreviewPublic(136315))!;
-    expect(p).toMatchObject({ id: 136315, media: "tv", known: true, title: "The Bear", year: 2022, trailerKey: "abcdefghijk", network: "FX", status: "streaming", arrival: null });
+    expect(p).toMatchObject({ id: 136315, media: "tv", title: "The Bear", overview: "A chef." });
     expect(p.meta).toEqual(["TV-MA", "2022–present", "4 seasons · 38 episodes"]);
-    expect(p.creators).toEqual(["Christopher Storer", "Second"]); // trimmed to two
-    expect(p.cast).toEqual(["Actor 1", "Actor 2", "Actor 3"]);
-    expect(p.scores).toMatchObject({ tomatometer: { value: 93, count: 470 }, metacritic: { value: 83 }, letterboxd: { value: null } });
-    expect(p.where.flatMap((g) => g.services.map((s) => s.key))).toEqual(["hulu"]);
-    expect(p.runLine).toBeTruthy();
-  });
-
-  it("an announced season on a show that isn't on a service reads as coming (with its date)", async () => {
-    await addShow({ nextSeasonNumber: 5, nextSeasonAirDate: "2999-12-05", isAvailable: false }, false);
-    const p = (await mod.getShowPreviewPublic(136315))!;
-    expect(p.status).toBe("coming");
-    expect(p.arrival).toBe("Season 5 premieres Dec 5, 2999");
+    expect(p.scores).toEqual({ tomatometer: { value: 93, count: 470 }, popcornmeter: { value: 79, count: 10000 }, imdb: { value: 8.5, count: 330000 } });
+    expect(Object.keys(p).sort()).toEqual(["backdropPath", "id", "media", "meta", "overview", "posterColor", "posterPath", "scores", "title"]);
+    expect(JSON.stringify(p)).not.toMatch(/Storer|Actor 1|FX|Hulu|abcdefghijk|Back for seconds/); // no creators, cast, network, services, trailer, tagline
   });
 
   it("unknown and adult shows are null; nothing of the viewer is in the public payload", async () => {
@@ -92,12 +83,12 @@ describe("show preview data (PGlite)", () => {
     expect((await movieMod.getPreviewMe(136315, "tv")).friends).toBeNull();
     await db.insert(userTitles).values({ userId: "fr", mediaType: "tv", tmdbId: 136315, status: "stopped", rating: 16 });
     const me = await movieMod.getPreviewMe(136315, "tv");
-    expect(me).toMatchObject({ signedIn: true, services: ["hulu"] });
+    expect(me).toMatchObject({ friends: expect.anything() });
     expect(me.friends).toMatchObject({ ratedCount: 1, names: ["fr"] });
-    expect(friendsLine(me.friends)).toContain("rated it");
+    expect(friendsLine(me.friends)).toBe("fr rated it");
     // Signed out: nothing of anyone.
     h.defaults = { prefs: {}, user: null };
-    expect(await movieMod.getPreviewMe(136315, "tv")).toMatchObject({ signedIn: false, friends: null });
+    expect(await movieMod.getPreviewMe(136315, "tv")).toMatchObject({ friends: null });
   });
 
   it("preview keys: a movie's id, or minus a show's, pick the route", () => {

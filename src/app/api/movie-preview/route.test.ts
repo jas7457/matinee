@@ -62,7 +62,7 @@ describe("GET /api/movie-preview/[id]", () => {
 
 describe("GET /api/movie-preview/[id]/me", () => {
   it("is private, never cached by anyone, and varies by cookie", async () => {
-    getPreviewMe.mockResolvedValue({ signedIn: true, services: ["netflix"], thresholds: { minCritics: 20, minAudience: 500, minVotes: 1000 }, friends: null });
+    getPreviewMe.mockResolvedValue({ thresholds: { minCritics: 20, minAudience: 500, minVotes: 1000 }, friends: null });
     const res = await me("550", "5.5.5.5");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");

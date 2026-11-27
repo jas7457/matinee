@@ -3,7 +3,7 @@ export type Box = { left: number; top: number; right: number; bottom: number };
 
 export type Placement = { left: number; top: number; side: "right" | "left" };
 
-export const PREVIEW_WIDTH = 340;
+export const PREVIEW_WIDTH = 290;
 
 export function placePreview({
   anchor,

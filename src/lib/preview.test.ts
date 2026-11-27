@@ -23,16 +23,16 @@ describe("friends summary", () => {
   it("friends who rated it, with the average from two ratings up", () => {
     const f = summarizeFriends([e("Sarah Chen", "watched", 18), e("Tom", "watched", 16), e("Ann", "watched", 17)], { stars: 4.2, count: 3 });
     expect(f).toMatchObject({ names: ["Sarah", "Tom"], ratedCount: 3, average: 4.2 });
-    expect(friendsLine(f)).toBe("Sarah and 2 friends · avg ★ 4.2");
-    expect(friendsLine(summarizeFriends([e("Sarah", "watched", 18), e("Tom", "watched", 16)], { stars: 4.25, count: 2 }))).toBe("Sarah and Tom · avg ★ 4.3");
+    expect(friendsLine(f)).toBe("Sarah + 2 friends ★4.2");
+    expect(friendsLine(summarizeFriends([e("Sarah", "watched", 18), e("Tom", "watched", 16)], { stars: 4.25, count: 2 }))).toBe("Sarah + Tom ★4.3");
   });
   it("one rating has no average", () => {
     expect(friendsLine(summarizeFriends([e("Sarah", "watched", 20)], null))).toBe("Sarah rated it");
   });
   it("friends who only shelved it", () => {
-    expect(friendsLine(summarizeFriends([e("Sarah", "want_to_watch", null)], null))).toBe("Sarah wants to watch it");
-    expect(friendsLine(summarizeFriends([e("Sarah", "want_to_watch", null), e("Tom", "want_to_watch", null), e("Ann", "want_to_watch", null)], null))).toBe("Sarah and 2 friends want to watch it");
-    expect(friendsLine(summarizeFriends([e("Sarah", "watching", null)], null))).toBe("Sarah has it on a shelf");
+    expect(friendsLine(summarizeFriends([e("Sarah", "want_to_watch", null)], null))).toBe("Sarah wants to watch");
+    expect(friendsLine(summarizeFriends([e("Sarah", "want_to_watch", null), e("Tom", "want_to_watch", null), e("Ann", "want_to_watch", null)], null))).toBe("Sarah + 2 friends want to watch");
+    expect(friendsLine(summarizeFriends([e("Sarah", "watching", null)], null))).toBe("Sarah has it shelved");
   });
   it("only carries first names and numbers (no handles, emails or ids)", () => {
     const f = summarizeFriends([{ ...e("Sarah Chen", "watched", 18), handle: "sarah", email: "s@x.example" } as never], null)!;

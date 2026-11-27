@@ -4,7 +4,7 @@ import { getPreviewMe } from "@/lib/movie-preview";
 import { parsePreviewId } from "@/lib/preview";
 
 /**
- * The viewer's part of the hover card (default services, review-count minimums, what friends did with the movie). Read from the
+ * The viewer's part of the hover card (review-count minimums, what friends did with the movie). Read from the
  * session / cookie on every request and never cached by anyone: `private, no-store`, and it varies by cookie.
  */
 const limiter = createLimiter(90, 60_000);

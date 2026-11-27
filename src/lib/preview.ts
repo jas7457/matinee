@@ -2,7 +2,6 @@
  * The hover preview card's shared types and pure helpers (no server imports: the panel in the browser uses them too).
  * Two payloads: `PreviewPublic` (same for everybody, cached) and `PreviewMe` (the viewer: never cached publicly).
  */
-import type { WhereGroup } from "./movies-query";
 
 /** The preview host's key for a card: the TMDB id of a movie, or minus the id of a show (see title-key.ts). */
 export const previewUrl = (key: number, part: "" | "/me" = "") => (key < 0 ? `/api/show-preview/${-key}${part}` : `/api/movie-preview/${key}${part}`);
@@ -16,39 +15,21 @@ export function parsePreviewId(raw: unknown): number | null {
 
 export type RawScore = { value: number | null; count: number | null };
 
+/** What the (small) hover preview shows: backdrop + title, one meta line, the description, one ratings line. Nothing else is sent. */
 export type PreviewPublic = {
   /** The TMDB id (a show's too: `media` says which kind). */
   id: number;
   /** Absent = a movie. */
   media?: "movie" | "tv";
-  /** TV: the meta line bits ("TV-MA", "2022–present", "2 seasons · 19 episodes", "Drama"), replacing year / runtime / certification / genres. */
-  meta?: string[];
-  /** TV: where the show is in its run ("Season 3 premieres Jan 10, 2027"), the network and the creators. */
-  runLine?: string | null;
-  network?: string | null;
-  creators?: string[];
-  /** In our database (scores, where to watch). false = only what TMDB gives (a person page's TMDB-only card). */
-  known: boolean;
   title: string;
-  year: number | null;
-  runtime: number | null;
-  certification: string | null;
-  genres: string[];
-  tagline: string | null;
+  /** Ready-made meta line bits: movie "1999", "2h 19m", "R", "Drama, Thriller"; show "TV-MA", "2022–present", "4 seasons · 38 episodes", "Drama". */
+  meta: string[];
   overview: string | null;
   backdropPath: string | null;
   posterPath: string | null;
   posterColor: string | null;
-  trailerKey: string | null;
-  directors: string[];
-  cast: string[];
-  /** null when we hold no ratings row (unknown movies). Raw: the viewer's review-count minimums are applied in the browser. */
-  scores: null | { tomatometer: RawScore; popcornmeter: RawScore; imdb: RawScore; metacritic: RawScore; letterboxd: RawScore };
-  where: WhereGroup[];
-  /** "Streaming" / "In theaters" / "Coming" / "none": what the Where to watch section says when `where` is empty. */
-  status: "streaming" | "theaters" | "coming" | "none";
-  /** "In theaters Dec 5" / "On Netflix Dec 12" / "Digital Dec 9" / "Coming Dec 5" for an upcoming movie, else null. */
-  arrival: string | null;
+  /** null when we hold no ratings row (unknown movies). Raw: the viewer's review-count minimums are applied in the browser (counts are never printed). */
+  scores: null | { tomatometer: RawScore; popcornmeter: RawScore; imdb: RawScore };
 };
 
 export type FriendsSummary = {
@@ -65,9 +46,6 @@ export type FriendsSummary = {
 };
 
 export type PreviewMe = {
-  signedIn: boolean;
-  /** My default services (profile, else cookie): they sort first and are marked "Your service". */
-  services: string[];
   thresholds: { minCritics: number; minAudience: number; minVotes: number };
   friends: FriendsSummary | null;
 };
@@ -91,13 +69,13 @@ export function summarizeFriends(
   };
 }
 
-/** "Sarah and 2 friends · avg ★ 4.2" / "Sarah and Tom rated it" / "Sarah wants to watch it" (null: nothing to say). */
+/** "Sarah + 2 friends ★4.3" / "Sarah + Tom ★4.3" / "Sarah rated it" / "Sarah wants to watch" (null: nothing to say). */
 export function friendsLine(f: FriendsSummary | null): string | null {
   if (!f) return null;
   const total = f.ratedCount || f.shelvedCount;
   const [a, b] = f.names;
-  const who = total === 1 ? a : total === 2 && b ? `${a} and ${b}` : `${a} and ${total - 1} friends`;
-  const verb = f.ratedCount ? "rated it" : f.allWant ? (total === 1 ? "wants to watch it" : "want to watch it") : total === 1 ? "has it on a shelf" : "have it on a shelf";
-  const text = f.ratedCount ? (f.average !== null ? who : `${who} ${verb}`) : `${who} ${verb}`;
-  return f.ratedCount && f.average !== null ? `${text} · avg ★ ${f.average.toFixed(1)}` : text;
+  const who = total === 1 ? a : total === 2 && b ? `${a} + ${b}` : `${a} + ${total - 1} friends`;
+  if (f.ratedCount) return f.average !== null ? `${who} ★${f.average.toFixed(1)}` : `${who} rated it`;
+  if (f.allWant) return `${who} ${total === 1 ? "wants" : "want"} to watch`;
+  return `${who} ${total === 1 ? "has" : "have"} it shelved`;
 }

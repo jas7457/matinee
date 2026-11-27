@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createHoverIntent } from "@/lib/hover-intent";
-import { loadMe, loadPublic } from "./data";
+import { loadMe, loadPublic, PANEL_ID } from "./data";
 import type { PanelProps } from "./panel";
 
 // The panel (and everything it pulls in) is only downloaded the first time a card is hovered.
@@ -28,13 +28,13 @@ const mainLink = (card: HTMLElement) => card.querySelector<HTMLElement>("h3 a");
 /**
  * The hover preview card for every `MovieCard` / rail card (`data-preview="<title key>"` on the card: the TMDB id of a movie, minus the id of a show): one delegated set of
  * listeners, so the grid HTML carries nothing extra. Mouse devices only (hover + fine pointer): on touch nothing happens and a
- * tap still goes straight to the movie page. Mounted inside TitlesProvider so the panel's buttons share the page's shelf state.
+ * tap still goes straight to the movie page. The panel is a small non-interactive peek (the pointer passes through it); mounted inside
+ * TitlesProvider so it can show the viewer's own shelf and rating.
  */
 export function HoverPreviewHost() {
   const [open, setOpen] = useState<Open | null>(null);
   const pathname = usePathname();
   const ctl = useRef<ReturnType<typeof createHoverIntent<HTMLElement>> | null>(null);
-  const openCard = useRef<HTMLElement | null>(null);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -77,41 +77,13 @@ export function HoverPreviewHost() {
         if (card && card !== cardOf(e.relatedTarget)) c.blurCard(card);
       };
       const key = (e: KeyboardEvent) => {
-        if (e.key === "Escape" && c.isOpen() && !c.isPinned()) {
-          const panel = document.querySelector("[data-preview-panel]");
-          const wasInPanel = !!panel && panel.contains(document.activeElement);
-          const card = cardOf(document.activeElement);
-          c.close();
-          if (wasInPanel) {
-            const back = openCard.current && mainLink(openCard.current);
-            back?.focus();
-          } else if (card) mainLink(card)?.focus();
-          return;
-        }
-        if (e.target instanceof Element && cardOf(e.target)) {
-          const card = cardOf(e.target)!;
-          // "i" (info) on a focused card link or button opens the preview now; Tab moves from the card's title into the open panel.
-          if (e.key === "i" && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.matches("a, button")) c.openNow(card);
-          else if (e.key === "Tab" && !e.shiftKey && c.isOpen() && e.target.closest("h3")) {
-            const first = document.querySelector<HTMLElement>("[data-preview-panel] a[href], [data-preview-panel] button");
-            if (first && openCard.current === card) {
-              e.preventDefault();
-              first.focus();
-            }
-          }
-        }
+        if (e.key === "Escape" && c.isOpen()) return c.close(); // focus never left the card
+        // "i" (info) on a focused card link or button opens the preview now.
+        if (e.key === "i" && !e.ctrlKey && !e.metaKey && !e.altKey && e.target instanceof Element && cardOf(e.target) && e.target.matches("a, button")) c.openNow(cardOf(e.target)!);
       };
-      // Anything that is a click on the card, or a press outside the panel, dismisses it (unless something launched from it is open).
-      const down = (e: PointerEvent) => {
-        if (!c.isOpen() || c.isPinned()) return;
-        if (e.target instanceof Element && e.target.closest("[data-preview-panel]")) return;
-        c.close();
-      };
-      const scroll = (e: Event) => {
-        if (!c.isOpen() || c.isPinned()) return;
-        if (e.target instanceof Element && e.target.closest("[data-preview-panel]")) return;
-        c.close();
-      };
+      // A press (a click on the card, or anywhere else), scrolling and resizing dismiss it at once.
+      const down = () => c.isOpen() && c.close();
+      const scroll = () => c.isOpen() && c.close();
       const resize = () => c.close();
 
       document.addEventListener("mouseover", over);
@@ -155,9 +127,12 @@ export function HoverPreviewHost() {
     ctl.current?.close();
   }, [pathname]);
 
+  // The card's title link points at the open peek, so a screen reader announces it with the card.
   useEffect(() => {
-    openCard.current = open?.card ?? null;
-  });
+    const link = open ? mainLink(open.card) : null;
+    link?.setAttribute("aria-describedby", PANEL_ID);
+    return () => link?.removeAttribute("aria-describedby");
+  }, [open]);
 
   // The card left the page (a filter changed the list): close.
   useEffect(() => {
@@ -172,18 +147,6 @@ export function HoverPreviewHost() {
     cardTitle: card.querySelector("h3")?.textContent?.trim() ?? "",
     tone: card.style.getPropertyValue("--tone") || null,
     via: open.via,
-    onEnter: () => ctl.current?.enterPanel(),
-    onLeave: () => ctl.current?.leavePanel(),
-    onPin: (p) => {
-      if (p) return ctl.current?.pin();
-      ctl.current?.unpin();
-      // The menu / trailer is gone: if the pointer is still over the panel, it stays; otherwise it closes after the grace period.
-      if (document.querySelector("[data-preview-panel]:hover")) ctl.current?.enterPanel();
-    },
-    onExit: () => {
-      ctl.current?.close();
-      mainLink(card)?.focus();
-    },
   };
   return createPortal(<PreviewPanel key={open.seq} {...props} />, document.body);
 }

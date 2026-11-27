@@ -3,7 +3,7 @@ import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { getPreviewMe } from "@/lib/movie-preview";
 import { parsePreviewId } from "@/lib/preview";
 
-/** The viewer's part of a show's hover card (default services, minimums, friends): per request from the session, `private, no-store`, varies by cookie. */
+/** The viewer's part of a show's hover card (review-count minimums, friends): per request from the session, `private, no-store`, varies by cookie. */
 const limiter = createLimiter(90, 60_000);
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>

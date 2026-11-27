@@ -40,7 +40,7 @@ describe("GET /api/show-preview/[id]", () => {
   });
 
   it("me: private, no-store, varies by cookie, asks for the TV shelves", async () => {
-    getPreviewMe.mockResolvedValue({ signedIn: false, services: [], thresholds: {}, friends: null });
+    getPreviewMe.mockResolvedValue({ thresholds: {}, friends: null });
     const res = await me("136315", "2.2.2.2");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");

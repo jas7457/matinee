@@ -43,7 +43,7 @@ describe("movie preview data (PGlite)", () => {
   });
 
   beforeEach(async () => {
-    for (const t of [notifications, friendships, userBlocks, userTitles, writeLimits, userSettings, user, availability, ratings, movies, providers, services]) await db.delete(t);
+    for (const t of [schema.movieGenres, schema.genres, notifications, friendships, userBlocks, userTitles, writeLimits, userSettings, user, availability, ratings, movies, providers, services]) await db.delete(t);
     h.extras = { tagline: "Rules", certification: "R", directors: [{ id: 1, name: "David Fincher" }], writers: [], cast: [1, 2, 3, 4, 5].map((n) => ({ id: n, name: `Actor ${n}`, character: null, profilePath: null })), trailerKey: "SUXWAEX2jlg", releaseDate: "1999-10-15" };
     h.defaults = { prefs: {}, user: null };
   });
@@ -56,37 +56,31 @@ describe("movie preview data (PGlite)", () => {
     await db.insert(availability).values({ movieId: 550, providerId: 8, type: "flatrate" });
   };
 
-  it("a movie in our database: everything the panel needs, trimmed", async () => {
-    await addMovie();
+  it("a movie in our database: only what the small panel shows", async () => {
+    await addMovie({ backdropPath: "/b.jpg", posterPath: "/p.jpg" });
+    await db.insert(schema.genres).values([{ id: 18, name: "Drama" }, { id: 53, name: "Thriller" }, { id: 9648, name: "Mystery" }]);
+    await db.insert(schema.movieGenres).values([18, 53, 9648].map((genreId) => ({ movieId: 550, genreId })));
     const p = (await mod.getPreviewPublic(550))!;
-    expect(p).toMatchObject({ id: 550, known: true, title: "Fight Club", year: 1999, runtime: 139, certification: "R", directors: ["David Fincher"], cast: ["Actor 1", "Actor 2", "Actor 3"], trailerKey: "SUXWAEX2jlg", status: "streaming", arrival: null });
-    expect(p.scores).toEqual({
-      tomatometer: { value: 79, count: 200 },
-      popcornmeter: { value: 96, count: 250000 },
-      imdb: { value: 8.8, count: 2_300_000 },
-      metacritic: { value: 67, count: 35 },
-      letterboxd: { value: 4.2, count: 3_000_000 },
-    });
-    expect(p.where).toHaveLength(1);
-    expect(p.where[0]).toMatchObject({ type: "stream", services: [{ key: "netflix", name: "Netflix", direct: false }] });
-    expect(Object.keys(p).sort()).toEqual(["arrival", "backdropPath", "cast", "certification", "directors", "genres", "id", "known", "overview", "posterColor", "posterPath", "runtime", "scores", "status", "tagline", "title", "trailerKey", "where", "year"]);
+    expect(p).toMatchObject({ id: 550, title: "Fight Club", overview: "An insomniac.", backdropPath: "/b.jpg", posterPath: "/p.jpg" });
+    expect(p.meta).toEqual(["1999", "2h 19m", "R", "Drama, Mystery"]);
+    // Counts stay (the browser fades scores below the viewer's minimums); Metacritic / Letterboxd are not sent.
+    expect(p.scores).toEqual({ tomatometer: { value: 79, count: 200 }, popcornmeter: { value: 96, count: 250000 }, imdb: { value: 8.8, count: 2_300_000 } });
+    expect(Object.keys(p).sort()).toEqual(["backdropPath", "id", "meta", "overview", "posterColor", "posterPath", "scores", "title"]);
+    expect(JSON.stringify(p)).not.toMatch(/David Fincher|Actor 1|SUXWAEX2jlg|Netflix|Rules/); // no cast, director, trailer, services, tagline
   });
 
-  it("an upcoming movie gets its arrival line instead of an empty where-to-watch", async () => {
+  it("an upcoming movie without ratings: no scores, no where-to-watch", async () => {
     await db.insert(movies).values({ tmdbId: 7, title: "Soon", sortTitle: "soon", usTheatricalDate: FUTURE });
     const p = (await mod.getPreviewPublic(7))!;
-    expect(p.status).toBe("coming");
-    expect(p.arrival).toMatch(/^In theaters /);
-    expect(p.where).toEqual([]);
     expect(p.scores).toBeNull();
+    expect(p.meta[0]).toBe("2999");
   });
 
-  it("a movie we don't hold: only what TMDB gives, none of our sections", async () => {
+  it("a movie we don't hold: only what TMDB gives, no scores", async () => {
     h.tmdb = { id: 9, title: "Elsewhere", overview: "From TMDB.", poster_path: "/p.jpg", backdrop_path: "/b.jpg", runtime: 100, release_date: "2001-02-03", genres: [{ id: 1, name: "Drama" }], adult: false };
     const p = (await mod.getPreviewPublic(9))!;
-    expect(p).toMatchObject({ id: 9, known: false, title: "Elsewhere", year: 2001, overview: "From TMDB.", genres: ["Drama"], scores: null, where: [], arrival: null });
-    h.tmdb = { id: 9, title: "Upcoming", release_date: FUTURE, adult: false };
-    expect((await mod.getPreviewPublic(9))!.arrival).toMatch(/^Coming /);
+    expect(p).toMatchObject({ id: 9, title: "Elsewhere", overview: "From TMDB.", scores: null });
+    expect(p.meta).toEqual(["2001", "1h 40m", "R", "Drama"]);
   });
 
   it("unknown to TMDB, or adult: nothing", async () => {
@@ -110,16 +104,17 @@ describe("movie preview data (PGlite)", () => {
     await db.insert(userTitles).values({ userId: "v", tmdbId: 550, status: "want_to_watch" });
     h.defaults = { prefs: { services: "hulu" }, user: { id: "v" } };
     const json = JSON.stringify(await mod.getPreviewPublic(550));
-    for (const secret of ["Fay", "Vic", "secret.example", "v_user", "f_user", "hulu", "want_to_watch", "services\":[\"hulu"]) expect(json, secret).not.toContain(secret);
+    for (const secret of ["Fay", "Vic", "secret.example", "v_user", "f_user", "hulu", "want_to_watch"]) expect(json, secret).not.toContain(secret);
     expect(mod.getPreviewPublic.length).toBe(1); // takes only the movie id: there is no way to pass a user in
   });
 
-  it("the viewer part: signed out has services from the cookie and no friends", async () => {
+  it("the viewer part: signed out has the minimums from the cookie and no friends", async () => {
     await addMovie();
     h.defaults = { prefs: { services: "netflix,hulu", critics: "5" }, user: null };
     const me = await mod.getPreviewMe(550);
-    expect(me).toMatchObject({ signedIn: false, services: ["netflix", "hulu"], friends: null });
+    expect(me.friends).toBeNull();
     expect(me.thresholds.minCritics).toBe(5);
+    expect(Object.keys(me).sort()).toEqual(["friends", "thresholds"]);
   });
 
   it("the viewer part: friends who rated it, each friend's own visibility respected", async () => {
@@ -137,7 +132,6 @@ describe("movie preview data (PGlite)", () => {
     ]);
     h.defaults = { prefs: {}, user: { id: "v" } };
     const me = await mod.getPreviewMe(550);
-    expect(me.signedIn).toBe(true);
     expect(me.friends).toMatchObject({ ratedCount: 2, average: 4.5 });
     expect(me.friends!.names.sort()).toEqual(["Ann", "Cy"]);
     expect(JSON.stringify(me)).not.toMatch(/Bo|Stranger|x\.example|_user/);
