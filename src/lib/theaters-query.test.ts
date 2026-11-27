@@ -10,8 +10,8 @@ import { countMovies, getFilterOptions, queryMovies } from "./movies-query";
 const db = drizzle("memory://", { schema: s });
 // Any language unless a test says otherwise (the real default is English only).
 const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], ...o });
-const ids = async (o: Partial<MovieFilters> = {}, opts: { homeSince?: string; homeBefore?: string } = {}) =>
-  (await queryMovies(db, f(o), { scope: "theaters", limit: 100, ...opts })).items.map((m) => m.tmdbId);
+const ids = async (o: Partial<MovieFilters> = {}) =>
+  (await queryMovies(db, f(o), { scope: "theaters", limit: 100 })).items.map((m) => m.tmdbId);
 
 async function movie(
   id: number,
@@ -65,9 +65,8 @@ describe("Theaters page query", () => {
     expect(await ids({ minRt: 80 })).toEqual([20]);
     expect(await ids({ minImdb: 8 })).toEqual([21]);
   });
-  it("the rail / grid split uses the theatrical date", async () => {
-    expect(await ids({}, { homeSince: "2026-11-16" })).toEqual([22, 20]);
-    expect(await ids({}, { homeBefore: "2026-11-16" })).toEqual([21, 23]);
+  it("one plain list, newest theatrical date first (no rail split)", async () => {
+    expect(await ids({})).toEqual([22, 20, 21, 23]);
   });
   it("marks movies that are also at home, and has theatrical chip labels", async () => {
     const { items } = await queryMovies(db, f(), { scope: "theaters", limit: 100 });

@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { lengthLabel, parseLen, parseReleased, releasedLabel, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { SHOW_STATUSES, showSortsFor } from "@/lib/show-filters";
 import { langName } from "@/lib/format";
-import { pickedLabel, scoresPillLabel } from "@/lib/filter-labels";
+import { pickedLabel, scoresPillLabel, servicesPill } from "@/lib/filter-labels";
 import { ChevronDown, Plus, Check } from "../icons";
 import { useSavedViews } from "../use-saved-views";
 import { matchesView } from "@/lib/view-params";
@@ -14,10 +14,10 @@ import { ServiceLogo } from "../service-logo";
 import { useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { ViewsPop } from "./views-pop";
-import { GenrePop, HowPop, LanguagePop, LengthPop, MoreServices, ReleasedPop, ScoresPop, SortPop, StatusPop, type MenuName } from "./filter-popovers";
+import { GenrePop, HowPop, LanguagePop, LengthPop, MoreServices, ReleasedPop, ScoresPop, ServicesPop, SortPop, StatusPop, type MenuName } from "./filter-popovers";
 
-const WIDTH: Record<MenuName, number> = { status: 300, more: 500, genre: 420, language: 330, released: 360, length: 320, scores: 420, how: 320, sort: 250, views: 350 };
-const LABEL: Record<MenuName, string> = { status: "Status", more: "More services", genre: "Genre", language: "Original language", released: "Released", length: "Length", scores: "Minimum scores", how: "How you watch", sort: "Sort by", views: "Views" };
+const WIDTH: Record<MenuName, number> = { services: 440, status: 300, more: 500, genre: 420, language: 330, released: 360, length: 320, scores: 420, how: 320, sort: 250, views: 350 };
+const LABEL: Record<MenuName, string> = { services: "Services", status: "Status", more: "More services", genre: "Genre", language: "Original language", released: "Released", length: "Length", scores: "Minimum scores", how: "How you watch", sort: "Sort by", views: "Views" };
 /**
  * Left edge of a popover: under its trigger's left edge, unless that would run off the right of the screen (the "More"
  * tile and the sort pill sit at the right), then its right edge lines up with the trigger's right edge.
@@ -112,7 +112,7 @@ export function Controls() {
   return (
     <>
       {f.pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
-      {f.scope !== "theaters" && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
+      {f.scope !== "theaters" && !f.compactServices && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
       <Toolbar open={open?.name ?? null} onOpen={openMenu} activeView={activeView} />
       {isClient &&
         open &&
@@ -136,6 +136,7 @@ export function Controls() {
             >
               <div className="mx-auto mt-2.5 h-1 w-[38px] flex-none rounded-full bg-line-3 min-[701px]:hidden" />
               {open.name === "more" && <MoreServices />}
+              {open.name === "services" && <ServicesPop />}
               {open.name === "status" && <StatusPop />}
               {open.name === "genre" && <GenrePop />}
               {open.name === "language" && <LanguagePop />}
@@ -269,13 +270,13 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
 
 /* ───────────────────────── toolbar ───────────────────────── */
 
-type PillProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; active: boolean; children: string; className?: string; truncate?: boolean };
+type PillProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; active: boolean; children: ReactNode; /** Spoken value when the children are not plain text (the Services pill shows logos). */ label?: string; className?: string; truncate?: boolean };
 
 /**
  * One filter pill: a single line of text and a chevron, no icon, no label. Active (non-default) pills are inverted
  * (light fill, dark text): "Comedy +1".
  */
-function Pill({ name, open, onOpen, active, children, className = "", truncate = false }: PillProps) {
+function Pill({ name, open, onOpen, active, children, label, className = "", truncate = false }: PillProps) {
   const prefix = LABEL[name];
   const isOpen = open === name;
   return (
@@ -283,7 +284,7 @@ function Pill({ name, open, onOpen, active, children, className = "", truncate =
       type="button"
       aria-haspopup="dialog"
       aria-expanded={isOpen}
-      aria-label={`${prefix}: ${children}`}
+      aria-label={`${prefix}: ${label ?? children}`}
       data-views-pill={name === "views" ? "" : undefined}
       onClick={(e) => onOpen(name, e.currentTarget)}
       className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${
@@ -297,7 +298,8 @@ function Pill({ name, open, onOpen, active, children, className = "", truncate =
 }
 
 function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; activeView: SavedView | null }) {
-  const { scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed } = useFilters();
+  const { scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed, compactServices } = useFilters();
+  const servicesLabel = servicesPill(csv("services"), options.services);
   const soon = when === "soon";
   const tv = scope === "tv";
   const maxLen = parseLen(params.len);
@@ -320,6 +322,22 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
         {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned. */}
         <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
+          {compactServices && (
+            <Pill name="services" open={open} onOpen={onOpen} active={changed("services")} label={servicesLabel.text}>
+              {servicesLabel.all ? (
+                "All services"
+              ) : (
+                <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-1">
+                    {servicesLabel.logos.map((s) => (
+                      <ServiceLogo key={s.key} name={s.name} logoPath={s.logoPath} className="size-5 rounded-[6px]" />
+                    ))}
+                  </span>
+                  {servicesLabel.more > 0 && <span className="num text-[13px]">+{servicesLabel.more}</span>}
+                </span>
+              )}
+            </Pill>
+          )}
           {!tv && (
             <Pill name="views" open={open} onOpen={onOpen} active={!!activeView} truncate>
               {activeView?.name ?? "Views"}

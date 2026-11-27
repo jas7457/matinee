@@ -243,15 +243,14 @@ export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opt
 
 /**
  * One page of shows. `scope`: "now" (listed and on a US service) or "soon" (an announced season / series premiere ahead).
- * `page` is 1-based. Options: `limit` (default 24), `newSince` (Now: the latest season premiered on / after this date: the "New this week" rail),
- * `newBefore` (Now: premiered before it, or no date: the grid under the rail).
+ * `page` is 1-based. Option: `limit` (default 24).
  */
 export async function queryShows(
   db: AnyDb,
   f: ShowFilters,
   scope: ShowScope = "now",
   page = 1,
-  opts: { limit?: number; newSince?: string; newBefore?: string } = {},
+  opts: { limit?: number } = {},
 ): Promise<ShowPage> {
   const limit = Math.min(Math.max(opts.limit ?? SHOW_PAGE_SIZE, 1), 100);
   const pageNo = Math.max(Math.floor(page) || 1, 1);
@@ -263,9 +262,6 @@ export async function queryShows(
   const imdb = effective(showRatings.imdbRating, showRatings.imdbVotes, f.minVotes);
 
   const conds = filterConds(db, f, scope);
-  const today = todayUS();
-  if (!soon && opts.newSince) conds.push(and(sql`${shows.latestSeasonAirDate} >= ${opts.newSince}`, sql`${shows.latestSeasonAirDate} <= ${today}`));
-  if (!soon && opts.newBefore) conds.push(or(sql`${shows.latestSeasonAirDate} is null`, sql`${shows.latestSeasonAirDate} < ${opts.newBefore}`));
 
   const tie = desc(shows.tmdbId);
   const byNewest = sql`${shows.latestSeasonAirDate} desc nulls last`;

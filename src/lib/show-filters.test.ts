@@ -46,8 +46,8 @@ describe("chips and labels", () => {
     expect(showChip(s({ latestSeasonAirDate: "2026-11-18" }), TODAY).recent).toBe(false); // 8 days ago
   });
   it("Coming soon chip: S6 · Dec 8, Out today, series premiere", () => {
-    expect(showSoon(s({ nextSeasonNumber: 6, nextSeasonAirDate: "2026-12-08" }), TODAY)).toMatchObject({ chip: "S6 · Dec 8", kind: "season", out: false, seasonNumber: 6, week: "Fri, Dec 4" });
-    expect(showSoon(s({ nextSeasonNumber: 6, nextSeasonAirDate: TODAY }), TODAY)).toMatchObject({ chip: "S6 · Out today", out: true, week: "Out now", relative: "Out today" });
+    expect(showSoon(s({ nextSeasonNumber: 6, nextSeasonAirDate: "2026-12-08" }), TODAY)).toMatchObject({ chip: "S6 · Dec 8", kind: "season", out: false, seasonNumber: 6 });
+    expect(showSoon(s({ nextSeasonNumber: 6, nextSeasonAirDate: TODAY }), TODAY)).toMatchObject({ chip: "S6 · Out today", out: true, relative: "Out today" });
     expect(showSoon(s({ nextSeasonNumber: 6, nextSeasonAirDate: "2026-11-22" }), TODAY)!.chip).toBe("S6 · Out Nov 22");
     expect(showSoon(s({ latestSeasonNumber: null, latestSeasonAirDate: null, nextSeasonNumber: 1, nextSeasonAirDate: "2027-01-10" }), TODAY)).toMatchObject({ kind: "series", chip: "S1 · Jan 10, 2027" });
     expect(showSoon(s(), TODAY)).toBeNull();

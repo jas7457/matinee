@@ -6,7 +6,6 @@ import { Controls } from "@/components/filters/controls";
 import { FiltersProvider } from "@/components/filters-provider";
 import { CardSkeleton, GRID } from "@/components/movie-card";
 import { MovieList } from "@/components/movie-list";
-import { NewRail } from "@/components/new-rail";
 import { PageHeadSlot } from "@/components/page-head";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -14,9 +13,7 @@ import { ContinueWatching } from "@/components/tv/continue-watching";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
-import { addDays, fmtShort, todayUS } from "@/lib/format";
 import type { RawParams } from "@/lib/movie-filters";
-import { RAIL_DAYS } from "@/lib/rail";
 import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
 import { keyStates } from "@/lib/title-key";
@@ -53,23 +50,18 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const params = effectiveParams(defaults, url);
   const saved = user ? keyStates(await getTitleStates(db, user.id, undefined, "tv").catch(() => ({})), "tv") : {};
   const filters = parseShowFilters(params);
-  const today = todayUS();
-  const cutoff = addDays(today, -RAIL_DAYS);
   const soon = filters.when === "soon";
   const scope = soon ? "soon" : "now";
   const newestFirst = filters.sort === "newest";
 
-  const [page, rail, total, withOtherLanguages, options, upNext] = await Promise.all([
-    // Under the rail the grid continues where the rail stops (newest first, Now). Coming soon has no rail.
-    queryShows(db, filters, scope, 1, { newBefore: newestFirst && !soon ? cutoff : undefined }),
-    soon ? Promise.resolve({ items: [], hasMore: false }) : queryShows(db, { ...filters, sort: "newest" }, "now", 1, { newSince: cutoff, limit: 40 }),
+  const [page, total, withOtherLanguages, options, upNext] = await Promise.all([
+    queryShows(db, filters, scope),
     countShows(db, filters, scope),
     filters.languages.length ? countShows(db, { ...filters, languages: [] }, scope) : Promise.resolve(null),
     getShowFilterOptions(db, filters, scope),
     // "Continue watching" (signed in, only when something waits); a failure just leaves it out.
     user ? getContinueWatching(db, user.id, 12).catch(() => []) : Promise.resolve([]),
   ]);
-  const railOn = rail.items.length > 0;
 
   const content = (
     <FiltersProvider
@@ -84,7 +76,6 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     >
       {upNext.length > 0 && <ContinueWatching items={upNext} className="pb-2 pt-1.5" />}
       <Controls />
-      {railOn && <NewRail scope="tv" items={rail.items} since={fmtShort(cutoff, today)} selectedServices={filters.services} />}
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}
@@ -92,8 +83,8 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}
-          heading={soon ? (newestFirst ? "Premiering soon" : filters.sort === "popular" ? "Most anticipated" : "Coming soon") : newestFirst && railOn ? "Earlier" : "All streaming"}
-          count={newestFirst && !soon ? total - rail.items.length : total}
+          heading={soon ? (newestFirst ? "Premiering soon" : filters.sort === "popular" ? "Most anticipated" : "Coming soon") : "All streaming"}
+          count={total}
         />
       </div>
     </FiltersProvider>

@@ -6,16 +6,13 @@ import { FiltersProvider } from "@/components/filters-provider";
 import { CardSkeleton, GRID } from "@/components/movie-card";
 import { MovieList } from "@/components/movie-list";
 import { TitlesProvider } from "@/components/titles-provider";
-import { NewRail } from "@/components/new-rail";
 import { PageHeadSlot } from "@/components/page-head";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { addDays, fmtShort, todayUS } from "@/lib/format";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
-import { RAIL_DAYS } from "@/lib/rail";
 import { getDefaults } from "@/lib/user-prefs";
 import { listViews } from "@/lib/saved-views";
 import { getTitleStates } from "@/lib/titles";
@@ -45,35 +42,27 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const params = effectiveParams(defaults, url);
   const [saved, views] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), listViews(db, user.id, "home").catch(() => [])]) : [{}, []];
   const filters = parseFilters(params);
-  const today = todayUS();
-  const cutoff = addDays(today, -RAIL_DAYS);
   const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
 
-  const [page, rail, total, withOtherLanguages, options] = await Promise.all([
-    // Under the rail the grid continues where the rail stops (only when sorted newest first). Coming soon has no rail.
-    queryMovies(db, filters, { homeBefore: newestFirst && !soon ? cutoff : undefined }),
-    soon ? Promise.resolve({ items: [], hasMore: false }) : queryMovies(db, { ...filters, sort: "newest" }, { homeSince: cutoff, limit: 40 }),
+  const [page, total, withOtherLanguages, options] = await Promise.all([
+    queryMovies(db, filters),
     countMovies(db, filters),
     filters.languages.length ? countMovies(db, { ...filters, languages: [] }) : Promise.resolve(null),
     getFilterOptions(db, filters),
   ]);
-  const railOn = rail.items.length > 0;
-  const since = railOn ? rail.items.reduce((a, m) => (m.homeReleaseDate && m.homeReleaseDate < a ? m.homeReleaseDate : a), "9999-12-31") : null;
-  const selectedServices = filters.services;
 
   const content = (
     <FiltersProvider options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={views}>
       <Controls />
-      {railOn && <NewRail items={rail.items} since={since && since !== "9999-12-31" ? fmtShort(since, today) : null} selectedServices={selectedServices} />}
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}
-          heading={soon ? (newestFirst ? "Arriving soon" : filters.sort === "popular" ? "Most anticipated" : "Coming soon") : newestFirst && railOn ? "Earlier" : "All at home"}
-          count={newestFirst && !soon ? total - rail.items.length : total}
+          heading={soon ? (newestFirst ? "Arriving soon" : filters.sort === "popular" ? "Most anticipated" : "Coming soon") : "All at home"}
+          count={total}
         />
       </div>
     </FiltersProvider>

@@ -145,11 +145,10 @@ describe("queryMovies", () => {
   });
 });
 
-describe("rail / grid split, totals", () => {
-  it("homeSince keeps recent movies, homeBefore keeps the rest (and undated ones)", async () => {
+describe("one plain list, totals", () => {
+  it("newest first is one list (no rail split): newest home date first, undated last", async () => {
     // 11 (03-20), 12 (03-15), 13 + 10 (03-10), 15 (no date)
-    expect((await queryMovies(db, f(), { homeSince: "2026-03-12" })).items.map((m) => m.tmdbId)).toEqual([11, 12]);
-    expect((await queryMovies(db, f(), { homeBefore: "2026-03-12" })).items.map((m) => m.tmdbId)).toEqual([13, 10, 15]);
+    expect((await queryMovies(db, f())).items.map((m) => m.tmdbId)).toEqual([11, 12, 13, 10, 15]);
   });
 
   it("homeLabel is computed on the server; posterColor passes through only when valid", async () => {

@@ -1,5 +1,5 @@
 /** Pure display helpers for TV (poster chips, years running, the run line). No clock except the `today` passed in. Shared by server and browser. */
-import { soonChip as movieSoonChip, weekLabel } from "./coming-soon";
+import { soonChip as movieSoonChip } from "./coming-soon";
 import { daysBetween, fmtShort, todayUS } from "./format";
 import { ENDED_STATUSES } from "./show-filters";
 
@@ -55,8 +55,6 @@ export type ShowSoon = {
   chip: string;
   /** Movie-style relative chip: "Tomorrow", "In 3 days", "Mon Dec 8", "Out today". */
   relative: string;
-  /** Week group (Friday–Thursday): "Out now", "This week", "Next week", "Fri, Dec 12". */
-  week: string;
   /** The date has come but the show isn't on a service yet (release-day grace). */
   out: boolean;
 };
@@ -74,7 +72,6 @@ export function showSoon(s: ShowDates, today: string = todayUS()): ShowSoon | nu
     kind: s.latestSeasonAirDate ? "season" : "series",
     chip: `S${n} · ${when}`,
     relative: movieSoonChip(d, today, "home"),
-    week: weekLabel(d, today),
     out,
   };
 }

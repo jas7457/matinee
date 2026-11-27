@@ -1,9 +1,7 @@
 /**
  * "Coming soon" display helpers, pure (shared by server and browser; no clock except the `today` passed in).
- * Weeks run Friday to Thursday (movies open on Fridays): "This week" is the Fri–Thu span that contains today, "Next week" the
- * one after, later ones are named by their Friday ("Fri, Dec 5").
  */
-import { daysBetween, addDays, fmtShort } from "./format";
+import { daysBetween, fmtShort } from "./format";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -12,25 +10,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function weekday(d: string): number {
   const [y, m, day] = d.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, day)).getUTCDay();
-}
-
-/** The Friday that starts the Friday–Thursday week containing `d`. */
-export function weekStart(d: string): string {
-  return addDays(d, -((weekday(d) - 5 + 7) % 7));
-}
-
-/** The group of movies whose announced date is today or already past but which haven't arrived yet (release-day gap). */
-export const OUT_NOW = "Out now";
-
-/** "This week" / "Next week" / "Fri, Dec 5" (+ the year when it isn't this year's); "Out now" for a date that has come. */
-export function weekLabel(d: string, today: string): string {
-  if (d <= today) return OUT_NOW;
-  const start = weekStart(d);
-  const diff = daysBetween(weekStart(today), start);
-  if (diff <= 0) return "This week";
-  if (diff === 7) return "Next week";
-  const [y, m, day] = start.split("-").map(Number);
-  return `${WEEKDAYS[5]}, ${MONTHS[m - 1]} ${day}${y !== Number(today.slice(0, 4)) ? `, ${y}` : ""}`;
 }
 
 /** "Fri Dec 5" (+ ", 2027" in another year). */

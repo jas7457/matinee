@@ -21,22 +21,10 @@ function Card({ item, scope, sort, selected, priority }: { item: Item; scope: Fi
   );
 }
 
-/** Consecutive cards with the same week label ("This week", "Next week", "Fri, Dec 5"), in order. */
-function weeks(items: Item[]): { label: string; items: Item[] }[] {
-  const out: { label: string; items: Item[] }[] = [];
-  for (const m of items) {
-    const label = m.soon?.week ?? "Later";
-    const last = out[out.length - 1];
-    if (last && last.label === label) last.items.push(m);
-    else out.push({ label, items: [m] });
-  }
-  return out;
-}
-
 /**
  * The poster grid with endless scroll for the first few pages, then a "Load more" button (so the footer, with its required
- * credits, can be reached). Remount (via `key`) when the filters change.
- * `heading` is "All at home", or "Earlier" when the "New this week" rail above already shows the newest.
+ * credits, can be reached). Remount (via `key`) when the filters change. One plain list: no rail, no week groups
+ * (Coming soon is simply soonest first; the date chips on the cards say when).
  */
 export function MovieList({
   initialItems,
@@ -55,12 +43,9 @@ export function MovieList({
 }) {
   const { reset, otherLanguages, languages, set, when, anyActive } = useFilters();
   const soon = when === "soon";
-  // Coming soon, soonest first: the grid is split into weeks (the server sorted by date, so each week is one run of cards).
-  const byWeek = soon && (params.sort ?? "newest") === "newest";
   const tv = scope === "tv";
   const unit = (n: number) => (tv ? (n === 1 ? "show" : "shows") : n === 1 ? "movie" : "movies");
   const [items, setItems] = useState<Item[]>(initialItems);
-  const groups = byWeek ? weeks(items) : [];
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -103,8 +88,6 @@ export function MovieList({
   }, [hasMore, failed, auto, loadMore, items.length]);
 
   if (items.length === 0) {
-    // Only the rail matched (everything is "new this week"): nothing to show under it.
-    if (count > 0) return null;
     const allLangs = languages.length > 0 && otherLanguages > 0;
     if (soon && !allLangs && !anyActive) {
       // Nothing at all is announced (not a filter problem).
@@ -157,7 +140,7 @@ export function MovieList({
 
   return (
     <section aria-labelledby="all-at-home">
-      <div className={`mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px] ${byWeek ? "min-[701px]:mb-1" : ""}`}>
+      <div className="mb-4 mt-8 flex items-end gap-3.5 min-[701px]:mt-[34px]">
         <h2 id="all-at-home" className="whitespace-nowrap text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] min-[701px]:text-[22px]">
           {heading}
         </h2>
@@ -165,29 +148,12 @@ export function MovieList({
           <b className="num font-medium text-fg-2">{count}</b> {unit(count)}
         </span>
       </div>
-      {byWeek ? (
-        groups.map((w, wi) => (
-          <div key={w.label} role="group" aria-label={w.label}>
-            <h3 className="mb-3.5 mt-9 flex items-center gap-3.5 text-[15px] font-semibold leading-none text-fg-2 first:mt-3 min-[701px]:text-base">
-              {w.label}
-              <i aria-hidden className="h-px flex-1 bg-line not-italic" />
-            </h3>
-            <div className={GRID}>
-              {w.items.map((m, i) => (
-                <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={wi === 0 && i < 6} />
-              ))}
-              {loading && wi === groups.length - 1 && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
-            </div>
-          </div>
-        ))
-      ) : (
-        <div className={GRID}>
-          {items.map((m, i) => (
-            <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={i < 6} />
-          ))}
-          {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
-        </div>
-      )}
+      <div className={GRID}>
+        {items.map((m, i) => (
+          <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={i < 6} />
+        ))}
+        {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
+      </div>
       <div ref={sentinel} className="h-px" />
       {failed && (
         <p className="mt-8 text-center text-sm text-fg-3">

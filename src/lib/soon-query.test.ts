@@ -93,7 +93,7 @@ describe("In Theaters → Coming soon", () => {
   it("cards carry the date chip, the week and no service", async () => {
     const items = await theaters();
     expect(items.find((m) => m.tmdbId === 1)!.soon).toMatchObject({ kind: "theaters", date: day(3), service: null });
-    expect(items.every((m) => m.soon && m.soon.chip && m.soon.week)).toBe(true);
+    expect(items.every((m) => m.soon && m.soon.chip)).toBe(true);
     expect(items.find((m) => m.tmdbId === 2)!.trailerKey).toBe("abcdefghijk");
   });
   it("the Now view is untouched (in-theater movies only)", async () => {

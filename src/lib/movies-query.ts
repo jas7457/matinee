@@ -1,10 +1,10 @@
 import "server-only";
-import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, isNotNull, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { homeChipLabel, theatricalChip, todayUS } from "./format";
-import { outLabel, soonChip, weekLabel } from "./coming-soon";
+import { outLabel, soonChip } from "./coming-soon";
 import { soonCond, soonDateColumn } from "./soon-sql";
 import type { MovieFilters, Scope, WatchType } from "./movie-filters";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
@@ -12,7 +12,6 @@ import { isYoutubeKey } from "./trailer";
 import { pickSimilar } from "./similar";
 import { brandColorFor, FREE_SERVICE_KEYS } from "./services";
 import { pickWatchUrl } from "./watch-links";
-import { SYNC_CONFIG as CFG } from "@/sync/config";
 
 const { movies, ratings, availability, providers, services, genres, movieGenres, watchLinks } = schema;
 
@@ -46,8 +45,6 @@ export type SoonInfo = {
   date: string;
   /** Poster chip: "Tomorrow", "In 3 days", "Fri Dec 5"; "Out today" / "Out Nov 24" when the date has come but it hasn't arrived. */
   chip: string;
-  /** Week header it is listed under: "Out now", "This week", "Next week", "Fri, Dec 5". */
-  week: string;
   /** The date is today or past: it hasn't arrived yet (not in theaters / on a service), shown for a few days ("Out today"). */
   out: boolean;
   /** "Out today" / "Out Nov 24 · arriving on services" (full text for tooltips and sub-lines) when `out`. */
@@ -284,7 +281,7 @@ function soonInfo(
   const date = kind === "theaters" ? r.upcomingTheatricalDate : r.upcomingHomeDate;
   if (!date) return null;
   const out = date <= today;
-  return { kind, date, chip: soonChip(date, today, kind), week: weekLabel(date, today), out, outText: out ? outLabel(date, today, kind) : null, service: kind === "home" && r.upcomingHomeService ? (svcBy.get(r.upcomingHomeService) ?? null) : null };
+  return { kind, date, chip: soonChip(date, today, kind), out, outText: out ? outLabel(date, today, kind) : null, service: kind === "home" && r.upcomingHomeService ? (svcBy.get(r.upcomingHomeService) ?? null) : null };
 }
 
 export async function queryMovies(
@@ -295,10 +292,6 @@ export async function queryMovies(
     limit?: number;
     /** Which page: "home" (default) or "theaters". */
     scope?: Scope;
-    /** Only movies at home since this date (inclusive): the "New this week" rail. On the Theaters page: opened since (US theatrical date): "Opening this week". */
-    homeSince?: string;
-    /** Only movies at home before this date (or with no date): the grid under the rail. On the Theaters page: opened before. */
-    homeBefore?: string;
   } = {},
 ): Promise<MoviePage> {
   const limit = Math.min(Math.max(opts.limit ?? PAGE_SIZE, 1), 100);
@@ -312,12 +305,6 @@ export async function queryMovies(
   const soon = f.when === "soon";
   const dateCol = scope === "theaters" ? movies.usTheatricalDate : movies.homeReleaseDate;
   const conds = filterConds(db, f, { scope });
-  // The "New this week" rail split doesn't exist on Coming soon.
-  // The "New this week" rail (At Home) is new releases only: a back-catalog film never shows there, even with a recent home date,
-  // and the grid under the rail keeps it (so nothing falls between the two).
-  const notNew = sql`${movies.firstUsReleaseDate} < ${CFG.releaseCutoff}`;
-  if (!soon && opts.homeSince) conds.push(scope === "theaters" ? gte(dateCol, opts.homeSince) : and(gte(dateCol, opts.homeSince), sql`${movies.firstUsReleaseDate} >= ${CFG.releaseCutoff}`));
-  if (!soon && opts.homeBefore) conds.push(scope === "theaters" ? or(isNull(dateCol), lt(dateCol, opts.homeBefore)) : or(isNull(dateCol), lt(dateCol, opts.homeBefore), notNew));
 
   const byNewest = sql`${dateCol} desc nulls last`;
   const tie = desc(movies.tmdbId);

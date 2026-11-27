@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo, useOptimistic, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { saveDefaults } from "@/app/account-actions";
+import { usesCompactServices } from "@/lib/filter-labels";
 import { applyChanges, BUILTIN_PREFS, effectiveParams, explicitParams, prefsFromParams } from "@/lib/defaults";
 import { DEFAULT_THRESHOLDS, type Scope, type When } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
@@ -55,6 +56,10 @@ type Ctx = {
   /** The signed-in user's saved views for this page (empty when signed out). */
   views: SavedView[];
   signedIn: boolean;
+  /** My saved services (profile defaults; empty when signed out, where only the browser's cookie can hold them). */
+  savedServices: string[];
+  /** Signed in with saved services: the big "My services" tile row gives way to the compact Services pill in the filter bar. */
+  compactServices: boolean;
   /** Show exactly this saved view's filters (on top of my defaults; defaults never go into the URL). */
   applyView: (params: Record<string, string>) => void;
   /** Make the page's services / language / minimums my defaults (profile when signed in, else this browser's cookie). */
@@ -129,6 +134,7 @@ export function FiltersProvider({
     }
 
     const explicit = explicitParams(view, mine);
+    const savedServices = mine.services ? mine.services.split(",").filter(Boolean) : [];
     const defaultThreshold = (k: ThresholdKey) => {
       const n = Number(mine[k as PrefKey] ?? BUILTIN_PREFS[k as PrefKey]);
       return Number.isFinite(n) ? n : THRESHOLD_DEFAULTS[k];
@@ -168,6 +174,8 @@ export function FiltersProvider({
       canSaveDefaults,
       views,
       signedIn,
+      savedServices,
+      compactServices: usesCompactServices(signedIn, savedServices),
       applyView: (viewParams) => navigate(viewToUrlParams(viewParams, mine, scope === "tv" ? "home" : scope)),
       saveAsDefault: () => {
         // The page's pref filters become my defaults, so they leave the URL.

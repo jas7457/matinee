@@ -49,10 +49,10 @@ describe("In Theaters → Coming soon: release-day gap", () => {
   it("labels them Out today / Out Nov 24 and groups them as Out now at the top", async () => {
     const items = await theaters();
     const by = (id: number) => items.find((m) => m.tmdbId === id)!.soon!;
-    expect(by(2)).toMatchObject({ kind: "theaters", out: true, chip: "Out today", week: "Out now", outText: "Out today" });
-    expect(by(3)).toMatchObject({ out: true, week: "Out now", chip: expect.stringMatching(/^Out [A-Z][a-z]{2} \d+$/), outText: expect.stringMatching(/^Out .* · arriving in theaters$/) });
+    expect(by(2)).toMatchObject({ kind: "theaters", out: true, chip: "Out today", outText: "Out today" });
+    expect(by(3)).toMatchObject({  out: true, chip: expect.stringMatching(/^Out [A-Z][a-z]{2} \d+$/), outText: expect.stringMatching(/^Out .* · arriving in theaters$/) });
     expect(by(1)).toMatchObject({ out: false, outText: null, chip: "Tomorrow" });
-    expect(items.map((m) => m.soon!.week === "Out now")).toEqual([true, true, true, false]); // one run at the top
+    expect(items.map((m) => m.soon!.out)).toEqual([true, true, true, false]); // one run at the top
   });
   it("counts and the other sorts include them; Most anticipated is by popularity", async () => {
     expect(await countMovies(db, f(), "theaters")).toBe(4);
@@ -72,7 +72,7 @@ describe("At Home → Coming soon: release-day gap", () => {
   });
   it("The Samurai and the Prisoner (Japanese, digital today) shows as Out today with Language: Any, and not with English only", async () => {
     const any = await home({ languages: [] });
-    expect(any.find((m) => m.tmdbId === 12)!.soon).toMatchObject({ kind: "home", out: true, chip: "Out today", week: "Out now", outText: "Out today", service: null });
+    expect(any.find((m) => m.tmdbId === 12)!.soon).toMatchObject({ kind: "home", out: true, chip: "Out today", outText: "Out today", service: null });
     expect(ids(await home({ languages: ["en"] }))).not.toContain(12);
     expect(ids(await home({ languages: ["ja"] }))).toEqual([12]);
   });

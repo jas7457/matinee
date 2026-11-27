@@ -90,14 +90,12 @@ describe("Now", () => {
     expect((await ids({ minImdb: 8 })).sort()).toEqual([1, 2]);
     expect((await ids({ minRt: 90, minCritics: 3 })).sort()).toEqual([1, 3]);
   });
-  it("the New this week rail and the grid below it split by the latest season's premiere", async () => {
-    const since = day(-7);
-    const rail = (await queryShows(db, f(), "now", 1, { newSince: since })).items.map((i) => i.tmdbId);
-    const grid = (await queryShows(db, f(), "now", 1, { newBefore: since })).items.map((i) => i.tmdbId);
-    expect(rail).toEqual([1, 5]);
-    expect([...rail, ...grid].sort((a, b) => a - b)).toEqual((await ids()).sort((a, b) => a - b));
-    expect(grid).not.toContain(1);
-    expect((await queryShows(db, f(), "now", 1, { newSince: since })).items.every((i) => i.recent)).toBe(true);
+  it("newest first is one plain list: the latest season's premiere first, recent ones on top (no rail split)", async () => {
+    const list = await ids();
+    expect(list.slice(0, 2)).toEqual([1, 5]);
+    const { items } = await queryShows(db, f(), "now", 1);
+    expect(items.map((i) => i.tmdbId)).toEqual(list);
+    expect(items.filter((i) => i.recent).map((i) => i.tmdbId)).toEqual([1, 5]);
   });
   it("paginates (1-based) and counts", async () => {
     const p1 = await queryShows(db, f(), "now", 1, { limit: 3 });
@@ -158,7 +156,7 @@ describe("Coming soon", () => {
     expect(by(9).relative).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} \d+/);
     expect(by(9).chip).toMatch(/^S3 · /);
     expect(by(8)).toMatchObject({ seasonNumber: 1, kind: "series" });
-    expect(by(11)).toMatchObject({ out: true, chip: expect.stringMatching(/^S1 · Out /), week: "Out now" });
+    expect(by(11)).toMatchObject({ out: true, chip: expect.stringMatching(/^S1 · Out /) });
   });
   it("sorts: Most anticipated, Title A–Z, scores", async () => {
     expect(await ids({ sort: "popular" }, "soon")).toEqual([8, 9, 11]);

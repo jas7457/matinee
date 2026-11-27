@@ -61,20 +61,12 @@ describe("Released filter", () => {
   it("junk falls back to the default (any year)", async () => {
     expect(await ids({ released: "everything" })).toEqual([1, 3, 2, 4, 5, 6]);
   });
-  it("the New this week rail is new releases only, and the grid under it keeps everything else", async () => {
-    // A 2010 film with a (bad / fresh) recent home date must not show in the rail.
+  it("newest first is one plain list: a fresh home date puts a title at the top, whatever its release year", async () => {
+    // A 2010 film with a fresh home date sorts first (no rail split any more), then drops back.
     await db.update(s.movies).set({ homeReleaseDate: "2026-11-20" }).where(eq(s.movies.tmdbId, 5));
     const f = parseFilters({}, "home", 2026);
-    const rail = (await queryMovies(db, f, { homeSince: "2026-11-17", limit: 100 })).items.map((m) => m.tmdbId);
-    const grid = (await queryMovies(db, f, { homeBefore: "2026-11-17", limit: 100 })).items.map((m) => m.tmdbId);
-    expect(rail).toEqual([]);
-    expect(grid).toContain(5);
-    // A new release with a recent home date is in the rail, not the grid.
-    await db.update(s.movies).set({ homeReleaseDate: "2026-11-20" }).where(eq(s.movies.tmdbId, 1));
-    expect((await queryMovies(db, f, { homeSince: "2026-11-17", limit: 100 })).items.map((m) => m.tmdbId)).toEqual([1]);
-    expect((await queryMovies(db, f, { homeBefore: "2026-11-17", limit: 100 })).items.map((m) => m.tmdbId)).not.toContain(1);
+    expect((await queryMovies(db, f, { limit: 100 })).items.map((m) => m.tmdbId)[0]).toBe(5);
     await db.update(s.movies).set({ homeReleaseDate: "2010-07-16" }).where(eq(s.movies.tmdbId, 5));
-    await db.update(s.movies).set({ homeReleaseDate: "2026-03-01" }).where(eq(s.movies.tmdbId, 1));
   });
   it("sorts work across the bigger set: 'Since 2000 · Netflix · Tomatometer 90+'", async () => {
     const opts = { released: "2000-", sort: "tomatometer", services: "netflix", rt: "90" };

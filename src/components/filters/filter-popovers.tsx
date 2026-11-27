@@ -11,7 +11,7 @@ import { type ThresholdKey, useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { CheckRow, MinSlider, PopBody, PopHead, Segmented } from "./popover-parts";
 
-export type MenuName = "status" | "more" | "genre" | "language" | "released" | "length" | "scores" | "how" | "sort" | "views";
+export type MenuName = "services" | "status" | "more" | "genre" | "language" | "released" | "length" | "scores" | "how" | "sort" | "views";
 
 export function MoreServices() {
   const { options, csv, toggle, set } = useFilters();
@@ -64,6 +64,80 @@ export function MoreServices() {
           })}
         </div>
         {shown.length === 0 && <p className="py-6 text-center text-sm text-fg-3">No service matches “{q}”.</p>}
+      </PopBody>
+    </>
+  );
+}
+
+/**
+ * The compact Services filter (signed in with saved services): my saved services checked at the top, an "All services" option,
+ * then every other service (featured first, searchable) that can be added for this view only. Changes go to the URL as before;
+ * "Save as default" (in the filter bar) keeps them.
+ */
+export function ServicesPop() {
+  const { options, csv, toggle, set, savedServices } = useFilters();
+  const [q, setQ] = useState("");
+  const selected = csv("services");
+  const savedSet = new Set(savedServices);
+  const byKey = new Map(options.services.map((s) => [s.key, s]));
+  const unknown = (k: string) => ({ key: k, name: k, logoPath: null, isFeatured: false, brandColor: null, matchCount: 0 });
+  const mine = savedServices.map((k) => byKey.get(k) ?? unknown(k));
+  // Services picked for this view that are neither saved nor in the catalog (an old link) stay visible so they can be removed.
+  const stray = selected.filter((k) => !savedSet.has(k) && !byKey.has(k)).map(unknown);
+  const others = [...stray, ...options.services.filter((s) => !savedSet.has(s.key)).sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured))];
+  const needle = q.trim().toLowerCase();
+  const match = <T extends { name: string }>(list: T[]) => (needle ? list.filter((s) => s.name.toLowerCase().includes(needle)) : list);
+  const shownMine = match(mine);
+  const shownOthers = match(others);
+  const sameAsSaved = selected.length === savedServices.length && selected.every((k) => savedSet.has(k));
+  const tile = (s: (typeof mine)[number]) => {
+    const on = selected.includes(s.key);
+    return (
+      <button
+        key={s.key}
+        type="button"
+        aria-pressed={on}
+        onClick={() => toggle("services", selected, s.key)}
+        style={brandStyle(s.brandColor)}
+        className={`relative flex min-w-0 items-center gap-2.5 rounded-[13px] border py-[7px] pl-[7px] pr-2.5 text-left text-sm font-medium transition-colors ${on ? BRAND_ON : "border-line bg-s2 hover:border-line-2 hover:bg-s3"}`}
+      >
+        <ServiceLogo name={s.name} logoPath={s.logoPath} className="size-8 rounded-[9px]" />
+        <span className="min-w-0 flex-1 truncate">{s.name}</span>
+        <i style={{ color: tickColor(s.brandColor) }} className={`grid size-[18px] shrink-0 place-items-center rounded-full bg-[var(--brand)] transition-transform ${on ? "scale-100" : "scale-0"}`}>
+          <Check className="size-3" />
+        </i>
+      </button>
+    );
+  };
+  return (
+    <>
+      <PopHead title="Services" clearLabel="Reset" onClear={!sameAsSaved ? () => set("services", savedServices.join(",")) : undefined} />
+      <PopBody>
+        <p className="mb-3 text-[13px] leading-snug text-fg-3">For this view only. “Save as default” in the filter bar keeps your choice.</p>
+        <div className="grid gap-0.5">
+          <CheckRow on={selected.length === 0} onClick={() => set("services", null)} label="All services" hint="Everything, whatever you pay for" />
+        </div>
+        {shownMine.length > 0 && (
+          <>
+            <h3 className="mb-2 mt-4 text-[13px] font-semibold text-fg-2">My services</h3>
+            <div className="grid grid-cols-2 gap-2">{shownMine.map(tile)}</div>
+          </>
+        )}
+        <h3 className="mb-2 mt-4 text-[13px] font-semibold text-fg-2">Add for now</h3>
+        <label className="relative mb-3 block">
+          <Search className="absolute left-3 top-1/2 size-[15px] -translate-y-1/2 text-fg-3" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={`Search ${options.services.length} services`}
+            aria-label="Search services"
+            autoComplete="off"
+            className="h-[38px] w-full rounded-[11px] border border-line-2 bg-bg pl-[34px] pr-3 text-sm text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
+          />
+        </label>
+        <div className="grid grid-cols-2 gap-2">{shownOthers.map(tile)}</div>
+        {shownMine.length === 0 && shownOthers.length === 0 && <p className="py-6 text-center text-sm text-fg-3">No service matches “{q}”.</p>}
       </PopBody>
     </>
   );
