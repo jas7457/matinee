@@ -12,8 +12,12 @@ const png = (path: string) => {
 describe("web app manifest", () => {
   const m = manifest();
   it("is an installable standalone app with Midnight colours", () => {
-    expect(m).toMatchObject({ name: "Matinee", short_name: "Matinee", display: "standalone", scope: "/", background_color: "#090d20", theme_color: "#090d20" });
-    expect(m.start_url).toMatch(/^\/(\?|$)/);
+    expect(m).toMatchObject({ name: "Matinee", short_name: "Matinee", display: "standalone", background_color: "#090d20", theme_color: "#090d20" });
+    expect(m.start_url).toBe("/");
+    // minimal on purpose (see manifest.ts): no id / scope / shortcuts
+    expect(m).not.toHaveProperty("id");
+    expect(m).not.toHaveProperty("scope");
+    expect(m).not.toHaveProperty("shortcuts");
   });
   it("has 192, 512 and a maskable 512 icon, and every icon file exists with the size it claims", () => {
     const purposes = (m.icons ?? []).map((i) => `${i.sizes}:${i.purpose}`);
@@ -22,9 +26,6 @@ describe("web app manifest", () => {
       const { w, h } = png(i.src);
       expect(`${w}x${h}`).toBe(i.sizes);
     }
-  });
-  it("shortcuts: Movies, TV, Library", () => {
-    expect((m.shortcuts ?? []).map((s) => [s.name, s.url.split("?")[0]])).toEqual([["Movies", "/"], ["TV", "/tv"], ["Library", "/library"]]);
   });
   it("the other icons exist: apple-touch-icon 180, badge, favicon, source SVG; the service worker and offline page are shipped", () => {
     expect(png("/apple-touch-icon.png")).toEqual({ w: 180, h: 180 });
@@ -37,17 +38,16 @@ describe("web app manifest", () => {
 });
 
 describe("headers", () => {
-  it("serves /sw.js uncached as JavaScript, and the CSP allows our own worker and manifest only", async () => {
+  it("serves /sw.js uncached as JavaScript; the other security headers stay while the CSP is off", async () => {
     const rules = await nextConfig.headers!();
     const sw = rules.find((r) => r.source === "/sw.js")!;
     const h = Object.fromEntries(sw.headers.map((x) => [x.key, x.value]));
     expect(h["Content-Type"]).toMatch(/^application\/javascript/);
     expect(h["Cache-Control"]).toMatch(/no-cache/);
     expect(h["Service-Worker-Allowed"]).toBe("/");
+    // The CSP is temporarily off (diagnostic for the installed iPhone app, see next.config.ts); the other security headers stay.
     const all = rules.find((r) => r.source.startsWith("/:path"))!;
-    const csp = all.headers.find((x) => x.key === "Content-Security-Policy")!.value;
-    expect(csp).toContain("worker-src 'self'");
-    expect(csp).toContain("manifest-src 'self'");
-    expect(csp).toContain("connect-src 'self'"); // the worker's re-subscribe POST is same-origin
+    const keys = all.headers.map((x) => x.key);
+    expect(keys).toEqual(expect.arrayContaining(["X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"]));
   });
 });

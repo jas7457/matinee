@@ -28,8 +28,15 @@ const csp = [
   ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
+/**
+ * TEMPORARILY OFF (diagnostic, owner's iPhone): in the installed home-screen app every cross-origin load failed (TMDB images, outside links, Google
+ * sign-in: "Safari cannot open the page because the address is invalid"), while the owner's other PWA (no CSP, minimal manifest) works on the same
+ * phone. The CSP is the main difference, so it's disabled to test; re-enable directive by directive once the culprit is known.
+ */
+const CSP_ENABLED = false;
+
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
+  ...(CSP_ENABLED ? [{ key: "Content-Security-Policy", value: csp }] : []),
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

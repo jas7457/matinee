@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description: "New movies you can watch at home tonight, with real ratings.",
   applicationName: "Matinee",
   // Installed on a phone (iOS "Add to Home Screen"): its own title, a translucent status bar over the page (the header pads for the notch / status bar).
-  appleWebApp: { capable: true, title: "Matinee", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Matinee", statusBarStyle: "default" },
   icons: {
     icon: [
       { url: "/icons/icon.svg", type: "image/svg+xml" },
