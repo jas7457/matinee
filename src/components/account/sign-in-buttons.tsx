@@ -86,8 +86,10 @@ export function SignInButtons({ providers, next }: { providers: ProviderId[]; ne
     };
   }, [standalone, attempting, next]);
 
-  async function go(provider: ProviderId) {
-    setBusy(provider);
+  // Sign-in is a plain link to our own /auth/start/<provider>, which 302s to the provider: a real tap-driven, top-level navigation, the same shape as
+  // the owner's working PWA. (The old fetch-then-`location.href` lost the tap and failed in the installed iPhone app; see the route's comment.)
+  function started() {
+    setBusy("google");
     setError(false);
     returnedAt.current = null;
     if (standalone) {
@@ -98,30 +100,23 @@ export function SignInButtons({ providers, next }: { providers: ProviderId[]; ne
         /* storage blocked */
       }
     }
-    try {
-      // Through /welcome: a new account picks its username there first; everyone else is redirected straight on to `next`.
-      const r = await authClient.signIn.social({ provider, callbackURL: `/welcome?next=${encodeURIComponent(next)}`, errorCallbackURL: `/sign-in?error=1&next=${encodeURIComponent(next)}` });
-      if (r.error) throw new Error(r.error.message);
-    } catch {
-      setBusy(null);
-      setError(true);
-    }
   }
+  const startHref = (provider: ProviderId) => `/auth/start/${provider}?next=${encodeURIComponent(next)}`;
 
   const base = "flex h-11 w-full items-center justify-center gap-3 rounded-full text-[15px] transition-[background-color,transform] duration-150 active:scale-[0.99] disabled:opacity-60";
   return (
     <div className="grid gap-3">
       {providers.includes("google") && (
-        <button type="button" disabled={busy !== null} onClick={() => go("google")} className={`${base} border border-[#8E918F] bg-[#131314] font-medium text-[#E3E3E3] hover:bg-[#1f1f21]`}>
+        <a href={startHref("google")} onClick={started} aria-disabled={busy !== null} className={`${base} border border-[#8E918F] bg-[#131314] font-medium text-[#E3E3E3] hover:bg-[#1f1f21] ${busy ? "pointer-events-none opacity-60" : ""}`}>
           <GoogleMark />
           Continue with Google
-        </button>
+        </a>
       )}
       {providers.includes("apple") && (
-        <button type="button" disabled={busy !== null} onClick={() => go("apple")} className={`${base} bg-white font-medium text-black hover:bg-[#ececec] [font-family:-apple-system,BlinkMacSystemFont,'SF_Pro_Text','Helvetica_Neue',sans-serif]`}>
+        <a href={startHref("apple")} onClick={started} aria-disabled={busy !== null} className={`${base} bg-white font-medium text-black hover:bg-[#ececec] [font-family:-apple-system,BlinkMacSystemFont,'SF_Pro_Text','Helvetica_Neue',sans-serif] ${busy ? "pointer-events-none opacity-60" : ""}`}>
           <AppleMark />
           Continue with Apple
-        </button>
+        </a>
       )}
       {error && <p role="alert" className="text-center text-sm text-fg-2">Couldn’t start sign-in. Please try again.</p>}
       {standalone && <AppLinkFallback next={next} autoOpen={autoOpen} />}
