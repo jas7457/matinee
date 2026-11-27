@@ -22,6 +22,19 @@
   html {
     -webkit-tap-highlight-color: transparent;
   }
+  /* Touch: a long press on a button or the tab bar selects the label / opens a callout; controls aren't text. */
+  @media (hover: none) and (pointer: coarse) {
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="radio"],
+    [data-bottom-bar] a,
+    summary {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+  }
   a,
   button,
   summary,
@@ -624,6 +637,19 @@ input[type="range"].range {
 
 /* ───────── mobile: tap targets, pressed states, sheets ───────── */
 
+/* A bar that sticks to the bottom of the screen (Settings' Save) rests on top of the phone tab bar, or at the very bottom while the keyboard has hidden the tab bar. */
+.above-bottom-bar {
+  bottom: 0;
+}
+@media (max-width: 700px) {
+  .above-bottom-bar {
+    bottom: calc(58px + env(safe-area-inset-bottom));
+  }
+  body:has([data-bottom-bar][inert]) .above-bottom-bar {
+    bottom: 0;
+  }
+}
+
 /*
  * `.hit`: keeps the look of a small control (a 36px pill, a 20px text link) but gives it a 44×44 touch target (Apple's minimum) with an
  * invisible extension. It never grows past the element's own size on the axis where it is already >= 44. Needs a positioned host
@@ -639,16 +665,19 @@ input[type="range"].range {
     inset: min(0px, calc((100% - 44px) / 2));
   }
   /*
-   * A row of pills / tabs that scrolls sideways on a phone: a fade at the right edge says "there is more", and 4px above and below
-   * give the pills' touch targets (see .hit) room inside the scroller. Put the fade width is also the end padding.
+   * A row of pills / tabs that scrolls sideways on a phone: soft fades at the edges that have more to scroll to (`ScrollFade` sets
+   * --fl / --fr; before it runs the right edge fades). `.pill-row` also gives the pills' touch targets (see .hit) 4px of room above and
+   * below inside the scroller and room at the end.
    */
   @media (max-width: 700px) {
+    .fade-x {
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 24px)), transparent);
+      mask-image: linear-gradient(to right, transparent, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 24px)), transparent);
+    }
     .pill-row {
       padding-block: 4px;
       margin-top: -4px;
       padding-right: 24px;
-      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-      mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
     }
   }
   /* Pressed state for anything tappable that has no fill of its own: a quick dim + shrink, like iOS controls. Touch only: a hover device gets its own hover styles. */

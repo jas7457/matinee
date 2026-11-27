@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { SheetHandle, useKeyboardInset, useSheetDrag } from "../sheet";
+import { ScrollFade } from "../scroll-fade";
 import { lengthLabel, parseLen, parseReleased, releasedLabel, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { SHOW_STATUSES, showSortsFor } from "@/lib/show-filters";
 import { langName } from "@/lib/format";
@@ -324,7 +325,8 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
     <div className="sticky top-[env(safe-area-inset-top)] z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
         {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned. */}
-        <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:py-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
+        <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:py-1 max-[700px]:pr-7 fade-x">
+          <ScrollFade />
           {compactServices && (
             <Pill name="services" open={open} onOpen={onOpen} active={changed("services")} label={servicesLabel.text}>
               {servicesLabel.all ? (

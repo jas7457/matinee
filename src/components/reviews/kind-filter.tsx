@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { ScrollToCurrent } from "../scroll-to-current";
+import { ScrollFade } from "../scroll-fade";
 import { REVIEW_FILTERS, type ReviewKind } from "@/lib/review-rows";
 
 /** The All · Movies · TV · Seasons · Episodes pills of a review list (plain links: the page re-renders on the server for the new kind). */
 export function KindFilter({ current, counts, href }: { current: ReviewKind; counts: Record<ReviewKind, number>; /** The URL of a kind (the page decides where the filter lives). */ href: (k: ReviewKind) => string }) {
   return (
-    <nav aria-label="Kind of review" className="pill-row no-scrollbar mb-3 flex gap-2 overflow-x-auto">
+    <nav aria-label="Kind of review" className="pill-row fade-x no-scrollbar mb-3 flex gap-2 overflow-x-auto">
       <ScrollToCurrent />
+      <ScrollFade />
       {REVIEW_FILTERS.map((f) => (
         <Link
           key={f.kind}

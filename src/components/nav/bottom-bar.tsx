@@ -53,7 +53,7 @@ export function BottomBar({ tab, interactive = true }: { tab: Tab | null; intera
           {tabs.map((t) => {
             const on = tab === t.key;
             const Icon = ICONS[t.key];
-            const cls = `relative flex h-full w-full flex-col items-center justify-center gap-[3px] text-[11px] font-medium transition-colors ${on ? "text-fg" : "text-fg-3 active:text-fg"}`;
+            const cls = `relative flex h-full w-full flex-col items-center justify-center gap-[3px] text-[11px] font-medium transition-colors ${on ? "text-fg" : "text-fg-3 active:text-fg"} active:opacity-70`;
             const inner = (
               <>
                 {on && <i aria-hidden className="absolute inset-x-[30%] top-[-1px] h-0.5 rounded-full bg-accent" />}

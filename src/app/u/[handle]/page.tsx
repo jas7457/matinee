@@ -15,6 +15,7 @@ import { PersonLink } from "@/components/social/person-row";
 import { BlockButton, PersonActions } from "@/components/social/person-actions";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
+import { ScrollFade } from "@/components/scroll-fade";
 import { fmtShort, usDay } from "@/lib/format";
 import { fmtStars } from "@/lib/limits";
 import { profileListCount, profileLists } from "@/lib/lists";
@@ -160,8 +161,9 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
           ))}
         </nav>
       )}
-      <nav aria-label="Profile sections" className="pill-row no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+      <nav aria-label="Profile sections" className="pill-row fade-x no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
         <ScrollToCurrent />
+        <ScrollFade />
         {visibleTabs.map((t) => (
           <Link
             key={t.id}

@@ -1,0 +1,46 @@
+# Matinee: mobile design audit (round 2)
+
+Goal: make the whole site feel like a native iOS app in Safari **and** as the installed PWA (standalone, `viewport-fit=cover`, safe areas).
+
+**How it was checked.** Every page at 390×844 (plus 375×667 and 430×932 for overflow and the hero), signed out and signed in as a throwaway user (shelves, lists, episode watches, friends, notifications, reviews; created in the DB with a signed session cookie, deleted afterwards; the owner `matinee` was never touched). Engines: Playwright **Chromium** (iPhone UA, touch, 2× DPR; the standalone checks use CDP `Emulation.setSafeAreaInsetsOverride` top 47 / bottom 34, i.e. an iPhone 14 Pro in the home-screen app) and Playwright **WebKit** (Safari's engine; it does not paint `backdrop-filter`, so translucency was judged in Chromium). Automated per page: `document.documentElement.scrollWidth` vs the viewport and every visible element past the right edge; every interactive element under 40px; layout shift. Not checked: a physical iPhone (no device here), so keyboard behaviour and the status bar are verified by emulation plus code reading.
+
+Screenshots: `mobile/before/` (the site before this round: `<page>-<n>.so.jpg` = signed out, `.si.jpg` = signed in, `n` = the n-th screen of the scroll; `sheet-*` = menus and sheets; `standalone-*` = installed-app mode) and `mobile/after/` (same names).
+
+Severity: **H** broken or clearly un-native, **M** noticeable, **L** polish.
+
+## Findings
+
+| # | Page / area | Problem | Sev | Fix | Status |
+|---|---|---|---|---|---|
+| 1 | Shelf menu, Add to list, notify bell, list item ⋯, account menu (every page) | On a phone these were 220–300px desktop popovers anchored to a small button: cut off by the tab bar (`before/sheet-shelf-menu.jpg`), no backdrop, 40px rows, no way to drag away | H | One phone bottom sheet (`components/sheet.tsx`); `FloatingMenu`, the shelf menu and the account menu use it on ≤700px and stay popovers above | Fixed |
+| 2 | Filter sheets (home, theaters, TV, list toolbar), season episodes sheet | Three separate copies of "a sheet": no drag-to-dismiss (the grabber was decoration), the primary button ignored the home-indicator inset, no keyboard handling, fixed `86vh`/`88vh` | H | Same primitives (`useSheetDrag`, `SheetHandle`, `useKeyboardInset`): grabber drags the sheet, flick or 110px pull dismisses, `88dvh` max with the body scrolling inside, bottom padding `env(safe-area-inset-bottom)`, rides above the keyboard (visualViewport) | Fixed |
+| 3 | Movie / show page: "Write a review" | The editor opened inline in the page: the keyboard covered the Save button and the field scrolled under it | H | On phones the editor is a bottom sheet (title, big textarea, "Who can read it", Save pinned above the keyboard); desktop stays inline | Fixed |
+| 4 | Settings | The sticky **Save changes** bar sat at `bottom: 0`, i.e. hidden behind the tab bar for the whole page (it only showed while typing, when the tab bar hides) | H | `.above-bottom-bar`: rests on top of the tab bar, drops to the bottom while the keyboard hides the bar | Fixed |
+| 5 | Header (every page) | Wordmark 35px, Sign in 36px, bell and avatar 36px | M | `.hit`: same look, 44×44 touch target (invisible extension, never grows an element that is already ≥44) | Fixed |
+| 6 | Filter bar, Library shelf pills, profile tabs, friends tabs, review kind filter, filmography roles, Library jump pills, list toolbar | Pills 36px (32px for kinds), no pressed state | M | Phone pills are 40px + `.hit` (44px target) + `.press` (scale/dim while pressed); rows get 4px vertical room so the target is not clipped by the scroller | Fixed |
+| 7 | Pill rows that scroll sideways | Right-edge fade only on the filter bar, hard clipping on the others; fade also dimmed the last pill when scrolled to the end; the active tab could sit off-screen | M | `.fade-x` + `ScrollFade`: a fade only on the side that has more to scroll to; `ScrollToCurrent` added to Library shelves, friends tabs, review filter | Fixed |
+| 8 | Page title tabs ("In theaters", 24px), Now / Coming soon switch (30px), footer links (19px), "Links" row on movie / show pages (20px), See all, Install card "Hide" (27px), episode watched pills (32px), switches (24px), search clear (28px), trailer close (40px) | Below 44px targets | M | `.hit` / larger phone sizes (links 44px rows, iOS-sized 50×30 switches, pills 36px + `.hit`, trailer close 44px) | Fixed |
+| 9 | Movie page hero actions (`before/sheet-hero-*`) | Trailer, shelf, Add to list, IMDb and (TV) the bell wrapped in 3 ragged rows at 390 | M | Phone grid: full-width **Watch trailer** (the one filled button), then **shelf** (fills) + **Add to list**, then the bell; the hero's "IMDb ›" link is hidden on phones (it is in Links) | Fixed |
+| 10 | Hero scores at 375 | "330K votes" wrapped onto two lines, 12px counts | L | `nowrap`, 13px counts, tighter gap and 22px numbers under 380px | Fixed |
+| 11 | Installed app (standalone) | Trailer modal ignored the safe areas (title row under the status bar in landscape / notch); flat 86% scrim band over the movie hero | M | Modal padded with `env(safe-area-inset-*)`; scrim is a soft gradient (92 → 70%) | Fixed |
+| 12 | Search sheet | `fixed inset-0`: with the keyboard up the bottom of the results sat under it; clear button 28px | M | Sheet height follows the visual viewport (`--vvh`, `--vvt`), results padded for the home indicator, 44px clear button and field | Fixed |
+| 13 | Touch feedback | Raw `:hover` rules in `globals.css` (poster lift, buttons, slider) stick after a tap on iOS; most controls had no pressed state; the grey tap flash; 300ms double-tap delay; long-press selected button labels | M | Raw hovers wrapped in `@media (hover: hover)` (Tailwind's own `hover:` is already guarded, verified in the built CSS); `:active` fills, `.press`, `-webkit-tap-highlight-color: transparent`, `touch-action: manipulation`, no text selection / callout on buttons and the tab bar | Fixed |
+| 14 | Overscroll / background | Rubber-banding showed the right colour already (`html` is navy); sideways bounce possible | L | `overscroll-behavior-x: none`, `min-h-dvh` on `body`, `scroll-padding-top` so anchors clear the status bar and the sticky filter bar | Fixed |
+| 15 | Tab bar | Fine in standalone (inset respected, hides with the keyboard); no pressed state | L | `active:opacity-70` | Fixed |
+| 16 | No horizontal overflow | Verified: `scrollWidth == innerWidth` and no element past the edge on all 32 pages at 375, 390, 430, signed out and in | — | — | OK |
+| 17 | Long titles / names | "Jordan Alexandra Montgomery-Whitfield", "Maximilian Bartholomew Featherstonehaugh", a 90-character list name, a 6-word series name: wrap or truncate on every page; nothing clipped | — | — | OK |
+| 18 | Layout shift | Home, theaters, TV, search, profile, notifications: 0.000. Movie / show pages 0.097 and Library 0.125 come from the loading shell being replaced by the page (the footer moves) | L | Left: the shell is the Suspense fallback of the whole page; a full-height skeleton would trade the shift for a long blank | Left |
+| 19 | Posters in grids | `w342` for 2-column phone cards (172 css px × 3 DPR needs ~516): slightly soft on 3× phones | L | Left on purpose: the owner asked for the grid cards as they are, and `w500` would add ~60% to every card's bytes; the hero poster already has a `srcset` | Left |
+| 20 | Type scale | Body 15–16px, meta 13px, headings 22px (page) / 17px (sheets, sections); 10–11px only in chips, badges, tab-bar labels and count pills (the iOS tab-bar label size is the same) | L | Documented in PLAN ("Mobile"); no text that carries information is under 12px | OK |
+| 21 | Genre / language sheets | Two columns truncate long names ("Document…", "Science Fi…") | L | Left: the full name is in the aria-label; a single column would double the sheet height for 4 genres | Left |
+| 22 | List page actions | Add titles / Share / Edit / Duplicate wrap to two rows at 390 | L | Left: they are all real actions and the filled one stays first; icon-only buttons would hide labels | Left |
+| 23 | Standalone | No in-app back button; iOS gives the edge-swipe back gesture inside home-screen apps, so none was added | L | Left | Left |
+| 24 | Auth, `/sign-in`, `/welcome` | Checked, clean. Not touched (the auth flow belongs to another task) | — | — | OK |
+| 25 | Hero 3D poster, per-poster themes, grid cards, desktop-hover trailer ▶ | Unchanged on purpose | — | — | OK |
+
+## Verified after the changes
+
+- 32 pages × 3 sizes: no horizontal overflow (signed in and out).
+- Sheets: filter (Genre, Minimum scores, Sort in a list), shelf menu, Add to list, bell menu, season episodes, account menu, review editor, search: all open as bottom sheets, close with the ✕, the backdrop, Escape and the drag (verified: a 160px mouse-drag on the grabber dismisses the filter sheet; before it did not).
+- Standalone (safe area 47 / 34): header, sticky filter bar under the status bar, tab bar above the home indicator, sheets above the bar with their own bottom padding.
+- Desktop 1440 and 1024 spot-checked on the home, a movie page, the Library and Settings: unchanged (all phone rules are `max-[700px]` / `@media (max-width: 700px)`; the sheet primitives are phone-only, `.hit` / `.press` do not change layout).

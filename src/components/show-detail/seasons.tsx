@@ -458,7 +458,7 @@ function MarkButton({ season, onMark, short = false }: { season: SeasonUI; onMar
       aria-pressed={season.complete}
       aria-label={season.complete ? `${seasonLabel(season.season)} watched. Mark as not watched` : `Mark ${seasonLabel(season.season)} watched`}
       onClick={() => onMark(!season.complete)}
-      className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors ${season.complete ? "border-accent/70 bg-accent/[0.16] text-fg" : "border-line-2 text-fg-2 hover:border-line-3 hover:bg-white/[0.06] hover:text-fg"}`}
+      className={`hit press inline-flex h-8 max-[700px]:h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors ${season.complete ? "border-accent/70 bg-accent/[0.16] text-fg" : "border-line-2 text-fg-2 hover:border-line-3 hover:bg-white/[0.06] hover:text-fg"}`}
     >
       {season.complete ? <Check className="size-3.5 text-accent" /> : <Eye className="size-3.5" />}
       {season.complete ? `${short ? "Watched" : "Season watched"}` : `Mark ${word}watched`}
@@ -470,7 +470,7 @@ function MarkButton({ season, onMark, short = false }: { season: SeasonUI; onMar
 function ReviewButton({ season, onClick }: { season: SeasonUI; onClick: () => void }) {
   const text = season.reviews?.total ? reviewCountText(season.reviews) : season.review ? "Your review" : "Review";
   return (
-    <button type="button" onClick={onClick} className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] text-fg-3 transition-colors hover:bg-white/[0.08] hover:text-fg">
+    <button type="button" onClick={onClick} className="hit press inline-flex h-8 max-[700px]:h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] text-fg-3 transition-colors hover:bg-white/[0.08] hover:text-fg">
       <Pencil className="size-3.5" />
       {text}
     </button>
@@ -552,7 +552,7 @@ type EpisodeApi = {
 };
 
 /** The quiet text buttons next to the watched pill ("★ Rate", "✎ Review", "2 friend reviews"). */
-const QUIET = "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] text-fg-3 transition-colors hover:bg-white/[0.08] hover:text-fg";
+const QUIET = "hit press inline-flex h-8 max-[700px]:h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] text-fg-3 transition-colors hover:bg-white/[0.08] hover:text-fg";
 
 /** "Mark watched" (outlined) / "✓ Watched" (filled accent; hover or focus offers "Unmark"). */
 function WatchedPill({ e, onToggle }: { e: EpisodeUI; onToggle: () => void }) {
@@ -563,7 +563,7 @@ function WatchedPill({ e, onToggle }: { e: EpisodeUI; onToggle: () => void }) {
       aria-pressed={watched}
       aria-label={watched ? `Episode ${e.episode} watched. Unmark` : `Mark episode ${e.episode} watched`}
       onClick={onToggle}
-      className={`group inline-flex h-8 min-w-[128px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium transition-colors ${watched ? "border-accent bg-accent text-on-accent hover:bg-accent-hi" : "border-line-3 text-fg-2 hover:border-fg-3 hover:bg-white/[0.08] hover:text-fg"}`}
+      className={`hit press group inline-flex h-8 max-[700px]:h-9 min-w-[128px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-medium transition-colors ${watched ? "border-accent bg-accent text-on-accent hover:bg-accent-hi" : "border-line-3 text-fg-2 hover:border-fg-3 hover:bg-white/[0.08] hover:text-fg"}`}
     >
       {watched ? (
         <>

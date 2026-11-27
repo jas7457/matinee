@@ -119,7 +119,7 @@ export function ContinueWatching({ items, className = "", inline = false }: { it
               aria-pressed={c.checked}
               aria-label={`Mark ${c.name} ${episodeCode(c.season, c.episode)} watched`}
               onClick={() => void watch(c)}
-              className={`absolute right-3 top-3 z-10 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-white backdrop-blur-[14px] backdrop-saturate-[1.4] transition-colors ${c.checked ? "bg-white/30" : "bg-[rgb(10_12_24/0.5)] hover:bg-white/25"}`}
+              className={`hit press absolute right-3 top-3 z-10 inline-flex h-8 max-[700px]:h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-white backdrop-blur-[14px] backdrop-saturate-[1.4] transition-colors ${c.checked ? "bg-white/30" : "bg-[rgb(10_12_24/0.5)] hover:bg-white/25"}`}
             >
               <Check className="size-3.5" />
               Watched

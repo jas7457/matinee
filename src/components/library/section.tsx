@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ScrollFade } from "../scroll-fade";
 
 /** The anchors of the Library page (also the targets of the jump links and of the old `/lists` URL). */
 export const LIBRARY_SECTIONS = [
@@ -38,7 +39,8 @@ export function SeeAll({ href, n }: { href: string; n: number }) {
 /** Jump links to the page's sections (a phone has no room for a second tab bar, and the page is one scroll). */
 export function JumpNav() {
   return (
-    <nav aria-label="On this page" className="pill-row no-scrollbar -mx-[var(--gutter,0px)] mb-8 flex gap-2 overflow-x-auto">
+    <nav aria-label="On this page" className="pill-row fade-x no-scrollbar -mx-[var(--gutter,0px)] mb-8 flex gap-2 overflow-x-auto">
+      <ScrollFade />
       {LIBRARY_SECTIONS.map((s) => (
         <a key={s.id} href={`#${s.id}`} className="hit press flex h-9 max-[700px]:h-10 shrink-0 items-center whitespace-nowrap rounded-full bg-white/[0.07] px-3.5 text-sm font-medium text-fg transition-colors hover:bg-white/[0.11]">
           {s.label}

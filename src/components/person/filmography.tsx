@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { selectRows, type FilmRow, type FilmSort, type Role } from "@/lib/person";
 import { Segmented } from "../filters/popover-parts";
+import { ScrollFade } from "../scroll-fade";
 import { ImdbIcon, TomatoIcon } from "../score-icons";
 
 const IMG = "https://image.tmdb.org/t/p";
@@ -44,7 +45,8 @@ export function Filmography({ rows, counts, initialRole, today }: { rows: FilmRo
       </h2>
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div role="radiogroup" aria-label="Role" className="pill-row no-scrollbar -mx-1 flex min-w-0 max-w-full gap-1.5 overflow-x-auto px-1 min-[701px]:gap-2">
+        <div role="radiogroup" aria-label="Role" className="pill-row fade-x no-scrollbar -mx-1 flex min-w-0 max-w-full gap-1.5 overflow-x-auto px-1 min-[701px]:gap-2">
+          <ScrollFade />
           {counts.map((c) => (
             <button
               key={c.role}

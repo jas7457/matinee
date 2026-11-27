@@ -16,6 +16,7 @@ import { listFriends, listIncoming, listOutgoing, mutedHandles, type Person, typ
 import { ensureHandle } from "@/lib/profile";
 import { getSessionUser } from "@/lib/session";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
+import { ScrollFade } from "@/components/scroll-fade";
 import { getActivity } from "@/lib/social-queries";
 
 export const metadata: Metadata = { title: "Friends · Matinee" };
@@ -67,8 +68,9 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
         <PeopleSearch />
         <InviteLink handle={handle} />
       </div>
-      <nav aria-label="Friends sections" className="pill-row no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+      <nav aria-label="Friends sections" className="pill-row fade-x no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
         <ScrollToCurrent />
+        <ScrollFade />
         {TABS.map((t) => (
           <Link
             key={t.id}

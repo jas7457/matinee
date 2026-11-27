@@ -141,7 +141,7 @@ export function TrailerButton({
             style={theme}
             // Clicking the dark area (not the player) closes it.
             onClick={(e) => e.target === e.currentTarget && closeIt()}
-            className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[rgb(4_3_12/0.8)] p-3 backdrop-blur-md min-[701px]:p-8"
+            className="fixed inset-0 z-[90] grid place-items-center overflow-y-auto bg-[rgb(4_3_12/0.8)] pb-[max(12px,env(safe-area-inset-bottom))] pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pt-[max(12px,env(safe-area-inset-top))] backdrop-blur-md min-[701px]:p-8"
           >
             <div className="w-full max-w-[1100px]">
               <div className="mb-3 flex items-center gap-3">
@@ -151,7 +151,7 @@ export function TrailerButton({
                   href={watchUrl(videoKey)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-text h-10 text-sm"
+                  className="btn btn-text h-11 text-sm"
                 >
                   Watch on YouTube
                   <ChevronRight className="-ml-1 size-4" />
@@ -162,7 +162,7 @@ export function TrailerButton({
                   type="button"
                   onClick={closeIt}
                   aria-label="Close trailer"
-                  className="btn btn-text btn-circle size-10 text-fg"
+                  className="btn btn-text btn-circle size-11 text-fg"
                 >
                   <Close className="size-5" />
                 </button>

@@ -309,7 +309,7 @@ export function SettingsForm({ initial, options, email, blocked, extra }: { init
 
       {blocked}
 
-      <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-[rgb(9_13_32/0.86)] py-3.5 backdrop-blur-[16px]">
+      <div className="above-bottom-bar sticky z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-[rgb(9_13_32/0.86)] py-3.5 backdrop-blur-[16px]">
         <button type="submit" disabled={pending} className="btn btn-primary min-w-[140px] disabled:opacity-60">
           {pending ? "Saving…" : "Save changes"}
         </button>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { db } from "@/db";
 import { Bookmark } from "@/components/icons";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
+import { ScrollFade } from "@/components/scroll-fade";
 import { GRID, MovieCard } from "@/components/movie-card";
 import { ShowCard } from "@/components/show-card";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
@@ -88,8 +89,9 @@ export async function Shelves({ userId, prefs, params }: { userId: string; prefs
         </nav>
       }
     >
-      <nav aria-label="Shelves" className="pill-row no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+      <nav aria-label="Shelves" className="pill-row fade-x no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
         <ScrollToCurrent />
+        <ScrollFade />
         {shelvesOf(media).map((s) => (
           <Link key={s} href={shelfHref(media, s)} scroll={false} aria-current={s === shelf ? "page" : undefined} className={pill(s === shelf)}>
             {SHELF_LABEL[s]}
