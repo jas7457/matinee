@@ -11,6 +11,7 @@ import { ListCover, People, VisibilityBadge } from "@/components/lists/list-ui";
 import { Film } from "@/components/icons";
 import { CardSkeleton, GRID } from "@/components/movie-card";
 import { SiteFooter } from "@/components/site-footer";
+import { TabOverride } from "@/components/nav/tab-override";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
@@ -138,6 +139,8 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
 
   const body = (
     <>
+      {/* A list of mine (or one I collaborate on, it is under Lists in my Library) belongs to the Library tab. */}
+      {(access.role === "owner" || access.role === "collaborator") && <TabOverride tab="library" />}
       <div className="wrap">
         <ListCover posters={entries.slice(0, 4).map((e) => e.movie.posterPath)} backdrop={cover} name={list.name} variant="banner" className="mt-3 rounded-2xl ring-1 ring-white/10 min-[701px]:mt-5" />
         <header className="mb-6 mt-5">

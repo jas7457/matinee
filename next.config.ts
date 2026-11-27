@@ -57,9 +57,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path((?!design-lab|design-review).*)", headers: securityHeaders }];
   },
-  // The old name of the library.
+  // The old name of the library; Lists moved into the Library (`?new=1` still opens the new-list form).
   async redirects() {
-    return [{ source: "/watchlist", destination: "/library", permanent: false }];
+    return [
+      { source: "/watchlist", destination: "/library", permanent: false },
+      { source: "/lists", has: [{ type: "query", key: "new", value: "1" }], destination: "/library?new=1#lists", permanent: false },
+      { source: "/lists", destination: "/library#lists", permanent: false },
+    ];
   },
   turbopack: {
     rules: {

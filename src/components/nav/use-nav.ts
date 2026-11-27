@@ -26,11 +26,28 @@ function remember(side: Side) {
 }
 
 /**
+ * A page that knows better than its URL which tab it belongs to (a list page of mine is Library) sets it with `setTabOverride`
+ * (through `<TabOverride>`); it only applies where the path itself belongs to no tab.
+ */
+let tabOverride: Tab | null = null;
+export function setTabOverride(tab: Tab | null) {
+  if (tabOverride === tab) return;
+  tabOverride = tab;
+  listeners.forEach((l) => l());
+}
+
+/**
  * The current tab for this URL (Movies / TV / Search / Library / none). Reading the pathname may suspend on pages with dynamic
  * params, so the callers sit inside `<Suspense>`. Visiting a Movies or TV page remembers that side.
  */
 export function useCurrentTab(): Tab | null {
-  const tab = tabOfPath(usePathname());
+  const fromPath = tabOfPath(usePathname());
+  const override = useSyncExternalStore(
+    subscribe,
+    () => tabOverride,
+    () => null,
+  );
+  const tab = fromPath ?? override;
   const side = sideOfTab(tab);
   useEffect(() => {
     if (side) remember(side);

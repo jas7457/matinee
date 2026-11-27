@@ -1,6 +1,6 @@
 /**
- * Site navigation model (pure): two sides, Movies and TV, as the primary tabs; Search and Library as extra tabs on a phone's
- * bottom bar.
+ * Site navigation model (pure): Movies, TV and Library are the header's primary tabs (Movies and TV are the two "sides"); a phone's
+ * bottom bar is Movies · TV · Search · Library.
  */
 
 export type Side = "movies" | "tv";
@@ -24,7 +24,11 @@ export function readSide(cookies: string): Side | null {
 /** `document.cookie = …` value that remembers a side for a year. */
 export const sideCookie = (side: Side) => `${SIDE_COOKIE}=${side}; Path=/; Max-Age=${SIDE_MAX_AGE}; SameSite=Lax`;
 
-/** Which tab a URL path belongs to. Pages that belong to neither side (person, profile, lists, settings, …) have no current tab. */
+/**
+ * Which tab a URL path belongs to. `/library` and `/lists` (which redirects there) are Library. Pages that belong to no tab (person,
+ * profile, settings, …) have none. A list page `/l/<slug>` has none either from the URL alone: it is Library only when the list is
+ * mine, which the page knows (it renders `TabOverride`).
+ */
 export function tabOfPath(pathname: string | null | undefined): Tab | null {
   if (!pathname) return null;
   const seg = pathname.split("?")[0].split("/")[1] ?? "";
@@ -38,6 +42,7 @@ export function tabOfPath(pathname: string | null | undefined): Tab | null {
     case "search":
       return "search";
     case "library":
+    case "lists":
       return "library";
     default:
       return null;
@@ -56,10 +61,11 @@ export type TabLink = { key: Tab; label: string; href: string };
 export const PRIMARY_TABS: TabLink[] = [
   { key: "movies", label: "Movies", href: "/" },
   { key: "tv", label: "TV", href: "/tv" },
+  { key: "library", label: "Library", href: "/library" },
 ];
 
 /** Phone bottom bar: Movies · TV · Search · Library. Search opens the search sheet, the rest are links. */
-export const BOTTOM_TABS: TabLink[] = [...PRIMARY_TABS, { key: "search", label: "Search", href: "/search" }, { key: "library", label: "Library", href: "/library" }];
+export const BOTTOM_TABS: TabLink[] = [PRIMARY_TABS[0], PRIMARY_TABS[1], { key: "search", label: "Search", href: "/search" }, PRIMARY_TABS[2]];
 
 /** Title-row sections of each side (the current one is the page's H1, the others are links). TV has one section for now. */
 export type Section = { key: string; label: string; href: string };

@@ -12,12 +12,14 @@ describe("which tab is current per route", () => {
     ["/tv/95396", "tv"],
     ["/search", "search"],
     ["/library", "library"],
+    ["/library?type=tv&shelf=watched", "library"],
+    ["/lists", "library"],
   ])("%s → %s", (path, tab) => {
     expect(tabOfPath(path)).toBe(tab);
   });
 
   it("pages that belong to neither side have no current tab", () => {
-    for (const p of ["/person/525", "/u/sam", "/lists", "/l/abc", "/friends", "/settings", "/notifications", "/sign-in", "/welcome", "/credits", "/privacy", "/terms", "/nope", "/movies", "/tvx"]) {
+    for (const p of ["/person/525", "/u/sam", "/l/abc", "/friends", "/settings", "/notifications", "/sign-in", "/welcome", "/credits", "/privacy", "/terms", "/nope", "/movies", "/tvx"]) {
       expect(tabOfPath(p)).toBeNull();
     }
     expect(tabOfPath(null)).toBeNull();
@@ -26,10 +28,11 @@ describe("which tab is current per route", () => {
 });
 
 describe("tabs", () => {
-  it("the header has Movies and TV", () => {
+  it("the header has Movies, TV and Library", () => {
     expect(PRIMARY_TABS).toEqual([
       { key: "movies", label: "Movies", href: "/" },
       { key: "tv", label: "TV", href: "/tv" },
+      { key: "library", label: "Library", href: "/library" },
     ]);
   });
   it("the phone bar is Movies · TV · Search · Library", () => {

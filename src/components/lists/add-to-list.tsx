@@ -118,7 +118,7 @@ export function Picker({ tmdbId: key, anchor, align, onClose }: { tmdbId: number
           New list…
         </button>
       )}
-      <Link role="menuitem" href="/lists" onClick={onClose} className={`${MENU_ROW} text-[14px]`}>
+      <Link role="menuitem" href="/library#lists" onClick={onClose} className={`${MENU_ROW} text-[14px]`}>
         <ListPlus className="size-4" />
         All my lists
       </Link>

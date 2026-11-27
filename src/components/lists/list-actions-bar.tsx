@@ -139,7 +139,7 @@ export function ListActionsBar(p: ListBarProps) {
               if (!window.confirm("Leave this list? You can join again with the link.")) return;
               const r = await leaveListAction({ slug: p.slug });
               if (!r.ok) return fail(r);
-              router.push("/lists");
+              router.push("/library#lists");
             }}
             className="h-10 px-2 text-sm font-medium text-fg-2 hover:text-fg"
           >
@@ -316,7 +316,7 @@ function EditPanel(p: ListBarProps & { onDone: () => void }) {
               onClick={async () => {
                 const r = await deleteListAction({ slug: p.slug });
                 if (!r.ok) return setErr(r.error);
-                router.push("/lists");
+                router.push("/library#lists");
               }}
               className="font-semibold text-[#ff8a8a] hover:text-[#ffb0b0]"
             >

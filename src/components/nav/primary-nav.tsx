@@ -5,7 +5,7 @@ import { PRIMARY_TABS, type Tab } from "@/lib/nav";
 import { useCurrentTab } from "./use-nav";
 
 /**
- * Header tabs, "Movies  TV" (desktop only; phones use the bottom bar). The current side is white with the accent underline,
+ * Header tabs, "Movies  TV  Library" (desktop only; phones use the bottom bar). The current side is white with the accent underline,
  * the other muted.
  * `tab` is null while the pathname is unknown (the static shell of a dynamic page): nothing is marked current yet.
  */
