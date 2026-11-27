@@ -34,7 +34,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong className="text-fg">Technical data:</strong> a session cookie that keeps you signed in, a preferences cookie for your filter
-            defaults, a small cookie that remembers whether you last browsed Movies or TV, and your IP address for a short time to limit abuse (rate limiting).
+            defaults, and your IP address for a short time to limit abuse (rate limiting).
           </li>
         </ul>
       </section>

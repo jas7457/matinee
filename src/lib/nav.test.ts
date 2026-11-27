@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOTTOM_TABS, PRIMARY_TABS, SECTIONS, SIDE_COOKIE, homeHref, parseSide, readSide, sideCookie, sideOfTab, tabOfPath } from "./nav";
+import { BOTTOM_TABS, PRIMARY_TABS, SECTIONS, sideOfTab, tabOfPath } from "./nav";
 import { switchWhen } from "./when";
 
 describe("which tab is current per route", () => {
@@ -40,37 +40,12 @@ describe("tabs", () => {
   });
 });
 
-describe("side cookie", () => {
-  it("parses only the two known sides", () => {
-    expect(parseSide("tv")).toBe("tv");
-    expect(parseSide("movies")).toBe("movies");
-    for (const v of ["", "TV", "anime", null, undefined, 1, "tv; Path=/"]) expect(parseSide(v)).toBeNull();
-  });
-  it("reads it out of a cookie string", () => {
-    expect(readSide(`${SIDE_COOKIE}=tv`)).toBe("tv");
-    expect(readSide(`a=1; ${SIDE_COOKIE}=movies; b=2`)).toBe("movies");
-    expect(readSide(`a=1;${SIDE_COOKIE}=tv`)).toBe("tv");
-    expect(readSide("")).toBeNull();
-    expect(readSide("x_matinee_side=tv")).toBeNull();
-    expect(readSide(`${SIDE_COOKIE}=bogus`)).toBeNull();
-    expect(readSide(`matinee_prefs=%7B%7D; ${SIDE_COOKIE}=tv`)).toBe("tv");
-  });
-  it("writes a year-long, site-wide, same-site cookie that holds nothing but the side", () => {
-    const c = sideCookie("tv");
-    expect(c).toBe("matinee_side=tv; Path=/; Max-Age=31536000; SameSite=Lax");
-    expect(readSide(c)).toBe("tv");
-  });
-  it("Movies and TV pages set the side; other pages leave it alone", () => {
+describe("wordmark", () => {
+  it("there is no remembered side: sideOfTab only maps Movies / TV tabs", () => {
     expect(sideOfTab("movies")).toBe("movies");
     expect(sideOfTab("tv")).toBe("tv");
-    expect(sideOfTab("search")).toBeNull();
     expect(sideOfTab("library")).toBeNull();
     expect(sideOfTab(null)).toBeNull();
-  });
-  it("the wordmark goes to the side you are on; `/` stays the movies home", () => {
-    expect(homeHref("tv")).toBe("/tv");
-    expect(homeHref("movies")).toBe("/");
-    expect(homeHref(null)).toBe("/");
   });
 });
 

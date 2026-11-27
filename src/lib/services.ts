@@ -38,8 +38,8 @@ export const SERVICES: ServiceDef[] = [
   { key: "youtube", name: "YouTube", providerIds: [192], names: ["youtube"] },
 
   // ── Other subscription / free services (merged variants) ──
-  { key: "paramount-plus", name: "Paramount+", providerIds: [531], names: ["paramount plus", "paramount+", "paramount+ with showtime", "paramount plus premium", "paramount plus essential", "paramount plus with showtime"] },
-  { key: "peacock", name: "Peacock", providerIds: [386, 387], names: ["peacock", "peacock premium", "peacock premium plus"] },
+  { key: "paramount-plus", name: "Paramount+", featured: true, order: 70, providerIds: [531], names: ["paramount plus", "paramount+", "paramount+ with showtime", "paramount plus premium", "paramount plus essential", "paramount plus with showtime"] },
+  { key: "peacock", name: "Peacock", featured: true, order: 80, providerIds: [386, 387], names: ["peacock", "peacock premium", "peacock premium plus"] },
   { key: "tubi", name: "Tubi", providerIds: [73], names: ["tubi tv", "tubi"] },
   { key: "pluto-tv", name: "Pluto TV", providerIds: [300], names: ["pluto tv"] },
   { key: "amc-plus", name: "AMC+", names: ["amc plus", "amc+"] },
@@ -55,7 +55,7 @@ export const SERVICES: ServiceDef[] = [
 export const FREE_SERVICE_KEYS = ["tubi", "pluto-tv", "roku-channel"] as const;
 
 /**
- * Brand colors for selected service tiles ("#rrggbb", tuned for the dark page). Hand-picked here for the featured six;
+ * Brand colors for selected service tiles ("#rrggbb", tuned for the dark page). Hand-picked here for the featured eight;
  * every other service gets a color extracted from its TMDB logo at sync time (services.brand_color). Entries here win.
  */
 export const BRAND_COLORS: Record<string, string> = {
@@ -65,6 +65,8 @@ export const BRAND_COLORS: Record<string, string> = {
   "disney-plus": "#2a8fc4",
   "hbo-max": "#8f55ff",
   hulu: "#1fcf7c",
+  "paramount-plus": "#2f7bff",
+  peacock: "#f2b632",
 };
 
 /** The brand color to use for a service: the hand-picked one, else the stored (logo-derived) one, else null. */
