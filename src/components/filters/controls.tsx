@@ -8,7 +8,7 @@ import { lengthLabel, parseLen, parseReleased, releasedLabel, sortsFor, WATCH_TY
 import { SHOW_STATUSES, showSortsFor } from "@/lib/show-filters";
 import { langName } from "@/lib/format";
 import { pickedLabel, scoresPillLabel, servicesPill } from "@/lib/filter-labels";
-import { ChevronDown, Plus, Check } from "../icons";
+import { ChevronDown, Plus, Check, SortIcon } from "../icons";
 import { useSavedViews } from "../use-saved-views";
 import { matchesView } from "@/lib/view-params";
 import type { SavedView } from "@/lib/saved-views";
@@ -324,7 +324,7 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
   return (
     <div className="sticky top-[env(safe-area-inset-top)] z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
-        {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned. */}
+        {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned as a compact icon button (the pills get the room). */}
         <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:py-1 max-[700px]:pr-7 fade-x">
           <ScrollFade />
           {compactServices && (
@@ -386,13 +386,25 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
             </button>
           )}
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-4 whitespace-nowrap text-sm text-fg-3">
+        <div className="ml-auto flex shrink-0 items-center gap-4 whitespace-nowrap text-sm text-fg-3 max-[700px]:-ml-1">
           <span className="hidden min-[901px]:inline">
             <b className="num font-semibold text-fg-2">{total}</b> {unitOf(scope, total)}
           </span>
-          <Pill name="sort" open={open} onOpen={onOpen} active={false}>
+          <Pill name="sort" open={open} onOpen={onOpen} active={false} className="max-[700px]:hidden">
             {sortLabel}
           </Pill>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={open === "sort"}
+            aria-label={`Sort by: ${sortLabel}`}
+            title={`Sort by: ${sortLabel}`}
+            onClick={(e) => onOpen("sort", e.currentTarget)}
+            className={`hit press relative grid size-10 place-items-center rounded-full text-fg transition-colors min-[701px]:hidden ${open === "sort" ? "bg-white/[0.14]" : "bg-white/[0.07]"}`}
+          >
+            <SortIcon className="size-[18px]" />
+            {sortKey !== "newest" && <i aria-hidden="true" className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-2 ring-bg" />}
+          </button>
         </div>
       </div>
     </div>

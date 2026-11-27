@@ -3,7 +3,7 @@
  * Never accent-colored, except inside the primary button (Play) and on filled badges (a check on a brand tile).
  * Size with `className` (size-4 …). Brand logos and the score glyphs (tomato, popcorn, IMDb) are not icons; they live elsewhere.
  */
-import { ArrowDown as LArrowDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, BellOff as LBellOff, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, CirclePause as LCirclePause, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
+import { ArrowDown as LArrowDown, ArrowUpDown as LArrowUpDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, BellOff as LBellOff, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, CirclePause as LCirclePause, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
 
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -16,6 +16,8 @@ function make(Icon: LucideIcon, { fill = false, stroke = 1.5, color = "text-fg-3
 
 /** Inside a filter pill: the pill sets the color. */
 export const ChevronDown = make(LChevronDown, { color: null });
+/** The phone sort button (icon only; the sheet says "Sort by"). */
+export const SortIcon = make(LArrowUpDown, { color: null });
 export const ChevronLeft = make(LChevronLeft, { color: null });
 export const ChevronRight = make(LChevronRight, { color: null });
 /** A check inside a filled badge or checkbox: bolder, because 1.5 vanishes at 12px. Color comes from the badge. */
