@@ -18,6 +18,15 @@
   [aria-disabled="true"] {
     cursor: default;
   }
+  /* iOS Safari zooms the page into any focused field whose text is under 16px (and doesn't zoom back), cutting things off.
+     On touch devices every text field is at least 16px. (Don't "fix" this with maximum-scale=1: that also blocks pinch zoom.) */
+  @media (hover: none) and (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    textarea,
+    select {
+      font-size: max(16px, 1em) !important;
+    }
+  }
 }
 
 /*
