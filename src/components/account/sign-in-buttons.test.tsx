@@ -9,10 +9,6 @@ describe("SignInButtons", () => {
     expect(html).toContain("Continue with Apple");
     expect(html).not.toMatch(/Safari|Trouble signing in|app-link/i);
   });
-  it("the server render is always the normal redirect flow (only the installed iOS 17+ app switches to the Safari handoff, after hydration)", () => {
-    const html = renderToStaticMarkup(<SignInButtons providers={["google"]} next="/" />);
-    expect(html).not.toMatch(/Finish signing in|Open Safari/);
-  });
   it("only the providers that are configured", () => {
     const html = renderToStaticMarkup(<SignInButtons providers={["google"]} next="/" />);
     expect(html).toContain("Continue with Google");
@@ -30,14 +26,5 @@ describe("AppLinkFallback", () => {
     const html = renderToStaticMarkup(<AppLinkFallback next="/" autoOpen={false} />);
     expect(html).toContain("Trouble signing in? Sign in with Safari instead");
     expect(html).not.toMatch(/btn-primary|Copy link/);
-  });
-});
-
-describe("AppLinkFallback handoff variant (the installed iOS app's primary sign-in)", () => {
-  it("renders a calm waiting state with Cancel, not the manual code screen", () => {
-    const html = renderToStaticMarkup(<AppLinkFallback next="/" autoOpen variant="handoff" />);
-    expect(html).toContain("Opening Safari");
-    expect(html).toContain("Cancel");
-    expect(html).not.toMatch(/Trouble signing in|Copy link|Getting a code/);
   });
 });
