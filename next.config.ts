@@ -18,6 +18,9 @@ const csp = [
   "font-src 'self' data:",
   `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
   "frame-src https://www.youtube-nocookie.com",
+  // PWA: the service worker (/sw.js) and the web app manifest, both ours only.
+  "worker-src 'self'",
+  "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -55,7 +58,18 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Security headers on everything except the static design mocks (their own inline scripts and fonts).
   async headers() {
-    return [{ source: "/:path((?!design-lab|design-review).*)", headers: securityHeaders }];
+    return [
+      { source: "/:path((?!design-lab|design-review).*)", headers: securityHeaders },
+      // The service worker must never be served from a cache (a stale worker would never update) and needs a JavaScript type.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
   },
   // The old name of the library; Lists moved into the Library (`?new=1` still opens the new-list form).
   async redirects() {

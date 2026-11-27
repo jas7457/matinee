@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#090d20" />
+    <title>Offline · Matinee</title>
+    <style>
+      html,body{margin:0;height:100%;background:#090d20;color:#f2f4ff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+      main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;box-sizing:border-box}
+      .mark{font-family:"Instrument Serif",Georgia,serif;font-size:44px;line-height:1;letter-spacing:-.012em}
+      .mark i{display:inline-block;width:8px;height:8px;margin-left:2px;border-radius:50%;background:#ff4d7d}
+      p{margin:0;max-width:34ch;color:#b6bde6;line-height:1.5}
+      button{margin-top:6px;height:44px;padding:0 22px;border:0;border-radius:999px;background:#ff4d7d;color:#1d0712;font:600 15px system-ui,sans-serif}
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark">Matinee<i></i></div>
+      <p>You’re offline. Matinee needs a connection to show what’s streaming. Check your network and try again.</p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

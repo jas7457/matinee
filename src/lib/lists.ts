@@ -6,6 +6,7 @@ import { isBlockedEitherWay } from "./friends";
 import { canEditNote, canRemoveItem, listAccess, type ListAccess, type ListVisibility, type ViewerFacts } from "./list-access";
 import { addItemsInput, collaboratorInput, createListInput, duplicateInput, joinInput, LIST_LIMITS, moveItemInput, noteInput, removeItemInput, slug as slugSchema, slugInput, updateListInput } from "./list-validation";
 import { isEnabled } from "./notification-prefs";
+import { pushSoon } from "./push-after";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import { showAsMovie } from "./show-as-movie";
 import { getShowsByIds, type ShowItem } from "./shows-query";
@@ -248,6 +249,7 @@ async function notifyJoined(db: Db, ownerId: string, slug: string, actorId: stri
     .limit(1);
   if (same) return; // leaving and joining again doesn't notify twice
   await db.insert(notifications).values({ userId: ownerId, type: "list_joined", mediaType: "movie", tmdbId: null, payload: { slug, userId: actorId } });
+  await pushSoon(db, [ownerId]);
 }
 
 /** "Someone added movies": at most one notification per list per hour (further adds inside the hour only raise its count). */
@@ -262,10 +264,13 @@ async function notifyAdded(db: Db, ownerId: string, slug: string, actorId: strin
     .limit(1);
   if (recent) {
     const p = recent.payload as schema.ListPayload;
-    await db.update(notifications).set({ payload: { ...p, count: (p.count ?? 0) + count } }).where(eq(notifications.id, recent.id));
+    // More movies in the same hour: the count grows and the row is pending for push again (throttled: bundles push at most every few hours).
+    await db.update(notifications).set({ payload: { ...p, count: (p.count ?? 0) + count }, pushPendingAt: now }).where(eq(notifications.id, recent.id));
+    await pushSoon(db, [ownerId]);
     return;
   }
   await db.insert(notifications).values({ userId: ownerId, type: "list_items_added", mediaType: "movie", tmdbId: null, payload: { slug, userId: actorId, count }, createdAt: now });
+  await pushSoon(db, [ownerId]);
 }
 
 /* ───────── items ───────── */

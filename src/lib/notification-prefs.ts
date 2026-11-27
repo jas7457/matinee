@@ -52,7 +52,7 @@ export async function titleModes(db: Db, userIds: string[], showIds: number[]): 
 }
 
 export type NotificationSettings = {
-  groups: { id: string; label: string; items: { type: SettingsNotificationType; label: string; hint: string; enabled: boolean }[] }[];
+  groups: { id: string; label: string; items: { type: SettingsNotificationType; label: string; hint: string; enabled: boolean; /** The Push channel of this type (default on). */ push: boolean }[] }[];
   /** The shows with a per-title override (all / seasons / off), by name. */
   titles: { tmdbId: number; name: string; mode: schema.TitleNotifyMode }[];
   /** Not a bell setting: whether the Activity feed shows friends' reviews (`user_settings.feed_friend_reviews`, default on). */
@@ -68,8 +68,9 @@ export async function getNotificationSettings(db: Db, userId: string): Promise<N
     .innerJoin(schema.shows, eq(schema.shows.tmdbId, titleNotify.tmdbId))
     .where(and(eq(titleNotify.userId, userId), eq(titleNotify.mediaType, "tv")))
     .orderBy(schema.shows.sortName);
+  const pushOff = new Set((await db.select({ type: notificationPrefs.type }).from(notificationPrefs).where(and(eq(notificationPrefs.userId, userId), eq(notificationPrefs.pushEnabled, false)))).map((r) => r.type as string));
   const [feed] = await db.select({ on: schema.userSettings.feedFriendReviews }).from(schema.userSettings).where(eq(schema.userSettings.userId, userId));
-  return { feedFriendReviews: feed?.on ?? true, groups: NOTIFICATION_GROUPS.map((g) => ({ id: g.id, label: g.label, items: g.items.map((i) => ({ type: i.type, label: i.label, hint: i.hint, enabled: !off.has(i.type) })) })), titles };
+  return { feedFriendReviews: feed?.on ?? true, groups: NOTIFICATION_GROUPS.map((g) => ({ id: g.id, label: g.label, items: g.items.map((i) => ({ type: i.type, label: i.label, hint: i.hint, enabled: !off.has(i.type), push: !pushOff.has(i.type) })) })), titles };
 }
 
 /** Switch a type on or off for the user (idempotent). */
@@ -78,6 +79,14 @@ export async function setNotificationPref(db: Db, userId: string, type: Settings
     .insert(notificationPrefs)
     .values({ userId, type, enabled, updatedAt: now })
     .onConflictDoUpdate({ target: [notificationPrefs.userId, notificationPrefs.type], set: { enabled, updatedAt: now } });
+}
+
+/** Switch the Push channel of a type on or off for the user (idempotent; the bell switch `enabled` is untouched, a new row starts with it on). */
+export async function setPushPref(db: Db, userId: string, type: SettingsNotificationType, pushEnabled: boolean, now = new Date()): Promise<void> {
+  await db
+    .insert(notificationPrefs)
+    .values({ userId, type, enabled: true, pushEnabled, updatedAt: now })
+    .onConflictDoUpdate({ target: [notificationPrefs.userId, notificationPrefs.type], set: { pushEnabled, updatedAt: now } });
 }
 
 /** Set (all / seasons / off) or reset (null → the shelf's default) the user's per-title mode for a show (idempotent). */

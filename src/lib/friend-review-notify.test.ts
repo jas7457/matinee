@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 import type { SyncDb } from "../sync/run";
 import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
@@ -13,6 +13,10 @@ import { setNotificationPref } from "./notification-prefs";
 import { readShowSeasons } from "../sync/tv-seasons";
 import { setReview } from "./titles";
 import { reviewEpisode, reviewSeason } from "./tv-reviews";
+
+// web push is mocked: the new-review hook pushes through the central delivery (only when VAPID keys are set).
+const wp = vi.hoisted(() => ({ sendNotification: vi.fn() }));
+vi.mock("web-push", () => wp);
 
 const { notifications, friendships, userBlocks, userMutes, userSettings, userTitles, userEpisodeRatings, userEpisodeWatches, userSeasonReviews, notificationPrefs, showEpisodes, showSeasons, shows, movies } = schema;
 const day = (n: number) => addDays(todayUS(), n);
@@ -183,5 +187,38 @@ describe("friend_review bundling", () => {
     expect(es).toHaveLength(30);
     expect(es.some((e) => e.tmdbId === 134)).toBe(true);
     expect(es.some((e) => e.tmdbId === 100)).toBe(false);
+  });
+});
+
+describe("web push of friends' reviews", () => {
+  afterEach(() => {
+    delete process.env.VAPID_PRIVATE_KEY;
+    delete process.env.VAPID_SUBJECT;
+  });
+  const sent = () => wp.sendNotification.mock.calls.map((c) => ({ endpoint: c[0].endpoint as string, ...JSON.parse(c[1] as string) }));
+
+  it("a friend's review pushes the day's bundle to friends with a device; a growing bundle waits (throttle), the author gets nothing", async () => {
+    wp.sendNotification.mockReset();
+    wp.sendNotification.mockResolvedValue({ statusCode: 201 });
+    process.env.VAPID_PRIVATE_KEY = "priv";
+    process.env.VAPID_SUBJECT = "mailto:admin@example.com";
+    await db.insert(schema.pushSubscriptions).values([
+      { userId: "b", endpoint: "https://fcm.googleapis.com/fcm/send/b", p256dh: "p", auth: "a" },
+      { userId: "a", endpoint: "https://fcm.googleapis.com/fcm/send/a", p256dh: "p", auth: "a" },
+    ]);
+    await movieReview("a", "Great", "friends", T0);
+    expect(sent()).toMatchObject([{ endpoint: "https://fcm.googleapis.com/fcm/send/b", title: "Friends’ reviews", body: "a reviewed Oppenheimer", url: "/movie/1" }]);
+    // a second review an hour later: the bundle is pending again but pushed within 3 hours -> no second push yet
+    wp.sendNotification.mockClear();
+    await epReview("a", 2, "Nice ep", "public", hours(1));
+    expect(wp.sendNotification).not.toHaveBeenCalled();
+    const [row] = await bundles("b");
+    expect(row.pushPendingAt).not.toBeNull();
+    // a Push-off friend (c) gets the bell but never a push
+    await db.insert(schema.pushSubscriptions).values({ userId: "c", endpoint: "https://fcm.googleapis.com/fcm/send/c", p256dh: "p", auth: "a" });
+    await db.insert(notificationPrefs).values({ userId: "c", type: "friend_review", enabled: true, pushEnabled: false }).onConflictDoNothing();
+    await movieReview("a", "Another", "friends", hours(5), 1);
+    expect(sent().every((x) => x.endpoint !== "https://fcm.googleapis.com/fcm/send/c")).toBe(true);
+    expect(await bundles("c")).toHaveLength(1);
   });
 });

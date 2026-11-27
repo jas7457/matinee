@@ -3,6 +3,7 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { dropAuthorFromBundles } from "./friend-review-bundles";
 import { isEnabled } from "./notification-prefs";
+import { pushSoon } from "./push-after";
 import { safeImage, type Relation } from "./social";
 import { handleRef, peopleQuery } from "./validation";
 
@@ -99,6 +100,7 @@ export const toRelation = (s: RelState): Relation => (s === "self" ? "self" : s 
 async function notifyFriend(db: Db, to: string, type: "friend_request" | "friend_accepted", from: { id: string; name: string; image: string | null }) {
   if (!(await isEnabled(db, to, type))) return; // the recipient's global toggle
   await db.insert(notifications).values({ userId: to, type, mediaType: "movie", tmdbId: null, payload: { userId: from.id, name: from.name, image: safeImage(from.image) } });
+  await pushSoon(db, [to]);
 }
 
 /** Remove / read the friend notifications `userId` got from `fromId`. */

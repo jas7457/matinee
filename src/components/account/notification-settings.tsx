@@ -3,39 +3,26 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { setFeedFriendReviewsAction } from "@/app/friend-actions";
+import { setPushPrefAction } from "@/app/push-actions";
 import { setNotificationPrefAction, setTitleNotifyAction } from "@/app/tv-actions";
 import type { NotificationSettings } from "@/lib/notification-prefs";
 import { NOTIFY_MODES } from "@/lib/tv-ui";
+import { PushSettings } from "@/components/pwa/push-settings";
+import type { PushDevice } from "@/lib/push-subscriptions";
 import { Section } from "./settings-section";
+import { Switch } from "./switch";
 
 type Group = NotificationSettings["groups"][number];
 type Item = Group["items"][number];
-
-/** A switch: a real button (type="button", so it never submits the settings form around it), announced as a switch. */
-function Switch({ id, on, busy, label, onChange }: { id: string; on: boolean; busy: boolean; label: string; onChange: (on: boolean) => void }) {
-  return (
-    <button
-      id={id}
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={busy}
-      onClick={() => onChange(!on)}
-      className={`relative h-6 w-[42px] shrink-0 rounded-full border transition-colors disabled:opacity-60 ${on ? "border-accent bg-accent" : "border-line-3 bg-white/[0.08]"}`}
-    >
-      <i aria-hidden className={`absolute top-1/2 size-[18px] -translate-y-1/2 rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.5)] transition-[left,background-color] ${on ? "left-[21px] bg-on-accent" : "left-[2px] bg-fg-2"}`} />
-    </button>
-  );
-}
 
 /**
  * Settings → Notifications: one switch per notification type, grouped TV / Movies / Friends and lists, each saved the moment it is
  * flipped (not with the page's "Save changes"), plus "Per-show settings": the shows where you chose a notification mode of your own,
  * each with a Reset back to what its shelf does.
  */
-export function NotificationsSettings({ settings }: { settings: NotificationSettings }) {
+export function NotificationsSettings({ settings, devices }: { settings: NotificationSettings; devices: PushDevice[] }) {
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(settings.groups.flatMap((g) => g.items.map((i) => [i.type, i.enabled]))));
+  const [pushOn, setPushOn] = useState<Record<string, boolean>>(() => Object.fromEntries(settings.groups.flatMap((g) => g.items.map((i) => [i.type, i.push]))));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [titles, setTitles] = useState(settings.titles);
@@ -54,6 +41,18 @@ export function NotificationsSettings({ settings }: { settings: NotificationSett
     setBusy(null);
     if (r?.ok) return;
     setOn((s) => ({ ...s, [item.type]: !enabled }));
+    setError(r && !r.ok ? r.error : "Couldn’t save. Please try again.");
+  };
+
+  /** The Push channel of one type (on top of the bell switch). */
+  const togglePush = async (item: Item, enabled: boolean) => {
+    setError(null);
+    setBusy(`push-${item.type}`);
+    setPushOn((s) => ({ ...s, [item.type]: enabled }));
+    const r = await setPushPrefAction({ type: item.type, enabled }).catch(() => null);
+    setBusy(null);
+    if (r?.ok) return;
+    setPushOn((s) => ({ ...s, [item.type]: !enabled }));
     setError(r && !r.ok ? r.error : "Couldn’t save. Please try again.");
   };
 
@@ -79,11 +78,16 @@ export function NotificationsSettings({ settings }: { settings: NotificationSett
   };
 
   return (
-    <Section id="notifications" title="Notifications" hint="What we tell you about, in the bell and the Notifications page. Each switch saves as you flip it.">
+    <Section id="notifications" title="Notifications" hint="What we tell you about: in the bell and the Notifications page, and as push on your devices. Each switch saves as you flip it.">
       <div className="max-w-[640px]">
+        <PushSettings devices={devices} />
         {settings.groups.map((g, gi) => (
           <div key={g.id} className={gi > 0 ? "mt-7" : ""}>
-            <h3 className="mb-1 text-[13px] font-medium uppercase tracking-[0.06em] text-fg-3">{g.label}</h3>
+            <div className="mb-1 flex items-end gap-4">
+              <h3 className="min-w-0 flex-1 text-[13px] font-medium uppercase tracking-[0.06em] text-fg-3">{g.label}</h3>
+              <span className="w-[42px] text-center text-[11px] font-medium uppercase tracking-[0.06em] text-fg-3">Bell</span>
+              <span className="w-[42px] text-center text-[11px] font-medium uppercase tracking-[0.06em] text-fg-3">Push</span>
+            </div>
             <ul className="divide-y divide-line border-y border-line">
               {g.items.map((i) => (
                 <li key={i.type} className="flex items-center gap-4 py-3">
@@ -91,7 +95,8 @@ export function NotificationsSettings({ settings }: { settings: NotificationSett
                     <span className="block text-[15px] font-medium leading-snug">{i.label}</span>
                     {i.hint && <span className="mt-0.5 block text-[13px] leading-snug text-fg-3">{i.hint}</span>}
                   </label>
-                  <Switch id={`notify-${i.type}`} on={on[i.type] ?? true} busy={busy === i.type} label={i.label} onChange={(v) => void toggle(i, v)} />
+                  <Switch id={`notify-${i.type}`} on={on[i.type] ?? true} busy={busy === i.type} label={`${i.label}: in the bell`} onChange={(v) => void toggle(i, v)} />
+                  <Switch id={`push-${i.type}`} on={pushOn[i.type] ?? true} busy={busy === `push-${i.type}`} label={`${i.label}: as push`} onChange={(v) => void togglePush(i, v)} />
                 </li>
               ))}
               {g.id === "social" && (
@@ -101,6 +106,7 @@ export function NotificationsSettings({ settings }: { settings: NotificationSett
                     <span className="mt-0.5 block text-[13px] leading-snug text-fg-3">Your Friends page lists what friends reviewed, including seasons and episodes. Off keeps review text out of it.</span>
                   </label>
                   <Switch id="feed-friend-reviews" on={feed} busy={busy === "feed"} label="Show friends’ reviews in Activity" onChange={(v) => void toggleFeed(v)} />
+                  <span aria-hidden className="w-[42px] shrink-0" />
                 </li>
               )}
             </ul>

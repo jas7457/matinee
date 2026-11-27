@@ -103,6 +103,21 @@ body {
   }
 }
 
+/*
+ * Installed app (iOS "Add to Home Screen", viewport-fit=cover, translucent status bar): the page draws under the status bar. The header pads
+ * itself by env(safe-area-inset-top); this scrim keeps scrolled content from showing through behind the clock. Zero height in a normal browser tab.
+ */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 49;
+  height: env(safe-area-inset-top);
+  background: rgb(9 13 32 / 0.86);
+  backdrop-filter: blur(16px);
+  pointer-events: none;
+}
+
 /* Tabular figures only where numbers line up (scores, counts), not in prose. */
 .num {
   font-feature-settings: "tnum" 1;

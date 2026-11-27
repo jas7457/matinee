@@ -17,6 +17,7 @@ import { listViews } from "@/lib/saved-views";
 import { getDefaults } from "@/lib/user-prefs";
 import { NotificationsSettings } from "@/components/account/notification-settings";
 import { getNotificationSettings } from "@/lib/notification-prefs";
+import { listDevices } from "@/lib/push-subscriptions";
 
 export const metadata: Metadata = { title: "Settings · Matinee" };
 
@@ -59,6 +60,7 @@ async function Form() {
   const muted = await listMuted(db, user.id).catch(() => []);
   const views = await listViews(db, user.id).catch(() => []);
   const notifications = await getNotificationSettings(db, user.id).catch(() => null);
+  const devices = await listDevices(db, user.id).catch(() => []);
   return (
     <SettingsForm
       initial={initial}
@@ -66,7 +68,7 @@ async function Form() {
       email={user.email}
       extra={
         <>
-          {notifications && <NotificationsSettings settings={notifications} />}
+          {notifications && <NotificationsSettings settings={notifications} devices={devices} />}
           <SavedViewsSettings initial={views} />
         </>
       }

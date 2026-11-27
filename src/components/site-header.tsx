@@ -8,6 +8,7 @@ import { authEnabled } from "@/lib/auth-config";
 import { unreadCount } from "@/lib/notifications";
 import { getSessionUser } from "@/lib/session";
 import { AccountMenu } from "./account/account-menu";
+import { AppBadge } from "./pwa/pwa-register";
 import { BrandLink } from "./nav/brand-link";
 import { BottomBar, LiveBottomBar } from "./nav/bottom-bar";
 import { LivePrimaryNav, PrimaryNav } from "./nav/primary-nav";
@@ -27,7 +28,12 @@ async function HeaderAccount() {
     pendingRequestCount(db, user.id).catch(() => 0),
     db.select({ handle: userSettings.handle }).from(userSettings).where(eq(userSettings.userId, user.id)).then((r) => r[0]?.handle ?? null).catch(() => null),
   ]);
-  return <AccountMenu name={user.name} email={user.email} image={user.image} unread={unread} handle={handle} requests={requests} />;
+  return (
+    <>
+      <AccountMenu name={user.name} email={user.email} image={user.image} unread={unread} handle={handle} requests={requests} />
+      <AppBadge count={unread} />
+    </>
+  );
 }
 
 /**
@@ -39,7 +45,7 @@ async function HeaderAccount() {
 export function SiteHeader({ overlay = false, accent }: { overlay?: boolean; accent?: string }) {
   return (
     <>
-      <header style={accent ? ({ "--accent": accent } as React.CSSProperties) : undefined} className={overlay ? "absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/65 via-black/30 to-transparent pb-5" : ""}>
+      <header style={accent ? ({ "--accent": accent } as React.CSSProperties) : undefined} className={`pt-[env(safe-area-inset-top)] ${overlay ? "absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/65 via-black/30 to-transparent pb-5" : ""}`}>
         <div className="wrap flex h-[60px] items-center gap-3 min-[701px]:h-[72px] min-[701px]:gap-10">
           <BrandLink />
           <Suspense fallback={<PrimaryNav tab={null} />}>

@@ -162,6 +162,13 @@
       "when": 1795804999020,
       "tag": "0022_blue_purple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795806350030,
+      "tag": "0023_web_push",
+      "breakpoints": true
     }
   ]
 }

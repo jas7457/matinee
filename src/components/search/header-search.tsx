@@ -315,7 +315,7 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
     };
   }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-label="Search" className="fixed inset-0 z-[60] flex flex-col bg-bg">
+    <div role="dialog" aria-modal="true" aria-label="Search" className="fixed inset-0 z-[60] flex flex-col bg-bg pt-[env(safe-area-inset-top)]">
       <div role="search" className="flex items-center gap-2 border-b border-line px-3 py-2.5">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2" />

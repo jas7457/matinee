@@ -1,4 +1,4 @@
-import "server-only";
+// No `server-only`: the sync jobs (plain Node) build push payloads from these rows too. It only reads through the `db` it is given.
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
@@ -35,11 +35,13 @@ export type NotificationItem = { id: string; tmdbId: number | null; createdAt: D
   | { type: "list_joined" | "list_items_added"; actor: FriendActor; /** The list's CURRENT name. */ list: { slug: string; name: string }; /** Movies added (list_items_added). */ count: number }
 );
 
-export async function listNotifications(db: Db, userId: string, limit = 50): Promise<NotificationItem[]> {
+/** The user's notifications, newest first. `ids` limits it to those rows (the push sender renders just what it is about to send, with the same privacy filters). */
+export async function listNotifications(db: Db, userId: string, limit = 50, ids?: string[]): Promise<NotificationItem[]> {
+  if (ids && ids.length === 0) return [];
   const rows = await db
     .select()
     .from(notifications)
-    .where(eq(notifications.userId, userId))
+    .where(and(eq(notifications.userId, userId), ids ? inArray(notifications.id, ids) : undefined))
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(limit);
   // Friend notifications show who did it with their current handle and name (resolved here; deleted users drop out).

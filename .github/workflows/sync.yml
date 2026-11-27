@@ -23,6 +23,9 @@ jobs:
       TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
       MDBLIST_API_KEY: ${{ secrets.MDBLIST_API_KEY }}
       STREAMING_AVAILABILITY_API_KEY: ${{ secrets.STREAMING_AVAILABILITY_API_KEY }}
+      # Web push: notifications this job creates are pushed at its end (src/lib/push-delivery.ts).
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -47,6 +50,8 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
       MDBLIST_API_KEY: ${{ secrets.MDBLIST_API_KEY }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

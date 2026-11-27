@@ -513,8 +513,16 @@ export const notifications = pgTable(
     dedupeKey: text("dedupe_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /**
+     * Web push outbox. A new row is pending from the moment it is inserted (the default; migration 0023 adds the column WITHOUT backfilling, so old rows
+     * stay NULL = never pushed); a bundle that gets new content is set pending again. `deliverPendingPush` sends what is pending and clears it.
+     */
+    pushPendingAt: timestamp("push_pending_at", { withTimezone: true }).defaultNow(),
+    /** When a push for this row was last sent (bundles are throttled on it). */
+    pushedAt: timestamp("pushed_at", { withTimezone: true }),
   },
   (t) => [
+    index("notifications_push_pending_idx").on(t.userId).where(sql`${t.pushPendingAt} is not null`),
     // Once per user, type and title for the types without a dedupe key. Partial because NULLs are distinct in a unique index
     // (a plain index including dedupe_key would stop deduplicating the old types).
     uniqueIndex("notifications_unique").on(t.userId, t.type, t.mediaType, t.tmdbId).where(sql`${t.dedupeKey} is null`),
@@ -984,9 +992,36 @@ export const notificationPrefs = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     type: text("type").$type<NotificationType>().notNull(),
     enabled: boolean("enabled").notNull(),
+    /** The Push channel of this type (on top of the bell): default on, whatever `enabled` says. */
+    pushEnabled: boolean("push_enabled").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.type] })],
+);
+
+/**
+ * Web Push subscriptions: one row per browser / device a user switched push on for (several per user). The endpoint and keys are secrets of the
+ * push service handshake: only the owner's server-side code reads them, they are never sent to a browser (the settings list shows `label` only).
+ * A 404 / 410 from the push service deletes the row; repeated other failures back the device off (`failureCount`, see push-delivery.ts).
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** "iPhone · Safari", "Chrome on Mac": derived from the User-Agent when subscribing (never the raw header). */
+    label: text("label").notNull().default("Browser"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+    failureCount: integer("failure_count").notNull().default(0),
+  },
+  (t) => [uniqueIndex("push_subscriptions_endpoint_unique").on(t.endpoint), index("push_subscriptions_user_idx").on(t.userId)],
 );
 
 export type TitleNotifyMode = "all" | "seasons" | "off";

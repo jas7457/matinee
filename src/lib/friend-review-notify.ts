@@ -11,6 +11,8 @@ import * as schema from "../db/schema";
 import { todayUS } from "./format";
 import { isNewsWorthy, type ReviewWrite } from "./friend-review";
 import { retractFriendReview, same } from "./friend-review-bundles";
+import { pushConfigured } from "./push-config";
+import { deliverPendingPush } from "./push-delivery";
 import { getReviewItem } from "./tv-reviews";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,7 +53,7 @@ async function addToBundle(db: Db, userId: string, entry: schema.FriendReviewEnt
       .for("update");
     if (!row) return;
     const entries = [...((row.payload as schema.FriendReviewPayload).entries ?? []).filter((e) => !same(e, entry)), entry].slice(-BUNDLE_MAX_ENTRIES);
-    await tx.update(notifications).set({ payload: { entries }, readAt: null, createdAt: now }).where(eq(notifications.id, row.id));
+    await tx.update(notifications).set({ payload: { entries }, readAt: null, createdAt: now, pushPendingAt: now }).where(eq(notifications.id, row.id));
   });
 }
 
@@ -74,6 +76,8 @@ export async function notifyFriendsOfReview(db: Db, authorId: string, w: ReviewW
     const entry: schema.FriendReviewEntry = { userId: authorId, kind: item.kind, tmdbId: item.tmdbId, season: item.season, episode: item.episode, title: item.title, label: item.label, posterPath: item.posterPath, rating: item.rating, at: now.toISOString() };
     const day = todayUS(now);
     for (const r of recipients) await addToBundle(db, r, entry, day, now);
+    // Runs in `after()` already: push the (throttled) bundles right here. Never throws; does nothing without VAPID keys.
+    if (pushConfigured()) await deliverPendingPush(db, { userIds: recipients, now });
     return recipients.length;
   } catch (e) {
     console.error("friend review notification failed:", e instanceof Error ? e.message : e);

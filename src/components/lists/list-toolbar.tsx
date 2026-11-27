@@ -119,7 +119,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
   return (
     <>
       {pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
-      <div className="sticky top-0 z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
+      <div className="sticky top-[env(safe-area-inset-top)] z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
         <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
           <div role="toolbar" aria-label={`Filter ${slug}`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
             <label className="relative shrink-0">
