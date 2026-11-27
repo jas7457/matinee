@@ -5,7 +5,7 @@ import { Children, useState } from "react";
 /** "Show all N …" / "Show fewer" text button under a trimmed list. */
 export function MoreToggle({ open, onToggle, total, noun }: { open: boolean; onToggle: () => void; total: number; noun: string }) {
   return (
-    <button type="button" onClick={onToggle} aria-expanded={open} className="btn btn-text mt-3 h-9 px-0">
+    <button type="button" onClick={onToggle} aria-expanded={open} className="hit press btn btn-text mt-3 h-9 px-0">
       {open ? "Show fewer" : `Show all ${total} ${noun}`}
     </button>
   );

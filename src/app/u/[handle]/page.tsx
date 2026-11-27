@@ -160,14 +160,14 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
           ))}
         </nav>
       )}
-      <nav aria-label="Profile sections" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+      <nav aria-label="Profile sections" className="pill-row no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
         <ScrollToCurrent />
         {visibleTabs.map((t) => (
           <Link
             key={t.id}
             href={tabHref(t.id)}
             aria-current={t.id === tab ? "page" : undefined}
-            className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${t.id === tab ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+            className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${t.id === tab ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
           >
             {t.label}
             <span className={`num text-[13px] ${t.id === tab ? "text-bg/70" : "text-fg-3"}`}>{count(t.id)}</span>

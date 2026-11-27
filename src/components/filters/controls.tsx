@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { SheetHandle, useKeyboardInset, useSheetDrag } from "../sheet";
 import { lengthLabel, parseLen, parseReleased, releasedLabel, sortsFor, WATCH_TYPES } from "@/lib/movie-filters";
 import { SHOW_STATUSES, showSortsFor } from "@/lib/show-filters";
 import { langName } from "@/lib/format";
@@ -42,6 +43,8 @@ export function Controls() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const isClient = useIsClient();
   const dialog = useRef<HTMLDivElement>(null);
+  const dragHandle = useSheetDrag(dialog, () => setOpen(null));
+  useKeyboardInset(dialog, !!open);
   const saved = useSavedViews(f.views);
   // The saved view whose filters are exactly what the page shows now (its name goes on the pill, with a check in the list).
   const activeView = saved.views.find((v) => matchesView(f.params, v.params, f.viewScope)) ?? null;
@@ -119,7 +122,7 @@ export function Controls() {
         createPortal(
           <>
             {/* Phone: dimmed backdrop for the bottom sheet. */}
-            <div onClick={close} className="fixed inset-0 z-[55] bg-[rgb(6_4_14/0.6)] min-[701px]:hidden" />
+            <div onClick={close} className="sheet-backdrop fixed inset-0 z-[55] bg-[rgb(6_4_14/0.6)] min-[701px]:hidden" />
             <div
               ref={dialog}
               role="dialog"
@@ -132,9 +135,9 @@ export function Controls() {
                   "--mh": `${Math.max(260, window.innerHeight - (rect?.bottom ?? 0) - 26)}px`,
                 } as React.CSSProperties
               }
-              className="fixed z-[60] flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)] max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:max-h-[86vh] min-[701px]:left-[var(--l)] min-[701px]:top-[var(--t)] min-[701px]:max-h-[min(660px,var(--mh))] min-[701px]:w-[var(--w)] min-[701px]:rounded-[20px] min-[701px]:border-b"
+              className="sheet-in fixed z-[60] flex flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)] max-[700px]:inset-x-0 max-[700px]:bottom-[var(--kb,0px)] max-[700px]:max-h-[min(88dvh,calc(var(--vvh,100dvh)-12px))] min-[701px]:left-[var(--l)] min-[701px]:top-[var(--t)] min-[701px]:max-h-[min(660px,var(--mh))] min-[701px]:w-[var(--w)] min-[701px]:rounded-[20px] min-[701px]:border-b"
             >
-              <div className="mx-auto mt-2.5 h-1 w-[38px] flex-none rounded-full bg-line-3 min-[701px]:hidden" />
+              <SheetHandle handle={dragHandle} />
               {open.name === "more" && <MoreServices />}
               {open.name === "services" && <ServicesPop />}
               {open.name === "status" && <StatusPop />}
@@ -164,7 +167,7 @@ export function Controls() {
               <button
                 type="button"
                 onClick={close}
-                className="btn btn-primary mx-4 mb-[18px] mt-1.5 h-[50px] text-base min-[701px]:hidden"
+                className="btn btn-primary mx-4 mb-[calc(14px+env(safe-area-inset-bottom))] mt-1.5 h-[50px] text-base min-[701px]:hidden"
               >
                 Show {f.total} {unitOf(f.scope, f.total)}
               </button>
@@ -287,7 +290,7 @@ function Pill({ name, open, onOpen, active, children, label, className = "", tru
       aria-label={`${prefix}: ${label ?? children}`}
       data-views-pill={name === "views" ? "" : undefined}
       onClick={(e) => onOpen(name, e.currentTarget)}
-      className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${
+      className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${
         active ? "bg-fg text-bg hover:bg-fg-2" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"
       } ${className}`}
     >
@@ -321,7 +324,7 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
     <div className="sticky top-[env(safe-area-inset-top)] z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
         {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned. */}
-        <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
+        <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:py-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
           {compactServices && (
             <Pill name="services" open={open} onOpen={onOpen} active={changed("services")} label={servicesLabel.text}>
               {servicesLabel.all ? (
@@ -371,12 +374,12 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
             </Pill>
           )}
           {anyActive && (
-            <button type="button" onClick={reset} className="h-9 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
+            <button type="button" onClick={reset} className="hit press h-9 max-[700px]:h-10 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
               Reset
             </button>
           )}
           {canSaveDefaults && (
-            <button type="button" onClick={saveAsDefault} title="Use these services, language and minimums every time you visit" className="h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
+            <button type="button" onClick={saveAsDefault} title="Use these services, language and minimums every time you visit" className="hit press h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
               Save as default
             </button>
           )}

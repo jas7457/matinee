@@ -158,18 +158,18 @@ export function ShowDetailView({
       actions={
         <>
           <ScoreRow movie={show} />
-          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 min-[701px]:flex min-[701px]:flex-wrap min-[701px]:gap-x-4 min-[701px]:gap-y-2">
             {trailerKey && (
-              <TrailerButton videoKey={trailerKey} title={show.name} syncUrl className="btn btn-primary">
+              <TrailerButton videoKey={trailerKey} title={show.name} syncUrl className="btn btn-primary max-[700px]:col-span-2 max-[700px]:h-12 max-[700px]:w-full">
                 <Play className="size-3.5" />
                 Watch trailer
               </TrailerButton>
             )}
             <PageShelfButton tmdbId={show.tmdbId} media="tv" />
             <PageListButton tmdbId={show.tmdbId} media="tv" />
-            {bell}
+            <div className="flex empty:hidden max-[700px]:col-span-2 min-[701px]:contents">{bell}</div>
             {show.imdbId && (
-              <a href={`https://www.imdb.com/title/${show.imdbId}/`} target="_blank" rel="noopener noreferrer" className="btn btn-text">
+              <a href={`https://www.imdb.com/title/${show.imdbId}/`} target="_blank" rel="noopener noreferrer" className="btn btn-text max-[700px]:hidden">
                 IMDb
                 <ChevronRight className="-ml-1 size-4" />
               </a>

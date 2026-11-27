@@ -13,7 +13,7 @@ const PAGES: { scope: Scope; label: string }[] = [
   { scope: "theaters", label: "In Theaters" },
 ];
 const ICON_BTN = "grid size-9 place-items-center rounded-lg text-fg-3 transition-colors hover:bg-white/[0.08] hover:text-fg disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-fg-3";
-const LINK = "h-9 rounded-lg px-2.5 text-sm text-fg-2 transition-colors hover:bg-white/[0.08] hover:text-fg disabled:opacity-50";
+const LINK = "hit press h-9 rounded-lg px-2.5 text-sm text-fg-2 transition-colors hover:bg-white/[0.08] hover:text-fg disabled:opacity-50";
 
 /**
  * Settings → Saved views: the filter combinations saved from the Views button on each page, with rename, delete and reorder.

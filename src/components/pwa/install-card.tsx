@@ -30,7 +30,7 @@ export function IOSInstallSteps({ className = "" }: { className?: string }) {
 }
 
 const DISMISS_PREFIX = "matinee:install-dismissed:";
-const outline = "inline-flex h-9 shrink-0 items-center rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3 disabled:opacity-60";
+const outline = "hit press inline-flex h-9 shrink-0 items-center rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3 disabled:opacity-60";
 
 /**
  * "Install Matinee": Chromium's Install app button (beforeinstallprompt) or, on iPhone / iPad Safari, the Share → Add to Home Screen steps.
@@ -78,7 +78,7 @@ export function InstallCard({ where, className = "" }: { where: "settings" | "li
           </>
         )}
       </div>
-      <button type="button" onClick={dismiss} aria-label="Hide this" className="-mr-1 shrink-0 rounded-full px-2 py-1 text-[13px] text-fg-3 transition-colors hover:text-fg">
+      <button type="button" onClick={dismiss} aria-label="Hide this" className="hit press -mr-1 shrink-0 rounded-full px-2 py-1 text-[13px] text-fg-3 transition-colors hover:text-fg">
         Hide
       </button>
     </div>

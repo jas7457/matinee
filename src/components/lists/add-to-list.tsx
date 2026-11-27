@@ -70,7 +70,7 @@ export function Picker({ tmdbId: key, anchor, align, onClose }: { tmdbId: number
 
   return (
     <FloatingMenu anchor={anchor} align={align} width={280} label="Add to list" onClose={onClose}>
-      <p className="px-3 pb-1 pt-2 text-[13px] font-medium text-fg-3">Add to list</p>
+      <p className="px-3 pb-1 pt-2 text-[13px] font-medium text-fg-3 max-[700px]:hidden">Add to list</p>
       {lists === null && <p className="px-3 py-3 text-sm text-fg-3">Loading…</p>}
       {lists?.map((l) => (
         <button key={l.slug} type="button" role="menuitemcheckbox" aria-checked={l.has} disabled={busy === l.slug} onClick={() => toggle(l)} className={`${MENU_ROW} ${l.has ? "text-fg" : ""} disabled:opacity-60`}>
@@ -101,13 +101,13 @@ export function Picker({ tmdbId: key, anchor, align, onClose }: { tmdbId: number
             maxLength={LIST_LIMITS.name}
             placeholder="Name of the list"
             aria-label="Name of the new list"
-            className="h-10 w-full rounded-[10px] border border-line-2 bg-bg px-3 text-[15px] text-fg placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
+            className="h-11 w-full rounded-[10px] border border-line-2 bg-bg px-3 text-[15px] text-fg placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
           />
-          <div className="mt-2 flex items-center gap-3 px-1">
-            <button type="submit" disabled={!name.trim() || busy === "new"} className="text-sm font-semibold text-fg disabled:opacity-50">
+          <div className="mt-1 flex items-center gap-1">
+            <button type="submit" disabled={!name.trim() || busy === "new"} className="h-11 rounded-[10px] px-3 text-sm font-semibold text-fg disabled:opacity-50 active:bg-white/[0.1]">
               Create and add
             </button>
-            <button type="button" onClick={() => setCreating(false)} className="text-sm text-fg-2 hover:text-fg">
+            <button type="button" onClick={() => setCreating(false)} className="h-11 rounded-[10px] px-3 text-sm text-fg-2 hover:text-fg active:bg-white/[0.1]">
               Cancel
             </button>
           </div>

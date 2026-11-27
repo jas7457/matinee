@@ -15,6 +15,7 @@ import { PersonLink } from "@/components/social/person-row";
 import { listFriends, listIncoming, listOutgoing, mutedHandles, type Person, type RelState } from "@/lib/friends";
 import { ensureHandle } from "@/lib/profile";
 import { getSessionUser } from "@/lib/session";
+import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { getActivity } from "@/lib/social-queries";
 
 export const metadata: Metadata = { title: "Friends · Matinee" };
@@ -66,13 +67,14 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
         <PeopleSearch />
         <InviteLink handle={handle} />
       </div>
-      <nav aria-label="Friends sections" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+      <nav aria-label="Friends sections" className="pill-row no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+        <ScrollToCurrent />
         {TABS.map((t) => (
           <Link
             key={t.id}
             href={t.id === "activity" ? "/friends" : `/friends?tab=${t.id}`}
             aria-current={t.id === tab ? "page" : undefined}
-            className={`flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${t.id === tab ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+            className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${t.id === tab ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
           >
             {t.label}
             {counts[t.id] !== null && (
@@ -132,12 +134,12 @@ async function Activity({ userId, page, hasFriends }: { userId: string; page: nu
       <ActivityList items={items} />
       <div className="mt-6 flex max-w-[720px] items-center gap-5 text-sm">
         {page > 1 && (
-          <Link href={page === 2 ? "/friends" : `/friends?page=${page - 1}`} className="btn btn-text h-9">
+          <Link href={page === 2 ? "/friends" : `/friends?page=${page - 1}`} className="hit press btn btn-text h-9">
             Newer
           </Link>
         )}
         {hasMore && (
-          <Link href={`/friends?page=${page + 1}`} className="btn btn-text h-9">
+          <Link href={`/friends?page=${page + 1}`} className="hit press btn btn-text h-9">
             Older
           </Link>
         )}

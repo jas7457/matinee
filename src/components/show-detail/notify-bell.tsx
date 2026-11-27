@@ -95,9 +95,9 @@ export function NotifyBell({ showId, initialMode }: { showId: number; initialMod
       </button>
       {anchor && (
         <FloatingMenu anchor={anchor} align="left" width={300} label="Notify me" onClose={() => setAnchor(null)}>
-          <p className="px-3 pb-1 pt-2 text-[13px] font-medium text-fg-3">Notify me</p>
+          <p className="px-3 pb-1 pt-2 text-[13px] font-medium text-fg-3 max-[700px]:hidden">Notify me</p>
           {menu.rows.map((m) => (
-            <button key={m.mode} type="button" role="menuitemradio" aria-checked={m.checked} onClick={() => void pick(m.mode)} className={`${MENU_ROW} h-auto min-h-10 items-start py-2 ${m.checked ? "text-fg" : ""}`}>
+            <button key={m.mode} type="button" role="menuitemradio" aria-checked={m.checked} onClick={() => void pick(m.mode)} className={`${MENU_ROW} h-auto min-h-10 items-start py-2 max-[700px]:h-auto max-[700px]:min-h-12 max-[700px]:py-2.5 ${m.checked ? "text-fg" : ""}`}>
               <span className="min-w-0 flex-1">
                 <span className={`block ${m.checked ? "font-semibold" : ""}`}>{m.label}</span>
                 {m.tag && <span className="block text-xs text-fg-3">{m.tag}</span>}
@@ -110,7 +110,7 @@ export function NotifyBell({ showId, initialMode }: { showId: number; initialMod
               {menu.follow}
             </button>
           )}
-          <p className="px-3 pb-1.5 pt-1 text-xs leading-snug text-fg-3">
+          <p className="px-3 pb-1.5 pt-1 text-[13px] leading-snug text-fg-3">
             {shelf === null
               ? "This show isn’t on a shelf. Every release or New seasons only still alerts you."
               : mode === null

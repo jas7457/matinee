@@ -160,10 +160,10 @@ function LinkList({ movie, homepage }: { movie: Pick<MovieDetail, "rtUrl" | "imd
 export function LinkSection({ links }: { links: { href: string; label: string }[] }) {
   return (
     <Section title="Links">
-      <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-fg-2">
+      <ul className="flex flex-wrap gap-x-6 text-[15px] text-fg-2 min-[701px]:gap-x-5 min-[701px]:gap-y-2 min-[701px]:text-sm">
         {links.map((l) => (
           <li key={l.label}>
-            <a href={l.href} target="_blank" rel="noopener noreferrer" className="group/l inline-flex items-center transition-colors hover:text-fg">
+            <a href={l.href} target="_blank" rel="noopener noreferrer" className="group/l inline-flex h-11 items-center transition-colors hover:text-fg active:text-fg min-[701px]:h-auto">
               {l.label}
               <External className="ml-0 size-3 max-w-0 text-fg-3 opacity-0 transition-all group-hover/l:ml-1 group-hover/l:max-w-3 group-hover/l:opacity-100" />
             </a>

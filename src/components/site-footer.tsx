@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Wordmark } from "./wordmark";
 
-const link = "text-fg-3 transition-colors hover:text-fg";
+const link = "hit press text-fg-3 transition-colors hover:text-fg";
 
 /** Wordmark and three links. The data providers' required attributions live on /credits (TMDB asks for a "Credits" section). */
 export function SiteFooter() {

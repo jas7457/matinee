@@ -53,7 +53,7 @@ export function Segmented<T extends string | number>({ label, options, value, on
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-[30px] rounded-[9px] text-[13px] font-medium transition-colors ${inline ? "whitespace-nowrap px-3.5" : "num flex-1"} ${o.value === value ? "bg-s3 text-fg shadow-[0_1px_3px_rgb(0_0_0/0.55),0_0_0_1px_var(--line-2)]" : "text-fg-2 hover:text-fg"}`}
+          className={`hit press h-[30px] rounded-[9px] text-[13px] font-medium max-[700px]:h-8 max-[700px]:text-[14px] transition-colors ${inline ? "whitespace-nowrap px-3.5" : "num flex-1"} ${o.value === value ? "bg-s3 text-fg shadow-[0_1px_3px_rgb(0_0_0/0.55),0_0_0_1px_var(--line-2)]" : "text-fg-2 hover:text-fg"}`}
         >
           {o.label}
         </button>

@@ -317,12 +317,12 @@ function ItemMenu(p: {
         aria-expanded={!!anchor}
         aria-label={`Options for ${p.title}`}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        className="grid size-8 place-items-center rounded-full text-fg-3 transition-colors hover:bg-white/10 hover:text-fg"
+        className="hit grid size-8 place-items-center rounded-full text-fg-3 transition-colors hover:bg-white/10 hover:text-fg active:bg-white/10"
       >
         <Ellipsis className="size-[18px]" />
       </button>
       {anchor && (
-        <FloatingMenu anchor={anchor} align="right" width={230} label={`Options for ${p.title}`} onClose={close}>
+        <FloatingMenu anchor={anchor} align="right" width={230} label={`Options for ${p.title}`} title={p.title} onClose={close}>
           {p.canNote && (
             <button type="button" role="menuitem" onClick={run(p.onNote)} className={MENU_ROW}>
               <Pencil className="size-4 text-fg-3" />

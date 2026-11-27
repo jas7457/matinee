@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
+import { SheetHandle, useKeyboardInset, useSheetDrag } from "../sheet";
 import { pickedLabel } from "@/lib/filter-labels";
 import { LIST_SORTS, LIST_PAGE, filtersActive, lenText, listQuery, releasedText, unitLabel, type ListViewParams, type WatchedFilter } from "@/lib/list-view";
 import { LENGTH_PRESETS, lengthLabel, parseReleased, releasedPresets } from "@/lib/movie-filters";
@@ -40,6 +41,8 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [text, setText] = useState(params.q);
   const dialog = useRef<HTMLDivElement>(null);
+  const dragHandle = useSheetDrag(dialog, () => setOpen(null));
+  useKeyboardInset(dialog, !!open);
   const isClient = useIsClient();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -101,7 +104,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
         aria-expanded={isOpen}
         aria-label={`${LABEL[name]}: ${children}`}
         onClick={(e) => openMenu(name, e.currentTarget)}
-        className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${on ? "bg-fg text-bg hover:bg-fg-2" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+        className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${on ? "bg-fg text-bg hover:bg-fg-2" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
       >
         {children}
         <ChevronDown className={`size-3 transition-transform duration-200 ${on ? "opacity-70" : "text-fg-3"} ${isOpen ? "rotate-180" : ""}`} />
@@ -121,7 +124,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
       {pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
       <div className="sticky top-[env(safe-area-inset-top)] z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
         <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
-          <div role="toolbar" aria-label={`Filter ${slug}`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
+          <div role="toolbar" aria-label={`Filter ${slug}`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:py-1 max-[700px]:pr-7 max-[700px]:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
             <label className="relative shrink-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2" />
               <input
@@ -143,7 +146,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
               type="button"
               aria-pressed={params.mine}
               onClick={() => (signedIn ? go({ mine: !params.mine }) : router.push(`/sign-in?next=${encodeURIComponent(pathname + (k ? `?k=${k}` : ""))}`))}
-              className={`flex h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${params.mine ? "bg-fg text-bg hover:bg-fg-2" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+              className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${params.mine ? "bg-fg text-bg hover:bg-fg-2" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
             >
               On my services
             </button>
@@ -157,7 +160,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
                   setText("");
                   go({ q: "", genres: [], mine: false, released: "all", len: null, watched: "any" });
                 }}
-                className="h-9 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg"
+                className="hit press h-9 max-[700px]:h-10 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg"
               >
                 Reset
               </button>
@@ -190,15 +193,15 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
         open &&
         createPortal(
           <>
-            <div onClick={close} className="fixed inset-0 z-[55] bg-[rgb(6_4_14/0.6)] min-[701px]:hidden" />
+            <div onClick={close} className="sheet-backdrop fixed inset-0 z-[55] bg-[rgb(6_4_14/0.6)] min-[701px]:hidden" />
             <div
               ref={dialog}
               role="dialog"
               aria-label={LABEL[open.name]}
               style={{ "--l": `${left}px`, "--t": `${Math.round((rect?.bottom ?? 0) + 10)}px`, "--w": `${Math.min(WIDTH[open.name], window.innerWidth - 20)}px` } as React.CSSProperties}
-              className="fixed z-[60] flex max-h-[min(560px,calc(100vh-120px))] flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)] max-[700px]:inset-x-0 max-[700px]:bottom-0 max-[700px]:max-h-[86vh] min-[701px]:left-[var(--l)] min-[701px]:top-[var(--t)] min-[701px]:w-[var(--w)] min-[701px]:rounded-[20px] min-[701px]:border-b"
+              className="sheet-in fixed z-[60] flex max-h-[min(560px,calc(100vh-120px))] flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)] max-[700px]:inset-x-0 max-[700px]:bottom-[var(--kb,0px)] max-[700px]:max-h-[min(88dvh,calc(var(--vvh,100dvh)-12px))] min-[701px]:left-[var(--l)] min-[701px]:top-[var(--t)] min-[701px]:w-[var(--w)] min-[701px]:rounded-[20px] min-[701px]:border-b"
             >
-              <div className="mx-auto mt-2.5 h-1 w-[38px] flex-none rounded-full bg-line-3 min-[701px]:hidden" />
+              <SheetHandle handle={dragHandle} />
               {open.name === "sort" && (
                 <>
                   <PopHead title="Sort by" />
@@ -251,7 +254,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
                   </PopBody>
                 </>
               )}
-              <button type="button" onClick={close} className="btn btn-primary mx-4 mb-[18px] mt-1.5 h-[50px] text-base min-[701px]:hidden">
+              <button type="button" onClick={close} className="btn btn-primary mx-4 mb-[calc(14px+env(safe-area-inset-bottom))] mt-1.5 h-[50px] text-base min-[701px]:hidden">
                 Show {total} {unitLabel(total, unit)}
               </button>
             </div>

@@ -2,11 +2,30 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Sheet, usePhone } from "../sheet";
 
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 
-/** The little popup menu used on cards: portaled to <body> and positioned from its button, so rails and cards never clip it (same look as the shelf menu). */
-export function FloatingMenu({ anchor, align = "right", width = 240, label, onClose, children }: { anchor: HTMLElement; align?: "left" | "right"; width?: number; label: string; onClose: () => void; children: ReactNode }) {
+type MenuProps = { anchor: HTMLElement; align?: "left" | "right"; width?: number; label: string; /** Sheet title on phones (default: the label). */ title?: string; onClose: () => void; children: ReactNode };
+
+/**
+ * The little menu used on cards, the shelf button, the bell and the list picker. On a desktop it is a popup portaled to <body> and
+ * positioned from its button, so rails and cards never clip it; on a phone it is the standard bottom sheet (`Sheet`), with bigger rows.
+ */
+export function FloatingMenu(props: MenuProps) {
+  const phone = usePhone();
+  if (phone)
+    return (
+      <Sheet label={props.label} title={props.title ?? props.label} onClose={props.onClose}>
+        <div role="menu" aria-label={props.label}>
+          {props.children}
+        </div>
+      </Sheet>
+    );
+  return <PopupMenu {...props} />;
+}
+
+function PopupMenu({ anchor, align = "right", width = 240, label, onClose, children }: MenuProps) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const isClient = useIsClient();
@@ -44,6 +63,7 @@ export function FloatingMenu({ anchor, align = "right", width = 240, label, onCl
     };
     document.addEventListener("pointerdown", outside);
     window.addEventListener("keydown", key);
+    box.current?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true], [role=menuitemradio]")?.focus();
     return () => {
       document.removeEventListener("pointerdown", outside);
       window.removeEventListener("keydown", key);
@@ -65,4 +85,5 @@ export function FloatingMenu({ anchor, align = "right", width = 240, label, onCl
   );
 }
 
-export const MENU_ROW = "flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] text-fg-2 transition-colors hover:bg-white/[0.08] hover:text-fg";
+/** A menu row: 40px in the desktop popup, 48px with 16px text in the phone sheet (finger-sized), pressed state on touch. */
+export const MENU_ROW = "flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[15px] text-fg-2 transition-colors hover:bg-white/[0.08] hover:text-fg active:bg-white/[0.1] max-[700px]:h-12 max-[700px]:text-[16px]";

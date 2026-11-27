@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Sheet, usePhone } from "../sheet";
 import { loadSeasonAction, markEpisodeAction, markSeasonAction, rateEpisodeAction, rateSeasonAction, reviewEpisodeAction, reviewSeasonAction } from "@/app/tv-actions";
 import type { Shelf } from "@/lib/shelves";
 import { titleKey } from "@/lib/title-key";
@@ -42,14 +42,6 @@ const IMG = "https://image.tmdb.org/t/p";
 /** The show page sets its per-poster palette as CSS variables on a wrapper; a portaled sheet is outside it, so it carries them over. */
 const THEME_VARS = ["--bg", "--pop", "--s1", "--s2", "--s3", "--line", "--line-2", "--line-3", "--accent", "--accent-hi", "--on-accent", "--heading", "--fg", "--fg-2", "--fg-3"];
 
-const noop = () => () => {};
-const usePhone = () => useSyncExternalStore((cb) => {
-  const m = window.matchMedia("(max-width: 700px)");
-  m.addEventListener("change", cb);
-  return () => m.removeEventListener("change", cb);
-}, () => window.matchMedia("(max-width: 700px)").matches, () => false);
-const useIsClient = () => useSyncExternalStore(noop, () => true, () => false);
-
 type Prompt = { season: number; episode: number; text: string };
 /** The rating / review editor that is open (one at a time): a season (`episode: null`) or an episode; `edit` = opened to write. */
 type Panel = { season: number; episode: number | null; edit: boolean };
@@ -65,7 +57,6 @@ export function SeasonsSection({ initial, initialSeason, initialEpisodes, defaul
   const titles = useTitles();
   const router = useRouter();
   const phone = usePhone();
-  const isClient = useIsClient();
   const signedIn = !!titles?.signedIn;
   const showId = initial.showId;
   const key = titleKey("tv", showId);
@@ -405,38 +396,39 @@ export function SeasonsSection({ initial, initialSeason, initialEpisodes, defaul
           </li>
         ))}
       </ul>
-      {isClient && phone && openSeason &&
-        createPortal(
-          <>
-            <div onClick={() => toggleOpen(openSeason.season)} className="fixed inset-0 z-[55] bg-[rgb(6_4_14/0.6)]" />
-            <div role="dialog" aria-label={seasonLabel(openSeason.season)} style={theme} className="fixed inset-x-0 bottom-0 z-[60] flex max-h-[88vh] flex-col overflow-hidden rounded-t-[22px] border border-b-0 border-line-2 bg-pop shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)]">
-              <div className="mx-auto mt-2.5 h-1 w-[38px] flex-none rounded-full bg-line-3" />
-              <div className="flex flex-none items-center gap-3 px-[18px] pb-2 pt-3">
+      {phone && openSeason && (
+        <Sheet
+          label={seasonLabel(openSeason.season)}
+          onClose={() => toggleOpen(openSeason.season)}
+          style={theme}
+          bodyClassName="px-[18px]"
+          header={
+            <>
+              <div className="flex items-center gap-3 px-[18px] pb-2 pt-1">
                 <div className="min-w-0 flex-1">
                   <b className="block text-[17px] font-semibold">{seasonLabel(openSeason.season)}</b>
                   {(tracking || openSeason.upcoming) && <span className="text-[13px] text-fg-3">{seasonStat(openSeason)}</span>}
                 </div>
                 <MarkButton season={openSeason} short onMark={(w) => setSeason(openSeason.season, w)} />
-                <button type="button" aria-label="Close" onClick={() => toggleOpen(openSeason.season)} className="btn btn-circle -mr-2 text-fg-2">
+                <button type="button" aria-label="Close" onClick={() => toggleOpen(openSeason.season)} className="btn btn-circle -mr-2 size-11 text-fg-2">
                   <Close className="size-5" />
                 </button>
               </div>
               {!openSeason.upcoming && openSeason.season > 0 && (
-                <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 px-[18px] pb-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-[18px] pb-2">
                   <span className="text-[13px] text-fg-3">Your rating</span>
-                  <StarInput value={openSeason.rating} onChange={(q) => void rate(openSeason.season, q)} size={22} label={`Your rating of ${seasonLabel(openSeason.season)}`} />
+                  <StarInput value={openSeason.rating} onChange={(q) => void rate(openSeason.season, q)} size={24} label={`Your rating of ${seasonLabel(openSeason.season)}`} />
                   {openSeason.rating ? <span className="num text-[14px] font-semibold">{fmtStars(openSeason.rating)}</span> : null}
                   <ReviewButton season={openSeason} onClick={() => openSeasonPanel(openSeason)} />
                 </div>
               )}
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] pb-[calc(18px+env(safe-area-inset-bottom))]">
-                {seasonPanel(openSeason) && <div className="pb-3">{seasonPanel(openSeason)}</div>}
-                {listFor(openSeason)}
-              </div>
-            </div>
-          </>,
-          document.body,
-        )}
+            </>
+          }
+        >
+          {seasonPanel(openSeason) && <div className="pb-3">{seasonPanel(openSeason)}</div>}
+          {listFor(openSeason)}
+        </Sheet>
+      )}
       {toast && (
         <div role="alert" className="fixed inset-x-0 bottom-6 z-[80] mx-auto w-fit max-w-[calc(100%-32px)] rounded-full border border-line-3 bg-pop px-5 py-3 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] max-[700px]:bottom-[calc(70px+env(safe-area-inset-bottom))]">
           {toast}

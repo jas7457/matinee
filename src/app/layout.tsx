@@ -30,7 +30,7 @@ export const viewport: Viewport = { themeColor: "#090d20", colorScheme: "dark", 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${instrumentSerif.variable} antialiased`}>
-      <body className="flex min-h-screen flex-col text-[15px] leading-[1.45]">
+      <body className="flex min-h-dvh flex-col text-[15px] leading-[1.45]">
         {children}
         <ScoreTips />
         <PwaRegister />

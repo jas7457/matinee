@@ -10,7 +10,7 @@ import type { PushDevice } from "@/lib/push-subscriptions";
 import { InstallCard, IOSInstallSteps } from "./install-card";
 
 const quiet = "shrink-0 text-[13px] text-fg-3 underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg disabled:opacity-60";
-const outline = "inline-flex h-9 items-center rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3 disabled:opacity-60";
+const outline = "hit press inline-flex h-9 items-center rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3 disabled:opacity-60";
 
 type Env = { support: PushSupport; permission: NotificationPermission | "unsupported"; noun: string };
 

@@ -113,7 +113,7 @@ export function TakePanel({
             className="w-full resize-y rounded-xl border border-line-2 bg-bg/80 px-3.5 py-2.5 text-[15px] leading-relaxed text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
           />
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <button type="submit" disabled={saving || !text.trim()} className="btn btn-primary h-9 px-4 text-[14px] disabled:opacity-50">
+            <button type="submit" disabled={saving || !text.trim()} className="hit press btn btn-primary h-9 px-4 text-[14px] disabled:opacity-50">
               {saving ? "Saving…" : "Save review"}
             </button>
             <button
@@ -124,7 +124,7 @@ export function TakePanel({
                   setText(review);
                 } else onClose();
               }}
-              className="btn btn-text h-9 text-[14px]"
+              className="hit press btn btn-text h-9 text-[14px]"
             >
               Cancel
             </button>

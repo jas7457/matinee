@@ -44,7 +44,7 @@ export function Filmography({ rows, counts, initialRole, today }: { rows: FilmRo
       </h2>
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div role="radiogroup" aria-label="Role" className="no-scrollbar -mx-1 flex min-w-0 max-w-full gap-1.5 overflow-x-auto px-1 min-[701px]:gap-2">
+        <div role="radiogroup" aria-label="Role" className="pill-row no-scrollbar -mx-1 flex min-w-0 max-w-full gap-1.5 overflow-x-auto px-1 min-[701px]:gap-2">
           {counts.map((c) => (
             <button
               key={c.role}
@@ -52,7 +52,7 @@ export function Filmography({ rows, counts, initialRole, today }: { rows: FilmRo
               role="radio"
               aria-checked={c.role === role}
               onClick={() => pick(c.role)}
-              className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors duration-150 min-[701px]:px-3.5 ${c.role === role ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+              className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors duration-150 min-[701px]:px-3.5 ${c.role === role ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
             >
               {ROLE_LABEL[c.role]}
               <span className={`num text-[13px] ${c.role === role ? "text-bg/60" : "text-fg-3"}`}>{c.count}</span>

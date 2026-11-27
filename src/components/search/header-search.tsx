@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { SearchMovie, SearchPerson, SearchTv } from "@/lib/search";
 import { Close, Search, User } from "../icons";
 import { ServiceLogo } from "../service-logo";
+import { useKeyboardInset } from "../sheet";
 import { useTypeahead, type Typeahead } from "./use-typeahead";
 
 const IMG = "https://image.tmdb.org/t/p";
@@ -273,7 +274,7 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
 }
 
 const field =
-  "h-10 w-full rounded-full border border-line-2 bg-white/[0.06] pl-10 pr-4 text-[15px] text-fg placeholder:text-fg-3 outline-none transition-[width,background-color,border-color] hover:bg-white/[0.09] focus:border-line-3 focus:bg-white/[0.1]";
+  "h-10 max-[700px]:h-11 w-full rounded-full border border-line-2 bg-white/[0.06] pl-10 pr-4 text-[15px] text-fg placeholder:text-fg-3 outline-none transition-[width,background-color,border-color] hover:bg-white/[0.09] focus:border-line-3 focus:bg-white/[0.1]";
 
 /** Desktop: a compact field that grows when focused, with the results in a popover under it. */
 function DesktopSearch() {
@@ -306,6 +307,9 @@ function DesktopSearch() {
 export function SearchSheet({ onClose }: { onClose: () => void }) {
   const c = useCombobox(onClose);
   const input = useRef<HTMLInputElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // The sheet is exactly the part of the screen the keyboard leaves free, so the results never hide behind it.
+  useKeyboardInset(root);
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -315,7 +319,7 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
     };
   }, []);
   return (
-    <div role="dialog" aria-modal="true" aria-label="Search" className="fixed inset-0 z-[60] flex flex-col bg-bg pt-[env(safe-area-inset-top)]">
+    <div ref={root} role="dialog" aria-modal="true" aria-label="Search" className="fixed inset-x-0 top-[var(--vvt,0px)] z-[60] flex h-[var(--vvh,100dvh)] flex-col bg-bg pt-[env(safe-area-inset-top)]">
       <div role="search" className="flex items-center gap-2 border-b border-line px-3 py-2.5">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2" />
@@ -324,7 +328,7 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
             <button type="button" aria-label="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => {
                 c.setText("");
                 input.current?.focus();
-              }} className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:text-fg">
+              }} className="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-fg-3 hover:text-fg active:text-fg">
               <Close className="size-4" />
             </button>
           )}
@@ -333,7 +337,7 @@ export function SearchSheet({ onClose }: { onClose: () => void }) {
           Cancel
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto overscroll-contain">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
         {c.showList ? <Results c={c} large /> : <p className="px-5 py-8 text-center text-sm text-fg-3">Type at least 2 letters to search.</p>}
       </div>
     </div>

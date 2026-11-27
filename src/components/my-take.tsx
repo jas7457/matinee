@@ -5,6 +5,7 @@ import { fmtShort } from "@/lib/format";
 import { LIMITS, fmtStars } from "@/lib/limits";
 import { titleKey } from "@/lib/title-key";
 import type { MediaType } from "@/lib/validation";
+import { Sheet, usePhone } from "./sheet";
 import { StarInput } from "./star-rating";
 import { type ReviewVisibility, useTitles } from "./titles-provider";
 
@@ -25,6 +26,8 @@ export function MyTake({ tmdbId: id, media = "movie", friendsAverage, defaultVis
   const [vis, setVis] = useState<ReviewVisibility>("friends");
   const [saving, setSaving] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+  const phone = usePhone();
+  const formId = `review-form-${tmdbId}`;
 
   const startEdit = () => {
     if (!t) return;
@@ -71,50 +74,80 @@ export function MyTake({ tmdbId: id, media = "movie", friendsAverage, defaultVis
 
       <div className="mt-5">
         {editing ? (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setSaving(true);
-              const ok = await t.review(tmdbId, text, vis);
-              setSaving(false);
-              if (ok) setEditing(false);
-            }}
-          >
-            <label className="mb-2 block text-[15px] font-semibold text-[var(--heading)]" htmlFor={`review-${tmdbId}`}>
-              Your review
-            </label>
-            <textarea
-              id={`review-${tmdbId}`}
-              ref={area}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              maxLength={LIMITS.review}
-              rows={6}
-              placeholder="What did you think? Plain text only."
-              className="w-full resize-y rounded-2xl border border-line-2 bg-bg/80 px-4 py-3 text-[15px] leading-relaxed text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
-            />
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <button type="submit" disabled={saving || !text.trim()} className="btn btn-primary h-10 px-5 text-sm disabled:opacity-50">
-                {saving ? "Saving…" : "Save review"}
-              </button>
-              <button type="button" onClick={() => setEditing(false)} className="btn btn-text h-10 text-sm">
-                Cancel
-              </button>
-              <label className="ml-auto flex items-center gap-2 text-[13px] text-fg-3">
-                Who can read it
-                <select value={vis} onChange={(e) => setVis(e.target.value as ReviewVisibility)} className="h-8 rounded-lg border border-line-2 bg-s1 px-2 text-[13px] text-fg">
-                  {(Object.keys(VIS_LABEL) as ReviewVisibility[]).map((v) => (
-                    <option key={v} value={v}>
-                      {VIS_LABEL[v]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <span className="num text-[12px] text-fg-3">
-                {text.length}/{LIMITS.review}
-              </span>
-            </div>
-          </form>
+          (() => {
+            const form = (
+              <form
+                id={formId}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSaving(true);
+                  const ok = await t.review(tmdbId, text, vis);
+                  setSaving(false);
+                  if (ok) setEditing(false);
+                }}
+              >
+                {!phone && (
+                  <label className="mb-2 block text-[15px] font-semibold text-[var(--heading)]" htmlFor={`review-${tmdbId}`}>
+                    Your review
+                  </label>
+                )}
+                <textarea
+                  id={`review-${tmdbId}`}
+                  ref={area}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  maxLength={LIMITS.review}
+                  rows={phone ? 8 : 6}
+                  aria-label="Your review"
+                  placeholder="What did you think? Plain text only."
+                  className="w-full resize-y rounded-2xl border border-line-2 bg-bg/80 px-4 py-3 text-[15px] leading-relaxed text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
+                />
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {!phone && (
+                    <>
+                      <button type="submit" disabled={saving || !text.trim()} className="btn btn-primary h-10 px-5 text-sm disabled:opacity-50">
+                        {saving ? "Saving…" : "Save review"}
+                      </button>
+                      <button type="button" onClick={() => setEditing(false)} className="btn btn-text h-10 text-sm">
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                  <label className="ml-auto flex items-center gap-2 text-[13px] text-fg-3 max-[700px]:ml-0 max-[700px]:flex-1">
+                    Who can read it
+                    <select value={vis} onChange={(e) => setVis(e.target.value as ReviewVisibility)} className="h-8 rounded-lg border border-line-2 bg-s1 px-2 text-[13px] text-fg max-[700px]:ml-auto max-[700px]:h-11">
+                      {(Object.keys(VIS_LABEL) as ReviewVisibility[]).map((v) => (
+                        <option key={v} value={v}>
+                          {VIS_LABEL[v]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <span className="num text-[12px] text-fg-3">
+                    {text.length}/{LIMITS.review}
+                  </span>
+                </div>
+              </form>
+            );
+            // Phone: the editor is a bottom sheet (the keyboard never covers the field; Save sits above it).
+            return phone ? (
+              <Sheet
+                label="Your review"
+                title="Your review"
+                onClose={() => setEditing(false)}
+                bodyClassName="px-[18px] pb-3"
+                footer={
+                  <button type="submit" form={formId} disabled={saving || !text.trim()} className="btn btn-primary h-12 w-full text-base disabled:opacity-50">
+                    {saving ? "Saving…" : "Save review"}
+                  </button>
+                }
+              >
+                {form}
+              </Sheet>
+            ) : (
+              form
+            );
+          })()
         ) : review ? (
           <div>
             <h2 className="mb-2 text-[15px] font-semibold text-[var(--heading)]">Your review</h2>
@@ -141,7 +174,7 @@ export function MyTake({ tmdbId: id, media = "movie", friendsAverage, defaultVis
             </p>
           </div>
         ) : (
-          <button type="button" onClick={startEdit} className="btn btn-text -ml-1 h-9 text-[15px]">
+          <button type="button" onClick={startEdit} className="hit press btn btn-text -ml-1 h-9 text-[15px]">
             Write a review
           </button>
         )}

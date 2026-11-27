@@ -6,10 +6,10 @@ import { blockUserAction, cancelRequestAction, muteFriendAction, removeFriendAct
 import type { RelState } from "@/lib/friends";
 import { Check } from "../icons";
 
-const small = "h-9 rounded-full px-3.5 text-sm font-medium transition-colors disabled:opacity-60";
+const small = "hit press h-9 rounded-full px-3.5 text-sm font-medium transition-colors disabled:opacity-60";
 const outline = `${small} border border-line-3 text-fg hover:border-fg-3`;
 const filled = `${small} bg-accent font-semibold text-on-accent hover:bg-accent-hi`;
-const quiet = "h-9 px-2 text-sm text-fg-3 underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg disabled:opacity-60";
+const quiet = "hit press h-9 px-2 text-sm text-fg-3 underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg disabled:opacity-60";
 
 /**
  * The friend buttons for one person, by how I'm connected to them: Add friend / Requested · Cancel / Accept · Decline /

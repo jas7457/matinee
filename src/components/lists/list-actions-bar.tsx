@@ -415,7 +415,7 @@ function AddPanel({ slug, token, onClose }: { slug: string; token: string | null
                   <Check className="size-3.5" /> Added
                 </span>
               ) : (
-                <button type="button" disabled={pending === m.key} onClick={() => add(m)} className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3 disabled:opacity-50">
+                <button type="button" disabled={pending === m.key} onClick={() => add(m)} className="hit press inline-flex h-9 items-center gap-1.5 rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3 disabled:opacity-50">
                   <Plus className="size-3.5" />
                   Add
                 </button>

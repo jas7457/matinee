@@ -41,14 +41,14 @@ export function PageHead({ scope, when }: { scope: HeadScope; when: When }) {
   return (
     <div className="wrap pb-5 pt-1.5 max-[700px]:pb-4 max-[700px]:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <nav aria-label={c.side === "tv" ? "TV sections" : "Movie sections"} className="no-scrollbar -mx-1 flex min-w-0 items-baseline gap-5 overflow-x-auto px-1 min-[701px]:gap-8">
+        <nav aria-label={c.side === "tv" ? "TV sections" : "Movie sections"} className="no-scrollbar -mx-1 -my-2 flex min-w-0 items-baseline gap-5 overflow-x-auto px-1 py-2 min-[701px]:gap-8">
           {sections.map((s) =>
             s.key === c.section ? (
               <h1 key={s.key} aria-current="page" className={TITLE}>
                 {s.label}
               </h1>
             ) : (
-              <Link key={s.key} href={s.href} className={`${TITLE} text-fg-3 transition-colors hover:text-fg-2`}>
+              <Link key={s.key} href={s.href} className={`${TITLE} hit press text-fg-3 transition-colors hover:text-fg-2`}>
                 {s.label}
               </Link>
             ),

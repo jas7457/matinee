@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/db";
 import { Bookmark } from "@/components/icons";
+import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { GRID, MovieCard } from "@/components/movie-card";
 import { ShowCard } from "@/components/show-card";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
@@ -40,7 +41,7 @@ const EMPTY: Record<"all" | "movie" | "tv", Record<Shelf, Copy>> = {
 
 type Row = { statusChangedAt: Date } & ({ kind: "movie"; e: ShelfEntry } | { kind: "tv"; e: ShowShelfEntry });
 
-const pill = (on: boolean) => `flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${on ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`;
+const pill = (on: boolean) => `hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${on ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`;
 const date = (d: Date) => fmtShort(usDay(d));
 
 /** Section 3: Want to watch / Watching / Watched / Stopped, with an All · Movies · TV switch (TV-only: Stopped). */
@@ -87,7 +88,8 @@ export async function Shelves({ userId, prefs, params }: { userId: string; prefs
         </nav>
       }
     >
-      <nav aria-label="Shelves" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+      <nav aria-label="Shelves" className="pill-row no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
+        <ScrollToCurrent />
         {shelvesOf(media).map((s) => (
           <Link key={s} href={shelfHref(media, s)} scroll={false} aria-current={s === shelf ? "page" : undefined} className={pill(s === shelf)}>
             {SHELF_LABEL[s]}
