@@ -5,6 +5,7 @@ import { nextCookies } from "better-auth/next-js";
 import { importPKCS8, SignJWT } from "jose";
 import { db, schema } from "@/db";
 import { appleSecretMode, configuredProviders, siteUrl } from "./auth-config";
+import { appLink } from "./app-link-plugin";
 import { ensureHandle } from "./profile";
 
 /**
@@ -73,8 +74,20 @@ function create() {
     advanced: { ipAddress: { ipAddressHeaders: ["x-vercel-forwarded-for", "x-forwarded-for"] } },
     // Auth endpoints: 20 requests a minute per IP in general, 10 for starting a sign-in. Kept in Postgres, so it holds across
     // serverless instances. (Better Auth only enforces it in production unless `enabled` is set.)
-    rateLimit: { enabled: true, storage: "database", window: 60, max: 20, customRules: { "/sign-in/social": { window: 60, max: 10 } } },
-    plugins: [nextCookies()], // must be last
+    rateLimit: {
+      enabled: true,
+      storage: "database",
+      window: 60,
+      max: 20,
+      customRules: {
+        "/sign-in/social": { window: 60, max: 10 },
+        // "Sign in with Safari instead" (app-link.ts): starting a code is rare; the app polls every ~3 s (20/min) while its screen waits; the headroom is for several phones behind one carrier / home IP.
+        "/app-link/start": { window: 60, max: 6 },
+        "/app-link/claim": { window: 60, max: 90 },
+        "/app-link/cancel": { window: 60, max: 10 },
+      },
+    },
+    plugins: [appLink(db), nextCookies()], // nextCookies must be last
   });
 }
 

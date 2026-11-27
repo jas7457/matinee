@@ -1,8 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { ProviderId } from "@/lib/auth-config";
+import { isStandalone } from "@/lib/push-client";
+import { SIGN_IN_ATTEMPT_KEY } from "@/lib/pwa-launch";
+import { AppLinkFallback } from "./app-link-fallback";
+
+/** In the installed app: how long after coming back from the sign-in sheet without a session before the Safari fallback opens by itself. */
+export const FALLBACK_AFTER_MS = 20_000;
+const WATCH_MS = 4000;
+const noSubscribe = () => () => {};
 
 /** Google "G" (official four-color mark). */
 function GoogleMark() {
@@ -31,10 +39,65 @@ function AppleMark() {
 export function SignInButtons({ providers, next }: { providers: ProviderId[]; next: string }) {
   const [busy, setBusy] = useState<ProviderId | null>(null);
   const [error, setError] = useState(false);
+  // Installed app only (a normal browser never touches any of this): sign-in runs in an in-app sheet there, so after starting it we watch for a
+  // session (the sheet may have finished without handing the page over), un-stick the buttons when the app comes back, and, if nothing worked
+  // within 20 s of coming back, open the quiet "Sign in with Safari instead" fallback.
+  const standalone = useSyncExternalStore(noSubscribe, isStandalone, () => false);
+  const [attempting, setAttempting] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const returnedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!standalone || !attempting) return;
+    let busyChecking = false;
+    let finished = false;
+    const check = async () => {
+      if (busyChecking || finished) return; // return events (visibility, focus, pageshow) arrive together: one request at a time
+      busyChecking = true;
+      try {
+        const r = await authClient.getSession();
+        if (r.data?.user && !finished) {
+          finished = true;
+          window.location.replace(`/welcome?next=${encodeURIComponent(next)}`);
+        }
+      } catch {
+        /* offline for a moment */
+      } finally {
+        busyChecking = false;
+      }
+    };
+    const onReturn = () => {
+      if (document.visibilityState === "hidden") return;
+      returnedAt.current ??= Date.now();
+      setBusy(null);
+      void check();
+    };
+    const id = window.setInterval(() => {
+      void check();
+      if (returnedAt.current !== null && Date.now() - returnedAt.current >= FALLBACK_AFTER_MS) setAutoOpen(true);
+    }, WATCH_MS);
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    window.addEventListener("pageshow", onReturn);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+      window.removeEventListener("pageshow", onReturn);
+    };
+  }, [standalone, attempting, next]);
 
   async function go(provider: ProviderId) {
     setBusy(provider);
     setError(false);
+    returnedAt.current = null;
+    if (standalone) {
+      setAttempting(true);
+      try {
+        sessionStorage.setItem(SIGN_IN_ATTEMPT_KEY, "1");
+      } catch {
+        /* storage blocked */
+      }
+    }
     try {
       // Through /welcome: a new account picks its username there first; everyone else is redirected straight on to `next`.
       const r = await authClient.signIn.social({ provider, callbackURL: `/welcome?next=${encodeURIComponent(next)}`, errorCallbackURL: `/sign-in?error=1&next=${encodeURIComponent(next)}` });
@@ -61,6 +124,7 @@ export function SignInButtons({ providers, next }: { providers: ProviderId[]; ne
         </button>
       )}
       {error && <p role="alert" className="text-center text-sm text-fg-2">Couldn’t start sign-in. Please try again.</p>}
+      {standalone && <AppLinkFallback next={next} autoOpen={autoOpen} />}
     </div>
   );
 }

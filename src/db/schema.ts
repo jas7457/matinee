@@ -431,6 +431,38 @@ export const writeLimits = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.bucket, t.windowStart] })],
 );
 
+/**
+ * "Sign in with Safari instead" for the installed app (src/lib/app-link.ts): the app starts a link (a short code for the person to type into
+ * Safari + a long secret that only the app holds, in an HttpOnly cookie; we keep just its hash). Safari, signed in, approves the code; the app
+ * then swaps its secret for its OWN session cookie, once. Rows live ~10 minutes and are swept on the next start.
+ */
+export const appLinkCodes = pgTable(
+  "app_link_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull(),
+    secretHash: text("secret_hash").notNull(),
+    /** sha-256 of the starting IP (rate limiting only; never the address itself). */
+    ipHash: text("ip_hash").notNull(),
+    /** "iPhone", "iPad", "phone"... shown on the approval screen ("Sign in the Matinee app on this iPhone?"). */
+    device: text("device").notNull().default("device"),
+    status: text("status").notNull().default("pending"),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("app_link_codes_code_unique").on(t.code),
+    uniqueIndex("app_link_codes_secret_unique").on(t.secretHash),
+    index("app_link_codes_ip_idx").on(t.ipHash, t.createdAt),
+    check("app_link_codes_status_valid", sql`${t.status} in ('pending','approved','consumed')`),
+    check("app_link_codes_approved_has_user", sql`${t.status} = 'pending' or ${t.userId} is not null`),
+  ],
+);
+
 /** Better Auth's own rate limiter storage for the auth endpoints (`rateLimit.storage: "database"`). */
 export const rateLimit = pgTable("rate_limit", {
   id: text("id").primaryKey(),
