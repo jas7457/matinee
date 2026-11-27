@@ -26,6 +26,7 @@ export const NOTIFICATION_GROUPS = [
     items: [
       { type: "friend_request", label: "Friend requests", hint: "Someone sends you a friend request." },
       { type: "friend_accepted", label: "Friend request accepted", hint: "Someone accepts the request you sent." },
+      { type: "friend_review", label: "Friends’ reviews", hint: "A friend posts a review you can read (at most one alert a day, bundling the day’s reviews)." },
       { type: "list_joined", label: "Someone joins your list", hint: "Someone joins a list you own." },
       { type: "list_items_added", label: "Titles added to your list", hint: "A collaborator adds movies or shows to a list you share." },
     ],

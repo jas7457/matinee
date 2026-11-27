@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { blockUserAction, cancelRequestAction, removeFriendAction, respondToRequestAction, sendFriendRequestAction, unblockUserAction, type SocialResult } from "@/app/friend-actions";
+import { blockUserAction, cancelRequestAction, muteFriendAction, removeFriendAction, respondToRequestAction, sendFriendRequestAction, unblockUserAction, unmuteFriendAction, type SocialResult } from "@/app/friend-actions";
 import type { RelState } from "@/lib/friends";
 import { Check } from "../icons";
 
@@ -14,10 +14,12 @@ const quiet = "h-9 px-2 text-sm text-fg-3 underline decoration-line-3 underline-
 /**
  * The friend buttons for one person, by how I'm connected to them: Add friend / Requested · Cancel / Accept · Decline /
  * Friends · Remove. Everything goes through server actions that act as the signed-in user; only the @handle is sent.
- * `primary` makes "Add friend" the page's one filled button (the profile); lists use quieter outlines.
+ * `primary` makes "Add friend" the page's one filled button (the profile); lists use quieter outlines. `muted` (given only where the
+ * viewer can mute: friends) adds **Mute** / a "Muted" badge with **Unmute**: private, they never learn; you stay friends.
  */
-export function PersonActions({ handle, state: initial, primary = false }: { handle: string; state: RelState; primary?: boolean }) {
+export function PersonActions({ handle, state: initial, primary = false, muted: initialMuted }: { handle: string; state: RelState; primary?: boolean; muted?: boolean }) {
   const router = useRouter();
+  const [muted, setMuted] = useState(initialMuted ?? false);
   const [state, setState] = useState<RelState | "declined">(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -33,6 +35,23 @@ export function PersonActions({ handle, state: initial, primary = false }: { han
           return;
         }
         setState(after ? after(r.state) : r.state);
+        router.refresh();
+      } catch {
+        setError("Something went wrong. Please try again.");
+      }
+    });
+
+  const toggleMute = (on: boolean) =>
+    start(async () => {
+      setError(null);
+      try {
+        const r = await (on ? muteFriendAction({ handle }) : unmuteFriendAction({ handle }));
+        if (!r.ok) {
+          if (!r.signedIn) router.push(`/sign-in?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+          else setError(r.error);
+          return;
+        }
+        setMuted(on);
         router.refresh();
       } catch {
         setError("Something went wrong. Please try again.");
@@ -82,6 +101,19 @@ export function PersonActions({ handle, state: initial, primary = false }: { han
           >
             Remove
           </button>
+          {initialMuted !== undefined &&
+            (muted ? (
+              <>
+                <span className="rounded-md border border-line-2 px-1.5 py-[3px] text-[11px] font-semibold leading-none text-fg-3">Muted</span>
+                <button type="button" disabled={pending} onClick={() => toggleMute(false)} className={quiet}>
+                  Unmute
+                </button>
+              </>
+            ) : (
+              <button type="button" disabled={pending} title="Hide their activity and reviews from your feed and bell. They won’t know." onClick={() => toggleMute(true)} className={quiet}>
+                Mute
+              </button>
+            ))}
         </>
       )}
       {error && (
@@ -148,6 +180,32 @@ export function UnblockButton({ handle }: { handle: string }) {
       className={outline}
     >
       Unblock
+    </button>
+  );
+}
+
+/** One row of Settings → Muted friends. */
+export function UnmuteButton({ handle }: { handle: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [done, setDone] = useState(false);
+  if (done) return <span className="text-sm text-fg-3">Unmuted</span>;
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          const r = await unmuteFriendAction({ handle }).catch(() => null);
+          if (r?.ok) {
+            setDone(true);
+            router.refresh();
+          }
+        })
+      }
+      className={outline}
+    >
+      Unmute
     </button>
   );
 }

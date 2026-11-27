@@ -3,6 +3,7 @@
  * Old URLs keep working: `?type=tv` and `?shelf=watching|watched|stopped` mean what they always did; a bare `/library` used to be
  * Movies and is now All.
  */
+import { parseReviewKind, type ReviewKind } from "./review-rows";
 import { SHELF_SLUG, shelfFromSlug, shelvesFor, type Shelf } from "./shelves";
 
 export type LibraryMedia = "all" | "movie" | "tv";
@@ -20,10 +21,11 @@ export type LibraryParams = {
   shelf: Shelf;
   /** Show every title of the shelf instead of the first few. */
   allShelf: boolean;
-  /** Show every list / rating / review instead of the first few. */
+  /** Show every list / rating instead of the first few. */
   allLists: boolean;
   allRatings: boolean;
-  allReviews: boolean;
+  /** The kind filter of "My reviews" (`?rk=`): All · Movies · TV · Seasons · Episodes. */
+  reviewKind: ReviewKind;
 };
 
 export function parseLibraryParams(sp: Raw): LibraryParams {
@@ -36,7 +38,7 @@ export function parseLibraryParams(sp: Raw): LibraryParams {
     allShelf: first(sp.all) === "1",
     allLists: first(sp.lists) === "all",
     allRatings: first(sp.ratings) === "all",
-    allReviews: first(sp.reviews) === "all",
+    reviewKind: parseReviewKind(first(sp.rk)),
   };
 }
 
@@ -62,4 +64,3 @@ export function mergeShelf<T extends { statusChangedAt: Date }>(a: T[], b: T[]):
 export const SHELF_CAP = 12;
 export const LISTS_CAP = 4;
 export const RATINGS_CAP = 12;
-export const REVIEWS_CAP = 5;

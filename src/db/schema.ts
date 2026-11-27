@@ -348,6 +348,8 @@ export const userSettings = pgTable(
     friendsVisibility: text("friends_visibility").$type<WatchlistVisibility>().notNull().default("friends"),
     /** Visibility a new review starts with (each review keeps its own `review_visibility`). */
     defaultReviewVisibility: text("default_review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
+    /** "Show friends' reviews in Activity": off hides review text (and every season / episode entry) from the user's feed. Default on. */
+    feedFriendReviews: boolean("feed_friend_reviews").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -450,7 +452,9 @@ export type NotificationType =
   | "tv_new_episodes"
   | "tv_season_announced"
   | "tv_season_premiere"
-  | "tv_on_your_services";
+  | "tv_on_your_services"
+  // Friends' reviews, bundled: one row per recipient per day (dedupe_key = the US date).
+  | "friend_review";
 /** How a release day reads: one episode, a double / range, a premiere batch, a part of a split season, a whole season at once. */
 export type TvDropKind = "episode" | "episodes" | "premiere" | "part" | "season";
 /** Payload of tv_new_episodes and tv_season_premiere: one drop of one show (episodes that share an air date). `total` = episodes of the season we know; `part` / `parts` only for kind "part". */
@@ -459,6 +463,13 @@ export type TvDropPayload = { showName: string; posterPath: string | null; seaso
 export type TvSeasonPayload = { showName: string; posterPath: string | null; season: number; date: string; episodes: number | null };
 /** Payload of tv_on_your_services: the user's services that now carry the show. */
 export type TvServicesPayload = { showName: string; posterPath: string | null; services: string[] };
+/**
+ * Payload of friend_review: the day's bundle of friends' reviews for one recipient. Entries are the latest (≤ 30, oldest dropped); `userId` is the
+ * author and is only used server-side (the page resolves their CURRENT name and handle, and drops authors who are no longer friends / were blocked / muted).
+ * No review text is stored: only what to name (title, label, stars), so a later edit or delete can't leak through the bell.
+ */
+export type FriendReviewEntry = { userId: string; kind: "movie" | "tv" | "season" | "episode"; tmdbId: number; season: number | null; episode: number | null; title: string; label: string | null; posterPath: string | null; rating: number | null; at: string };
+export type FriendReviewPayload = { entries: FriendReviewEntry[] };
 /** Payload of friend_request / friend_accepted: who did it (`userId` is only used server-side to resolve their current handle). */
 export type FriendPayload = { userId: string; name: string; image: string | null };
 /** Payload of list_joined / list_items_added: the list (by slug; its current name is looked up), who did it (`userId`, server-side only) and, for adds, how many movies since the notification started. */
@@ -497,7 +508,7 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | SeriesNewPartPayload | SeriesArrivedPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | SeriesNewPartPayload | SeriesArrivedPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload | FriendReviewPayload>().notNull(),
     /** Which occurrence of a repeating alert this is ("S2-2025-09-03" = a drop, "S3" = a season, "services"); NULL for the once-per-title types. */
     dedupeKey: text("dedupe_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -511,6 +522,24 @@ export const notifications = pgTable(
     uniqueIndex("notifications_unique_keyed").on(t.userId, t.type, t.mediaType, t.tmdbId, t.dedupeKey).where(sql`${t.dedupeKey} is not null`),
     index("notifications_user_created_idx").on(t.userId, t.createdAt),
   ],
+);
+
+/**
+ * `user` has muted `mutedUser` (a friend): that friend's activity and reviews are hidden from the user's feed and their `friend_review`
+ * notifications are not sent, while staying friends. Private: nothing here is ever shown to the muted person.
+ */
+export const userMutes = pgTable(
+  "user_mutes",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    mutedUserId: text("muted_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.mutedUserId] }), index("user_mutes_muted_idx").on(t.mutedUserId), check("user_mutes_not_self", sql`${t.userId} <> ${t.mutedUserId}`)],
 );
 
 /* ───────────────────────── social ─────────────────────────

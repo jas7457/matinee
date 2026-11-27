@@ -1,13 +1,14 @@
 import { and, asc, eq, ilike, inArray, isNotNull, ne, notExists, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { dropAuthorFromBundles } from "./friend-review-bundles";
 import { isEnabled } from "./notification-prefs";
 import { safeImage, type Relation } from "./social";
 import { handleRef, peopleQuery } from "./validation";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
-const { friendships: fs, user, userSettings, userBlocks, notifications } = schema;
+const { friendships: fs, user, userSettings, userBlocks, userMutes, notifications } = schema;
 
 /**
  * Friend requests, friendships and blocks. Every function takes the id of the signed-in user (`me`, from the session) and
@@ -193,6 +194,9 @@ export async function removeFriend(db: Db, me: string, handleRaw: unknown): Prom
   await db.delete(fs).where(and(pair(me, other.id), eq(fs.status, "accepted")));
   await clearNotifications(db, me, other.id, ["friend_accepted"], "delete");
   await clearNotifications(db, other.id, me, ["friend_accepted"], "delete");
+  // Their reviews are no longer for each other's eyes: out of the day's bundles.
+  await dropAuthorFromBundles(db, me, other.id);
+  await dropAuthorFromBundles(db, other.id, me);
   return { state: await relationState(db, me, other.id) };
 }
 
@@ -207,6 +211,8 @@ export async function blockUser(db: Db, me: string, handleRaw: unknown): Promise
   await db.delete(fs).where(pair(me, other.id));
   await clearNotifications(db, me, other.id, ["friend_request", "friend_accepted"], "delete");
   await clearNotifications(db, other.id, me, ["friend_request", "friend_accepted"], "delete");
+  await dropAuthorFromBundles(db, me, other.id);
+  await dropAuthorFromBundles(db, other.id, me);
 }
 
 export async function unblockUser(db: Db, me: string, handleRaw: unknown): Promise<void> {
@@ -224,6 +230,57 @@ export async function listBlocked(db: Db, me: string): Promise<Person[]> {
     .where(and(eq(userBlocks.blockerId, me), isNotNull(userSettings.handle)))
     .orderBy(asc(user.name));
   return rows.map((r) => ({ handle: r.handle!, name: r.name, image: safeImage(r.image) }));
+}
+
+/* ───────── mutes ───────── */
+
+/**
+ * Mute a FRIEND: their activity and reviews disappear from my feed and I get no `friend_review` bell for them, while we stay friends.
+ * Private: nothing about it is ever visible to them. Only friends can be muted (a stranger isn't in my feed anyway); idempotent.
+ */
+export async function muteFriend(db: Db, me: string, handleRaw: unknown): Promise<{ muted: true }> {
+  const other = await findByHandle(db, handleRaw);
+  if (!other || (await isBlockedEitherWay(db, me, other.id))) throw new SocialError(NOT_FOUND);
+  if (other.id === me) throw new SocialError("You can’t mute yourself.");
+  if ((await relationState(db, me, other.id)) !== "friends") throw new SocialError("You can only mute friends.");
+  await db.insert(userMutes).values({ userId: me, mutedUserId: other.id }).onConflictDoNothing();
+  await dropAuthorFromBundles(db, me, other.id); // their reviews already in today's bell
+  return { muted: true };
+}
+
+/** Unmute (idempotent; an unknown handle is a no-op). */
+export async function unmuteFriend(db: Db, me: string, handleRaw: unknown): Promise<{ muted: false }> {
+  const other = await findByHandle(db, handleRaw);
+  if (other) await db.delete(userMutes).where(and(eq(userMutes.userId, me), eq(userMutes.mutedUserId, other.id)));
+  return { muted: false };
+}
+
+/** The people I muted (not anyone blocked either way, they don't exist for me), by name. Only ever my own rows. */
+export async function listMuted(db: Db, me: string): Promise<Person[]> {
+  const rows = await db
+    .select({ name: user.name, image: user.image, handle: userSettings.handle })
+    .from(userMutes)
+    .innerJoin(user, eq(user.id, userMutes.mutedUserId))
+    .innerJoin(userSettings, eq(userSettings.userId, userMutes.mutedUserId))
+    .where(
+      and(
+        eq(userMutes.userId, me),
+        isNotNull(userSettings.handle),
+        notExists(
+          db
+            .select({ x: sql`1` })
+            .from(userBlocks)
+            .where(or(and(eq(userBlocks.blockerId, me), eq(userBlocks.blockedId, user.id)), and(eq(userBlocks.blockerId, user.id), eq(userBlocks.blockedId, me)))),
+        ),
+      ),
+    )
+    .orderBy(asc(user.name));
+  return rows.map((r) => ({ handle: r.handle!, name: r.name, image: safeImage(r.image) }));
+}
+
+/** The handles of the people I muted (to mark them in the Friends list and on a profile). */
+export async function mutedHandles(db: Db, me: string): Promise<Set<string>> {
+  return new Set((await listMuted(db, me)).map((p) => p.handle));
 }
 
 /* ───────── lists ───────── */

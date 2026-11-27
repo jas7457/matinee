@@ -6,6 +6,7 @@ import { ZodError } from "zod";
 import { db } from "@/db";
 import { shows, titleNotify } from "@/db/schema";
 import { setNotificationPref, setTitleNotifyMode } from "@/lib/notification-prefs";
+import { tellFriendsAfter } from "@/lib/review-after";
 import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { checkRate, RateLimitError } from "@/lib/rate-limit";
 import { getSessionUser, type SessionUser } from "@/lib/session";
@@ -97,7 +98,7 @@ export async function reviewEpisodeAction(input: unknown): Promise<TvResult<Mark
   return run(async (u) => {
     const i = reviewEpisodeInput.parse(input ?? {});
     await requireShow(i.showId);
-    const r = await reviewEpisode(db, u.id, i);
+    const r = await reviewEpisode(db, u.id, i, { afterWrite: tellFriendsAfter(db, u.id) });
     return { ...(r.mark ?? NO_MARK), review: r.review, visibility: r.visibility, progress: await getShowProgress(db, u.id, i.showId) };
   }, { review: true });
 }
@@ -107,7 +108,7 @@ export async function reviewSeasonAction(input: unknown): Promise<TvResult<Saved
   return run(async (u) => {
     const i = reviewSeasonInput.parse(input ?? {});
     await requireShow(i.showId);
-    return reviewSeason(db, u.id, i);
+    return reviewSeason(db, u.id, i, { afterWrite: tellFriendsAfter(db, u.id) });
   }, { review: true });
 }
 
@@ -157,8 +158,8 @@ export async function setNotificationPrefAction(input: unknown): Promise<TvResul
   });
 }
 
-/** "Also clear your episode progress?" (removing a show from the shelves): { showId } → { watches, ratings } deleted. Only the session user's own rows. */
-export async function clearShowProgressAction(input: unknown): Promise<TvResult<{ watches: number; ratings: number }>> {
+/** "Also clear your episode progress, episode ratings and reviews?" (removing a show from the shelves): { showId } → { watches, ratings, episodeRatings, reviews } deleted. Only the session user's own rows. */
+export async function clearShowProgressAction(input: unknown): Promise<TvResult<{ watches: number; ratings: number; episodeRatings: number; reviews: number }>> {
   return run(async (u) => clearShowProgress(db, u.id, clearShowProgressInput.parse(input ?? {})));
 }
 

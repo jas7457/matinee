@@ -30,6 +30,7 @@ export function TakePanel({
   startEditing,
   onSave,
   onClose,
+  idKey,
 }: {
   /** "Season 2" / "S2 E5": for labels. */
   what: string;
@@ -46,6 +47,8 @@ export function TakePanel({
   startEditing: boolean;
   onSave: (text: string, visibility: ReviewVisibility) => Promise<boolean>;
   onClose: () => void;
+  /** Makes the textarea's id unique when several panels can be open on one page (review lists). */
+  idKey?: string;
 }) {
   const [editing, setEditing] = useState(startEditing || !review);
   const [text, setText] = useState(review ?? "");
@@ -53,7 +56,7 @@ export function TakePanel({
   const [saving, setSaving] = useState(false);
   const [cards, setCards] = useState<ReviewCard[] | "error" | null>(othersCount > 0 ? null : []);
   const area = useRef<HTMLTextAreaElement>(null);
-  const id = `take-${season}-${episode ?? "s"}`;
+  const id = `take-${idKey ?? `${season}-${episode ?? "s"}`}`;
 
   useEffect(() => {
     if (startEditing) area.current?.focus();

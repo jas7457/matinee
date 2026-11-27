@@ -101,7 +101,7 @@ export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLE
           {confirm ? (
             <div className="px-3 pb-2 pt-1.5">
               {hasExtras && <p className="mb-2 text-[13px] leading-snug text-fg-2">This also deletes your rating and review.</p>}
-              {asksProgress && <p className="mb-2 text-[13px] leading-snug text-fg-2">Also clear your episode progress?</p>}
+              {asksProgress && <p className="mb-2 text-[13px] leading-snug text-fg-2">Also clear your episode progress, episode ratings and reviews?</p>}
               <div className="flex flex-col items-start gap-2">
                 {asksProgress ? (
                   <>

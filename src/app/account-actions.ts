@@ -12,6 +12,7 @@ import { checkHandle, saveDefaultPrefs, saveSettings as saveSettingsToDb, saveWe
 import { checkRate, RateLimitError, WRITE_LIMITS } from "@/lib/rate-limit";
 import { type Prefs } from "@/lib/prefs";
 import { getSessionUser, type SessionUser } from "@/lib/session";
+import { tellFriendsAfter } from "@/lib/review-after";
 import { removeTitle, setRating, setReview, setStatus } from "@/lib/titles";
 import { syncMovie, type SyncDb } from "@/sync/run";
 import { syncShow } from "@/sync/tv";
@@ -60,7 +61,7 @@ export async function rateTitle(input: unknown): Promise<ActionResult> {
 
 /** { tmdbId, text, visibility }: empty text deletes the review. */
 export async function reviewTitle(input: unknown): Promise<ActionResult> {
-  return run("review", (u) => setReview(db, u.id, input, fetchMovie));
+  return run("review", (u) => setReview(db, u.id, input, fetchMovie, new Date(), tellFriendsAfter(db, u.id)));
 }
 
 /* ───────── settings / defaults ───────── */

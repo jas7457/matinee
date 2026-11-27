@@ -12,7 +12,7 @@ import { InviteLink } from "@/components/social/invite-link";
 import { PeopleSearch } from "@/components/social/people-search";
 import { PersonActions } from "@/components/social/person-actions";
 import { PersonLink } from "@/components/social/person-row";
-import { listFriends, listIncoming, listOutgoing, type Person, type RelState } from "@/lib/friends";
+import { listFriends, listIncoming, listOutgoing, mutedHandles, type Person, type RelState } from "@/lib/friends";
 import { ensureHandle } from "@/lib/profile";
 import { getSessionUser } from "@/lib/session";
 import { getActivity } from "@/lib/social-queries";
@@ -51,11 +51,12 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
   const tab: Tab = TABS.find((t) => t.id === one(sp.tab))?.id ?? "activity";
   const page = Math.min(50, Math.max(1, Math.floor(Number(one(sp.page))) || 1));
 
-  const [handle, friends, incoming, outgoing] = await Promise.all([
+  const [handle, friends, incoming, outgoing, muted] = await Promise.all([
     ensureHandle(db, user.id, user.name),
     listFriends(db, user.id),
     listIncoming(db, user.id),
     listOutgoing(db, user.id),
+    mutedHandles(db, user.id),
   ]);
   const counts: Record<Tab, number | null> = { activity: null, friends: friends.length, requests: incoming.length || null };
 
@@ -81,7 +82,7 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
         ))}
       </nav>
       {tab === "activity" && <Activity userId={user.id} page={page} hasFriends={friends.length > 0} />}
-      {tab === "friends" && <PeopleList people={friends} state="friends" empty="No friends yet. Search above, or share your invite link." />}
+      {tab === "friends" && <PeopleList people={friends} state="friends" muted={muted} empty="No friends yet. Search above, or share your invite link." />}
       {tab === "requests" && (
         <div className="space-y-10">
           <section aria-label="Incoming requests">
@@ -100,14 +101,15 @@ async function Body({ searchParams }: { searchParams: Promise<Record<string, str
   );
 }
 
-function PeopleList({ people, state, empty }: { people: Person[]; state: RelState; empty: string }) {
+/** `muted` (the handles I muted) turns on Mute / Unmute next to each friend. */
+function PeopleList({ people, state, empty, muted }: { people: Person[]; state: RelState; empty: string; muted?: Set<string> }) {
   if (people.length === 0) return <p className="py-6 text-[15px] text-fg-3">{empty}</p>;
   return (
     <ul className="max-w-[720px] divide-y divide-line border-y border-line">
       {people.map((p) => (
         <li key={p.handle} className="flex items-center justify-between gap-3 py-3">
           <PersonLink person={p} />
-          <PersonActions handle={p.handle} state={state} />
+          <PersonActions handle={p.handle} state={state} muted={muted ? muted.has(p.handle) : undefined} />
         </li>
       ))}
     </ul>

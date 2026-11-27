@@ -24,7 +24,9 @@ describe("Library params (the All · Movies · TV switch and the shelf)", () => 
     expect(parseLibraryParams({ shelf: "stopped" }).shelf).toBe("stopped");
   });
   it("see-all flags", () => {
-    expect(parseLibraryParams({ all: "1", lists: "all", ratings: "all", reviews: "all" })).toMatchObject({ allShelf: true, allLists: true, allRatings: true, allReviews: true });
+    expect(parseLibraryParams({ all: "1", lists: "all", ratings: "all", rk: "episode" })).toMatchObject({ allShelf: true, allLists: true, allRatings: true, reviewKind: "episode" });
+    expect(parseLibraryParams({ rk: "nope" }).reviewKind).toBe("all");
+    expect(parseLibraryParams({}).reviewKind).toBe("all");
     expect(parseLibraryParams({ all: "yes" }).allShelf).toBe(false);
   });
   it("the switch offers All · Movies · TV", () => {

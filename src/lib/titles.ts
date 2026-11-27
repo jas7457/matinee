@@ -4,6 +4,7 @@ import * as schema from "../db/schema";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import type { Shelf } from "./shelves";
 import { getShowsByIds, type ShowItem } from "./shows-query";
+import type { ReviewWrite } from "./friend-review";
 import { rateInput, removeInput, reviewInput, setStatusInput, type MediaType } from "./validation";
 
 const { movies, shows, userTitles } = schema;
@@ -95,19 +96,23 @@ export async function setRating(db: Db, userId: string, raw: unknown, fetchMovie
 }
 
 /** Write, edit or (empty text) delete the review. Reviewing a title that isn't shelved puts it on "watched". */
-export async function setReview(db: Db, userId: string, raw: unknown, fetchMovie: FetchMovie, now = new Date()): Promise<void> {
+export async function setReview(db: Db, userId: string, raw: unknown, fetchMovie: FetchMovie, now = new Date(), afterWrite?: (w: ReviewWrite) => void | Promise<void>): Promise<void> {
   const { tmdbId, mediaType, text, visibility } = reviewInput.parse(raw);
   const where = and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), eq(userTitles.tmdbId, tmdbId));
+  const row = await existing(db, userId, mediaType, tmdbId);
+  const ref = { kind: mediaType, tmdbId } as const;
+  const prev = row?.review ? { visibility: row.reviewVisibility, updatedAt: row.reviewUpdatedAt } : null;
   if (text === "") {
     await db.update(userTitles).set({ review: null, reviewCreatedAt: null, reviewUpdatedAt: null, updatedAt: now }).where(where);
+    await afterWrite?.({ ref, prev });
     return;
   }
-  const row = await existing(db, userId, mediaType, tmdbId);
   if (row) {
     await db
       .update(userTitles)
       .set({ review: text, reviewVisibility: visibility, reviewCreatedAt: row.reviewCreatedAt ?? now, reviewUpdatedAt: now, updatedAt: now })
       .where(where);
+    await afterWrite?.({ ref, prev });
     return;
   }
   const m = await knownMovie(db, tmdbId, fetchMovie, mediaType);
@@ -118,6 +123,7 @@ export async function setReview(db: Db, userId: string, raw: unknown, fetchMovie
       target: [userTitles.userId, userTitles.mediaType, userTitles.tmdbId],
       set: { review: text, reviewVisibility: visibility, reviewCreatedAt: now, reviewUpdatedAt: now, updatedAt: now },
     });
+  await afterWrite?.({ ref, prev });
 }
 
 export type TitleState = {

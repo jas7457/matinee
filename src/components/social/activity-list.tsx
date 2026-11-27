@@ -24,9 +24,9 @@ export function ActivityList({ items }: { items: ActivityItem[] }) {
     <ul className="max-w-[720px] divide-y divide-line border-y border-line">
       {items.map((a) => {
         const stars = a.rating ? ` · ${fmtStars(a.rating)}★` : "";
-        const href = `/${a.mediaType === "tv" ? "tv" : "movie"}/${a.tmdbId}`;
+        const href = a.href;
         return (
-          <li key={`${a.who.handle}-${a.mediaType}-${a.tmdbId}`} className="flex items-start gap-4 py-4">
+          <li key={`${a.who.handle}-${a.scope}-${a.mediaType}-${a.tmdbId}`} className="flex items-start gap-4 py-4">
             <Link href={`/u/${a.who.handle}`} aria-label={a.who.name}>
               <Avatar name={a.who.name} image={a.who.image} className="size-10 text-sm" />
             </Link>
@@ -41,6 +41,7 @@ export function ActivityList({ items }: { items: ActivityItem[] }) {
                 <Link href={href} className="font-semibold hover:underline">
                   {a.title}
                 </Link>
+                {a.label && <span className="ml-1.5 font-medium text-fg-2">{a.label}</span>}
                 {a.mediaType === "tv" && <span className="ml-1.5 rounded-md border border-line-2 px-1.5 py-[3px] align-[1px] text-[11px] font-semibold leading-none text-fg-3">TV</span>}
                 <span className="num text-fg-2">{stars}</span>
               </p>

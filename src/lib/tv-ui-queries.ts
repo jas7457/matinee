@@ -7,13 +7,14 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { todayUS } from "./format";
+import { retractFriendReview } from "./friend-review-bundles";
 import { computeProgress, epKey } from "./tv-tracking";
 import { getEpisodeReviewCounts, getMyEpisodeTakes, getMySeasonTakes, getSeasonFriendAverages, getSeasonReviewCounts } from "./tv-reviews";
 import { toEpisodeUI, toTrackingData, type EpisodeUI, type TrackingData } from "./tv-ui";
 import { getSeasonEpisodes, getShowProgress, getUpNext } from "./tv-watch";
 import { clearShowProgressInput } from "./tv-validation";
 
-const { userEpisodeWatches, userSeasonRatings, userTitles, showEpisodes, titleNotify } = schema;
+const { userEpisodeWatches, userSeasonRatings, userEpisodeRatings, userSeasonReviews, userTitles, showEpisodes, titleNotify } = schema;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
@@ -61,16 +62,22 @@ export async function getShowNotifyMode(db: Db, userId: string, showId: number):
 }
 
 /**
- * "Also clear your episode progress?": delete the user's episode watches and season ratings of one show. Only the user's own rows; the shelf
- * row, rating and review are `removeTitle`'s business. Returns how many watches and season ratings went.
+ * "Also clear your episode progress, episode ratings and reviews?": delete the user's episode watches, season ratings, episode ratings and
+ * reviews, and season reviews of one show. Only the user's own rows; the shelf row, rating and review of the show itself are `removeTitle`'s
+ * business. Returns how many of each went. Season / episode reviews that friends could have read are taken back out of today's friend bells.
  */
-export async function clearShowProgress(db: Db, userId: string, raw: unknown): Promise<{ watches: number; ratings: number }> {
+export async function clearShowProgress(db: Db, userId: string, raw: unknown): Promise<{ watches: number; ratings: number; episodeRatings: number; reviews: number }> {
   const { showId } = clearShowProgressInput.parse(raw);
-  return db.transaction(async (tx) => {
+  const gone = await db.transaction(async (tx) => {
     const w = await tx.delete(userEpisodeWatches).where(and(eq(userEpisodeWatches.userId, userId), eq(userEpisodeWatches.showId, showId))).returning({ e: userEpisodeWatches.episodeNumber });
     const r = await tx.delete(userSeasonRatings).where(and(eq(userSeasonRatings.userId, userId), eq(userSeasonRatings.showId, showId))).returning({ s: userSeasonRatings.seasonNumber });
-    return { watches: w.length, ratings: r.length };
+    const e = await tx.delete(userEpisodeRatings).where(and(eq(userEpisodeRatings.userId, userId), eq(userEpisodeRatings.showId, showId))).returning({ s: userEpisodeRatings.seasonNumber, e: userEpisodeRatings.episodeNumber, rating: userEpisodeRatings.rating, review: userEpisodeRatings.review, v: userEpisodeRatings.reviewVisibility });
+    const sr = await tx.delete(userSeasonReviews).where(and(eq(userSeasonReviews.userId, userId), eq(userSeasonReviews.showId, showId))).returning({ s: userSeasonReviews.seasonNumber, v: userSeasonReviews.reviewVisibility });
+    return { w, r, e, sr };
   });
+  for (const x of gone.e) if (x.review !== null && x.v !== "private") await retractFriendReview(db, userId, { kind: "episode", tmdbId: showId, season: x.s, episode: x.e });
+  for (const x of gone.sr) if (x.v !== "private") await retractFriendReview(db, userId, { kind: "season", tmdbId: showId, season: x.s, episode: null });
+  return { watches: gone.w.length, ratings: gone.r.length, episodeRatings: gone.e.filter((x) => x.rating !== null).length, reviews: gone.e.filter((x) => x.review !== null).length + gone.sr.length };
 }
 
 /* ───────────────────────── library: "S3 · 4 of 10" ───────────────────────── */

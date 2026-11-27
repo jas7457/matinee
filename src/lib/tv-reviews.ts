@@ -9,12 +9,13 @@
  * rendered as React text. No spoiler protection (owner decision).
  */
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import type { PgDatabase } from "drizzle-orm/pg-core";
+import type { PgColumn, PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { getShowSeasons, type ShowSeasonsData } from "../sync/tv-seasons";
 import { todayUS } from "./format";
 import { relationState, toRelation, type Person } from "./friends";
 import { canSee, safeImage, visibleTo, type Relation, type Visibility } from "./social";
+import type { ReviewWrite } from "./friend-review";
 import { isAired } from "./tv-tracking";
 import { markEpisode, TvError, type MarkResult } from "./tv-watch";
 import { rateEpisodeInput, reviewEpisodeInput, reviewListInput, reviewSeasonInput, type REVIEW_KINDS } from "./tv-validation";
@@ -23,7 +24,12 @@ const { userEpisodeRatings: er, userSeasonReviews: sr, userSeasonRatings: sRate,
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
-type Deps = { now?: Date; getSeasons?: (db: Db, showId: number) => Promise<ShowSeasonsData> };
+type Deps = {
+  now?: Date;
+  getSeasons?: (db: Db, showId: number) => Promise<ShowSeasonsData>;
+  /** Called once a review was saved or deleted (the actions use it to tell friends after the response). Errors are the callee's business. */
+  afterWrite?: (w: ReviewWrite) => void | Promise<void>;
+};
 const defaultSeasons = (db: Db, showId: number) => getShowSeasons(db as never, showId, { tracked: true });
 
 /* ───────────────────────── writing ───────────────────────── */
@@ -68,9 +74,12 @@ export async function reviewEpisode(db: Db, userId: string, raw: unknown, deps: 
   const now = deps.now ?? new Date();
   const where = and(eq(er.userId, userId), eq(er.showId, input.showId), eq(er.seasonNumber, input.season), eq(er.episodeNumber, input.episode));
   const [row] = await db.select().from(er).where(where);
+  const ref = { kind: "episode", tmdbId: input.showId, season: input.season, episode: input.episode } as const;
+  const prev = row?.review ? { visibility: row.reviewVisibility, updatedAt: row.reviewUpdatedAt } : null;
   if (input.text === "") {
     await db.delete(er).where(and(where, sql`${er.rating} is null`));
     await db.update(er).set({ review: null, reviewCreatedAt: null, reviewUpdatedAt: null, updatedAt: now }).where(where);
+    await deps.afterWrite?.({ ref, prev });
     return { review: null, visibility: row?.reviewVisibility ?? "friends", mark: null };
   }
   const mark = await markEpisode(db, userId, { showId: input.showId, season: input.season, episode: input.episode, watched: true }, deps);
@@ -82,6 +91,7 @@ export async function reviewEpisode(db: Db, userId: string, raw: unknown, deps: 
       target: [er.userId, er.showId, er.seasonNumber, er.episodeNumber],
       set: { review: input.text, reviewVisibility: visibility, reviewCreatedAt: row?.reviewCreatedAt ?? now, reviewUpdatedAt: now, updatedAt: now },
     });
+  await deps.afterWrite?.({ ref, prev });
   return { review: input.text, visibility, mark };
 }
 
@@ -90,8 +100,10 @@ export async function reviewSeason(db: Db, userId: string, raw: unknown, deps: D
   const input = reviewSeasonInput.parse(raw);
   const now = deps.now ?? new Date();
   const where = and(eq(sr.userId, userId), eq(sr.showId, input.showId), eq(sr.seasonNumber, input.season));
+  const ref = { kind: "season", tmdbId: input.showId, season: input.season, episode: null } as const;
   if (input.text === "") {
-    const [was] = await db.delete(sr).where(where).returning({ v: sr.reviewVisibility });
+    const [was] = await db.delete(sr).where(where).returning({ v: sr.reviewVisibility, at: sr.reviewUpdatedAt });
+    await deps.afterWrite?.({ ref, prev: was ? { visibility: was.v, updatedAt: was.at } : null });
     return { review: null, visibility: was?.v ?? "friends" };
   }
   const data = await (deps.getSeasons ?? defaultSeasons)(db, input.showId);
@@ -105,6 +117,7 @@ export async function reviewSeason(db: Db, userId: string, raw: unknown, deps: D
     .insert(sr)
     .values({ userId, showId: input.showId, seasonNumber: input.season, review: input.text, reviewVisibility: visibility, reviewCreatedAt: now, reviewUpdatedAt: now })
     .onConflictDoUpdate({ target: [sr.userId, sr.showId, sr.seasonNumber], set: { review: input.text, reviewVisibility: visibility, reviewCreatedAt: row?.reviewCreatedAt ?? now, reviewUpdatedAt: now } });
+  await deps.afterWrite?.({ ref, prev: row ? { visibility: row.reviewVisibility, updatedAt: row.reviewUpdatedAt } : null });
   return { review: input.text, visibility };
 }
 
@@ -231,6 +244,8 @@ export type ReviewItem = {
   /** "Season 2" / "S2 E5 · Episode name" for seasons and episodes, else null. */
   label: string | null;
   posterPath: string | null;
+  /** Episodes: the episode's still (when TMDB has one). */
+  stillPath: string | null;
   /** Quarter stars 1..20. */
   rating: number | null;
   review: string;
@@ -245,7 +260,10 @@ type Scope = { authorId: string; visibilities: Visibility[]; showRating: boolean
 
 const epLabel = (s: number, e: number, name: string | null) => `${s === 0 ? "Special" : `S${s}`} E${e}${name ? ` · ${name}` : ""}`;
 
-async function reviewRows(db: Db, sc: Scope, kind: Exclude<ReviewKind, "all">, take: number): Promise<ReviewItem[]> {
+/** One specific review (the notification step looks up the one that was just written). */
+type Only = { tmdbId: number; season?: number | null; episode?: number | null };
+
+async function reviewRows(db: Db, sc: Scope, kind: Exclude<ReviewKind, "all">, take: number, only?: Only): Promise<ReviewItem[]> {
   const rating = (r: number | null) => (sc.showRating ? r : null);
   if (kind === "movie" || kind === "tv") {
     const rows = await db
@@ -253,10 +271,10 @@ async function reviewRows(db: Db, sc: Scope, kind: Exclude<ReviewKind, "all">, t
       .from(ut)
       .leftJoin(movies, and(eq(ut.mediaType, "movie"), eq(movies.tmdbId, ut.tmdbId)))
       .leftJoin(shows, and(eq(ut.mediaType, "tv"), eq(shows.tmdbId, ut.tmdbId)))
-      .where(and(eq(ut.userId, sc.authorId), eq(ut.mediaType, kind), isNotNull(ut.review), inArray(ut.reviewVisibility, sc.visibilities), sql`coalesce(${movies.title}, ${shows.name}) is not null`))
+      .where(and(eq(ut.userId, sc.authorId), eq(ut.mediaType, kind), isNotNull(ut.review), inArray(ut.reviewVisibility, sc.visibilities), sql`coalesce(${movies.title}, ${shows.name}) is not null`, only ? eq(ut.tmdbId, only.tmdbId) : undefined))
       .orderBy(desc(ut.reviewUpdatedAt), desc(ut.tmdbId))
       .limit(take);
-    return rows.flatMap((r) => (r.review !== null && r.at && r.title !== null ? [{ kind, tmdbId: r.id, season: null, episode: null, title: r.title, label: null, posterPath: r.posterPath, rating: rating(r.rating), review: r.review, visibility: r.vis, at: r.at, href: `/${kind === "tv" ? "tv" : "movie"}/${r.id}` }] : []));
+    return rows.flatMap((r) => (r.review !== null && r.at && r.title !== null ? [{ kind, tmdbId: r.id, season: null, episode: null, title: r.title, label: null, posterPath: r.posterPath, stillPath: null, rating: rating(r.rating), review: r.review, visibility: r.vis, at: r.at, href: `/${kind === "tv" ? "tv" : "movie"}/${r.id}` }] : []));
   }
   if (kind === "season") {
     const rows = await db
@@ -264,20 +282,20 @@ async function reviewRows(db: Db, sc: Scope, kind: Exclude<ReviewKind, "all">, t
       .from(sr)
       .innerJoin(shows, eq(shows.tmdbId, sr.showId))
       .leftJoin(sRate, and(eq(sRate.userId, sr.userId), eq(sRate.showId, sr.showId), eq(sRate.seasonNumber, sr.seasonNumber)))
-      .where(and(eq(sr.userId, sc.authorId), inArray(sr.reviewVisibility, sc.visibilities)))
+      .where(and(eq(sr.userId, sc.authorId), inArray(sr.reviewVisibility, sc.visibilities), only ? and(eq(sr.showId, only.tmdbId), eq(sr.seasonNumber, only.season ?? -1)) : undefined))
       .orderBy(desc(sr.reviewUpdatedAt), desc(sr.showId), desc(sr.seasonNumber))
       .limit(take);
-    return rows.map((r) => ({ kind, tmdbId: r.id, season: r.season, episode: null, title: r.title, label: `Season ${r.season}`, posterPath: r.posterPath, rating: rating(r.rating), review: r.review, visibility: r.vis, at: r.at, href: `/tv/${r.id}?season=${r.season}#seasons` }));
+    return rows.map((r) => ({ kind, tmdbId: r.id, season: r.season, episode: null, title: r.title, label: `Season ${r.season}`, posterPath: r.posterPath, stillPath: null, rating: rating(r.rating), review: r.review, visibility: r.vis, at: r.at, href: `/tv/${r.id}?season=${r.season}#seasons` }));
   }
   const rows = await db
-    .select({ id: er.showId, season: er.seasonNumber, episode: er.episodeNumber, review: er.review, vis: er.reviewVisibility, at: er.reviewUpdatedAt, rating: er.rating, title: shows.name, posterPath: shows.posterPath, epName: showEpisodes.name })
+    .select({ id: er.showId, season: er.seasonNumber, episode: er.episodeNumber, review: er.review, vis: er.reviewVisibility, at: er.reviewUpdatedAt, rating: er.rating, title: shows.name, posterPath: shows.posterPath, epName: showEpisodes.name, still: showEpisodes.stillPath })
     .from(er)
     .innerJoin(shows, eq(shows.tmdbId, er.showId))
     .leftJoin(showEpisodes, and(eq(showEpisodes.showId, er.showId), eq(showEpisodes.seasonNumber, er.seasonNumber), eq(showEpisodes.episodeNumber, er.episodeNumber)))
-    .where(and(eq(er.userId, sc.authorId), isNotNull(er.review), inArray(er.reviewVisibility, sc.visibilities)))
+    .where(and(eq(er.userId, sc.authorId), isNotNull(er.review), inArray(er.reviewVisibility, sc.visibilities), only ? and(eq(er.showId, only.tmdbId), eq(er.seasonNumber, only.season ?? -1), eq(er.episodeNumber, only.episode ?? -1)) : undefined))
     .orderBy(desc(er.reviewUpdatedAt), desc(er.showId), desc(er.seasonNumber), desc(er.episodeNumber))
     .limit(take);
-  return rows.flatMap((r) => (r.review !== null && r.at ? [{ kind, tmdbId: r.id, season: r.season, episode: r.episode, title: r.title, label: epLabel(r.season, r.episode, r.epName), posterPath: r.posterPath, rating: rating(r.rating), review: r.review, visibility: r.vis, at: r.at, href: `/tv/${r.id}?season=${r.season}#seasons` }] : []));
+  return rows.flatMap((r) => (r.review !== null && r.at ? [{ kind, tmdbId: r.id, season: r.season, episode: r.episode, title: r.title, label: epLabel(r.season, r.episode, r.epName), posterPath: r.posterPath, stillPath: r.still, rating: rating(r.rating), review: r.review, visibility: r.vis, at: r.at, href: `/tv/${r.id}?season=${r.season}#seasons` }] : []));
 }
 
 async function listReviews(db: Db, sc: Scope, raw: unknown): Promise<{ items: ReviewItem[]; hasMore: boolean }> {
@@ -299,17 +317,59 @@ export async function getMyReviews(db: Db, userId: string, opts: { kind?: Review
   return listReviews(db, { authorId: userId, visibilities: ["private", "friends", "public"], showRating: true }, opts);
 }
 
+/** What `viewerId` may read of `authorId`'s reviews: null when either blocked the other. */
+async function visibleScope(db: Db, viewerId: string, authorId: string): Promise<Scope | null> {
+  if (viewerId !== authorId) {
+    const [blocked] = await db.select({ n: sql<number>`1` }).from(schema.userBlocks).where(sql`(${schema.userBlocks.blockerId} = ${viewerId} and ${schema.userBlocks.blockedId} = ${authorId}) or (${schema.userBlocks.blockerId} = ${authorId} and ${schema.userBlocks.blockedId} = ${viewerId})`).limit(1);
+    if (blocked) return null;
+  }
+  const rel: Relation = toRelation(await relationState(db, viewerId, authorId));
+  const [s] = await db.select({ v: userSettings.shelvesVisibility }).from(userSettings).where(eq(userSettings.userId, authorId));
+  return { authorId, visibilities: visibleTo(rel), showRating: canSee(s?.v ?? "friends", rel) };
+}
+
 /**
  * Someone else's reviews as `viewerId` may read them (profiles, the activity feed): the same list, filtered by each review's visibility
  * against the viewer's relation to the author (friends: friends + public; anyone else signed in: public only; blocked either way: nothing;
  * the author themself: everything). A rating shows only when the author's `shelves_visibility` lets this viewer see ratings.
  */
 export async function getVisibleReviewsForUser(db: Db, viewerId: string, authorId: string, opts: { kind?: ReviewKind; page?: number } = {}) {
-  if (viewerId !== authorId) {
-    const [blocked] = await db.select({ n: sql<number>`1` }).from(schema.userBlocks).where(sql`(${schema.userBlocks.blockerId} = ${viewerId} and ${schema.userBlocks.blockedId} = ${authorId}) or (${schema.userBlocks.blockerId} = ${authorId} and ${schema.userBlocks.blockedId} = ${viewerId})`).limit(1);
-    if (blocked) return { items: [] as ReviewItem[], hasMore: false };
-  }
-  const rel: Relation = toRelation(await relationState(db, viewerId, authorId));
-  const [s] = await db.select({ v: userSettings.shelvesVisibility }).from(userSettings).where(eq(userSettings.userId, authorId));
-  return listReviews(db, { authorId, visibilities: visibleTo(rel), showRating: canSee(s?.v ?? "friends", rel) }, opts);
+  const sc = await visibleScope(db, viewerId, authorId);
+  if (!sc) return { items: [] as ReviewItem[], hasMore: false };
+  return listReviews(db, sc, opts);
+}
+
+export type ReviewKindCounts = Record<ReviewKind, number>;
+const NO_COUNTS: ReviewKindCounts = { all: 0, movie: 0, tv: 0, season: 0, episode: 0 };
+
+async function countReviews(db: Db, sc: Scope): Promise<ReviewKindCounts> {
+  const vis = (c: PgColumn) => inArray(c, sc.visibilities);
+  const one = async (q: Promise<{ n: number }[]>) => (await q)[0]?.n ?? 0;
+  const cnt = sql<number>`count(*)::int`;
+  const [movie, tv, season, episode] = await Promise.all([
+    one(db.select({ n: cnt }).from(ut).innerJoin(movies, eq(movies.tmdbId, ut.tmdbId)).where(and(eq(ut.userId, sc.authorId), eq(ut.mediaType, "movie"), isNotNull(ut.review), vis(ut.reviewVisibility)))),
+    one(db.select({ n: cnt }).from(ut).innerJoin(shows, eq(shows.tmdbId, ut.tmdbId)).where(and(eq(ut.userId, sc.authorId), eq(ut.mediaType, "tv"), isNotNull(ut.review), vis(ut.reviewVisibility)))),
+    one(db.select({ n: cnt }).from(sr).innerJoin(shows, eq(shows.tmdbId, sr.showId)).where(and(eq(sr.userId, sc.authorId), vis(sr.reviewVisibility)))),
+    one(db.select({ n: cnt }).from(er).innerJoin(shows, eq(shows.tmdbId, er.showId)).where(and(eq(er.userId, sc.authorId), isNotNull(er.review), vis(er.reviewVisibility)))),
+  ]);
+  return { all: movie + tv + season + episode, movie, tv, season, episode };
+}
+
+/** How many reviews of each kind the user wrote (for the filter pills of "My reviews"). */
+export async function countMyReviews(db: Db, userId: string): Promise<ReviewKindCounts> {
+  return countReviews(db, { authorId: userId, visibilities: ["private", "friends", "public"], showRating: true });
+}
+
+/** The same counts for what `viewerId` may read of `authorId` (a profile's Reviews tab). */
+export async function countVisibleReviews(db: Db, viewerId: string, authorId: string): Promise<ReviewKindCounts> {
+  const sc = await visibleScope(db, viewerId, authorId);
+  return sc ? countReviews(db, sc) : NO_COUNTS;
+}
+
+export type ReviewRef = { kind: ReviewItem["kind"]; tmdbId: number; season?: number | null; episode?: number | null };
+
+/** One review of the author by its key, with every visibility (the notification step decides who may know). Null when it doesn't exist. */
+export async function getReviewItem(db: Db, authorId: string, ref: ReviewRef): Promise<ReviewItem | null> {
+  const [item] = await reviewRows(db, { authorId, visibilities: ["private", "friends", "public"], showRating: true }, ref.kind, 1, { tmdbId: ref.tmdbId, season: ref.season ?? null, episode: ref.episode ?? null });
+  return item ?? null;
 }

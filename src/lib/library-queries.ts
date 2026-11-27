@@ -1,28 +1,29 @@
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import { getShowsByIds, type ShowItem } from "./shows-query";
-import type { ReviewVisibility } from "../db/schema";
+import { countMyReviews } from "./tv-reviews";
 import type { MediaType } from "./validation";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
-const { userTitles: ut, movies, shows } = schema;
+const { userTitles: ut } = schema;
 
 /**
- * The signed-in user's OWN ratings and reviews for the Library page (movies and shows, newest first). Every statement is scoped to
+ * The signed-in user's OWN ratings for the Library page (movies and shows, newest first); their reviews: `getMyReviews` in tv-reviews.ts. Every statement is scoped to
  * `userId` (the session user): nothing here ever reads anybody else's rows. Reviews of every visibility are returned (they're mine).
  */
 
 export type MyRating = { mediaType: MediaType; movie?: MovieItem; show?: ShowItem; tmdbId: number; rating: number; ratedAt: Date };
 
+/** How many ratings (titles) and reviews (every kind: movies, shows, seasons, episodes) I have; the reviews list itself is `getMyReviews` in tv-reviews.ts. */
 export async function countMyRatingsAndReviews(db: Db, userId: string): Promise<{ ratings: number; reviews: number }> {
-  const [r] = await db
-    .select({ ratings: sql<number>`count(*) filter (where ${ut.rating} is not null)::int`, reviews: sql<number>`count(*) filter (where ${ut.review} is not null)::int` })
-    .from(ut)
-    .where(eq(ut.userId, userId));
-  return { ratings: r?.ratings ?? 0, reviews: r?.reviews ?? 0 };
+  const [[r], reviews] = await Promise.all([
+    db.select({ ratings: sql<number>`count(*)::int` }).from(ut).where(and(eq(ut.userId, userId), isNotNull(ut.rating))),
+    countMyReviews(db, userId),
+  ]);
+  return { ratings: r?.ratings ?? 0, reviews: reviews.all };
 }
 
 export async function getMyRatings(db: Db, userId: string, t: Thresholds, limit: number): Promise<MyRating[]> {
@@ -48,27 +49,4 @@ export async function getMyRatings(db: Db, userId: string, t: Thresholds, limit:
     const movie = movieBy.get(r.id);
     return movie ? [{ mediaType: "movie", movie, tmdbId: r.id, rating: r.rating, ratedAt: r.ratedAt }] : [];
   });
-}
-
-export type MyReview = { mediaType: MediaType; tmdbId: number; title: string; posterPath: string | null; review: string; rating: number | null; visibility: ReviewVisibility; at: Date };
-
-export async function getMyReviews(db: Db, userId: string, limit: number): Promise<MyReview[]> {
-  const rows = await db
-    .select({
-      id: ut.tmdbId,
-      media: ut.mediaType,
-      review: ut.review,
-      rating: ut.rating,
-      visibility: ut.reviewVisibility,
-      at: ut.reviewUpdatedAt,
-      title: sql<string | null>`coalesce(${movies.title}, ${shows.name})`,
-      posterPath: sql<string | null>`coalesce(${movies.posterPath}, ${shows.posterPath})`,
-    })
-    .from(ut)
-    .leftJoin(movies, and(eq(ut.mediaType, "movie"), eq(movies.tmdbId, ut.tmdbId)))
-    .leftJoin(shows, and(eq(ut.mediaType, "tv"), eq(shows.tmdbId, ut.tmdbId)))
-    .where(and(eq(ut.userId, userId), isNotNull(ut.review), inArray(ut.mediaType, ["movie", "tv"]), sql`coalesce(${movies.title}, ${shows.name}) is not null`))
-    .orderBy(desc(ut.reviewUpdatedAt), desc(ut.tmdbId))
-    .limit(limit);
-  return rows.flatMap((r) => (r.review !== null && r.at && r.title !== null ? [{ mediaType: r.media, tmdbId: r.id, title: r.title, posterPath: r.posterPath, review: r.review, rating: r.rating, visibility: r.visibility, at: r.at }] : []));
 }

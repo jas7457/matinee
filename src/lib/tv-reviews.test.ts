@@ -10,6 +10,8 @@ import {
   getEpisodeReviewCounts,
   getEpisodeReviews,
   getMyEpisodeTakes,
+  countMyReviews,
+  countVisibleReviews,
   getMyReviews,
   getSeasonFriendAverages,
   getSeasonReviewCounts,
@@ -303,6 +305,33 @@ describe("the unified review lists", () => {
 
   it("only ever the given user's own reviews", async () => {
     expect((await getMyReviews(db as never, "b")).items).toEqual([]);
+  });
+
+  it("counts per kind match the lists (mine: all visibilities; a viewer's: what they may read; blocked: nothing)", async () => {
+    expect(await countMyReviews(db as never, "a")).toEqual({ all: 4, movie: 1, tv: 1, season: 1, episode: 1 });
+    expect(await countMyReviews(db as never, "b")).toEqual({ all: 0, movie: 0, tv: 0, season: 0, episode: 0 });
+    await befriend("a", "b");
+    await db.insert(userBlocks).values({ blockerId: "e", blockedId: "a" });
+    expect(await countVisibleReviews(db as never, "b", "a")).toEqual({ all: 3, movie: 1, tv: 1, season: 0, episode: 1 });
+    expect(await countVisibleReviews(db as never, "d", "a")).toEqual({ all: 1, movie: 1, tv: 0, season: 0, episode: 0 });
+    expect(await countVisibleReviews(db as never, "e", "a")).toEqual({ all: 0, movie: 0, tv: 0, season: 0, episode: 0 });
+    expect(await countVisibleReviews(db as never, "a", "a")).toMatchObject({ all: 4 });
+    for (const v of ["b", "d", "a"]) expect((await countVisibleReviews(db as never, v, "a")).all).toBe((await getVisibleReviewsForUser(db as never, v, "a")).items.length);
+  });
+
+  it("edit and delete through the writers only touch the writer's own row", async () => {
+    await review("b", 2, "B's own take", "public");
+    await review("a", 2, "A edited", "public");
+    expect((await getMyReviews(db as never, "a", { kind: "episode" })).items.map((i) => i.review)).toEqual(["A edited"]);
+    expect((await getMyReviews(db as never, "b", { kind: "episode" })).items.map((i) => i.review)).toEqual(["B's own take"]);
+    await review("b", 2, "");
+    expect((await getMyReviews(db as never, "b", { kind: "episode" })).items).toEqual([]);
+    expect((await getMyReviews(db as never, "a", { kind: "episode" })).items).toHaveLength(1);
+    // an episode's still travels with the row
+    await db.update(showEpisodes).set({ stillPath: "/still.jpg" }).where(eq(showEpisodes.episodeNumber, 2));
+    expect((await getMyReviews(db as never, "a", { kind: "episode" })).items[0].stillPath).toBe("/still.jpg");
+    await seasonReview("a", "");
+    expect((await getMyReviews(db as never, "a", { kind: "season" })).items).toEqual([]);
   });
 
   it("someone else's reviews as a viewer: friends see friends + public, strangers public only, blocked nobody, the author everything; ratings follow the shelves' visibility", async () => {

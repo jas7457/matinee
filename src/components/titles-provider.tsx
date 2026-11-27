@@ -29,7 +29,7 @@ type Ctx = {
   signedIn: boolean;
   get: (id: number) => ClientTitle | undefined;
   setStatus: (id: number, status: Shelf) => void;
-  /** `clearProgress` (a show): also delete the episode watches and season ratings ("Also clear your episode progress?"). */
+  /** `clearProgress` (a show): also delete the episode watches, season ratings, episode ratings and reviews ("Also clear your episode progress, episode ratings and reviews?"). */
   remove: (id: number, opts?: { clearProgress?: boolean }) => void;
   /** Adopt what the server did to a title (a check-off moved a show to Watching, the episode count changed) without calling it again. */
   sync: (id: number, patch: { status?: Shelf; episodes?: number }) => void;

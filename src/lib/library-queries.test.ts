@@ -5,7 +5,8 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
-import { countMyRatingsAndReviews, getMyRatings, getMyReviews } from "./library-queries";
+import { countMyRatingsAndReviews, getMyRatings } from "./library-queries";
+import { getMyReviews } from "./tv-reviews";
 
 const { movies, shows, user, userSettings, userTitles } = schema;
 const T = { minCritics: 0, minAudience: 0, minVotes: 0 };
@@ -50,13 +51,12 @@ describe("Library: my ratings and reviews (PGlite)", () => {
       { userId: "a", mediaType: "tv", tmdbId: 5, status: "watched", review: "Mine, public", reviewVisibility: "public", reviewUpdatedAt: at(6) },
       { userId: "b", mediaType: "movie", tmdbId: 5, status: "watched", review: "Theirs", reviewVisibility: "public", reviewUpdatedAt: at(7) },
     ]);
-    const rows = await getMyReviews(db, "a", 10);
-    expect(rows.map((r) => [r.mediaType, r.title, r.review, r.visibility])).toEqual([
+    const rows = (await getMyReviews(db, "a")).items;
+    expect(rows.map((r) => [r.kind, r.title, r.review, r.visibility])).toEqual([
       ["tv", "Show 5", "Mine, public", "public"],
       ["movie", "Movie 5", "Mine, private <script>", "private"],
     ]);
     expect(await countMyRatingsAndReviews(db, "a")).toEqual({ ratings: 1, reviews: 2 });
     expect(await countMyRatingsAndReviews(db, "nobody")).toEqual({ ratings: 0, reviews: 0 });
-    expect(await getMyReviews(db, "a", 1)).toHaveLength(1);
   });
 });

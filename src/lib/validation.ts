@@ -88,6 +88,7 @@ export const peopleQuery = z
 export const welcomeInput = z.object({ name: displayName, handle: handleShape });
 
 export const handleInput = z.object({ handle: handleRef });
+export const feedReviewsInput = z.object({ enabled: z.boolean() });
 export const respondInput = z.object({ handle: handleRef, accept: z.boolean() });
 export const activityPage = z.number().int().min(1).max(50);
 

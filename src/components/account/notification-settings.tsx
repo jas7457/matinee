@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { setFeedFriendReviewsAction } from "@/app/friend-actions";
 import { setNotificationPrefAction, setTitleNotifyAction } from "@/app/tv-actions";
 import type { NotificationSettings } from "@/lib/notification-prefs";
 import { NOTIFY_MODES } from "@/lib/tv-ui";
@@ -38,6 +39,7 @@ export function NotificationsSettings({ settings }: { settings: NotificationSett
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [titles, setTitles] = useState(settings.titles);
+  const [feed, setFeed] = useState(settings.feedFriendReviews);
 
   // `/settings#notifications` (from a show's bell): the page streams in, so the browser's own jump may come too early.
   useEffect(() => {
@@ -52,6 +54,18 @@ export function NotificationsSettings({ settings }: { settings: NotificationSett
     setBusy(null);
     if (r?.ok) return;
     setOn((s) => ({ ...s, [item.type]: !enabled }));
+    setError(r && !r.ok ? r.error : "Couldn’t save. Please try again.");
+  };
+
+  /** "Show friends' reviews in Activity" lives in the user's settings, not in the bell prefs. */
+  const toggleFeed = async (enabled: boolean) => {
+    setError(null);
+    setBusy("feed");
+    setFeed(enabled);
+    const r = await setFeedFriendReviewsAction({ enabled }).catch(() => null);
+    setBusy(null);
+    if (r?.ok) return;
+    setFeed(!enabled);
     setError(r && !r.ok ? r.error : "Couldn’t save. Please try again.");
   };
 
@@ -80,6 +94,15 @@ export function NotificationsSettings({ settings }: { settings: NotificationSett
                   <Switch id={`notify-${i.type}`} on={on[i.type] ?? true} busy={busy === i.type} label={i.label} onChange={(v) => void toggle(i, v)} />
                 </li>
               ))}
+              {g.id === "social" && (
+                <li className="flex items-center gap-4 py-3">
+                  <label htmlFor="feed-friend-reviews" className="min-w-0 flex-1 cursor-pointer">
+                    <span className="block text-[15px] font-medium leading-snug">Show friends’ reviews in Activity</span>
+                    <span className="mt-0.5 block text-[13px] leading-snug text-fg-3">Your Friends page lists what friends reviewed, including seasons and episodes. Off keeps review text out of it.</span>
+                  </label>
+                  <Switch id="feed-friend-reviews" on={feed} busy={busy === "feed"} label="Show friends’ reviews in Activity" onChange={(v) => void toggleFeed(v)} />
+                </li>
+              )}
             </ul>
           </div>
         ))}

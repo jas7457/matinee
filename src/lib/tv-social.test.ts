@@ -112,8 +112,8 @@ describe("TV on profiles and in the activity feed (PGlite)", () => {
     const html = renderToStaticMarkup(
       createElement(ActivityList, {
         items: [
-          { who: { handle: "b_user", name: "<b>Bob</b>", image: null }, kind: "shelf", tmdbId: 5, mediaType: "tv", title: "<i>Show</i>", posterPath: null, status: "stopped", rating: null, review: null, at: new Date() },
-          { who: { handle: "b_user", name: "Bob", image: null }, kind: "shelf", tmdbId: 5, mediaType: "movie", title: "Movie", posterPath: null, status: "watched", rating: null, review: null, at: new Date() },
+          { who: { handle: "b_user", name: "<b>Bob</b>", image: null }, kind: "shelf", scope: "title", label: null, href: "/tv/5", tmdbId: 5, mediaType: "tv", title: "<i>Show</i>", posterPath: null, status: "stopped", rating: null, review: null, at: new Date() },
+          { who: { handle: "b_user", name: "Bob", image: null }, kind: "shelf", scope: "title", label: null, href: "/movie/5", tmdbId: 5, mediaType: "movie", title: "Movie", posterPath: null, status: "watched", rating: null, review: null, at: new Date() },
         ],
       }),
     );

@@ -11,6 +11,7 @@ import { Poster } from "@/components/poster";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { agoLabel, todayUS } from "@/lib/format";
+import { entryName, friendReviewText } from "@/lib/friend-review";
 import { latestOf, newMovieOf, newPartWhen } from "@/lib/collections";
 import { listNotifications } from "@/lib/notifications";
 import { getSessionUser } from "@/lib/session";
@@ -51,7 +52,7 @@ async function List() {
       <div className="mx-auto max-w-[460px] px-5 pb-16 pt-14 text-center text-fg-2">
         <Bell className="mx-auto mb-[18px] size-12 text-fg-3" strokeWidth={1.25} />
         <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing yet</h2>
-        <p className="mb-6 leading-normal">Save a movie that isn’t out yet, and we’ll tell you here the day it opens in theaters and the day it starts streaming. Follow a show and we’ll tell you about new episodes and seasons. Friend requests and list activity show up here too.</p>
+        <p className="mb-6 leading-normal">Save a movie that isn’t out yet, and we’ll tell you here the day it opens in theaters and the day it starts streaming. Follow a show and we’ll tell you about new episodes and seasons. Friend requests, friends’ reviews and list activity show up here too.</p>
         <div className="flex items-center justify-center gap-3">
           <Link href="/" className="btn btn-primary">
             Find a movie
@@ -82,6 +83,25 @@ async function List() {
                       ) : (
                         <>added {n.count === 1 ? "a movie" : `${n.count} movies`} to <b className="font-semibold">{n.list.name}</b>.</>
                       )}
+                    </span>
+                    <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
+                  </span>
+                  {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
+                </Link>
+              </li>
+            );
+          }
+          // Friends' reviews: one row a day, "Sarah and 2 others posted reviews: …" (the people in bold), the latest author's avatar.
+          if (n.type === "friend_review") {
+            const { lead, rest } = friendReviewText(n.authors.map((a) => a.name), n.entries.map((e) => ({ name: entryName(e), rating: e.rating })));
+            return (
+              <li key={n.id}>
+                <Link href={n.entries.length === 1 ? n.entries[0].href : "/friends"} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
+                  <Avatar name={n.authors[0].name} image={n.authors[0].image} className="size-12 text-base" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] leading-snug">
+                      <b className="font-semibold">{lead}</b>
+                      {rest}
                     </span>
                     <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                   </span>

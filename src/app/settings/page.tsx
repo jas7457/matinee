@@ -11,7 +11,8 @@ import { parseFilters } from "@/lib/movie-filters";
 import { getFilterOptions } from "@/lib/movies-query";
 import { ensureHandle, getPrivacy } from "@/lib/profile";
 import { BlockedUsers } from "@/components/social/blocked-users";
-import { listBlocked } from "@/lib/friends";
+import { MutedFriends } from "@/components/social/muted-friends";
+import { listBlocked, listMuted } from "@/lib/friends";
 import { listViews } from "@/lib/saved-views";
 import { getDefaults } from "@/lib/user-prefs";
 import { NotificationsSettings } from "@/components/account/notification-settings";
@@ -55,6 +56,7 @@ async function Form() {
     ...(await getPrivacy(db, user.id)),
   };
   const blocked = await listBlocked(db, user.id).catch(() => []);
+  const muted = await listMuted(db, user.id).catch(() => []);
   const views = await listViews(db, user.id).catch(() => []);
   const notifications = await getNotificationSettings(db, user.id).catch(() => null);
   return (
@@ -68,6 +70,12 @@ async function Form() {
           <SavedViewsSettings initial={views} />
         </>
       }
-      blocked={<BlockedUsers people={blocked} />} />
+      blocked={
+        <>
+          <MutedFriends people={muted} />
+          <BlockedUsers people={blocked} />
+        </>
+      }
+    />
   );
 }

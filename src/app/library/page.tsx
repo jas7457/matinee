@@ -61,7 +61,7 @@ async function Library({ searchParams }: { searchParams: Promise<Record<string, 
         <ListsSection userId={user.id} all={params.allLists} openNew={openNew} />
       </Suspense>
       <Suspense fallback={<SectionSkeleton />}>
-        <RatingsAndReviews userId={user.id} prefs={prefs} allRatings={params.allRatings} allReviews={params.allReviews} />
+        <RatingsAndReviews userId={user.id} prefs={prefs} allRatings={params.allRatings} reviewKind={params.reviewKind} />
       </Suspense>
     </>
   );

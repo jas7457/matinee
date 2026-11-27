@@ -142,7 +142,7 @@ describe("clearShowProgress (the remove flow's “Also clear your episode progre
     await rateSeason(db as never, "a", { showId: 2, season: 1, rating: 8 }, deps as never);
     await mark("b", 1, 1);
     await rateSeason(db as never, "b", { showId: 1, season: 1, rating: 20 }, deps as never);
-    expect(await clearShowProgress(db as never, "a", { showId: 1 })).toEqual({ watches: 4, ratings: 1 });
+    expect(await clearShowProgress(db as never, "a", { showId: 1 })).toEqual({ watches: 4, ratings: 1, episodeRatings: 0, reviews: 0 });
     expect(await watches("a")).toBe(0);
     expect(await watches("a", 2)).toBe(1);
     expect(await watches("b")).toBe(1);
@@ -151,11 +151,24 @@ describe("clearShowProgress (the remove flow's “Also clear your episode progre
     // The shelf row is the remove action's business, not this one's.
     expect(await db.select().from(userTitles).where(and(eq(userTitles.userId, "a"), eq(userTitles.tmdbId, 1)))).toHaveLength(1);
   });
+  it("also clears the user's episode ratings and reviews and season reviews of that show (and only theirs, only that show)", async () => {
+    await mark("a", 1, 2, { includeEarlier: true });
+    await rateEpisode(db as never, "a", { showId: 1, season: 1, episode: 1, rating: 16 }, deps as never);
+    await reviewEpisode(db as never, "a", { showId: 1, season: 1, episode: 2, text: "Ep review", visibility: "public" }, deps as never);
+    await reviewSeason(db as never, "a", { showId: 1, season: 1, text: "Season review" }, deps as never);
+    await reviewEpisode(db as never, "a", { showId: 2, season: 1, episode: 1, text: "Other show" }, deps as never);
+    await rateEpisode(db as never, "b", { showId: 1, season: 1, episode: 1, rating: 8 }, deps as never);
+    expect(await clearShowProgress(db as never, "a", { showId: 1 })).toEqual({ watches: 2, ratings: 0, episodeRatings: 1, reviews: 2 });
+    const left = await db.select().from(userEpisodeRatings);
+    expect(left.map((r) => [r.userId, r.showId]).sort()).toEqual([["a", 2], ["b", 1]]);
+    expect(await db.select().from(userSeasonReviews)).toHaveLength(0);
+    expect(await clearShowProgress(db as never, "a", { showId: 1 })).toEqual({ watches: 0, ratings: 0, episodeRatings: 0, reviews: 0 });
+  });
   it("is idempotent, and the show is the only input (a smuggled userId is dropped)", async () => {
     await mark("a", 1, 1);
     await mark("b", 1, 1);
-    expect(await clearShowProgress(db as never, "a", { showId: 1, userId: "b" })).toEqual({ watches: 1, ratings: 0 });
-    expect(await clearShowProgress(db as never, "a", { showId: 1 })).toEqual({ watches: 0, ratings: 0 });
+    expect(await clearShowProgress(db as never, "a", { showId: 1, userId: "b" })).toEqual({ watches: 1, ratings: 0, episodeRatings: 0, reviews: 0 });
+    expect(await clearShowProgress(db as never, "a", { showId: 1 })).toEqual({ watches: 0, ratings: 0, episodeRatings: 0, reviews: 0 });
     expect(await watches("b")).toBe(1);
   });
   it("refuses bad input", async () => {

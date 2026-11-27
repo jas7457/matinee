@@ -9,10 +9,8 @@ import { Bookmark, Film } from "@/components/icons";
 import { ListRow } from "@/components/lists/list-ui";
 import { CardSkeleton, GRID, MovieCard } from "@/components/movie-card";
 import { ShowCard } from "@/components/show-card";
-import { Poster } from "@/components/poster";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { ago } from "@/components/social/activity-list";
 import { PersonLink } from "@/components/social/person-row";
 import { BlockButton, PersonActions } from "@/components/social/person-actions";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
@@ -20,14 +18,19 @@ import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { fmtShort, usDay } from "@/lib/format";
 import { fmtStars } from "@/lib/limits";
 import { profileListCount, profileLists } from "@/lib/lists";
-import { toRelation } from "@/lib/friends";
+import { mutedHandles, toRelation } from "@/lib/friends";
 import { parseFilters } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
 import { showAsMovie } from "@/lib/show-as-movie";
 import type { ShowItem } from "@/lib/shows-query";
 import { SHELF_LABEL, type Shelf } from "@/lib/shelves";
 import { keyStates } from "@/lib/title-key";
-import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, getProfileRatings, getProfileReviews, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
+import { KindFilter } from "@/components/reviews/kind-filter";
+import { ReviewsList } from "@/components/reviews/reviews-list";
+import { getPrivacy } from "@/lib/profile";
+import { parseReviewKind, toRow, type ReviewKind } from "@/lib/review-rows";
+import { countVisibleReviews, getVisibleReviewsForUser } from "@/lib/tv-reviews";
+import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, getProfileRatings, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
 import { getShelf, getShowShelf, getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 import { HANDLE_RE, type MediaType } from "@/lib/validation";
@@ -91,15 +94,18 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   // Movies or TV (shelves, ratings and reviews are per media type; friends and lists are not).
   const media: MediaType = one(sp.type) === "tv" ? "tv" : "movie";
   const shown = Math.min(FRIENDS_MAX, Math.max(FRIENDS_PAGE, Math.floor(Number(one(sp.n))) || FRIENDS_PAGE));
-  const [counts, friends, listCount] = await Promise.all([getProfileCounts(db, user.id, profile, media), getProfileFriends(db, user.id, profile, shown), profileListCount(db, profile.id, toRelation(profile.relation))]);
+  const [counts, friends, listCount, reviewCounts] = await Promise.all([getProfileCounts(db, user.id, profile, media), getProfileFriends(db, user.id, profile, shown), profileListCount(db, profile.id, toRelation(profile.relation)), countVisibleReviews(db, user.id, profile.id)]);
+  const muted = await mutedHandles(db, user.id);
   // "Stopped watching" is a TV shelf only.
   const visibleTabs = TABS.filter((t) => (t.id === "stopped" && media !== "tv" ? false : t.id === "reviews" || t.id === "lists" ? true : t.id === "friends" ? profile.friendsVisible : profile.shelvesVisible));
   const tab: TabId = visibleTabs.find((t) => t.id === wanted)?.id ?? (profile.shelvesVisible ? "watched" : "reviews");
   const f = parseFilters(prefs);
   const self = profile.relation === "self";
-  const tabHref = (id: TabId, m: MediaType = media) => `/u/${profile.handle}?tab=${id}${m === "tv" && id !== "friends" && id !== "lists" ? "&type=tv" : ""}`;
-  const perMedia = tab !== "friends" && tab !== "lists";
-  const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "ratings" ? counts.ratings : id === "reviews" ? counts.reviews : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);
+  const tabHref = (id: TabId, m: MediaType = media) => `/u/${profile.handle}?tab=${id}${m === "tv" && id !== "friends" && id !== "lists" && id !== "reviews" ? "&type=tv" : ""}`;
+  // Reviews has its own kind filter (movies, shows, seasons, episodes), so the Movies / TV switch doesn't apply there (nor to friends and lists).
+  const perMedia = tab !== "friends" && tab !== "lists" && tab !== "reviews";
+  const reviewKind = parseReviewKind(sp.kind);
+  const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "ratings" ? counts.ratings : id === "reviews" ? reviewCounts.all : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);
 
   return (
     <>
@@ -134,7 +140,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
             </Link>
           ) : (
             <>
-              <PersonActions handle={profile.handle} state={profile.relation} primary />
+              <PersonActions handle={profile.handle} state={profile.relation} muted={profile.relation === "friends" ? muted.has(profile.handle) : undefined} primary />
               <BlockButton handle={profile.handle} name={profile.name} />
             </>
           )}
@@ -145,7 +151,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         <p className="mb-6 max-w-[60ch] text-[15px] leading-snug text-fg-3">{hiddenNote(profile)}</p>
       )}
 
-      {perMedia && (profile.shelvesVisible || tab === "reviews") && (
+      {perMedia && profile.shelvesVisible && (
         <nav aria-label="Movies or TV" className="mb-3 flex gap-2">
           {(["movie", "tv"] as const).map((m) => (
             <Link key={m} href={tabHref(tab, m)} aria-current={m === media ? "page" : undefined} className={`flex h-8 items-center rounded-full px-3.5 text-[13px] font-medium transition-colors ${m === media ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}>
@@ -169,7 +175,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         ))}
       </nav>
 
-      {tab === "lists" ? <ProfileLists profile={profile} /> : tab === "friends" ? <FriendsList profile={profile} friends={friends} shown={shown} /> : tab === "reviews" ? <Reviews profile={profile} media={media} /> : <Movies profile={profile} tab={tab} media={media} viewerId={user.id} thresholds={f} />}
+      {tab === "lists" ? <ProfileLists profile={profile} /> : tab === "friends" ? <FriendsList profile={profile} friends={friends} shown={shown} muted={muted} /> : tab === "reviews" ? <Reviews profile={profile} viewerId={user.id} kind={reviewKind} counts={reviewCounts} /> : <Movies profile={profile} tab={tab} media={media} viewerId={user.id} thresholds={f} />}
     </>
   );
 }
@@ -236,39 +242,34 @@ async function ProfileLists({ profile }: { profile: ProfileView }) {
   );
 }
 
-async function Reviews({ profile, media }: { profile: ProfileView; media: MediaType }) {
-  const reviews = await getProfileReviews(db, profile, media);
-  const base = media === "tv" ? "tv" : "movie";
-  if (reviews.length === 0) return <Empty icon="film" title="No reviews to show" text={profile.relation === "self" ? `Write a review on any ${media === "tv" ? "show" : "movie"} page.` : `${profile.name} hasn’t shared any reviews with you yet.`} />;
+/**
+ * Their reviews I may read — movies, shows, seasons and episodes in one list, newest first, with the kind filter (`&kind=`), "Show more"
+ * (`ReviewsList`) and, on my own profile, Edit / Delete. What I see follows each review's visibility and their rating settings
+ * (`getVisibleReviewsForUser`).
+ */
+async function Reviews({ profile, viewerId, kind, counts }: { profile: ProfileView; viewerId: string; kind: ReviewKind; counts: Record<ReviewKind, number> }) {
+  const self = profile.relation === "self";
+  const [list, privacy] = await Promise.all([getVisibleReviewsForUser(db, viewerId, profile.id, { kind }), self ? getPrivacy(db, profile.id) : null]);
+  const href = (k: ReviewKind) => `/u/${profile.handle}?tab=reviews${k === "all" ? "" : `&kind=${k}`}`;
   return (
-    <ul className="max-w-[760px] divide-y divide-line border-y border-line">
-      {reviews.map((r) => (
-        <li key={r.tmdbId} className="flex gap-4 py-5">
-          <Link href={`/${base}/${r.tmdbId}`} className="relative h-[90px] w-[60px] shrink-0 overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10">
-            <Poster title={r.title} posterPath={r.posterPath} size="w185" />
-          </Link>
-          <div className="min-w-0 flex-1">
-            <p className="text-[15px]">
-              <Link href={`/${base}/${r.tmdbId}`} className="font-semibold hover:underline">
-                {r.title}
-              </Link>
-              {r.rating ? <span className="num ml-2 text-fg-2">{fmtStars(r.rating)}★</span> : null}
-            </p>
-            {/* Plain text only: React escapes it; line breaks come from CSS. */}
-            <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-[1.6] text-fg/90">{r.review}</p>
-            <p className="mt-2 text-[13px] text-fg-3">
-              {ago(r.at)}
-              {profile.relation === "self" ? ` · ${r.visibility === "private" ? "Only you" : r.visibility === "friends" ? "Friends" : "Everyone"} can read it` : ""}
-            </p>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div>
+      <KindFilter current={kind} counts={counts} href={href} />
+      <ReviewsList
+        key={kind}
+        initial={list.items.map(toRow)}
+        hasMore={list.hasMore}
+        kind={kind}
+        handle={profile.handle}
+        editable={self}
+        defaultVisibility={privacy?.defaultReviewVisibility}
+        empty={<Empty icon="film" title="No reviews to show" text={self ? "Write a review on any movie, show, season or episode page." : `${profile.name} hasn’t shared any reviews with you yet.`} />}
+      />
+    </div>
   );
 }
 
 /** Their friends (never me, never anyone blocked): mutual friends first, each with MY button for them. */
-function FriendsList({ profile, friends, shown }: { profile: ProfileView; friends: ProfileFriends; shown: number }) {
+function FriendsList({ profile, friends, shown, muted }: { profile: ProfileView; friends: ProfileFriends; shown: number; muted: Set<string> }) {
   if (!profile.friendsVisible) return null;
   if (friends.people.length === 0) {
     return <Empty icon="film" title="No friends to show" text={profile.relation === "self" ? "Add friends from the Friends page and they’ll show up here." : `${profile.name} has no other friends on Matinee yet.`} />;
@@ -285,7 +286,7 @@ function FriendsList({ profile, friends, shown }: { profile: ProfileView; friend
         {friends.people.map((p) => (
           <li key={p.handle} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3.5">
             <PersonLink person={p} note={p.mutual ? "Mutual friend" : undefined} className="min-w-0 flex-1 basis-[200px]" />
-            <PersonActions handle={p.handle} state={p.state} />
+            <PersonActions handle={p.handle} state={p.state} muted={p.state === "friends" ? muted.has(p.handle) : undefined} />
           </li>
         ))}
       </ul>
