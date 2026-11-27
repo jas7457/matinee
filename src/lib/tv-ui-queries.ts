@@ -8,6 +8,7 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { todayUS } from "./format";
 import { computeProgress, epKey } from "./tv-tracking";
+import { getEpisodeReviewCounts, getMyEpisodeTakes, getMySeasonTakes, getSeasonFriendAverages, getSeasonReviewCounts } from "./tv-reviews";
 import { toEpisodeUI, toTrackingData, type EpisodeUI, type TrackingData } from "./tv-ui";
 import { getSeasonEpisodes, getShowProgress, getUpNext } from "./tv-watch";
 import { clearShowProgressInput } from "./tv-validation";
@@ -22,19 +23,29 @@ const NOBODY = "";
 
 /** The Seasons section's data: progress of the user (or of nobody) through the show; `ensure` fills / refreshes the episode cache first. */
 export async function getTrackingData(db: Db, userId: string | null, showId: number, opts: { ensure?: boolean; now?: Date } = {}): Promise<TrackingData> {
-  return toTrackingData(await getShowProgress(db, userId ?? NOBODY, showId, opts));
+  const data = toTrackingData(await getShowProgress(db, userId ?? NOBODY, showId, opts));
+  if (!userId) return data;
+  // The season rows' social side: my review, friends' average, how many reviews I may read.
+  const [mine, avg, counts] = await Promise.all([getMySeasonTakes(db, userId, showId), getSeasonFriendAverages(db, userId, showId), getSeasonReviewCounts(db, userId, showId)]);
+  const add = <T extends { season: number }>(s: T) => ({ ...s, review: mine[s.season]?.review ?? null, reviewVisibility: mine[s.season]?.visibility, friendAvg: avg[s.season] ?? null, reviews: counts[s.season] ?? null });
+  return { ...data, seasons: data.seasons.map(add), specials: data.specials ? add(data.specials) : null };
 }
 
 /** One season's episodes for the browser; a show on Watched without episode watches reads as watched (see `toTrackingData`). */
 export async function getSeasonUI(db: Db, userId: string | null, showId: number, season: number, now = new Date()): Promise<EpisodeUI[]> {
   const uid = userId ?? NOBODY;
-  const [eps, [ut], [any]] = await Promise.all([
+  const [eps, [ut], [any], mine, counts] = await Promise.all([
     getSeasonEpisodes(db, uid, showId, season, now),
     db.select({ status: userTitles.status }).from(userTitles).where(and(eq(userTitles.userId, uid), eq(userTitles.mediaType, "tv"), eq(userTitles.tmdbId, showId))),
     db.select({ n: sql<number>`count(*)::int` }).from(userEpisodeWatches).where(and(eq(userEpisodeWatches.userId, uid), eq(userEpisodeWatches.showId, showId))),
+    userId ? getMyEpisodeTakes(db, userId, showId, season) : Promise.resolve({}),
+    getEpisodeReviewCounts(db, userId, showId, season),
   ]);
   const assumed = ut?.status === "watched" && (any?.n ?? 0) === 0;
-  return eps.map((e) => toEpisodeUI(e, assumed));
+  return eps.map((e) => {
+    const m = (mine as Awaited<ReturnType<typeof getMyEpisodeTakes>>)[e.episode];
+    return { ...toEpisodeUI(e, assumed), rating: m?.rating ?? null, review: m?.review ?? null, reviewVisibility: m?.visibility, reviews: counts[e.episode] ?? null };
+  });
 }
 
 /** How many episodes the user checked off for a show (the remove menu asks about clearing them only when there are some). */

@@ -22,7 +22,15 @@ export type SeasonUI = {
   upcoming: boolean;
   /** The user's rating, quarter stars 1..20. */
   rating: number | null;
+  /** The user's own review of the season, and who may read it. */
+  review?: string | null;
+  reviewVisibility?: ReviewVisibility;
+  /** Friends' average rating (shown when at least 2 friends rated the season) and the reviews the viewer may read (others', friends' + public). */
+  friendAvg?: { stars: number; count: number } | null;
+  reviews?: { total: number; friends: number } | null;
 };
+
+export type ReviewVisibility = "private" | "friends" | "public";
 
 export type EpisodeUI = {
   season: number;
@@ -34,6 +42,12 @@ export type EpisodeUI = {
   overview: string | null;
   aired: boolean;
   watched: boolean;
+  /** The user's own rating (quarter stars) and review of the episode. */
+  rating?: number | null;
+  review?: string | null;
+  reviewVisibility?: ReviewVisibility;
+  /** Reviews of it the viewer may read (others': friends' + public). */
+  reviews?: { total: number; friends: number } | null;
 };
 
 export type TrackingData = {
@@ -293,7 +307,26 @@ export function applyRating(t: Tracking, season: number, rating: number | null):
 
 /** The server's answer replaces the numbers (episode flags of the opened seasons are kept: they were updated optimistically). */
 export function reconcile(t: Tracking, server: TrackingData): Tracking {
-  return { ...t, data: server };
+  // The server's progress carries no reviews: keep what the seasons had (the rating comes from the server).
+  const old = new Map([...t.data.seasons, ...(t.data.specials ? [t.data.specials] : [])].map((s) => [s.season, s]));
+  const keep = (s: SeasonUI): SeasonUI => {
+    const o = old.get(s.season);
+    return o ? { ...s, review: o.review, reviewVisibility: o.reviewVisibility, friendAvg: o.friendAvg, reviews: o.reviews } : s;
+  };
+  return { ...t, data: { ...server, seasons: server.seasons.map(keep), specials: server.specials ? keep(server.specials) : null } };
+}
+
+/** The user's own rating / review of an episode, changed in the browser before the server answers. */
+export function applyEpisodeTake(t: Tracking, season: number, episode: number, patch: Partial<Pick<EpisodeUI, "rating" | "review" | "reviewVisibility">>): Tracking {
+  const list = t.episodes[season];
+  if (!list) return t;
+  return { ...t, episodes: { ...t.episodes, [season]: list.map((e) => (e.episode === episode ? { ...e, ...patch } : e)) } };
+}
+
+/** The user's own review of a season. */
+export function applySeasonTake(t: Tracking, season: number, patch: { review: string | null; reviewVisibility?: ReviewVisibility }): Tracking {
+  const set = (s: SeasonUI): SeasonUI => (s.season === season ? { ...s, ...patch } : s);
+  return { ...t, data: { ...t.data, seasons: t.data.seasons.map(set), specials: t.data.specials ? set(t.data.specials) : null } };
 }
 
 /* ───────────────────────── the notification bell ───────────────────────── */
@@ -316,25 +349,80 @@ export function shelfNotifyDefault(shelf: string | null): { mode: NotifyMode; la
   return { mode, label, extra: shelf === "want_to_watch" ? "Also when it arrives on your services." : null };
 }
 
+/**
+ * How the bell reads at a glance (owner: "can't tell on vs off"):
+ *  - **off**: no alerts, nothing muted: outlined bell, "Notify me";
+ *  - **on**: the user chose Every release / New seasons: filled accent bell, "Every release" / "New seasons";
+ *  - **muted**: the user turned off what the shelf would send: crossed-out bell, "Muted";
+ *  - **default**: no choice of its own, the shelf sends something: softer filled bell, "Every release · default for Watching".
+ */
+export type BellState = { kind: "off" | "on" | "muted" | "default"; label: string; /** The part after "·" in the default state (the label alone is the mode). */ note: string | null };
+export const NOTIFY_SHORT: Record<NotifyMode, string> = { all: "Every release", seasons: "New seasons", off: "Notify me" };
+export function bellState(mode: NotifyMode | null, shelf: string | null): BellState {
+  const def = shelfNotifyDefault(shelf);
+  if (mode === "all" || mode === "seasons") return { kind: "on", label: NOTIFY_SHORT[mode], note: null };
+  if (mode === "off") return def.mode !== "off" ? { kind: "muted", label: "Muted", note: null } : { kind: "off", label: "Notify me", note: null };
+  if (def.mode === "off") return { kind: "off", label: "Notify me", note: null };
+  return { kind: "default", label: NOTIFY_SHORT[def.mode], note: `default for ${def.label}` };
+}
+
+/** The bell's menu: the current choice is checked, the row the shelf would give is tagged, and a way back to "follow the shelf" when a choice was made. */
+export function bellMenu(mode: NotifyMode | null, shelf: string | null) {
+  const def = shelfNotifyDefault(shelf);
+  const effective = effectiveNotifyMode(mode, shelf);
+  return {
+    rows: NOTIFY_MODES.map((m) => ({ mode: m.mode, label: m.label, checked: effective === m.mode, tag: shelf !== null && def.mode === m.mode ? `Default for ${def.label}` : null })),
+    /** "Use my shelf's default (Every release)": only when a choice of its own overrides it. */
+    follow: shelf !== null && mode !== null ? `Use the shelf default · ${def.mode === "off" ? "Off" : NOTIFY_SHORT[def.mode]}` : null,
+  };
+}
+
 /** The mode in force: the user's own choice, else the shelf's default. */
 export const effectiveNotifyMode = (mode: NotifyMode | null, shelf: string | null): NotifyMode => mode ?? shelfNotifyDefault(shelf).mode;
 
+/**
+ * What an episode row offers: no button until it has aired ("Airs Fri Dec 4" / "Date to be announced"), then a labeled pill:
+ * "Mark watched" (outlined) or "Watched" (filled; hover / focus offers "Unmark").
+ */
+export type EpisodeControl = { kind: "unaired"; text: string } | { kind: "unwatched" | "watched" };
+export function episodeControl(e: Pick<EpisodeUI, "aired" | "watched" | "airDate">, today: string = todayUS()): EpisodeControl {
+  if (!e.aired) return { kind: "unaired", text: e.airDate ? `Airs ${fmtWeekdayDate(e.airDate, today)}` : "Date to be announced" };
+  return { kind: e.watched ? "watched" : "unwatched" };
+}
+
+/** "2 friend reviews" when every reader is a friend, else "3 reviews". */
+export const reviewCountText = (c: { total: number; friends: number }) => (c.total === c.friends ? `${c.friends} friend ${c.friends === 1 ? "review" : "reviews"}` : `${c.total} ${c.total === 1 ? "review" : "reviews"}`);
+
 /* ───────────────────────── pending actions through sign-in ───────────────────────── */
 
-/** `?do=ep.2.5` (mark S2 E5), `season.2` (mark season 2), `rate-season.2.16`, `notify.seasons`: finished after sign-in (the existing `do` pattern). */
-const PENDING = /^(ep|season|rate-season|notify)\.([a-z0-9]{1,8})(?:\.(\d{1,5}))?$/;
-export type PendingTv = { verb: "ep"; season: number; episode: number } | { verb: "season"; season: number } | { verb: "rate-season"; season: number; rating: number } | { verb: "notify"; mode: NotifyMode | "default" };
+/**
+ * `?do=ep.2.5` (mark S2 E5), `season.2` (mark season 2), `rate-season.2.16`, `rate-ep.2.5.16` (rate S2 E5 16 quarters = 4★), `review-ep.2.5` /
+ * `review-season.2` (open the review editor), `notify.seasons`: finished after sign-in (the existing `do` pattern).
+ */
+const PENDING = /^(ep|season|rate-season|rate-ep|review-ep|review-season|notify)\.([a-z0-9]{1,8})(?:\.(\d{1,5}))?(?:\.(\d{1,2}))?$/;
+export type PendingTv =
+  | { verb: "ep"; season: number; episode: number }
+  | { verb: "season"; season: number }
+  | { verb: "rate-season"; season: number; rating: number }
+  | { verb: "rate-ep"; season: number; episode: number; rating: number }
+  | { verb: "review-ep"; season: number; episode: number }
+  | { verb: "review-season"; season: number }
+  | { verb: "notify"; mode: NotifyMode | "default" };
 
 export function parsePendingTv(raw: string | null | undefined): PendingTv | null {
   const m = PENDING.exec(raw ?? "");
   if (!m) return null;
-  const [, verb, a, b] = m;
-  if (verb === "notify") return b === undefined && (a === "all" || a === "seasons" || a === "off" || a === "default") ? { verb, mode: a } : null;
+  const [, verb, a, b, c] = m;
+  if (verb === "notify") return b === undefined && c === undefined && (a === "all" || a === "seasons" || a === "off" || a === "default") ? { verb, mode: a } : null;
   if (!/^\d+$/.test(a)) return null;
   const season = Number(a);
-  if (verb === "season") return b === undefined ? { verb, season } : null;
+  if (verb === "season" || verb === "review-season") return b === undefined && c === undefined ? { verb, season } : null;
   if (b === undefined) return null;
-  if (verb === "ep") return { verb, season, episode: Number(b) };
-  const rating = Number(b);
-  return rating >= 1 && rating <= 20 ? { verb: "rate-season", season, rating } : null;
+  if (verb === "ep" || verb === "review-ep") return c === undefined ? { verb, season, episode: Number(b) } : null;
+  if (verb === "rate-season") {
+    const rating = Number(b);
+    return c === undefined && rating >= 1 && rating <= 20 ? { verb, season, rating } : null;
+  }
+  const rating = Number(c);
+  return c !== undefined && rating >= 1 && rating <= 20 ? { verb: "rate-ep", season, episode: Number(b), rating } : null;
 }

@@ -142,7 +142,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
       bell={authEnabled() ? <NotifyBell showId={id} initialMode={notifyMode} /> : undefined}
       seasons={
         <Suspense fallback={<div className="skeleton h-40 rounded-2xl" />}>
-          <Seasons showId={id} userId={user?.id ?? null} season={season} />
+          <Seasons showId={id} userId={user?.id ?? null} season={season} defaultVisibility={privacy?.defaultReviewVisibility} />
         </Suspense>
       }
     />

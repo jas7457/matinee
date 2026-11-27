@@ -10,7 +10,7 @@
  * 3 days for a returning show between seasons, weekly for an ended one.
  */
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
-import { showEpisodes, shows, showSeasons, userEpisodeWatches, userSeasonRatings, userTitles } from "../db/schema";
+import { showEpisodes, shows, showSeasons, titleNotify, userEpisodeWatches, userSeasonRatings, userTitles } from "../db/schema";
 import { todayUS } from "../lib/format";
 import * as tmdb from "../lib/tmdb";
 import { isDue, isEndedStatus, listRefreshDays, seasonIsAiring, seasonRefreshDays } from "../lib/tv-tracking";
@@ -36,14 +36,15 @@ const EPISODE_OVERVIEW_MAX = 500;
 type FetchSeasons = typeof tmdb.getTvSeasons;
 const iso = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
 
-/** The shows someone tracks: a TV shelf row, an episode watch or a season rating. */
+/** The shows someone tracks: a TV shelf row, an episode watch, a season rating, or a notification choice (Every release / New seasons only: works without a shelf). */
 export async function trackedShowIds(db: SyncDb): Promise<number[]> {
   const rows = await db
     .select({ id: userTitles.tmdbId })
     .from(userTitles)
     .where(eq(userTitles.mediaType, "tv"))
     .union(db.select({ id: userEpisodeWatches.showId }).from(userEpisodeWatches))
-    .union(db.select({ id: userSeasonRatings.showId }).from(userSeasonRatings));
+    .union(db.select({ id: userSeasonRatings.showId }).from(userSeasonRatings))
+    .union(db.select({ id: titleNotify.tmdbId }).from(titleNotify).where(and(eq(titleNotify.mediaType, "tv"), inArray(titleNotify.mode, ["all", "seasons"]))));
   return rows.map((r) => r.id);
 }
 
@@ -51,7 +52,9 @@ async function isTracked(db: SyncDb, showId: number): Promise<boolean> {
   const [a] = await db.select({ x: sql<number>`1` }).from(userTitles).where(and(eq(userTitles.mediaType, "tv"), eq(userTitles.tmdbId, showId))).limit(1);
   if (a) return true;
   const [b] = await db.select({ x: sql<number>`1` }).from(userEpisodeWatches).where(eq(userEpisodeWatches.showId, showId)).limit(1);
-  return !!b;
+  if (b) return true;
+  const [c] = await db.select({ x: sql<number>`1` }).from(titleNotify).where(and(eq(titleNotify.mediaType, "tv"), eq(titleNotify.tmdbId, showId), inArray(titleNotify.mode, ["all", "seasons"]))).limit(1);
+  return !!c;
 }
 
 /** Per season: the latest episode date and how many episodes are stored. */

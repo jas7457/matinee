@@ -14,7 +14,7 @@
  *  4. autoCompleteShows: a show on Watching that has ended and is fully watched moves to Watched.
  */
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import { notifications, providers, services, showAvailability, showEpisodes, shows, showSeasons, userEpisodeWatches, userSettings, userTitles, type TvDropPayload, type TvSeasonPayload, type TvServicesPayload } from "../db/schema";
+import { notifications, providers, services, showAvailability, showEpisodes, shows, showSeasons, titleNotify, userEpisodeWatches, userSettings, userTitles, type TvDropPayload, type TvSeasonPayload, type TvServicesPayload } from "../db/schema";
 import { addDays, todayUS, usDay } from "../lib/format";
 import { disabledTypes, titleModes } from "../lib/notification-prefs";
 import { computeProgress, dropKey, epKey, isEndedStatus, seasonKey, shouldAutoComplete, showDrops, wantsTvNotification, type TvNotifyType } from "../lib/tv-tracking";
@@ -117,7 +117,7 @@ export async function refreshTrackedSeasons(db: SyncDb, deadline: number, opts: 
 
 /* ───────────────────────── 3. notifications ───────────────────────── */
 
-type Recipient = { userId: string; showId: number; shelf: string; addedAt: Date; name: string; posterPath: string | null };
+type Recipient = { userId: string; showId: number; shelf: string | null; addedAt: Date; name: string; posterPath: string | null };
 type NewNotification = typeof notifications.$inferInsert;
 
 async function insertAll(db: SyncDb, rows: NewNotification[]): Promise<number> {
@@ -129,13 +129,28 @@ async function insertAll(db: SyncDb, rows: NewNotification[]): Promise<number> {
   return created;
 }
 
-/** Everyone with a TV shelf row for a show we have, plus what decides who wants what. */
+/**
+ * Everyone with a TV shelf row for a show we have, **plus people with no shelf row who chose "Every release" or "New seasons only" for it**
+ * (the bell works without a shelf: `shelf` is null, the mode decides, and "since when" is the day they chose it), plus what decides who wants what.
+ */
 async function loadRecipients(db: SyncDb) {
-  const recipients: Recipient[] = await db
+  const shelved: Recipient[] = await db
     .select({ userId: userTitles.userId, showId: userTitles.tmdbId, shelf: userTitles.status, addedAt: userTitles.addedAt, name: shows.name, posterPath: shows.posterPath })
     .from(userTitles)
     .innerJoin(shows, eq(shows.tmdbId, userTitles.tmdbId))
     .where(eq(userTitles.mediaType, "tv"));
+  const shelfless: Recipient[] = await db
+    .select({ userId: titleNotify.userId, showId: titleNotify.tmdbId, shelf: sql<string | null>`null`, addedAt: titleNotify.updatedAt, name: shows.name, posterPath: shows.posterPath })
+    .from(titleNotify)
+    .innerJoin(shows, eq(shows.tmdbId, titleNotify.tmdbId))
+    .where(
+      and(
+        eq(titleNotify.mediaType, "tv"),
+        inArray(titleNotify.mode, ["all", "seasons"]),
+        sql`not exists (select 1 from user_titles t where t.user_id = ${titleNotify.userId} and t.media_type = 'tv' and t.tmdb_id = ${titleNotify.tmdbId})`,
+      ),
+    );
+  const recipients = [...shelved, ...shelfless];
   const userIds = recipients.map((r) => r.userId);
   const [off, modes] = await Promise.all([disabledTypes(db, userIds, ["tv_new_episodes", "tv_season_announced", "tv_season_premiere", "tv_on_your_services"]), titleModes(db, userIds, recipients.map((r) => r.showId))]);
   const wants = (r: Recipient, type: TvNotifyType) => wantsTvNotification({ type, shelf: r.shelf, mode: modes.get(`${r.userId}|${r.showId}`), globalEnabled: !off.get(r.userId)?.has(type) });

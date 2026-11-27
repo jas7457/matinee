@@ -41,6 +41,8 @@ export const Play = make(LPlay, { fill: true, color: null });
 /** Account: the color comes from the parent (header buttons, menu rows). */
 export const Bell = make(LBell, { color: null });
 export const BellOff = make(LBellOff, { color: null });
+/** A bell that is on (filled): the notification state reads at a glance. */
+export const BellFilled = make(LBell, { fill: true, color: null });
 export const Bookmark = make(LBookmark, { color: null });
 /** Saved to the watchlist. */
 export const BookmarkFilled = make(LBookmark, { fill: true, color: null });

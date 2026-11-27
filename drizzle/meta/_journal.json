@@ -148,6 +148,13 @@
       "when": 1795711045283,
       "tag": "0020_dapper_beast",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795803640480,
+      "tag": "0021_late_scarlet_witch",
+      "breakpoints": true
     }
   ]
 }

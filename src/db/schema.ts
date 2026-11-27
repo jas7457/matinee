@@ -891,6 +891,61 @@ export const userSeasonRatings = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.showId, t.seasonNumber] }), check("user_season_ratings_range", sql`${t.rating} between 1 and 20`)],
 );
 
+/**
+ * A user's rating and / or review of one episode (quarter stars 1..20; plain text review up to 5,000 characters). One row per user and
+ * episode; at least one of the two is set. No foreign key to the episode cache (like `user_episode_watches`). Review visibility works as on
+ * `user_titles` (private | friends | public, starting from the user's `default_review_visibility`).
+ */
+export const userEpisodeRatings = pgTable(
+  "user_episode_ratings",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    showId: integer("show_id").notNull(),
+    seasonNumber: integer("season_number").notNull(),
+    episodeNumber: integer("episode_number").notNull(),
+    rating: integer("rating"),
+    ratedAt: timestamp("rated_at", { withTimezone: true }),
+    review: text("review"),
+    reviewVisibility: text("review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
+    reviewCreatedAt: timestamp("review_created_at", { withTimezone: true }),
+    reviewUpdatedAt: timestamp("review_updated_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.showId, t.seasonNumber, t.episodeNumber] }),
+    index("user_episode_ratings_ep_idx").on(t.showId, t.seasonNumber, t.episodeNumber),
+    check("user_episode_ratings_range", sql`${t.rating} is null or (${t.rating} between 1 and 20)`),
+    check("user_episode_ratings_review_len", sql`${t.review} is null or char_length(${t.review}) between 1 and 5000`),
+    check("user_episode_ratings_visibility", sql`${t.reviewVisibility} in ('private','friends','public')`),
+    check("user_episode_ratings_not_empty", sql`${t.rating} is not null or ${t.review} is not null`),
+  ],
+);
+
+/** A user's review of one season (its stars live in `user_season_ratings`). Plain text, same visibility rules as the other reviews. */
+export const userSeasonReviews = pgTable(
+  "user_season_reviews",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    showId: integer("show_id").notNull(),
+    seasonNumber: integer("season_number").notNull(),
+    review: text("review").notNull(),
+    reviewVisibility: text("review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
+    reviewCreatedAt: timestamp("review_created_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewUpdatedAt: timestamp("review_updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.showId, t.seasonNumber] }),
+    index("user_season_reviews_season_idx").on(t.showId, t.seasonNumber),
+    check("user_season_reviews_len", sql`char_length(${t.review}) between 1 and 5000`),
+    check("user_season_reviews_visibility", sql`${t.reviewVisibility} in ('private','friends','public')`),
+  ],
+);
+
 /** Global notification settings: one row per user and type the user changed (absent = on). */
 export const notificationPrefs = pgTable(
   "notification_prefs",

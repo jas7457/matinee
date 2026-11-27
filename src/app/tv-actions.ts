@@ -11,8 +11,9 @@ import { checkRate, RateLimitError } from "@/lib/rate-limit";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 import { getShowProgress, markEpisode, markSeason, rateSeason, TITLE_NOTIFY_MAX, TvError, type MarkResult, type ShowProgress } from "@/lib/tv-watch";
 import { clearShowProgress, getSeasonUI } from "@/lib/tv-ui-queries";
+import { getEpisodeReviews, getSeasonReviews, rateEpisode, reviewEpisode, reviewSeason, type ReviewCard, type SavedReview } from "@/lib/tv-reviews";
 import type { EpisodeUI } from "@/lib/tv-ui";
-import { clearShowProgressInput, loadSeasonInput, markEpisodeInput, markSeasonInput, rateSeasonInput, setNotificationPrefInput, setTitleNotifyInput } from "@/lib/tv-validation";
+import { clearShowProgressInput, loadReviewsInput, loadSeasonInput, markEpisodeInput, markSeasonInput, rateEpisodeInput, rateSeasonInput, reviewEpisodeInput, reviewSeasonInput, setNotificationPrefInput, setTitleNotifyInput } from "@/lib/tv-validation";
 import { ensureShowBudgeted } from "@/sync/tv-ondemand";
 import type { SyncDb } from "@/sync/run";
 
@@ -23,11 +24,12 @@ import type { SyncDb } from "@/sync/run";
  */
 export type TvResult<T = Record<never, never>> = ({ ok: true } & T) | { ok: false; signedIn: boolean; error: string };
 
-async function run<T>(fn: (u: SessionUser) => Promise<T>): Promise<TvResult<T>> {
+async function run<T>(fn: (u: SessionUser) => Promise<T>, opts: { review?: boolean } = {}): Promise<TvResult<T>> {
   const u = await getSessionUser();
   if (!u) return { ok: false, signedIn: false, error: "Sign in to do that." };
   try {
     await checkRate(db, u.id, "tv");
+    if (opts.review) await checkRate(db, u.id, "review"); // text reviews also count against the (tighter) review bucket
     return { ok: true, ...(await fn(u)) };
   } catch (e) {
     if (e instanceof RateLimitError || e instanceof TvError) return { ok: false, signedIn: true, error: e.message };
@@ -73,6 +75,61 @@ export async function rateSeasonAction(input: unknown): Promise<TvResult<{ ratin
     await requireShow(i.showId);
     return rateSeason(db, u.id, i);
   });
+}
+
+const NO_MARK = { changed: 0, shelf: null, shelfChanged: false } as const;
+
+/**
+ * { showId, season, episode, rating: 1..20 | null } → the same shape as `markEpisodeAction` plus `rating`. **Rating marks the episode watched**
+ * (it must have aired); clearing the rating changes nothing else.
+ */
+export async function rateEpisodeAction(input: unknown): Promise<TvResult<Marked & { rating: number | null }>> {
+  return run(async (u) => {
+    const i = rateEpisodeInput.parse(input ?? {});
+    await requireShow(i.showId);
+    const r = await rateEpisode(db, u.id, i);
+    return { ...(r.mark ?? NO_MARK), rating: r.rating, progress: await getShowProgress(db, u.id, i.showId) };
+  });
+}
+
+/** { showId, season, episode, text, visibility? } → the saved review (empty text deletes it). Writing one marks the episode watched. */
+export async function reviewEpisodeAction(input: unknown): Promise<TvResult<Marked & SavedReview>> {
+  return run(async (u) => {
+    const i = reviewEpisodeInput.parse(input ?? {});
+    await requireShow(i.showId);
+    const r = await reviewEpisode(db, u.id, i);
+    return { ...(r.mark ?? NO_MARK), review: r.review, visibility: r.visibility, progress: await getShowProgress(db, u.id, i.showId) };
+  }, { review: true });
+}
+
+/** { showId, season, text, visibility? } → the saved season review (empty text deletes it). */
+export async function reviewSeasonAction(input: unknown): Promise<TvResult<SavedReview>> {
+  return run(async (u) => {
+    const i = reviewSeasonInput.parse(input ?? {});
+    await requireShow(i.showId);
+    return reviewSeason(db, u.id, i);
+  }, { review: true });
+}
+
+/** Reads of other people's reviews (an episode's or a season's): at most this many per minute per IP; the viewer must be signed in. */
+const reviewReads = createLimiter(120, 60_000);
+
+/**
+ * { showId, season, episode? } → the reviews of that episode (or of the season when `episode` is omitted) the SESSION user may read:
+ * friends' and public ones, nobody blocked, nothing private. Signed out: nothing (a public review is for signed-in users).
+ */
+export async function loadReviewsAction(input: unknown): Promise<{ ok: true; cards: ReviewCard[] } | { ok: false; error: string }> {
+  try {
+    const i = loadReviewsInput.parse(input ?? {});
+    if (!reviewReads.hit(clientIp(await headers()))) return { ok: false, error: "Too many requests. Please wait a bit and try again." };
+    const u = await getSessionUser();
+    const cards = i.episode === undefined ? await getSeasonReviews(db, u?.id ?? null, i.showId, i.season) : await getEpisodeReviews(db, u?.id ?? null, i.showId, i.season, i.episode);
+    return { ok: true, cards };
+  } catch (e) {
+    if (e instanceof ZodError) return { ok: false, error: "That doesn’t look right." };
+    console.error("loadReviewsAction failed:", e instanceof Error ? e.message : e);
+    return { ok: false, error: "Couldn’t load the reviews. Please try again." };
+  }
 }
 
 /** { mediaType: "tv", tmdbId, mode: "all" | "seasons" | "off" | null (back to the shelf's default) } */
