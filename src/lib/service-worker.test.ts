@@ -1,4 +1,4 @@
-/** Runs public/sw.js in a vm with a fake service worker scope: push, click, subscription change and the (navigation-only) fetch handler. */
+/** Runs public/sw.js in a vm with a fake service worker scope: push, click, subscription change; no fetch handler. */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
@@ -100,34 +100,18 @@ describe("public/sw.js", () => {
     await expect(sw.fire("pushsubscriptionchange", { newSubscription: { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: {} }) } })).resolves.toBeUndefined();
   });
 
-  it("fetch: only page navigations are touched, and only to show the offline page when the network is down. Nothing else is cached or intercepted", async () => {
+  it("fetch: there is NO fetch handler (navigations are never intercepted: an offline fallback broke sign-in redirects in the installed iPhone app)", () => {
     const sw = load();
-    await sw.fire("install");
-    // not a navigation (a script, an RSC fetch, an image) or not a GET: the handler doesn't respond at all
-    for (const req of [{ mode: "no-cors", method: "GET" }, { mode: "cors", method: "GET" }, { mode: "navigate", method: "POST" }]) {
-      let responded = false;
-      sw.handlers.fetch({ request: req, respondWith: () => (responded = true) });
-      expect(responded, JSON.stringify(req)).toBe(false);
-    }
-    // online navigation: the live response, untouched
-    sw.fetchMock.mockResolvedValueOnce(new Response("live page"));
-    expect(await ((await sw.fire("fetch", { request: { mode: "navigate", method: "GET" } })) as unknown as Response).text()).toBe("live page");
-    // offline navigation: the offline page
-    sw.fetchMock.mockRejectedValueOnce(new Error("offline"));
-    expect(await ((await sw.fire("fetch", { request: { mode: "navigate", method: "GET" } })) as unknown as Response).text()).toBe("offline page");
-  });
-
-  it("source: never caches pages, RSC or scripts (the only cache is the offline page)", () => {
+    expect(sw.handlers.fetch).toBeUndefined();
     const src = readFileSync("public/sw.js", "utf8");
-    expect(src.match(/cache\.(add|put|addAll)\(/g)).toEqual(["cache.add("]);
-    expect(src).not.toMatch(/\.put\(|addAll/);
-    expect(src).toContain("/offline.html");
+    expect(src).not.toMatch(/addEventListener\(\s*["']fetch["']/);
+    expect(src).not.toMatch(/cache\.(add|put|addAll)\(/);
   });
 
-  it("activate: drops other caches and claims clients", async () => {
+  it("activate: drops every cache (incl. the old offline-page cache) and claims clients", async () => {
     const sw = load();
     await sw.fire("activate");
     expect(sw.caches.delete).toHaveBeenCalledWith("old");
-    expect(sw.caches.delete).not.toHaveBeenCalledWith("matinee-offline-v1");
+    expect(sw.caches.delete).toHaveBeenCalledWith("matinee-offline-v1");
   });
 });
