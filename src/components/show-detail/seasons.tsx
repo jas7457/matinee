@@ -507,24 +507,26 @@ function SeasonRow({ season: s, open, phone, tracking, onOpen, onMark, onRate, o
           )}
         </span>
       </button>
-      {tracking && !s.upcoming && <ProgressBar pct={s.pct} className="hidden w-28 min-[701px]:block" />}
-      {/* Fixed slots so the bars, stars and buttons line up from row to row. */}
-      <span className="hidden w-[118px] items-center gap-2 min-[701px]:flex">
-        {rateable && !phone && (
-          <>
-            <StarInput value={s.rating} onChange={onRate} size={15} label={`Your rating of ${seasonLabel(s.season)}`} />
-            <span className="num w-[3ch] text-[13px] font-semibold text-fg-2">{s.rating ? fmtStars(s.rating) : ""}</span>
-          </>
-        )}
-      </span>
-      {rateable && !phone && (
-        <span className="hidden w-[150px] min-[701px]:block">
-          <ReviewButton season={s} onClick={onReviews} />
+      <div className="flex items-center gap-x-3.5 max-[700px]:contents min-[701px]:ml-auto min-[701px]:shrink-0">
+        {tracking && !s.upcoming && <ProgressBar pct={s.pct} className="hidden w-20 min-[1180px]:block" />}
+        {/* Fixed slots so the bars, stars and buttons line up from row to row. */}
+        <span className="hidden w-[118px] items-center gap-2 min-[701px]:flex">
+          {rateable && !phone && (
+            <>
+              <StarInput value={s.rating} onChange={onRate} size={15} label={`Your rating of ${seasonLabel(s.season)}`} />
+              <span className="num w-[3ch] text-[13px] font-semibold text-fg-2">{s.rating ? fmtStars(s.rating) : ""}</span>
+            </>
+          )}
         </span>
-      )}
-      <span className="flex min-w-[158px] justify-end max-[700px]:w-auto max-[700px]:min-w-0">
-        <MarkButton season={s} onMark={onMark} />
-      </span>
+        {rateable && !phone && (
+          <span className="hidden w-[132px] min-[701px]:block">
+            <ReviewButton season={s} onClick={onReviews} />
+          </span>
+        )}
+        <span className="flex min-[701px]:w-[158px] min-[701px]:justify-end">
+          <MarkButton season={s} onMark={onMark} />
+        </span>
+      </div>
       {tracking && !s.upcoming && <ProgressBar pct={s.pct} className="w-full min-[701px]:hidden" />}
       {rateable && phone && (
         <span className="w-full min-[701px]:hidden">

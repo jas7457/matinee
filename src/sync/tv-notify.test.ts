@@ -8,7 +8,7 @@ import { fakeTmdb, makeDb, mkShow, mkUser, seedSeasons, tmdbSeasons } from "../t
 import type { SyncDb } from "./run";
 import { autoCompleteShows, dueWatchlistShows, notifyDrops, notifyOnYourServices, notifySeasonsAnnounced, refreshWatchlistShows, runTvTrackingSync } from "./tv-notify";
 import { notifyNowStreaming, dueWatchlistMovies } from "./watchlist";
-import { readShowSeasons, refreshShowSeasons } from "./tv-seasons";
+import { pruneSeasonCache, readShowSeasons, refreshShowSeasons, trackedShowIds } from "./tv-seasons";
 
 const { notifications, userTitles, userEpisodeWatches, showEpisodes, showSeasons, shows, titleNotify, notificationPrefs, providers, services, showAvailability, movies, syncState } = schema;
 const today = todayUS();
@@ -314,5 +314,61 @@ describe("runTvTrackingSync", () => {
     expect(first.seasonsRemaining).toBe(6);
     const second = await runTvTrackingSync(db, { deadline: Date.now() + 60_000, syncShow: async () => {}, fetch: tm });
     expect(second.seasonsRefreshed).toBe(6);
+  });
+});
+
+describe("the bell works without a shelf", () => {
+  const choose = (user: string, showId: number, mode: "all" | "seasons" | "off", at = LONG_AGO) => db.insert(titleNotify).values({ userId: user, mediaType: "tv", tmdbId: showId, mode, updatedAt: at });
+
+  it("Every release on a show that is on NO shelf sends the drop; New seasons only sends just the premiere; Off and no choice send nothing", async () => {
+    await seedSeasons(db, 10, { 2: [day(-14), day(-7), day(0)] }); // today: E3 (weekly)
+    await mkShow(db, 11, { name: "The Bear" });
+    await seedSeasons(db, 11, { 1: [day(0), day(0), day(0)] }); // today: the whole season, a premiere
+    await choose("a", 10, "all");
+    await choose("b", 10, "seasons");
+    await choose("c", 10, "off");
+    await choose("e", 11, "seasons");
+    // d has no choice at all and no shelf; f is on a shelf and chose nothing (the shelf default applies, as before).
+    await follow("f", 10, "watching");
+    expect(await notifyDrops(db)).toBe(3);
+    expect(await summary()).toEqual([`a:tv_new_episodes:S2-${day(0)}`, `e:tv_season_premiere:S1`, `f:tv_new_episodes:S2-${day(0)}`]);
+  });
+
+  it("nothing for days before they made the choice; the global toggle still beats it; a shelf row wins over double counting", async () => {
+    await seedSeasons(db, 10, { 2: [day(-2), day(-1), day(0)] });
+    await choose("a", 10, "all", new Date()); // chose just now: today's drop counts, earlier days don't
+    await choose("b", 10, "all");
+    await setNotificationPref(db, "b", "tv_new_episodes", false);
+    await choose("c", 10, "all");
+    await follow("c", 10, "stopped", LONG_AGO); // on a shelf too: still exactly one recipient row
+    await notifyDrops(db);
+    // b turned drops off globally: the premiere alert is all it gets (as for any user without drops).
+    expect(await summary()).toEqual([`a:tv_new_episodes:S2-${day(0)}`, `b:tv_season_premiere:S2`, `c:tv_new_episodes:S2-${day(-2)}`, `c:tv_new_episodes:S2-${day(-1)}`, `c:tv_new_episodes:S2-${day(0)}`]);
+  });
+
+  it("a new season announced later reaches a shelf-less 'New seasons only' user (once), not 'Off'", async () => {
+    const t0 = new Date(Date.now() - 3 * DAY);
+    await seedSeasons(db, 10, { 1: [day(-100)] }, new Date(Date.now() - 30 * DAY)); // baseline
+    await choose("a", 10, "seasons", new Date(Date.now() - 10 * DAY));
+    await choose("b", 10, "off", new Date(Date.now() - 10 * DAY));
+    const t = tmdbSeasons({ 1: [day(-100)], 2: [day(60)] });
+    await db.update(showSeasons).set({ checkedAt: new Date(0) }).where(eq(showSeasons.showId, 10));
+    await refreshShowSeasons(db, 10, { fetch: fakeTmdb({ 10: t }), force: true, now: t0 });
+    await notifySeasonsAnnounced(db);
+    await notifySeasonsAnnounced(db);
+    expect(await summary()).toEqual(["a:tv_season_announced:S2"]);
+  });
+
+  it("the show counts as tracked: its seasons are filled by the sync, and it isn't pruned", async () => {
+    await choose("a", 10, "all");
+    await mkShow(db, 12);
+    await choose("b", 12, "off"); // Off tracks nothing
+    const tm = fakeTmdb({ 10: tmdbSeasons({ 1: [day(-14), day(0)] }), 12: tmdbSeasons({ 1: [day(0)] }) });
+    const s = await runTvTrackingSync(db, { deadline: Date.now() + 60_000, syncShow: async () => {}, fetch: tm });
+    expect(tm.calls.map((c) => c.id)).toEqual([10]);
+    expect(s).toMatchObject({ seasonsRefreshed: 1, drops: 1 });
+    expect(await summary()).toEqual([`a:tv_new_episodes:S1-${day(0)}`]);
+    expect(await trackedShowIds(db)).toEqual([10]);
+    expect(await pruneSeasonCache(db, new Date(Date.now() + 100 * DAY))).toBe(0);
   });
 });

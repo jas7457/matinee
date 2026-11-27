@@ -308,7 +308,9 @@ export function applyRating(t: Tracking, season: number, rating: number | null):
 /** The server's answer replaces the numbers (episode flags of the opened seasons are kept: they were updated optimistically). */
 export function reconcile(t: Tracking, server: TrackingData): Tracking {
   // The server's progress carries no reviews: keep what the seasons had (the rating comes from the server).
-  const old = new Map([...t.data.seasons, ...(t.data.specials ? [t.data.specials] : [])].map((s) => [s.season, s]));
+  const olds = [...t.data.seasons, ...(t.data.specials ? [t.data.specials] : [])];
+  if (!olds.some((s) => s.review !== undefined || s.friendAvg !== undefined || s.reviews !== undefined)) return { ...t, data: server };
+  const old = new Map(olds.map((s) => [s.season, s]));
   const keep = (s: SeasonUI): SeasonUI => {
     const o = old.get(s.season);
     return o ? { ...s, review: o.review, reviewVisibility: o.reviewVisibility, friendAvg: o.friendAvg, reviews: o.reviews } : s;

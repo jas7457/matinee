@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   applyEpisode,
+  applyEpisodeTake,
   applyRating,
+  applySeasonTake,
+  bellMenu,
+  bellState,
+  episodeControl,
+  reviewCountText,
   applySeason,
   dropLabel,
   earlierPrompt,
@@ -300,11 +306,14 @@ describe("actions that wait for sign-in (?do=…)", () => {
     expect(parsePendingTv("ep.2.5")).toEqual({ verb: "ep", season: 2, episode: 5 });
     expect(parsePendingTv("season.3")).toEqual({ verb: "season", season: 3 });
     expect(parsePendingTv("rate-season.2.16")).toEqual({ verb: "rate-season", season: 2, rating: 16 });
+    expect(parsePendingTv("rate-ep.2.5.16")).toEqual({ verb: "rate-ep", season: 2, episode: 5, rating: 16 });
+    expect(parsePendingTv("review-ep.2.5")).toEqual({ verb: "review-ep", season: 2, episode: 5 });
+    expect(parsePendingTv("review-season.3")).toEqual({ verb: "review-season", season: 3 });
     expect(parsePendingTv("notify.seasons")).toEqual({ verb: "notify", mode: "seasons" });
     expect(parsePendingTv("notify.default")).toEqual({ verb: "notify", mode: "default" });
   });
   it("refuses anything else (the URL is untrusted input)", () => {
-    for (const bad of ["", null, undefined, "ep.2", "ep.x.5", "season.3.4", "rate-season.2.0", "rate-season.2.21", "rate-season.2", "notify.sometimes", "notify.all.1", "status.watched.1", "ep.2.5.6", "ep.-1.5", "ep.99999999999.1", "<script>"]) expect(parsePendingTv(bad as string)).toBeNull();
+    for (const bad of ["", null, undefined, "ep.2", "ep.x.5", "season.3.4", "rate-season.2.0", "rate-season.2.21", "rate-season.2", "notify.sometimes", "notify.all.1", "status.watched.1", "ep.2.5.6", "rate-ep.2.5", "rate-ep.2.5.0", "rate-ep.2.5.21", "review-ep.2", "review-season.2.1", "ep.-1.5", "ep.99999999999.1", "<script>"]) expect(parsePendingTv(bad as string)).toBeNull();
   });
 });
 
@@ -320,5 +329,83 @@ describe("the notifications page", () => {
     expect(splitShowName("Severance: new episode, S2 E5", "Severance")).toEqual(["Severance", ": new episode, S2 E5"]);
     expect(splitShowName("Severance is now on Netflix", "Severance")).toEqual(["Severance", " is now on Netflix"]);
     expect(splitShowName("Something else", "Severance")).toEqual(["", "Something else"]);
+  });
+});
+
+describe("the bell's state reads at a glance", () => {
+  it("off: no choice and nothing from the shelf (no shelf / Stopped) = outlined bell, 'Notify me'", () => {
+    expect(bellState(null, null)).toEqual({ kind: "off", label: "Notify me", note: null });
+    expect(bellState(null, "stopped")).toMatchObject({ kind: "off", label: "Notify me" });
+    expect(bellState("off", null)).toMatchObject({ kind: "off", label: "Notify me" }); // nothing to mute without a shelf
+    expect(bellState("off", "stopped")).toMatchObject({ kind: "off" });
+  });
+  it("on: an explicit choice = filled accent bell with its short label, on any shelf or none", () => {
+    expect(bellState("all", null)).toEqual({ kind: "on", label: "Every release", note: null });
+    expect(bellState("seasons", null)).toEqual({ kind: "on", label: "New seasons", note: null });
+    expect(bellState("all", "watching")).toMatchObject({ kind: "on", label: "Every release" });
+    expect(bellState("all", "stopped")).toMatchObject({ kind: "on" });
+  });
+  it("muted: Off on a shelved show whose shelf would alert", () => {
+    expect(bellState("off", "watching")).toEqual({ kind: "muted", label: "Muted", note: null });
+    expect(bellState("off", "want_to_watch")).toMatchObject({ kind: "muted" });
+    expect(bellState("off", "watched")).toMatchObject({ kind: "muted" });
+  });
+  it("default: the shelf's own default, with the shelf named; nothing to say when the default is nothing", () => {
+    expect(bellState(null, "watching")).toEqual({ kind: "default", label: "Every release", note: "default for Watching" });
+    expect(bellState(null, "watched")).toEqual({ kind: "default", label: "New seasons", note: "default for Watched" });
+    expect(bellState(null, "want_to_watch")).toEqual({ kind: "default", label: "New seasons", note: "default for Want to watch" });
+  });
+  it("the menu checks what is in force, tags what the shelf would give and offers the way back", () => {
+    const m = bellMenu(null, "watching");
+    expect(m.rows.map((r) => [r.mode, r.checked, r.tag])).toEqual([["all", true, "Default for Watching"], ["seasons", false, null], ["off", false, null]]);
+    expect(m.follow).toBeNull();
+    const own = bellMenu("off", "watching");
+    expect(own.rows.map((r) => r.checked)).toEqual([false, false, true]);
+    expect(own.follow).toBe("Use the shelf default · Every release");
+    const none = bellMenu("seasons", null);
+    expect(none.rows.map((r) => [r.checked, r.tag])).toEqual([[false, null], [true, null], [false, null]]);
+    expect(none.follow).toBeNull(); // no shelf, nothing to follow
+    expect(bellMenu(null, "stopped").rows[2]).toMatchObject({ checked: true, tag: "Default for Stopped watching" });
+  });
+});
+
+describe("the episode's watched control", () => {
+  it("unaired: no button, 'Airs Fri Dec 4' (or no date yet)", () => {
+    expect(episodeControl({ aired: false, watched: false, airDate: "2026-12-04" }, TODAY)).toEqual({ kind: "unaired", text: "Airs Fri Dec 4" });
+    expect(episodeControl({ aired: false, watched: false, airDate: null }, TODAY)).toEqual({ kind: "unaired", text: "Date to be announced" });
+  });
+  it("aired: Mark watched / Watched", () => {
+    expect(episodeControl({ aired: true, watched: false, airDate: "2026-01-01" }, TODAY)).toEqual({ kind: "unwatched" });
+    expect(episodeControl({ aired: true, watched: true, airDate: "2026-01-01" }, TODAY)).toEqual({ kind: "watched" });
+  });
+});
+
+describe("reviews and ratings in the browser", () => {
+  it("a count reads '2 friend reviews' when all are friends, else '3 reviews'", () => {
+    expect(reviewCountText({ total: 2, friends: 2 })).toBe("2 friend reviews");
+    expect(reviewCountText({ total: 1, friends: 1 })).toBe("1 friend review");
+    expect(reviewCountText({ total: 3, friends: 1 })).toBe("3 reviews");
+    expect(reviewCountText({ total: 1, friends: 0 })).toBe("1 review");
+  });
+  it("applyEpisodeTake changes one episode's own rating / review", () => {
+    const t = tracking(data(), { 1: eps(1, 3) });
+    const n = applyEpisodeTake(t, 1, 2, { rating: 14, review: "Great", reviewVisibility: "public" });
+    expect(n.episodes[1][1]).toMatchObject({ rating: 14, review: "Great", reviewVisibility: "public" });
+    expect(n.episodes[1][0].rating).toBeUndefined();
+    expect(applyEpisodeTake(t, 2, 1, { rating: 3 })).toBe(t); // a season that isn't loaded: nothing to change
+  });
+  it("rating an episode in the browser also marks it watched (applyEpisode first), and the season counts follow", () => {
+    const t = tracking(data({ seasons: [season(1, { aired: 3, total: 3 })] }), { 1: eps(1, 3) });
+    const n = applyEpisodeTake(applyEpisode(t, { season: 1, episode: 2, watched: true }), 1, 2, { rating: 16 });
+    expect(n.episodes[1][1]).toMatchObject({ watched: true, rating: 16 });
+    expect(n.data.seasons[0].watched).toBe(1);
+  });
+  it("applySeasonTake sets the season's review; the server's answer (reconcile) keeps the reviews and friends' average the progress doesn't carry", () => {
+    const t = applySeasonTake(tracking(data()), 2, { review: "Mid", reviewVisibility: "friends" });
+    expect(t.data.seasons[1]).toMatchObject({ review: "Mid", reviewVisibility: "friends" });
+    const withSocial = { ...t, data: { ...t.data, seasons: t.data.seasons.map((s) => (s.season === 1 ? { ...s, friendAvg: { stars: 4.2, count: 3 }, reviews: { total: 2, friends: 2 } } : s)) } };
+    const r = reconcile(withSocial, data({ seasons: [season(1, { watched: 2 }), season(2, { watched: 1 })] }));
+    expect(r.data.seasons[0]).toMatchObject({ watched: 2, friendAvg: { stars: 4.2, count: 3 }, reviews: { total: 2, friends: 2 } });
+    expect(r.data.seasons[1]).toMatchObject({ watched: 1, review: "Mid" });
   });
 });

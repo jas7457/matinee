@@ -43,8 +43,9 @@ export async function rateEpisode(db: Db, userId: string, raw: unknown, deps: De
   const now = deps.now ?? new Date();
   const where = and(eq(er.userId, userId), eq(er.showId, input.showId), eq(er.seasonNumber, input.season), eq(er.episodeNumber, input.episode));
   if (input.rating === null) {
-    await db.update(er).set({ rating: null, ratedAt: null, updatedAt: now }).where(where);
+    // A row with nothing left goes (first: the table refuses an empty row); otherwise only the rating is cleared.
     await db.delete(er).where(and(where, sql`${er.review} is null`));
+    await db.update(er).set({ rating: null, ratedAt: null, updatedAt: now }).where(where);
     return { rating: null, mark: null };
   }
   // First the watch (it validates the episode and that it has aired), then the rating.
@@ -68,8 +69,8 @@ export async function reviewEpisode(db: Db, userId: string, raw: unknown, deps: 
   const where = and(eq(er.userId, userId), eq(er.showId, input.showId), eq(er.seasonNumber, input.season), eq(er.episodeNumber, input.episode));
   const [row] = await db.select().from(er).where(where);
   if (input.text === "") {
-    await db.update(er).set({ review: null, reviewCreatedAt: null, reviewUpdatedAt: null, updatedAt: now }).where(where);
     await db.delete(er).where(and(where, sql`${er.rating} is null`));
+    await db.update(er).set({ review: null, reviewCreatedAt: null, reviewUpdatedAt: null, updatedAt: now }).where(where);
     return { review: null, visibility: row?.reviewVisibility ?? "friends", mark: null };
   }
   const mark = await markEpisode(db, userId, { showId: input.showId, season: input.season, episode: input.episode, watched: true }, deps);
@@ -134,7 +135,6 @@ const blockedWith = (viewer: string, author: unknown) => sql<boolean>`exists (se
 const mayRead = (viewer: string, author: unknown, vis: unknown) => sql`(${author} <> ${viewer} and not ${blockedWith(viewer, author)} and (${vis} = 'public' or (${vis} = 'friends' and ${friendOf(viewer, author)})))`;
 
 export type ReviewCount = { total: number; friends: number };
-export const reviewCountLabel = (c: ReviewCount) => (c.total === c.friends ? `${c.friends} friend ${c.friends === 1 ? "review" : "reviews"}` : `${c.total} ${c.total === 1 ? "review" : "reviews"}`);
 
 /** How many reviews the viewer may read per episode of one season, and how many of those are from friends. Signed out: nothing (public means signed-in). */
 export async function getEpisodeReviewCounts(db: Db, viewerId: string | null, showId: number, season: number): Promise<Record<number, ReviewCount>> {

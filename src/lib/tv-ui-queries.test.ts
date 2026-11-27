@@ -9,8 +9,9 @@ import { setTitleNotifyMode } from "./notification-prefs";
 import { applyEpisode, applySeason, toTrackingData, type EpisodeUI, type Tracking } from "./tv-ui";
 import { clearShowProgress, getContinueWatching, getProgressLines, getSeasonUI, getShowNotifyMode, getTrackingData, watchedEpisodeCount } from "./tv-ui-queries";
 import { getShowProgress, markEpisode, markSeason, rateSeason } from "./tv-watch";
+import { reviewEpisode, reviewSeason, rateEpisode } from "./tv-reviews";
 
-const { userTitles, userEpisodeWatches, userSeasonRatings, showEpisodes, showSeasons, titleNotify, shows } = schema;
+const { userEpisodeRatings, userSeasonReviews, userSettings, friendships, userTitles, userEpisodeWatches, userSeasonRatings, showEpisodes, showSeasons, titleNotify, shows } = schema;
 const today = todayUS();
 const day = (n: number) => addDays(today, n);
 
@@ -25,7 +26,7 @@ beforeAll(async () => {
   db = await makeDb("tv-ui-queries");
 });
 beforeEach(async () => {
-  for (const t of [userEpisodeWatches, userSeasonRatings, titleNotify, userTitles, showEpisodes, showSeasons, shows, schema.user]) await db.delete(t);
+  for (const t of [userEpisodeRatings, userSeasonReviews, friendships, userSettings, userEpisodeWatches, userSeasonRatings, titleNotify, userTitles, showEpisodes, showSeasons, shows, schema.user]) await db.delete(t);
   await mkUser(db, "a");
   await mkUser(db, "b");
   await mkShow(db, 1);
@@ -189,5 +190,36 @@ describe("Library: progress lines and Continue watching", () => {
   it("a caught-up show leaves Continue watching", async () => {
     await markSeason(db as never, "a", { showId: 2, season: 1, watched: true }, deps as never);
     expect(await getContinueWatching(db as never, "a", 12)).toEqual([]);
+  });
+});
+
+describe("ratings and reviews on the show page", () => {
+  beforeEach(async () => {
+    await mkUser(db, "c");
+    for (const u of ["a", "b", "c"]) await db.insert(userSettings).values({ userId: u, handle: `h_${u}`, services: [] });
+    await db.insert(friendships).values([{ requesterId: "a", addresseeId: "b", status: "accepted" }, { requesterId: "a", addresseeId: "c", status: "accepted" }]);
+  });
+  it("episodes carry my rating / review and how many reviews I may read; signed out sees neither", async () => {
+    await rateEpisode(db as never, "a", { showId: 1, season: 1, episode: 1, rating: 16 }, deps as never);
+    await reviewEpisode(db as never, "b", { showId: 1, season: 1, episode: 1, text: "b says", visibility: "friends" }, deps as never);
+    await reviewEpisode(db as never, "c", { showId: 1, season: 1, episode: 1, text: "c says", visibility: "private" }, deps as never);
+    const eps = await getSeasonUI(db as never, "a", 1, 1);
+    expect(eps[0]).toMatchObject({ episode: 1, watched: true, rating: 16, review: null, reviews: { total: 1, friends: 1 } });
+    expect(eps[1]).toMatchObject({ rating: null, reviews: null });
+    const out = await getSeasonUI(db as never, null, 1, 1);
+    expect(out[0]).toMatchObject({ rating: null, review: null, reviews: null });
+  });
+  it("seasons carry my review, the friends' average (2+ friends) and the review count", async () => {
+    await rateSeason(db as never, "b", { showId: 1, season: 1, rating: 18 }, deps as never);
+    expect((await getTrackingData(db as never, "a", 1)).seasons[0].friendAvg).toBeNull();
+    await rateSeason(db as never, "c", { showId: 1, season: 1, rating: 14 }, deps as never);
+    await reviewSeason(db as never, "b", { showId: 1, season: 1, text: "b season", visibility: "friends" }, deps as never);
+    await reviewSeason(db as never, "a", { showId: 1, season: 1, text: "mine", visibility: "private" }, deps as never);
+    const d = await getTrackingData(db as never, "a", 1);
+    expect(d.seasons[0]).toMatchObject({ friendAvg: { stars: 4, count: 2 }, review: "mine", reviewVisibility: "private", reviews: { total: 1, friends: 1 } });
+    expect(d.seasons[1]).toMatchObject({ friendAvg: null, review: null, reviews: null });
+    const out = await getTrackingData(db as never, null, 1);
+    expect(out.seasons[0].friendAvg).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(d))).toEqual(d);
   });
 });
