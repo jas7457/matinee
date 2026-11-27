@@ -348,7 +348,6 @@ export const userSettings = pgTable(
     friendsVisibility: text("friends_visibility").$type<WatchlistVisibility>().notNull().default("friends"),
     /** Visibility a new review starts with (each review keeps its own `review_visibility`). */
     defaultReviewVisibility: text("default_review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
-    /** "Show friends' reviews in Activity": off hides review text (and every season / episode entry) from the user's feed. Default on. */
     /** UNUSED: the Activity feed always includes friends' reviews now (column kept; migrations stay additive). */
     feedFriendReviews: boolean("feed_friend_reviews").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
