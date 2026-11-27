@@ -61,6 +61,12 @@ export default function CreditsPage() {
           .
         </p>
       </section>
+      <p className="text-[13px] text-fg-3">
+        <a href="/debug/pwa" className="underline decoration-line-3 underline-offset-[3px]">
+          App diagnostics
+        </a>{" "}
+        (for troubleshooting the installed phone app).
+      </p>
     </LegalPage>
   );
 }
