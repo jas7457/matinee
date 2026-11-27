@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
+import { linkUrl } from "./ios-safari";
 import {
   approveLink,
   cancelLink,
@@ -99,6 +100,24 @@ describe("app link lifecycle (PGlite)", () => {
     // single use: the same secret never yields a session again
     expect(await claimLink(db, s.secret, at(5000))).toEqual({ status: "gone" });
     expect((await db.select().from(appLinkCodes))[0].status).toBe("consumed");
+  });
+
+  it("prefilled /link?code=…: the URL the app opens in Safari carries a code that looks up, approves once, expires, and is useless without the secret", async () => {
+    const s = await start();
+    const fromUrl = (u: string) => normalizeCode(new URL(u).searchParams.get("code"));
+    const url = linkUrl("https://matinee-topaz.vercel.app", formatCode(s.code));
+    expect(url).toBe(`https://matinee-topaz.vercel.app/link?code=${formatCode(s.code)}`);
+    expect(url).not.toContain(s.secret); // the secret never goes into a URL
+    expect(fromUrl(url)).toBe(s.code);
+    expect(await lookupLink(db, fromUrl(url), at(1000))).toEqual({ device: "iPhone" });
+    expect(await claimLink(db, s.code, at(1500))).toEqual({ status: "gone" }); // the code from the URL can't claim a session
+    expect(await approveLink(db, "u1", fromUrl(url), at(2000))).toBe(true);
+    expect(await approveLink(db, "u2", fromUrl(url), at(2001))).toBe(false); // single use
+    // junk in the query string is rejected before the database is touched
+    for (const bad of ["", "ABCD", "ABCD-EFG!", "../../etc", "ABCD-EFGH-IJKL"]) expect(normalizeCode(bad)).toBeNull();
+    // expiry
+    const t = await start("9.9.9.9");
+    expect(await lookupLink(db, fromUrl(linkUrl("https://x.test", formatCode(t.code))), at(LINK_TTL_MS + 1))).toBeNull();
   });
 
   it("a code can be approved once; a used code can't be looked up or approved again", async () => {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { ProviderId } from "@/lib/auth-config";
+import { currentIosEnv, signInPath } from "@/lib/ios-safari";
 import { isStandalone } from "@/lib/push-client";
 import { SIGN_IN_ATTEMPT_KEY } from "@/lib/pwa-launch";
 import { AppLinkFallback } from "./app-link-fallback";
@@ -11,6 +12,7 @@ import { AppLinkFallback } from "./app-link-fallback";
 export const FALLBACK_AFTER_MS = 20_000;
 const WATCH_MS = 4000;
 const noSubscribe = () => () => {};
+const getSignInPath = () => signInPath(currentIosEnv());
 
 /** Google "G" (official four-color mark). */
 function GoogleMark() {
@@ -43,6 +45,10 @@ export function SignInButtons({ providers, next }: { providers: ProviderId[]; ne
   // session (the sheet may have finished without handing the page over), un-stick the buttons when the app comes back, and, if nothing worked
   // within 20 s of coming back, open the quiet "Sign in with Safari instead" fallback.
   const standalone = useSyncExternalStore(noSubscribe, isStandalone, () => false);
+  // Installed iOS 17+ app: Google can't be used from the app's own window (out-of-scope navigations fail when Safari isn't the default browser), so
+  // sign-in goes through Safari with the app-link code flow, see `AppLinkFallback variant="handoff"`.
+  const path = useSyncExternalStore(noSubscribe, getSignInPath, () => "oauth" as const);
+  const [handoff, setHandoff] = useState(false);
   const [attempting, setAttempting] = useState(false);
   const [autoOpen, setAutoOpen] = useState(false);
   const returnedAt = useRef<number | null>(null);
@@ -87,6 +93,10 @@ export function SignInButtons({ providers, next }: { providers: ProviderId[]; ne
   }, [standalone, attempting, next]);
 
   async function go(provider: ProviderId) {
+    if (path === "handoff") {
+      setHandoff(true);
+      return;
+    }
     setBusy(provider);
     setError(false);
     returnedAt.current = null;
@@ -108,6 +118,8 @@ export function SignInButtons({ providers, next }: { providers: ProviderId[]; ne
     }
   }
 
+  if (handoff) return <AppLinkFallback next={next} autoOpen variant="handoff" onClose={() => setHandoff(false)} />;
+
   const base = "flex h-11 w-full items-center justify-center gap-3 rounded-full text-[15px] transition-[background-color,transform] duration-150 active:scale-[0.99] disabled:opacity-60";
   return (
     <div className="grid gap-3">
@@ -124,7 +136,7 @@ export function SignInButtons({ providers, next }: { providers: ProviderId[]; ne
         </button>
       )}
       {error && <p role="alert" className="text-center text-sm text-fg-2">Couldn’t start sign-in. Please try again.</p>}
-      {standalone && <AppLinkFallback next={next} autoOpen={autoOpen} />}
+      {standalone && path === "oauth" && <AppLinkFallback next={next} autoOpen={autoOpen} />}
     </div>
   );
 }

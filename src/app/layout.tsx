@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Instrument_Serif } from "next/font/google";
+import { ExternalLinks } from "@/components/pwa/external-links";
 import { PwaRegister } from "@/components/pwa/pwa-register";
 import { ScoreTips } from "@/components/score-tips";
 import "./globals.css";
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <ScoreTips />
         <PwaRegister />
+        <ExternalLinks />
       </body>
     </html>
   );

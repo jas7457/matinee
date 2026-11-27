@@ -45,7 +45,9 @@ async function Link({ searchParams }: { searchParams: Promise<Record<string, str
         <LinkForm initialCode={code ? formatCode(code) : ""} />
       ) : (
         <>
-          <p className="mx-auto mt-2.5 max-w-[34ch] text-[15px] leading-snug text-fg-2">First sign in here, the usual way. Then enter the code from the app.</p>
+          <p className="mx-auto mt-2.5 max-w-[34ch] text-[15px] leading-snug text-fg-2">
+            First sign in here, the usual way. {code ? "Then you’ll confirm signing in the app." : "Then enter the code from the app."}
+          </p>
           <div className="mt-8">
             {providers.length ? <SignInButtons providers={providers} next={next} /> : <p className="text-sm text-fg-2">Sign-in isn’t set up yet.</p>}
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { approveLinkAction, lookupLinkAction } from "@/app/link-actions";
 
 type Step = { kind: "enter" } | { kind: "confirm"; device: string; name: string } | { kind: "done" };
@@ -11,6 +11,18 @@ export function LinkForm({ initialCode }: { initialCode: string }) {
   const [step, setStep] = useState<Step>({ kind: "enter" });
   const [error, setError] = useState<string | null>(null);
   const [pending, run] = useTransition();
+
+  // Opened from the app with the code in the URL (/link?code=…): look it up right away, so the person only sees "Sign in the Matinee app on this iPhone as <name>?".
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!initialCode || prefilled.current) return;
+    prefilled.current = true;
+    run(async () => {
+      const r = await lookupLinkAction(initialCode);
+      if (r.ok) setStep({ kind: "confirm", device: r.device, name: r.name });
+      else setError(r.error);
+    });
+  }, [initialCode]);
 
   if (step.kind === "done") {
     return (

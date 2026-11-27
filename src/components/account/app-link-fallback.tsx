@@ -1,18 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { linkUrl, safariUrl } from "@/lib/ios-safari";
 
 type Phase = "closed" | "starting" | "waiting" | "expired" | "error";
 
 const POLL_MS = 3000;
+/** Open the /link page (with the one-time code filled in) in Safari, whatever the default browser is. */
+function openInSafari(code: string) {
+  const url = safariUrl(linkUrl(window.location.origin, code));
+  if (url) window.location.assign(url);
+}
 const post = (path: string) => fetch(`/api/auth/app-link/${path}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}" });
 
 /**
  * A quiet fallback for the installed app: "Trouble signing in? Sign in with Safari instead". Shows a short code; the person opens /link in Safari
  * (where Google works normally), signs in, types the code and approves; this screen notices and finishes sign-in here, in the app (its own session
  * cookie). Rules and server side: src/lib/app-link.ts. `autoOpen` opens it by itself (sign-in in the app didn't produce a session).
+ *
+ * `variant="handoff"` is the PRIMARY sign-in of the installed iOS 17+ app (Google can't be reached from the app's own window there): it gets a code, opens
+ * `x-safari-https://<site>/link?code=…` straight away (Safari asks for the Google sign-in and an approval) and waits for it ("Finish signing in in
+ * Safari, then come back here"), with Open Safari again and Cancel. `onClose` returns to the provider buttons.
  */
-export function AppLinkFallback({ next, autoOpen }: { next: string; autoOpen: boolean }) {
+export function AppLinkFallback({ next, autoOpen, variant = "fallback", onClose }: { next: string; autoOpen: boolean; variant?: "fallback" | "handoff"; onClose?: () => void }) {
+  const handoff = variant === "handoff";
   const [phase, setPhase] = useState<Phase>("closed");
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);
@@ -34,11 +45,12 @@ export function AppLinkFallback({ next, autoOpen }: { next: string; autoOpen: bo
       if (!j.code) throw new Error("no code");
       setCode(j.code);
       setPhase("waiting");
+      if (handoff) openInSafari(j.code);
     } catch {
       setMessage("Couldn’t start. Please try again.");
       setPhase("error");
     }
-  }, []);
+  }, [handoff]);
 
   useEffect(() => {
     if (autoOpen && !autoOpened.current) {
@@ -88,7 +100,36 @@ export function AppLinkFallback({ next, autoOpen }: { next: string; autoOpen: bo
     void post("cancel").catch(() => {});
     setPhase("closed");
     setCode("");
+    onClose?.();
   };
+
+  if (handoff) {
+    return (
+      <div className="grid gap-4 text-center text-[14px] leading-snug text-fg-2" aria-live="polite">
+        {phase === "error" || phase === "expired" ? (
+          <>
+            <p role="alert">{phase === "expired" ? "That sign-in expired." : message}</p>
+            <button type="button" className="btn btn-primary h-11 w-full justify-center" onClick={() => void start()}>
+              Try again
+            </button>
+          </>
+        ) : phase === "starting" || phase === "closed" ? (
+          <p>Opening Safari…</p>
+        ) : (
+          <>
+            <h2 className="text-[17px] font-semibold text-fg">Finish signing in with Safari</h2>
+            <p className="mx-auto max-w-[32ch]">Sign in there and approve this app, then come back here. This screen continues by itself.</p>
+            <button type="button" className="btn btn-primary h-11 w-full justify-center" onClick={() => openInSafari(code)}>
+              Open Safari again
+            </button>
+          </>
+        )}
+        <button type="button" className="btn btn-text justify-center" onClick={cancel}>
+          Cancel
+        </button>
+      </div>
+    );
+  }
 
   if (phase === "closed") {
     return (
