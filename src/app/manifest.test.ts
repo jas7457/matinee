@@ -51,3 +51,10 @@ describe("headers", () => {
     expect(keys).toEqual(expect.arrayContaining(["X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"]));
   });
 });
+
+describe("installed iPhone app mode", () => {
+  it("never emits the legacy apple-mobile-web-app-capable tag (old web-clip mode hands every outside link to the default browser)", () => {
+    const layout = readFileSync("src/app/layout.tsx", "utf8");
+    expect(layout).not.toMatch(/["']apple-mobile-web-app-capable["']\s*:/);
+  });
+});

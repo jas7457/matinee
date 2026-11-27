@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: "Matinee",
   description: "New movies you can watch at home tonight, with real ratings.",
   applicationName: "Matinee",
-  // Installed on a phone (iOS "Add to Home Screen"): its own title, a translucent status bar over the page (the header pads for the notch / status bar).
+  // Installed on a phone (iOS "Add to Home Screen"): its own title and status bar style.
   appleWebApp: { capable: true, title: "Matinee", statusBarStyle: "default" },
   icons: {
     icon: [
@@ -20,8 +20,10 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
-  // iOS only reads the apple- name for "open as an app"; Next emits the generic mobile-web-app-capable one.
-  other: { "apple-mobile-web-app-capable": "yes" },
+  // NO `apple-mobile-web-app-capable` meta (Next emits only the generic mobile-web-app-capable): that legacy tag puts the installed iPhone app in
+  // the old "web clip" mode, where every link to another site is handed to the system default browser. With Chrome as the default that handoff
+  // failed ("Safari cannot open the page because the address is invalid"): Google sign-in, Letterboxd, TMDB… Without it iOS uses the manifest
+  // (modern web app): other sites open in an in-app browser sheet. Push still works (it needs the manifest's display: standalone).
 };
 
 // viewport-fit=cover lets the page draw under the notch / home indicator in the installed app; globals.css and the header add the safe-area padding.
