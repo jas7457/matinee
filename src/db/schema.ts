@@ -349,6 +349,7 @@ export const userSettings = pgTable(
     /** Visibility a new review starts with (each review keeps its own `review_visibility`). */
     defaultReviewVisibility: text("default_review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
     /** "Show friends' reviews in Activity": off hides review text (and every season / episode entry) from the user's feed. Default on. */
+    /** UNUSED: the Activity feed always includes friends' reviews now (column kept; migrations stay additive). */
     feedFriendReviews: boolean("feed_friend_reviews").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -446,6 +447,7 @@ export type NotificationType =
   | "friend_accepted"
   | "list_joined"
   | "list_items_added"
+  // Removed (no longer created, listed or pushed): old rows stay in the table and are hidden by `listNotifications` / `unreadCount`.
   | "series_new_part"
   | "series_part_arrived"
   // TV (src/sync/tv-notify.ts): a release day ("drop") of a show on Watching, a new season announced, a season premiere, a Want-to-watch show reaching the user's services.
@@ -481,14 +483,6 @@ export type NowStreamingPayload = {
   services: string[];
 };
 
-/**
- * Payload of series_new_part: a new part of a series the user watched was announced (or just came out). `series` = the collection's name
- * without " Collection"; `kind`/`date`/`service` = how it is coming (like the Coming soon lines), "out" = already released.
- */
-export type SeriesNewPartPayload = { title: string; posterPath: string | null; series: string; kind: "theaters" | "home" | "coming" | "out"; date: string | null; service: string | null };
-/** Payload of series_part_arrived: the announced part is in theaters / streaming now (`services` for streaming). */
-export type SeriesArrivedPayload = { title: string; posterPath: string | null; series: string; kind: "theaters" | "streaming" | "digital"; services: string[] };
-
 /** Payload of now_in_theaters: the movie as it was on opening day. */
 export type NowInTheatersPayload = { title: string; posterPath: string | null };
 
@@ -508,7 +502,7 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | SeriesNewPartPayload | SeriesArrivedPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload | FriendReviewPayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload | FriendReviewPayload>().notNull(),
     /** Which occurrence of a repeating alert this is ("S2-2025-09-03" = a drop, "S3" = a season, "services"); NULL for the once-per-title types. */
     dedupeKey: text("dedupe_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -992,7 +986,7 @@ export const notificationPrefs = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     type: text("type").$type<NotificationType>().notNull(),
     enabled: boolean("enabled").notNull(),
-    /** The Push channel of this type (on top of the bell): default on, whatever `enabled` says. */
+    /** UNUSED (was a separate per-type Push switch): one switch per type now, `enabled`, drives bell and push. Kept so the migration history stays additive. */
     pushEnabled: boolean("push_enabled").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

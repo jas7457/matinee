@@ -10,8 +10,6 @@ const drop = (over: Partial<schema.TvDropPayload> = {}): schema.TvDropPayload =>
 const items: Record<string, NotificationItem> = {
   now_streaming: { ...base, type: "now_streaming", payload: { title: "Dune", posterPath: null, services: ["Netflix", "Hulu", "Max", "Peacock"] } },
   now_in_theaters: { ...base, type: "now_in_theaters", payload: { title: "Dune", posterPath: null } },
-  series_new_part: { ...base, type: "series_new_part", payload: { title: "Dune: Part Three", posterPath: null, series: "Dune Collection", kind: "theaters", date: "2026-12-18", service: null } },
-  series_part_arrived: { ...base, type: "series_part_arrived", payload: { title: "Dune: Part Three", posterPath: null, series: "Dune Collection", kind: "streaming", services: ["Max"] } },
   tv_new_episodes: { ...base, type: "tv_new_episodes", payload: drop() },
   tv_season_premiere: { ...base, type: "tv_season_premiere", payload: drop({ kind: "premiere", season: 3, first: 1, last: 3, count: 3 }) },
   tv_season_announced: { ...base, type: "tv_season_announced", payload: { showName: "Severance", posterPath: null, season: 3, date: "2026-03-04", episodes: 10 } },
@@ -24,8 +22,8 @@ const items: Record<string, NotificationItem> = {
 };
 
 describe("pushPayload", () => {
-  it("builds a small, complete payload for every one of the 13 notification types", () => {
-    expect(Object.keys(items)).toHaveLength(13);
+  it("builds a small, complete payload for every one of the 11 notification types", () => {
+    expect(Object.keys(items)).toHaveLength(11);
     for (const [type, item] of Object.entries(items)) {
       const p = pushPayload(item, "2026-03-01");
       expect(p.title.length, type).toBeGreaterThan(0);
@@ -44,9 +42,6 @@ describe("pushPayload", () => {
     const at = (k: string) => pushPayload(items[k], "2026-03-01");
     expect(at("now_streaming")).toMatchObject({ title: "Dune", body: "Now streaming on Netflix, Hulu, Max +1.", url: "/movie/42" });
     expect(at("now_in_theaters")).toMatchObject({ title: "Dune", body: "Now in theaters.", url: "/movie/42" });
-    expect(at("series_new_part")).toMatchObject({ title: "Dune: Part Three", url: "/movie/42" });
-    expect(at("series_new_part").body).toBe("A new Dune movie is coming, in theaters Dec 18.");
-    expect(at("series_part_arrived").body).toBe("The new Dune movie is now streaming on Max.");
     expect(at("tv_new_episodes")).toMatchObject({ title: "Severance", body: "New episode, S2 E5.", url: "/tv/42?season=2#seasons" });
     expect(at("tv_season_premiere")).toMatchObject({ title: "Severance", body: "Season 3 is out, first 3 episodes.", url: "/tv/42?season=3#seasons" });
     expect(at("tv_season_announced")).toMatchObject({ title: "Severance", body: "Season 3 announced, coming Mar 4.", url: "/tv/42?season=3#seasons" });

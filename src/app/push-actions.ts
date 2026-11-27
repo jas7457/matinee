@@ -3,11 +3,10 @@
 import { headers } from "next/headers";
 import { ZodError } from "zod";
 import { db } from "@/db";
-import { setPushPref } from "@/lib/notification-prefs";
 import { sendTestPush } from "@/lib/push-delivery";
 import { pushConfigured } from "@/lib/push-config";
 import { removeByEndpoint, removeDevice, saveSubscription, type PushDevice } from "@/lib/push-subscriptions";
-import { pushRemoveInput, pushSubscribeInput, pushUnsubscribeInput, setPushPrefInput } from "@/lib/push-validation";
+import { pushRemoveInput, pushSubscribeInput, pushUnsubscribeInput } from "@/lib/push-validation";
 import { checkRate, RateLimitError, WRITE_LIMITS } from "@/lib/rate-limit";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 
@@ -62,14 +61,5 @@ export async function sendTestPushAction(): Promise<PushResult<{ sent: number; c
   return run("push", async (u) => {
     const r = await sendTestPush(db, u.id);
     return { sent: r.sent, configured: pushConfigured() };
-  });
-}
-
-/** The Push channel of one notification type: { type, enabled }. */
-export async function setPushPrefAction(input: unknown): Promise<PushResult<{ type: string; enabled: boolean }>> {
-  return run("settings", async (u) => {
-    const i = setPushPrefInput.parse(input ?? {});
-    await setPushPref(db, u.id, i.type as Parameters<typeof setPushPref>[2], i.enabled);
-    return { type: i.type, enabled: i.enabled };
   });
 }

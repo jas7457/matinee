@@ -6,7 +6,7 @@ import type { SyncDb } from "../sync/run";
 import { makeDb, mkUser } from "../test/tv-helpers";
 import { respondToRequest, sendFriendRequest } from "./friends";
 import { addItems, createList, joinList } from "./lists";
-import { setNotificationPref, setPushPref } from "./notification-prefs";
+import { setNotificationPref } from "./notification-prefs";
 
 const wp = vi.hoisted(() => ({ sendNotification: vi.fn() }));
 vi.mock("web-push", () => wp);
@@ -45,17 +45,10 @@ describe("friend and list notifications push", () => {
     expect(bodies()).toMatchObject([{ endpoint: "https://fcm.googleapis.com/fcm/send/a", title: "Friend request accepted", url: "/u/b_user" }]);
   });
 
-  it("the bell toggle off = no notification and no push; the Push channel off = bell only, no push", async () => {
+  it("the one switch off = no notification and no push", async () => {
     await setNotificationPref(db as never, "b", "friend_request", false);
     await sendFriendRequest(db as never, "a", "b_user");
     expect(await db.select().from(notifications)).toHaveLength(0);
-    expect(wp.sendNotification).not.toHaveBeenCalled();
-
-    await setNotificationPref(db as never, "b", "friend_request", true);
-    await setPushPref(db as never, "b", "friend_request", false);
-    await db.delete(friendships);
-    await sendFriendRequest(db as never, "a", "b_user");
-    expect(await db.select().from(notifications)).toHaveLength(1);
     expect(wp.sendNotification).not.toHaveBeenCalled();
   });
 

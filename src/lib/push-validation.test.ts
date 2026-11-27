@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPushEndpoint, pushRemoveInput, pushSubscribeInput, pushUnsubscribeInput, setPushPrefInput } from "./push-validation";
+import { isPushEndpoint, pushRemoveInput, pushSubscribeInput, pushUnsubscribeInput } from "./push-validation";
 
 const keys = { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" };
 const ok = { endpoint: "https://fcm.googleapis.com/fcm/send/abc123", keys };
@@ -26,13 +26,10 @@ describe("push inputs", () => {
     expect(pushSubscribeInput.safeParse({ ...ok, endpoint: `https://fcm.googleapis.com/${"a".repeat(2100)}` }).success).toBe(false);
     expect(pushSubscribeInput.safeParse(null).success).toBe(false);
   });
-  it("unsubscribe / remove / per-type pref", () => {
+  it("unsubscribe / remove", () => {
     expect(pushUnsubscribeInput.safeParse({ endpoint: ok.endpoint }).success).toBe(true);
     expect(pushUnsubscribeInput.safeParse({ endpoint: "https://evil.example" }).success).toBe(false);
     expect(pushRemoveInput.safeParse({ id: "not-a-uuid" }).success).toBe(false);
     expect(pushRemoveInput.safeParse({ id: "11111111-1111-4111-8111-111111111111" }).success).toBe(true);
-    expect(setPushPrefInput.safeParse({ type: "friend_review", enabled: false }).success).toBe(true);
-    expect(setPushPrefInput.safeParse({ type: "made_up", enabled: false }).success).toBe(false);
-    expect(setPushPrefInput.safeParse({ type: "friend_review", enabled: "no" }).success).toBe(false);
   });
 });

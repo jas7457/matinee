@@ -4,7 +4,6 @@
  * Copy matches the Notifications page. No server imports (tested without a database).
  */
 import { friendReviewText, entryName } from "./friend-review";
-import { latestOf, newMovieOf, newPartWhen } from "./collections";
 import type { NotificationItem } from "./notifications";
 import { tvNotificationText } from "./tv-tracking";
 import { tvNotificationHref } from "./tv-ui";
@@ -39,16 +38,6 @@ export function pushPayload(n: NotificationItem, today?: string): PushPayload {
     }
     case "now_in_theaters":
       return make(n.payload.title, "Now in theaters.", n.tmdbId ? `/movie/${n.tmdbId}` : "/theaters");
-    case "series_new_part": {
-      const p = n.payload;
-      const body = `${cap(newMovieOf(p.series))} ${p.kind === "out" ? "is out" : "is coming"}${p.kind === "out" ? "" : `, ${newPartWhen(p, today ?? new Date().toISOString().slice(0, 10))}`}.`;
-      return make(p.title, body, n.tmdbId ? `/movie/${n.tmdbId}` : "/");
-    }
-    case "series_part_arrived": {
-      const p = n.payload;
-      const where = p.kind === "theaters" ? "in theaters" : p.kind === "streaming" ? `streaming${p.services.length ? ` on ${p.services.slice(0, 3).join(", ")}` : ""}` : "available to rent or buy";
-      return make(p.title, `${cap(latestOf(p.series))} is now ${where}.`, n.tmdbId ? `/movie/${n.tmdbId}` : "/");
-    }
     case "tv_new_episodes":
     case "tv_season_premiere":
     case "tv_season_announced":

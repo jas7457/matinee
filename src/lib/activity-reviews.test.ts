@@ -6,7 +6,6 @@ import type { SyncDb } from "../sync/run";
 import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
 import { addDays, todayUS } from "./format";
 import { blockUser, muteFriend, unmuteFriend } from "./friends";
-import { setFeedFriendReviews } from "./notification-prefs";
 import { getActivity } from "./social-queries";
 import { rateSeason } from "./tv-watch";
 import { rateEpisode, reviewEpisode, reviewSeason } from "./tv-reviews";
@@ -110,16 +109,15 @@ describe("activity feed: season and episode reviews / ratings", () => {
     expect((await all()).length).toBe(6);
   });
 
-  it("“Show friends’ reviews in Activity” off: review text and every season / episode entry go; shelf moves and ratings stay", async () => {
+  it("friends' reviews are always in the feed (the old “Show friends’ reviews in Activity” column is ignored, even when it is false)", async () => {
     await db.insert(userTitles).values({ userId: "b", mediaType: "tv", tmdbId: 2, status: "watching", statusChangedAt: new Date(Date.now() - 60_000), review: "Loved it", reviewVisibility: "friends", reviewUpdatedAt: new Date() });
     await ep("c", 1, "C ep");
     await season("c", "C season");
-    expect((await all()).map((i) => [i.who.handle, i.scope, i.kind]).sort()).toEqual([["h_b", "title", "review"], ["h_c", "episode", "review"], ["h_c", "season", "review"], ["h_c", "title", "shelf"]]);
-    await setFeedFriendReviews(db as never, "a", false);
-    const off = await all();
-    expect(off.map((i) => [i.who.handle, i.scope, i.kind, i.review]).sort()).toEqual([["h_b", "title", "shelf", null], ["h_c", "title", "shelf", null]]);
-    await setFeedFriendReviews(db as never, "a", true);
-    expect(await all()).toHaveLength(4);
+    const expected = [["h_b", "title", "review"], ["h_c", "episode", "review"], ["h_c", "season", "review"], ["h_c", "title", "shelf"]];
+    expect((await all()).map((i) => [i.who.handle, i.scope, i.kind]).sort()).toEqual(expected);
+    await db.update(userSettings).set({ feedFriendReviews: false }).where(eq(userSettings.userId, "a"));
+    expect((await all()).map((i) => [i.who.handle, i.scope, i.kind]).sort()).toEqual(expected);
+    expect((await all()).find((i) => i.who.handle === "h_b")!.review).toBe("Loved it");
   });
 
   it("blocked people vanish (the friendship is gone), pages work across the merged sources", async () => {

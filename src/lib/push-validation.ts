@@ -1,6 +1,5 @@
 /** Validation of everything the push actions accept (zod; unknown keys such as a smuggled `userId` are dropped). No I/O. */
 import { z } from "zod";
-import { NOTIFICATION_TYPES } from "./notification-types";
 
 /** Push services a browser can hand us (FCM for Chrome / Edge / Android, Apple, Mozilla, Windows). We POST to the endpoint, so only these hosts are accepted (no SSRF to anywhere else). */
 const PUSH_HOST_SUFFIXES = ["googleapis.com", "push.apple.com", "push.services.mozilla.com", "notify.windows.com"];
@@ -28,4 +27,3 @@ export type PushSubscribeInput = z.infer<typeof pushSubscribeInput>;
 /** Unsubscribe the device (by its endpoint, which only the browser itself knows) or remove a listed device by id. */
 export const pushUnsubscribeInput = z.object({ endpoint: z.string().max(2048).refine(isPushEndpoint) });
 export const pushRemoveInput = z.object({ id: z.uuid() });
-export const setPushPrefInput = z.object({ type: z.enum(NOTIFICATION_TYPES as [string, ...string[]]), enabled: z.boolean() });

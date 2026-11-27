@@ -13,7 +13,7 @@ vi.mock("@/lib/session", () => ({ getSessionUser: async () => h.session }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": h.ua }) }));
 
 import { saveSubscription } from "@/lib/push-subscriptions";
-import { removePushDeviceAction, sendTestPushAction, setPushPrefAction, subscribePushAction, unsubscribePushAction } from "./push-actions";
+import { removePushDeviceAction, sendTestPushAction, subscribePushAction, unsubscribePushAction } from "./push-actions";
 
 const { user, userSettings, pushSubscriptions, notificationPrefs, writeLimits } = schema;
 const keys = { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" };
@@ -46,7 +46,6 @@ describe("push server actions (PGlite)", () => {
     expect(await unsubscribePushAction({ endpoint: sub("x").endpoint })).toMatchObject(refused);
     expect(await removePushDeviceAction({ id: "11111111-1111-4111-8111-111111111111" })).toMatchObject(refused);
     expect(await sendTestPushAction()).toMatchObject(refused);
-    expect(await setPushPrefAction({ type: "friend_review", enabled: false })).toMatchObject(refused);
     expect(await db.select().from(pushSubscriptions)).toHaveLength(0);
     expect(await db.select().from(notificationPrefs)).toHaveLength(0);
   });
@@ -128,15 +127,5 @@ describe("push server actions (PGlite)", () => {
     as("a");
     await subscribePushAction(sub("one"));
     expect(await sendTestPushAction()).toMatchObject({ ok: true, sent: 0, configured: false });
-  });
-
-  it("per-type Push channel: saved for the session user, validated, bell switch untouched", async () => {
-    as("a");
-    expect(await setPushPrefAction({ type: "friend_review", enabled: false })).toMatchObject({ ok: true, type: "friend_review", enabled: false });
-    expect(await setPushPrefAction({ type: "bogus", enabled: false })).toMatchObject({ ok: false });
-    expect(await setPushPrefAction({ type: "friend_review", enabled: "x" })).toMatchObject({ ok: false });
-    expect(await db.select().from(notificationPrefs)).toMatchObject([{ userId: "a", type: "friend_review", enabled: true, pushEnabled: false }]);
-    expect(await setPushPrefAction({ type: "friend_review", enabled: true })).toMatchObject({ ok: true });
-    expect((await db.select().from(notificationPrefs))[0].pushEnabled).toBe(true);
   });
 });

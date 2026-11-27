@@ -2,10 +2,9 @@
 
 import { db } from "@/db";
 import { blockUser, cancelRequest, muteFriend, removeFriend, respondToRequest, searchPeople, sendFriendRequest, SocialError, unblockUser, unmuteFriend, type Person, type RelState } from "@/lib/friends";
-import { setFeedFriendReviews } from "@/lib/notification-prefs";
 import { checkRate, RateLimitError, WRITE_LIMITS } from "@/lib/rate-limit";
 import { getSessionUser, type SessionUser } from "@/lib/session";
-import { feedReviewsInput, handleInput, respondInput } from "@/lib/validation";
+import { handleInput, respondInput } from "@/lib/validation";
 import { ZodError } from "zod";
 
 /**
@@ -76,13 +75,4 @@ export async function muteFriendAction(input: unknown): Promise<SocialResult<{ m
 
 export async function unmuteFriendAction(input: unknown): Promise<SocialResult<{ muted: false }>> {
   return run("write", (u) => unmuteFriend(db, u.id, handleInput.parse(input ?? {}).handle));
-}
-
-/** "Show friends’ reviews in Activity": { enabled } → { enabled }. */
-export async function setFeedFriendReviewsAction(input: unknown): Promise<SocialResult<{ enabled: boolean }>> {
-  return run("settings", async (u) => {
-    const { enabled } = feedReviewsInput.parse(input ?? {});
-    await setFeedFriendReviews(db, u.id, enabled);
-    return { enabled };
-  });
 }

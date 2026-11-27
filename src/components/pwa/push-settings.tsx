@@ -17,7 +17,7 @@ type Env = { support: PushSupport; permission: NotificationPermission | "unsuppo
 /**
  * Settings → Notifications → "Push notifications": the per-device switch ("Push on this device": the permission prompt only appears when you
  * flip it), what the state is ("On for this iPhone", "Blocked in browser settings", "Install the app first on iPhone"), a test notification and the
- * list of devices with Remove. The per-type Push switches are next to the bell ones below. Endpoints never reach this component: devices are
+ * list of devices with Remove. There is one switch per notification type below (bell and push together). Endpoints never reach this component: devices are
  * shown by label, and this browser finds its own row by a hash of its endpoint (`ref`).
  */
 export function PushSettings({ devices: initial }: { devices: PushDevice[] }) {
@@ -149,7 +149,7 @@ export function PushSettings({ devices: initial }: { devices: PushDevice[] }) {
             <button type="button" onClick={() => void test()} disabled={busy === "test"} className={outline}>
               Send test notification
             </button>
-            <span className="text-[13px] text-fg-3">Choose which alerts also come as push with the Push switches below.</span>
+            <span className="text-[13px] text-fg-3">Which alerts are sent is set by the switches below.</span>
           </div>
         )}
       </div>

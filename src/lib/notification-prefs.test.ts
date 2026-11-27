@@ -1,8 +1,7 @@
 import { eq } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
 import { notifyNowInTheaters, notifyNowStreaming } from "../sync/watchlist";
-import { notifySeriesNewParts, storeCollection } from "../sync/collections";
 import type { SyncDb } from "../sync/run";
 import { makeDb } from "../test/tv-helpers";
 import { respondToRequest, sendFriendRequest } from "./friends";
@@ -28,9 +27,11 @@ const types = async () => (await db.select().from(notifications)).map((n) => `${
 
 describe("global notification settings", () => {
   it("every type in the settings is a known notification type, default on", async () => {
-    expect(NOTIFICATION_TYPES).toHaveLength(13);
+    expect(NOTIFICATION_TYPES).toHaveLength(11);
     expect(isNotificationType("tv_new_episodes")).toBe(true);
     expect(isNotificationType("nope")).toBe(false);
+    expect(isNotificationType("series_new_part")).toBe(false); // removed
+    expect(isNotificationType("series_part_arrived")).toBe(false);
     expect(await isEnabled(db, "a", "now_streaming")).toBe(true);
     await setNotificationPref(db, "a", "now_streaming", false);
     expect(await isEnabled(db, "a", "now_streaming")).toBe(false);
@@ -38,7 +39,9 @@ describe("global notification settings", () => {
     expect([...(await disabledTypes(db, ["a", "b"])).entries()]).toEqual([["a", new Set(["now_streaming"])]]);
     expect(await enabledRows(db, [{ userId: "a" }, { userId: "b" }], "now_streaming")).toEqual([{ userId: "b" }]);
     await setNotificationPref(db, "a", "now_streaming", true);
-    expect((await getNotificationSettings(db, "a")).groups[1].items[0]).toMatchObject({ type: "now_streaming", enabled: true });
+    const settings = await getNotificationSettings(db, "a");
+    expect(settings.groups[1].items[0]).toEqual({ type: "now_streaming", label: "Now streaming", hint: expect.any(String), enabled: true }); // one switch: no separate push flag
+    expect(settings.groups[1].items.map((i) => i.type)).toEqual(["now_streaming", "now_in_theaters"]);
   });
 });
 
@@ -68,16 +71,6 @@ describe("movie notifications respect the global toggles", () => {
     await setNotificationPref(db, "b", "now_in_theaters", false);
     expect(await notifyNowInTheaters(db, now)).toBe(1);
     expect(await types()).toEqual(["a:now_in_theaters"]);
-  });
-
-  it("series: new part announced", async () => {
-    const now = new Date("2026-06-01T16:00:00Z");
-    await db.insert(movies).values({ tmdbId: 1, title: "Becky", sortTitle: "becky", collectionId: 986, firstUsReleaseDate: "2020-06-05" });
-    await storeCollection(db, { id: 986, name: "Becky Collection", poster_path: null, parts: [{ id: 1, title: "Becky", release_date: "2020-06-05" }, { id: 3, title: "Becky 3", release_date: "2026-11-04" }] }, new Date("2026-05-01T12:00:00Z"));
-    for (const u of ["a", "b"]) await db.insert(userTitles).values({ userId: u, mediaType: "movie", tmdbId: 1, status: "watched", addedAt: new Date("2026-05-01T12:00:00Z"), statusChangedAt: new Date("2026-05-01T12:00:00Z"), watchedAt: new Date("2026-05-01T12:00:00Z") });
-    await setNotificationPref(db, "a", "series_new_part", false);
-    expect(await notifySeriesNewParts(db, vi.fn(async () => {}), { now })).toBe(1);
-    expect(await types()).toEqual(["b:series_new_part"]);
   });
 });
 

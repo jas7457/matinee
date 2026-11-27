@@ -74,8 +74,6 @@ export interface SyncSummary {
   watchlistChecked: number;
   watchlistNotified: number;
   /** "New part of a series" and "part arrived" notifications created. */
-  seriesAnnounced: number;
-  seriesArrived: number;
   elapsedMs: number;
 }
 
@@ -568,13 +566,9 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     console.error("watchlist step failed:", err instanceof Error ? err.message : err);
   }
 
-  // Movie series: collections of the movies we hold, and "a new part was announced / arrived" notifications. Never breaks the sync.
-  let seriesAnnounced = 0;
-  let seriesArrived = 0;
+  // Movie series: collections of the movies we hold (the movie page's series row). Never breaks the sync.
   try {
-    const s = await runCollectionsSync(db, syncMovie, { deadline });
-    seriesAnnounced = s.announced;
-    seriesArrived = s.arrived;
+    await runCollectionsSync(db, { deadline });
   } catch (err) {
     console.error("collections step failed:", err instanceof Error ? err.message : err);
   }
@@ -655,8 +649,6 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     backfill: { yearsDone: backfillState.yearsDone, yearsTotal: backfillState.yearsTotal, year: backfillState.year, fetched: backfillState.fetched, listed: counts.catalogListed, ratingsCalls: backfillRatingsCalls },
     watchlistChecked,
     watchlistNotified,
-    seriesAnnounced,
-    seriesArrived,
     elapsedMs: Date.now() - t0,
   };
 }

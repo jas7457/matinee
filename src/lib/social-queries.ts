@@ -206,21 +206,18 @@ const { userEpisodeRatings: epr, userSeasonReviews: sre, userSeasonRatings: sra,
  * and review; plus, for shows, one entry per (friend, show) for their latest **season** rating / review and one for their latest **episode**
  * rating / review ("Sarah reviewed The Bear S3 E7"). Only what I may see: shelf moves and ratings need their shelves visible to friends or
  * everyone; a review needs its own visibility to be friends or public. Never anyone who isn't my friend, never a friend I **muted**
- * (their activity and reviews are hidden; they stay friends). With "Show friends' reviews in Activity" off, review text is left out of the
- * feed (a title's entry falls back to its shelf / rating event) and season / episode entries are not listed. `page` starts at 1.
+ * (their activity and reviews are hidden; they stay friends). Friends' reviews are always included (subject to visibility, blocks and mutes). `page` starts at 1.
  */
 export async function getActivity(db: Db, me: string, page = 1, now = new Date()): Promise<{ items: ActivityItem[]; hasMore: boolean }> {
   const since = new Date(now.getTime() - ACTIVITY_DAYS * 86_400_000).toISOString();
   const offset = (Math.max(1, Math.floor(page)) - 1) * ACTIVITY_PAGE;
   const want = offset + ACTIVITY_PAGE + 1;
-  const [pref] = await db.select({ on: userSettings.feedFriendReviews }).from(userSettings).where(eq(userSettings.userId, me));
-  const showReviews = pref?.on ?? true;
   const friendOfMe = (author: unknown) => sql`exists (select 1 from friendships f where f.status = 'accepted' and ((f.requester_id = ${me} and f.addressee_id = ${author}) or (f.addressee_id = ${me} and f.requester_id = ${author})))`;
   const notMuted = (author: unknown) => notExists(db.select({ x: sql`1` }).from(mutes).where(and(eq(mutes.userId, me), sql`${mutes.mutedUserId} = ${author}`)));
   const shelvesOk = sql`${userSettings.shelvesVisibility} in ('friends','public')`;
 
   /* titles (movies and shows) */
-  const reviewOk = showReviews ? sql`(${ut.review} is not null and ${ut.reviewVisibility} in ('friends','public'))` : sql`false`;
+  const reviewOk = sql`(${ut.review} is not null and ${ut.reviewVisibility} in ('friends','public'))`;
   const eventAt = sql`greatest(case when ${shelvesOk} then ${ut.statusChangedAt} end, case when ${shelvesOk} then ${ut.ratedAt} end, case when ${reviewOk} then ${ut.reviewUpdatedAt} end)`;
   const titleRows = await db
     .select({
@@ -253,7 +250,7 @@ export async function getActivity(db: Db, me: string, page = 1, now = new Date()
 
   const items: ActivityItem[] = titleRows.map((r) => {
     const shelf = canSee(r.shelvesVisibility, "friend");
-    const review = showReviews && r.review !== null && canSee(r.reviewVisibility, "friend") ? r.review : null;
+    const review = r.review !== null && canSee(r.reviewVisibility, "friend") ? r.review : null;
     const at = Number(r.eventMs);
     // Moving to Watched, rating and reviewing within a minute of each other is one event: the most telling one names it.
     const near = (d: Date | null) => d !== null && at - d.getTime() < 60_000;
@@ -276,87 +273,85 @@ export async function getActivity(db: Db, me: string, page = 1, now = new Date()
   });
 
   /* seasons and episodes of shows: their ratings and reviews, one entry per (friend, show, scope) = the latest */
-  if (showReviews) {
-    type Ev = { userId: string; showId: number; season: number; episode: number | null; at: Date; kind: "rating" | "review"; rating: number | null; review: string | null; name: string; image: string | null; handle: string; title: string; posterPath: string | null; epName: string | null };
-    const events: Ev[] = [];
-    const base = { name: user.name, image: user.image, handle: userSettings.handle, title: shows.name, posterPath: shows.posterPath, vis: userSettings.shelvesVisibility };
-    const common = (userCol: PgColumn, showCol: PgColumn) => and(isNotNull(userSettings.handle), friendOfMe(userCol), notMuted(userCol), sql`${showCol} = ${shows.tmdbId}`);
-    const push = (rows: { userId: string; showId: number; season: number; episode: number | null; at: Date | null; kind: "rating" | "review"; rating: number | null; review: string | null; name: string; image: string | null; handle: string | null; title: string; posterPath: string | null; vis: Visibility; epName?: string | null }[], ratingNeedsShelves = true) => {
-      for (const r of rows) {
-        if (!r.at || !r.handle) continue;
-        events.push({ ...r, at: r.at, handle: r.handle, epName: r.epName ?? null, rating: !ratingNeedsShelves || canSee(r.vis, "friend") ? r.rating : null });
-      }
-    };
-    const sinceDate = new Date(since);
-    const [seasonRatings, seasonReviews, episodeRatings, episodeReviews] = await Promise.all([
-      db
-        .select({ ...base, userId: sra.userId, showId: sra.showId, season: sra.seasonNumber, at: sra.ratedAt, rating: sra.rating })
-        .from(sra)
-        .innerJoin(shows, eq(shows.tmdbId, sra.showId))
-        .innerJoin(user, eq(user.id, sra.userId))
-        .innerJoin(userSettings, eq(userSettings.userId, sra.userId))
-        .where(and(common(sra.userId, sra.showId), shelvesOk, gte(sra.ratedAt, sinceDate)))
-        .orderBy(desc(sra.ratedAt))
-        .limit(ACTIVITY_SOURCE_MAX),
-      db
-        .select({ ...base, userId: sre.userId, showId: sre.showId, season: sre.seasonNumber, at: sre.reviewUpdatedAt, review: sre.review, rating: sra.rating })
-        .from(sre)
-        .innerJoin(shows, eq(shows.tmdbId, sre.showId))
-        .innerJoin(user, eq(user.id, sre.userId))
-        .innerJoin(userSettings, eq(userSettings.userId, sre.userId))
-        .leftJoin(sra, and(eq(sra.userId, sre.userId), eq(sra.showId, sre.showId), eq(sra.seasonNumber, sre.seasonNumber)))
-        .where(and(common(sre.userId, sre.showId), sql`${sre.reviewVisibility} in ('friends','public')`, gte(sre.reviewUpdatedAt, sinceDate)))
-        .orderBy(desc(sre.reviewUpdatedAt))
-        .limit(ACTIVITY_SOURCE_MAX),
-      db
-        .select({ ...base, userId: epr.userId, showId: epr.showId, season: epr.seasonNumber, episode: epr.episodeNumber, at: epr.ratedAt, rating: epr.rating, epName: eps.name })
-        .from(epr)
-        .innerJoin(shows, eq(shows.tmdbId, epr.showId))
-        .innerJoin(user, eq(user.id, epr.userId))
-        .innerJoin(userSettings, eq(userSettings.userId, epr.userId))
-        .leftJoin(eps, and(eq(eps.showId, epr.showId), eq(eps.seasonNumber, epr.seasonNumber), eq(eps.episodeNumber, epr.episodeNumber)))
-        .where(and(common(epr.userId, epr.showId), shelvesOk, isNotNull(epr.rating), gte(epr.ratedAt, sinceDate)))
-        .orderBy(desc(epr.ratedAt))
-        .limit(ACTIVITY_SOURCE_MAX),
-      db
-        .select({ ...base, userId: epr.userId, showId: epr.showId, season: epr.seasonNumber, episode: epr.episodeNumber, at: epr.reviewUpdatedAt, review: epr.review, rating: epr.rating, epName: eps.name })
-        .from(epr)
-        .innerJoin(shows, eq(shows.tmdbId, epr.showId))
-        .innerJoin(user, eq(user.id, epr.userId))
-        .innerJoin(userSettings, eq(userSettings.userId, epr.userId))
-        .leftJoin(eps, and(eq(eps.showId, epr.showId), eq(eps.seasonNumber, epr.seasonNumber), eq(eps.episodeNumber, epr.episodeNumber)))
-        .where(and(common(epr.userId, epr.showId), isNotNull(epr.review), sql`${epr.reviewVisibility} in ('friends','public')`, gte(epr.reviewUpdatedAt, sinceDate)))
-        .orderBy(desc(epr.reviewUpdatedAt))
-        .limit(ACTIVITY_SOURCE_MAX),
-    ]);
-    push(seasonRatings.map((r) => ({ ...r, episode: null, kind: "rating" as const, review: null })));
-    push(seasonReviews.map((r) => ({ ...r, episode: null, kind: "review" as const })));
-    push(episodeRatings.map((r) => ({ ...r, kind: "rating" as const, review: null })));
-    push(episodeReviews.map((r) => ({ ...r, kind: "review" as const })));
-    // One entry per (friend, show, scope): the latest event; a review beats a rating at the same moment.
-    const latest = new Map<string, Ev>();
-    for (const e of events) {
-      const key = `${e.userId}|${e.showId}|${e.episode === null ? "season" : "episode"}`;
-      const cur = latest.get(key);
-      if (!cur || e.at > cur.at || (e.at.getTime() === cur.at.getTime() && e.kind === "review")) latest.set(key, e);
+  type Ev = { userId: string; showId: number; season: number; episode: number | null; at: Date; kind: "rating" | "review"; rating: number | null; review: string | null; name: string; image: string | null; handle: string; title: string; posterPath: string | null; epName: string | null };
+  const events: Ev[] = [];
+  const base = { name: user.name, image: user.image, handle: userSettings.handle, title: shows.name, posterPath: shows.posterPath, vis: userSettings.shelvesVisibility };
+  const common = (userCol: PgColumn, showCol: PgColumn) => and(isNotNull(userSettings.handle), friendOfMe(userCol), notMuted(userCol), sql`${showCol} = ${shows.tmdbId}`);
+  const push = (rows: { userId: string; showId: number; season: number; episode: number | null; at: Date | null; kind: "rating" | "review"; rating: number | null; review: string | null; name: string; image: string | null; handle: string | null; title: string; posterPath: string | null; vis: Visibility; epName?: string | null }[], ratingNeedsShelves = true) => {
+    for (const r of rows) {
+      if (!r.at || !r.handle) continue;
+      events.push({ ...r, at: r.at, handle: r.handle, epName: r.epName ?? null, rating: !ratingNeedsShelves || canSee(r.vis, "friend") ? r.rating : null });
     }
-    for (const e of latest.values()) {
-      items.push({
-        who: { handle: e.handle, name: e.name, image: safeImage(e.image) },
-        kind: e.kind,
-        scope: e.episode === null ? "season" : "episode",
-        tmdbId: e.showId,
-        mediaType: "tv",
-        title: e.title,
-        label: e.episode === null ? `Season ${e.season}` : `${e.season === 0 ? "Special" : `S${e.season}`} E${e.episode}`,
-        href: `/tv/${e.showId}?season=${e.season}#seasons`,
-        posterPath: e.posterPath,
-        status: null,
-        rating: e.rating,
-        review: e.kind === "review" ? e.review : null,
-        at: e.at,
-      });
-    }
+  };
+  const sinceDate = new Date(since);
+  const [seasonRatings, seasonReviews, episodeRatings, episodeReviews] = await Promise.all([
+    db
+      .select({ ...base, userId: sra.userId, showId: sra.showId, season: sra.seasonNumber, at: sra.ratedAt, rating: sra.rating })
+      .from(sra)
+      .innerJoin(shows, eq(shows.tmdbId, sra.showId))
+      .innerJoin(user, eq(user.id, sra.userId))
+      .innerJoin(userSettings, eq(userSettings.userId, sra.userId))
+      .where(and(common(sra.userId, sra.showId), shelvesOk, gte(sra.ratedAt, sinceDate)))
+      .orderBy(desc(sra.ratedAt))
+      .limit(ACTIVITY_SOURCE_MAX),
+    db
+      .select({ ...base, userId: sre.userId, showId: sre.showId, season: sre.seasonNumber, at: sre.reviewUpdatedAt, review: sre.review, rating: sra.rating })
+      .from(sre)
+      .innerJoin(shows, eq(shows.tmdbId, sre.showId))
+      .innerJoin(user, eq(user.id, sre.userId))
+      .innerJoin(userSettings, eq(userSettings.userId, sre.userId))
+      .leftJoin(sra, and(eq(sra.userId, sre.userId), eq(sra.showId, sre.showId), eq(sra.seasonNumber, sre.seasonNumber)))
+      .where(and(common(sre.userId, sre.showId), sql`${sre.reviewVisibility} in ('friends','public')`, gte(sre.reviewUpdatedAt, sinceDate)))
+      .orderBy(desc(sre.reviewUpdatedAt))
+      .limit(ACTIVITY_SOURCE_MAX),
+    db
+      .select({ ...base, userId: epr.userId, showId: epr.showId, season: epr.seasonNumber, episode: epr.episodeNumber, at: epr.ratedAt, rating: epr.rating, epName: eps.name })
+      .from(epr)
+      .innerJoin(shows, eq(shows.tmdbId, epr.showId))
+      .innerJoin(user, eq(user.id, epr.userId))
+      .innerJoin(userSettings, eq(userSettings.userId, epr.userId))
+      .leftJoin(eps, and(eq(eps.showId, epr.showId), eq(eps.seasonNumber, epr.seasonNumber), eq(eps.episodeNumber, epr.episodeNumber)))
+      .where(and(common(epr.userId, epr.showId), shelvesOk, isNotNull(epr.rating), gte(epr.ratedAt, sinceDate)))
+      .orderBy(desc(epr.ratedAt))
+      .limit(ACTIVITY_SOURCE_MAX),
+    db
+      .select({ ...base, userId: epr.userId, showId: epr.showId, season: epr.seasonNumber, episode: epr.episodeNumber, at: epr.reviewUpdatedAt, review: epr.review, rating: epr.rating, epName: eps.name })
+      .from(epr)
+      .innerJoin(shows, eq(shows.tmdbId, epr.showId))
+      .innerJoin(user, eq(user.id, epr.userId))
+      .innerJoin(userSettings, eq(userSettings.userId, epr.userId))
+      .leftJoin(eps, and(eq(eps.showId, epr.showId), eq(eps.seasonNumber, epr.seasonNumber), eq(eps.episodeNumber, epr.episodeNumber)))
+      .where(and(common(epr.userId, epr.showId), isNotNull(epr.review), sql`${epr.reviewVisibility} in ('friends','public')`, gte(epr.reviewUpdatedAt, sinceDate)))
+      .orderBy(desc(epr.reviewUpdatedAt))
+      .limit(ACTIVITY_SOURCE_MAX),
+  ]);
+  push(seasonRatings.map((r) => ({ ...r, episode: null, kind: "rating" as const, review: null })));
+  push(seasonReviews.map((r) => ({ ...r, episode: null, kind: "review" as const })));
+  push(episodeRatings.map((r) => ({ ...r, kind: "rating" as const, review: null })));
+  push(episodeReviews.map((r) => ({ ...r, kind: "review" as const })));
+  // One entry per (friend, show, scope): the latest event; a review beats a rating at the same moment.
+  const latest = new Map<string, Ev>();
+  for (const e of events) {
+    const key = `${e.userId}|${e.showId}|${e.episode === null ? "season" : "episode"}`;
+    const cur = latest.get(key);
+    if (!cur || e.at > cur.at || (e.at.getTime() === cur.at.getTime() && e.kind === "review")) latest.set(key, e);
+  }
+  for (const e of latest.values()) {
+    items.push({
+      who: { handle: e.handle, name: e.name, image: safeImage(e.image) },
+      kind: e.kind,
+      scope: e.episode === null ? "season" : "episode",
+      tmdbId: e.showId,
+      mediaType: "tv",
+      title: e.title,
+      label: e.episode === null ? `Season ${e.season}` : `${e.season === 0 ? "Special" : `S${e.season}`} E${e.episode}`,
+      href: `/tv/${e.showId}?season=${e.season}#seasons`,
+      posterPath: e.posterPath,
+      status: null,
+      rating: e.rating,
+      review: e.kind === "review" ? e.review : null,
+      at: e.at,
+    });
   }
 
   items.sort((a, b) => b.at.getTime() - a.at.getTime() || a.who.handle.localeCompare(b.who.handle) || a.href.localeCompare(b.href));

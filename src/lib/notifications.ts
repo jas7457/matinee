@@ -1,11 +1,15 @@
 // No `server-only`: the sync jobs (plain Node) build push payloads from these rows too. It only reads through the `db` it is given.
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 
 import { canSee, safeImage, type Visibility } from "./social";
 
 const { notifications, user, userSettings, lists } = schema;
+
+/** Series alerts were removed: old rows stay in the table but are neither listed, counted nor pushed. */
+const REMOVED_TYPES = ["series_new_part", "series_part_arrived"] as const;
+const visible = notInArray(notifications.type, [...REMOVED_TYPES]);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
@@ -14,7 +18,7 @@ export async function unreadCount(db: Db, userId: string): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), visible));
   return r?.n ?? 0;
 }
 
@@ -24,8 +28,6 @@ export type FriendReviewLine = { kind: schema.FriendReviewEntry["kind"]; title: 
 export type NotificationItem = { id: string; tmdbId: number | null; createdAt: Date; read: boolean } & (
   | { type: "now_streaming"; payload: schema.NowStreamingPayload }
   | { type: "now_in_theaters"; payload: schema.NowInTheatersPayload }
-  | { type: "series_new_part"; payload: schema.SeriesNewPartPayload }
-  | { type: "series_part_arrived"; payload: schema.SeriesArrivedPayload }
   | { type: "tv_new_episodes"; payload: schema.TvDropPayload }
   | { type: "tv_season_premiere"; payload: schema.TvDropPayload }
   | { type: "tv_season_announced"; payload: schema.TvSeasonPayload }
@@ -41,7 +43,7 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
   const rows = await db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), ids ? inArray(notifications.id, ids) : undefined))
+    .where(and(eq(notifications.userId, userId), visible, ids ? inArray(notifications.id, ids) : undefined))
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(limit);
   // Friend notifications show who did it with their current handle and name (resolved here; deleted users drop out).
@@ -82,8 +84,6 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
     const base = { id: r.id, tmdbId: r.tmdbId, createdAt: r.createdAt, read: r.readAt !== null };
     if (r.type === "now_streaming") return [{ ...base, type: "now_streaming", payload: r.payload as schema.NowStreamingPayload }];
     if (r.type === "now_in_theaters") return [{ ...base, type: "now_in_theaters", payload: r.payload as schema.NowInTheatersPayload }];
-    if (r.type === "series_new_part") return [{ ...base, type: "series_new_part", payload: r.payload as schema.SeriesNewPartPayload }];
-    if (r.type === "series_part_arrived") return [{ ...base, type: "series_part_arrived", payload: r.payload as schema.SeriesArrivedPayload }];
     if (r.type === "tv_new_episodes" || r.type === "tv_season_premiere") return [{ ...base, type: r.type, payload: r.payload as schema.TvDropPayload } as NotificationItem];
     if (r.type === "tv_season_announced") return [{ ...base, type: "tv_season_announced", payload: r.payload as schema.TvSeasonPayload }];
     if (r.type === "tv_on_your_services") return [{ ...base, type: "tv_on_your_services", payload: r.payload as schema.TvServicesPayload }];

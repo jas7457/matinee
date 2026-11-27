@@ -6,7 +6,7 @@ import { makeDb, mkUser } from "../test/tv-helpers";
 import { BUNDLE_PUSH_THROTTLE_MS, PUSH_BACKOFF_BASE_MS, PUSH_MAX_AGE_MS, PUSH_MAX_FAILURES } from "./push-config";
 import { BURST_LIMIT, deliverPendingPush, inBackoff, sendTestPush, type PushSender, type PushTarget } from "./push-delivery";
 import type { PushPayload } from "./push-payload";
-import { setPushPref } from "./notification-prefs";
+import { setNotificationPref } from "./notification-prefs";
 
 const { notifications, pushSubscriptions, notificationPrefs, userSettings, friendships, userMutes } = schema;
 
@@ -151,30 +151,25 @@ describe("fan-out", () => {
 });
 
 describe("toggles", () => {
-  it("the per-type Push channel: off = no push for that type (the bell row stays), other types still push", async () => {
+  it("one switch per type: a type switched off (after the row was created) is not pushed, other types still are; a leftover push_enabled = false is ignored", async () => {
     await device("a", "a1");
-    await setPushPref(db, "a", "now_in_theaters", false);
+    await setNotificationPref(db, "a", "now_in_theaters", false);
+    await db.insert(notificationPrefs).values({ userId: "a", type: "now_streaming", enabled: true, pushEnabled: false }); // the retired per-type Push flag
     const off = await note("a", "now_in_theaters");
     const on = await note("a", "now_streaming", { payload: { title: "S", posterPath: null, services: ["Hulu"] } as never });
     const f = fakeSender();
     await deliverPendingPush(db, { send: f.send, now: T0 });
     expect(f.sent.map((x) => x.payload.title)).toEqual(["S"]);
-    expect(await rowOf(off.id)).toMatchObject({ readAt: null, pushPendingAt: null, pushedAt: null }); // still in the bell, never pushed
+    expect(await rowOf(off.id)).toMatchObject({ pushPendingAt: null, pushedAt: null }); // never pushed
     expect((await rowOf(on.id)).pushedAt).not.toBeNull();
   });
 
-  it("the Push channel defaults on, and is independent of the bell switch", async () => {
+  it("a type that was never touched pushes by default", async () => {
     await device("a", "a1");
-    await db.insert(notificationPrefs).values({ userId: "a", type: "now_in_theaters", enabled: true });
     await note("a");
     const f = fakeSender();
     await deliverPendingPush(db, { send: f.send, now: T0 });
     expect(f.sent).toHaveLength(1);
-    await setPushPref(db, "a", "now_in_theaters", false);
-    const [p] = await db.select().from(notificationPrefs).where(eq(notificationPrefs.userId, "a"));
-    expect(p).toMatchObject({ enabled: true, pushEnabled: false });
-    await setPushPref(db, "b", "now_streaming", false); // creates the row with the bell on
-    expect((await db.select().from(notificationPrefs).where(eq(notificationPrefs.userId, "b")))[0]).toMatchObject({ enabled: true, pushEnabled: false });
   });
 
   it("removing a device (the per-device switch) stops pushes to it only", async () => {

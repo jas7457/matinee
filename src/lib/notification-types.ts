@@ -16,8 +16,6 @@ export const NOTIFICATION_GROUPS = [
     items: [
       { type: "now_streaming", label: "Now streaming", hint: "A saved movie starts streaming." },
       { type: "now_in_theaters", label: "Now in theaters", hint: "A saved movie opens in theaters." },
-      { type: "series_new_part", label: "New part of a series announced", hint: "A series you've watched gets a new movie." },
-      { type: "series_part_arrived", label: "New part of a series arrived", hint: "That new movie is out." },
     ],
   },
   {

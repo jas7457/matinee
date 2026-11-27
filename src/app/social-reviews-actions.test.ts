@@ -14,7 +14,7 @@ import { listMuted } from "@/lib/friends";
 import { WRITE_LIMITS } from "@/lib/rate-limit";
 import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
 import { reviewTitle } from "./account-actions";
-import { muteFriendAction, setFeedFriendReviewsAction, unmuteFriendAction } from "./friend-actions";
+import { muteFriendAction, unmuteFriendAction } from "./friend-actions";
 import { loadReviewsPageAction } from "./review-actions";
 import { reviewEpisodeAction, reviewSeasonAction } from "./tv-actions";
 import type { SyncDb } from "@/sync/run";
@@ -53,12 +53,11 @@ describe("my reviews, friends' review bell and mutes: server actions (PGlite)", 
         ? reviewEpisodeAction({ showId: 1, season: 1, episode: 1, text, visibility })
         : reviewSeasonAction({ showId: 1, season: 1, text, visibility });
 
-  it("signed out: nothing loads, nothing is written, mute / settings actions refuse", async () => {
+  it("signed out: nothing loads, nothing is written, mute actions refuse", async () => {
     expect(await loadReviewsPageAction({ kind: "all", page: 1 })).toMatchObject({ ok: false });
     const refused = { ok: false, signedIn: false };
     expect(await muteFriendAction({ handle: "h_b" })).toMatchObject(refused);
     expect(await unmuteFriendAction({ handle: "h_b" })).toMatchObject(refused);
-    expect(await setFeedFriendReviewsAction({ enabled: false })).toMatchObject(refused);
     expect(await review("movie", "x")).toMatchObject(refused);
     expect(await review("episode", "x")).toMatchObject(refused);
     expect(await review("season", "x")).toMatchObject(refused);
@@ -170,21 +169,11 @@ describe("my reviews, friends' review bell and mutes: server actions (PGlite)", 
     expect(await db.select().from(notifications).where(eq(notifications.userId, "a"))).toHaveLength(0);
   });
 
-  it("settings: the Friends' reviews switch is a notification type; the Activity switch is saved on its own; both listed", async () => {
+  it("settings: the Friends' reviews switch is a notification type; there is no separate Activity setting any more", async () => {
     const before = await getNotificationSettings(db as never, "a");
-    expect(before.feedFriendReviews).toBe(true);
+    expect(before).not.toHaveProperty("feedFriendReviews");
     const social = before.groups.find((g) => g.id === "social")!;
     expect(social.items.find((i) => i.type === "friend_review")).toMatchObject({ label: "Friends’ reviews", enabled: true });
-    as("a");
-    expect(await setFeedFriendReviewsAction({ enabled: false })).toMatchObject({ ok: true, enabled: false });
-    expect((await getNotificationSettings(db as never, "a")).feedFriendReviews).toBe(false);
-    expect((await getNotificationSettings(db as never, "b")).feedFriendReviews).toBe(true);
-    for (const bad of [null, {}, { enabled: "no" }]) expect(await setFeedFriendReviewsAction(bad)).toMatchObject({ ok: false, signedIn: true });
-    // a user without a settings row gets one created, nothing else changes
-    await db.delete(userSettings).where(eq(userSettings.userId, "c"));
-    as("c");
-    expect(await setFeedFriendReviewsAction({ enabled: false })).toMatchObject({ ok: true });
-    expect((await db.select().from(userSettings).where(eq(userSettings.userId, "c")))[0]).toMatchObject({ feedFriendReviews: false, handle: null });
   });
 
   it("rate limits: mutes count against the write bucket", async () => {
