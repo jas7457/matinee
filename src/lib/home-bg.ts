@@ -1,5 +1,5 @@
 /**
- * Design-lab only: a livelier page background for the browse pages (At Home, In Theaters, TV), previewed with `?bg=aurora|lobby|wall`.
+ * Design-lab only: a livelier page background for the browse pages (At Home, In Theaters, TV), previewed with `?bg=aurora|lobby|wall|aurora-soft|aurora-spotlight|aurora-edges|aurora-band|aurora-grain`.
  * It is NOT a user setting and not part of the product: with no (or any other) value the pages look exactly as before.
  * The param is read on the server for one page load. While you stay on the page it is kept by the filter bar / Now-Coming soon
  * switch (those rewrite the query string, so the preview survives filtering); every link, sign-in return address and nav tab drops it
@@ -11,12 +11,23 @@ import { hexToHsl, hslToHex, hexToRgb } from "./color";
 
 export const BG_PARAM = "bg";
 
-export type HomeBgVariant = "aurora" | "lobby" | "wall";
+/** The aurora riffs (src/lib/home-bg-riffs.ts): different takes on "the background takes its colour from the posters on screen". */
+export const RIFF_VARIANTS = ["aurora-soft", "aurora-spotlight", "aurora-edges", "aurora-band", "aurora-grain"] as const;
+export type RiffVariant = (typeof RIFF_VARIANTS)[number];
+
+export type HomeBgVariant = "aurora" | "lobby" | "wall" | RiffVariant;
+
+const VARIANTS: readonly string[] = ["aurora", "lobby", "wall", ...RIFF_VARIANTS];
+
+export const isRiff = (v: HomeBgVariant | null): v is RiffVariant => !!v && (RIFF_VARIANTS as readonly string[]).includes(v);
+
+/** The variants that read the posters' colours (the cards then carry `data-hbg*`): the aurora and every riff. */
+export const usesPosterColors = (v: HomeBgVariant | null): boolean => v === "aurora" || isRiff(v);
 
 /** `?bg=` → a variant, or null (off) for anything else, including repeated or odd-cased values. */
 export function parseHomeBg(raw: string | string[] | null | undefined): HomeBgVariant | null {
   if (typeof raw !== "string") return null;
-  return raw === "aurora" || raw === "lobby" || raw === "wall" ? raw : null;
+  return VARIANTS.includes(raw) ? (raw as HomeBgVariant) : null;
 }
 
 /** The Midnight navy the washes are mixed toward (`--bg`). */

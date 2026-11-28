@@ -13,7 +13,7 @@ import { SiteHeader } from "@/components/site-header";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { HomeBg } from "@/components/home-bg";
-import { BG_PARAM, parseHomeBg } from "@/lib/home-bg";
+import { BG_PARAM, parseHomeBg, usesPosterColors } from "@/lib/home-bg";
 import { lobbyPick } from "@/lib/home-bg-query";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
@@ -72,7 +72,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}
-          hbg={bg === "aurora"}
+          hbg={usesPosterColors(bg)}
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}

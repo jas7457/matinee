@@ -898,8 +898,9 @@ input[type="range"].range {
 body:has(.hbg) {
   background-color: transparent;
 }
-/* The aurora brings its own colour: no pink / teal corner glows on top of it. */
-body:has(.hbg-aurora) {
+/* The aurora (and its riffs) bring their own colour: no pink / teal corner glows on top of it. */
+body:has(.hbg-aurora),
+body:has(.hbg-riff) {
   background-image: none;
 }
 .hbg {
@@ -915,6 +916,7 @@ body:has(.hbg-aurora) {
 }
 /* aurora + lobby: one fixed layer, the large viewport plus the notch / home-indicator areas (iOS Safari). */
 .hbg-aurora,
+.hbg-riff-fixed,
 .hbg-lobby {
   position: fixed;
   left: 0;
@@ -925,6 +927,7 @@ body:has(.hbg-aurora) {
 }
 @supports (height: 100lvh) {
   .hbg-aurora,
+  .hbg-riff-fixed,
   .hbg-lobby {
     height: calc(100lvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   }
@@ -954,6 +957,116 @@ body:has(.hbg-aurora) {
   to {
     transform: translate3d(2.5%, 2%, 0) scale(1.08);
   }
+}
+
+/*
+ * Aurora riffs (`?bg=aurora-soft|aurora-spotlight|aurora-edges|aurora-band|aurora-grain`, src/components/home-bg/riffs.tsx): two stacked
+ * "slots" per layer, the page repaints the hidden one (custom properties) and flips; only opacity cross-fades (and the grain's blobs drift).
+ * `--op` = how strong the visible slot is, `--fade` = how long the cross-fade takes. The fixed layers fill the screen; the page-anchored
+ * ones (spotlight, band) span the page and their slots scroll with their card / row.
+ */
+.hbg-riff-doc {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  overflow: clip;
+}
+.hbg-slot {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity var(--fade, 1.2s) ease;
+  will-change: opacity;
+}
+.hbg-riff[data-active="0"] .hbg-slot:nth-child(1),
+.hbg-riff[data-active="1"] .hbg-slot:nth-child(2) {
+  opacity: var(--op, 0.5);
+}
+/* soft: one large wash from the top-most row, barely there, very slow */
+.hbg-riff[data-v="aurora-soft"] {
+  --op: 0.4;
+  --fade: 2.8s;
+}
+.hbg-riff[data-v="aurora-soft"] .hbg-slot {
+  background: radial-gradient(130vmax 90vmax at 50% -8%, var(--c1), transparent 72%);
+}
+/* spotlight: a glow behind one poster, light spilling off it; scrolls with the card */
+.hbg-riff[data-v="aurora-spotlight"] {
+  --op: 0.9;
+  --fade: 1.4s;
+}
+.hbg-riff[data-v="aurora-spotlight"] .hbg-slot {
+  inset: auto;
+  left: calc(var(--sx) - var(--ss) / 2);
+  top: calc(var(--sy) - var(--ss) / 2);
+  width: var(--ss);
+  height: var(--ss);
+  background: radial-gradient(closest-side, var(--g), transparent);
+}
+/* edges: ambilight, colour only at the two sides, the middle stays clean navy */
+.hbg-riff[data-v="aurora-edges"] {
+  --op: 0.85;
+  --fade: 1.6s;
+}
+.hbg-riff[data-v="aurora-edges"] .hbg-slot::before,
+.hbg-riff[data-v="aurora-edges"] .hbg-slot::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(44vw, 520px);
+}
+.hbg-riff[data-v="aurora-edges"] .hbg-slot::before {
+  left: 0;
+  background: radial-gradient(ellipse 100% 62% at 0% 50%, var(--l), transparent 72%);
+}
+.hbg-riff[data-v="aurora-edges"] .hbg-slot::after {
+  right: 0;
+  background: radial-gradient(ellipse 100% 62% at 100% 50%, var(--r), transparent 72%);
+}
+/* band: a soft horizontal stripe behind one row, tinted left to right by that row's posters; scrolls with the row */
+.hbg-riff[data-v="aurora-band"] {
+  --op: 0.7;
+  --fade: 1.4s;
+}
+.hbg-riff[data-v="aurora-band"] .hbg-slot {
+  inset: auto;
+  left: 0;
+  right: 0;
+  top: var(--by);
+  height: var(--bh);
+  background: var(--band);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 34%, #000 66%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 34%, #000 66%, transparent);
+}
+/* grain: the aurora's blobs, less saturated, under a fine film grain and a soft vignette */
+.hbg-riff[data-v="aurora-grain"] {
+  --op: 0.55;
+  --fade: 1.4s;
+}
+.hbg-riff[data-v="aurora-grain"] .hbg-slot {
+  inset: -8%;
+  background:
+    radial-gradient(72vmax 54vmax at 10% 4%, var(--c1), transparent),
+    radial-gradient(60vmax 50vmax at 96% 34%, var(--c2), transparent),
+    radial-gradient(66vmax 52vmax at 28% 100%, var(--c3), transparent);
+  animation: hbg-drift 80s ease-in-out infinite alternate;
+  will-change: opacity, transform;
+}
+.hbg-riff[data-v="aurora-grain"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 42%, transparent 52%, rgb(4 6 16 / 0.5) 100%);
+}
+.hbg-riff[data-v="aurora-grain"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.12;
+  background-size: 200px 200px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 -.45'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* lobby: today's pick's backdrop, sharp + dimmed at the top, cross-fading to a pre-blurred ambient copy as the page head scrolls away. */
@@ -1120,10 +1233,12 @@ body:has(.hbg-aurora) {
 @media (prefers-reduced-motion: reduce) {
   .hbg,
   .hbg-set,
+  .hbg-slot,
   .hbg-wall-drift {
     animation: none;
   }
   .hbg-set,
+  .hbg-slot,
   .hbg-lobby-sharp,
   .hbg-lobby-soft {
     transition: none;

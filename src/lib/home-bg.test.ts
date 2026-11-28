@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { hexToHsl } from "./color";
 import { withoutLabParams } from "./lab-params";
 import { switchWhen } from "./when";
-import { AURORA_BLOBS, AURORA_FALLBACK, auroraKey, cardColor, parseHomeBg, pickAuroraColors, pickDaily, usableColor, wallPosters, washColor, type AuroraCard } from "./home-bg";
+import { RIFF_VARIANTS, isRiff, usesPosterColors, AURORA_BLOBS, AURORA_FALLBACK, auroraKey, cardColor, parseHomeBg, pickAuroraColors, pickDaily, usableColor, wallPosters, washColor, type AuroraCard } from "./home-bg";
 
 describe("parseHomeBg", () => {
   it("is off by default", () => {
@@ -10,13 +10,24 @@ describe("parseHomeBg", () => {
     expect(parseHomeBg(null)).toBeNull();
     expect(parseHomeBg("")).toBeNull();
   });
-  it("accepts exactly aurora, lobby and wall", () => {
+  it("accepts exactly aurora, lobby, wall and the aurora riffs", () => {
     expect(parseHomeBg("aurora")).toBe("aurora");
     expect(parseHomeBg("lobby")).toBe("lobby");
     expect(parseHomeBg("wall")).toBe("wall");
+    for (const v of ["aurora-soft", "aurora-spotlight", "aurora-edges", "aurora-band", "aurora-grain"]) {
+      expect(parseHomeBg(v)).toBe(v);
+      expect(isRiff(parseHomeBg(v))).toBe(true);
+      expect(usesPosterColors(parseHomeBg(v))).toBe(true);
+    }
+    expect(RIFF_VARIANTS).toHaveLength(5);
+  });
+  it("only the aurora and its riffs read poster colours", () => {
+    expect(usesPosterColors("aurora")).toBe(true);
+    for (const v of ["lobby", "wall", null] as const) expect(usesPosterColors(v)).toBe(false);
+    expect(isRiff("aurora")).toBe(false);
   });
   it("ignores everything else (case, whitespace, repeated params, junk, the other lab's values)", () => {
-    for (const v of ["Aurora", " wall", "LOBBY", "on", "1", "true", "none", "aurora,wall", "soft", "strong"]) expect(parseHomeBg(v)).toBeNull();
+    for (const v of ["Aurora", " wall", "LOBBY", "aurora-", "aurora-gradient", "Aurora-Soft", "aurora-soft ", "on", "1", "true", "none", "aurora,wall", "soft", "strong"]) expect(parseHomeBg(v)).toBeNull();
     expect(parseHomeBg(["aurora", "wall"])).toBeNull();
   });
 });
@@ -27,6 +38,8 @@ describe("the lab param never leaks", () => {
     expect(withoutLabParams("/theaters?bg=wall&when=soon")).toBe("/theaters?when=soon");
     expect(withoutLabParams("/?genres=27&bg=lobby&do=shelf.want#x")).toBe("/?genres=27&do=shelf.want#x");
     expect(withoutLabParams("/tv?bg=aurora&sort=popular")).toBe("/tv?sort=popular");
+    expect(withoutLabParams("/?bg=aurora-spotlight&genres=27")).toBe("/?genres=27");
+    expect(withoutLabParams("/theaters?when=soon&bg=aurora-band#x")).toBe("/theaters?when=soon#x");
     expect(withoutLabParams("https://matinee-topaz.vercel.app/?bg=wall")).toBe("https://matinee-topaz.vercel.app/");
   });
   it("leaves other URLs alone", () => {
