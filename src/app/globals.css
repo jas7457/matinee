@@ -1129,3 +1129,10 @@ body:has(.hbg-aurora) {
     transition: none;
   }
 }
+
+/* ‹ Back in the header: only in the installed app (home screen), which has no browser back button or swipe-back. */
+@media (display-mode: standalone) {
+  .back-btn {
+    display: grid;
+  }
+}
