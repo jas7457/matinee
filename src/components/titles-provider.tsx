@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clearShowProgressAction } from "@/app/tv-actions";
 import { rateTitle, removeTitleAction, reviewTitle, setTitleStatus, type ActionResult } from "@/app/account-actions";
-import { withoutLabParams } from "@/lib/backdrop-lab";
+import { withoutLabParams } from "@/lib/lab-params";
 import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
 import { fromTitleKey } from "@/lib/title-key";
 import { HoverPreviewHost } from "./hover-preview/host";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { withoutLabParams } from "@/lib/backdrop-lab";
+import { withoutLabParams } from "@/lib/lab-params";
 
 /** "Sign in" text button: remembers the page you are on and returns you to it afterwards. */
 export function SignInLink({ className = "" }: { className?: string }) {

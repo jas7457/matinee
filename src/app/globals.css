@@ -719,110 +719,28 @@ input[type="range"].range {
 }
 
 /*
- * Pinned backdrop (design lab only, `?backdrop=soft|strong`; see components/movie-detail/pinned-backdrop.tsx).
- * A fixed layer behind the page content, above the page wash, below the hero. Opacity is the only thing that changes on scroll.
+ * Hero backdrop of movie and TV pages (see HeroBackdrop in components/movie-detail/hero-backdrop.tsx).
+ * The hero image itself, fixed to the viewport: it never moves. Over the first --hero-h px of scrolling it softens into the ambient
+ * page background and stays that way. Only opacity changes (three layers), never a filter.
+ *   .hero-bd        dims the whole thing, 1 → --bd-strength (what's behind is the navy and the poster wash)
+ *   .hero-bd-soft   the pre-blurred, tinted copy, full viewport, 0 → 1
+ *   .hero-bd-sharp  the hero as today (same box as the hero, same crop, same bottom fade), 1 → 0, on top of the soft copy
+ * --p (0 → 1) drives them where scroll-driven animations aren't supported (written by a small script) and for reduced motion (0 or 1).
  */
-.pin,
-.pin-sentinel,
-.morph {
-  --pin-hero: 360px;
+.hero-bd {
+  --hero-h: 360px;
 }
 @media (min-width: 701px) {
-  .pin,
-  .pin-sentinel,
-  .morph {
-    --pin-hero: 512px;
+  .hero-bd {
+    --hero-h: 512px;
   }
 }
 @media (min-width: 1180px) {
-  .pin,
-  .pin-sentinel,
-  .morph {
-    --pin-hero: 592px;
+  .hero-bd {
+    --hero-h: 592px;
   }
 }
-.pin-sentinel {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: calc(var(--pin-hero) * 0.55);
-  pointer-events: none;
-  visibility: hidden;
-}
-.pin {
-  position: fixed;
-  left: 0;
-  right: 0;
-  /* The large viewport (iOS toolbars collapsed) plus the notch / home-indicator areas (viewport-fit=cover), so no edge ever shows. */
-  top: calc(env(safe-area-inset-top, 0px) * -1);
-  height: calc(100vh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0;
-  will-change: opacity;
-  transition: opacity 0.5s ease;
-}
-@supports (height: 100lvh) {
-  .pin {
-    height: calc(100lvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
-  }
-}
-.pin[data-past] {
-  opacity: var(--pin-strength);
-}
-.pin img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 50% 30%;
-  /* Blurred once; scaled up so the blur's soft edge falls outside the layer. */
-  filter: blur(var(--pin-blur)) saturate(1.25) brightness(var(--pin-bright));
-  transform: scale(1.18);
-}
-/* Darkened toward the Midnight navy, with the poster's shadow tone in it. */
-.pin::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--shadow-tone, #141827) 30%, var(--bg));
-  opacity: var(--pin-tint);
-}
-@supports (animation-timeline: scroll()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .pin {
-      transition: none;
-      animation: pin-in linear both;
-      animation-timeline: scroll(root block);
-      animation-range: calc(var(--pin-hero) * 0.3) var(--pin-hero);
-    }
-  }
-}
-@keyframes pin-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: var(--pin-strength);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pin {
-    transition: none;
-  }
-}
-
-/*
- * Morph (design lab only, `?backdrop=morph`; see MorphBackdrop in components/movie-detail/pinned-backdrop.tsx).
- * The hero image itself, fixed to the viewport: it never moves. Over the first --pin-hero px of scrolling it turns into the soft
- * ambient background (the end state equals `medium`) and stays that way. Only opacity changes (three layers), never a filter.
- *   .morph       dims the whole thing, 1 → --pin-strength (what's behind is the navy and the poster wash)
- *   .morph-soft  the pre-blurred, tinted copy, full viewport, 0 → 1
- *   .morph-sharp the hero as today (same box as the hero, same crop, same bottom fade), 1 → 0, on top of the soft copy
- * --p (0 → 1) drives them where scroll-driven animations aren't supported (written by a small script) and for reduced motion (0 or 1).
- */
-.morph {
+.hero-bd {
   --p: 0;
   position: fixed;
   left: 0;
@@ -834,50 +752,71 @@ input[type="range"].range {
   overflow: hidden;
   pointer-events: none;
   will-change: opacity;
-  opacity: calc(1 - (1 - var(--pin-strength)) * var(--p));
+  opacity: calc(1 - (1 - var(--bd-strength)) * var(--p));
 }
 @supports (height: 100lvh) {
-  .morph {
+  .hero-bd {
     height: calc(100lvh + env(safe-area-inset-bottom, 0px));
   }
 }
-.morph-soft {
+.hero-bd-soft {
   position: absolute;
   inset: 0;
   overflow: hidden;
   will-change: opacity;
-  /* 0 → 0.6 at p = 0.55 → 1 (a concave curve, as the keyframes below): never much brighter on the way than at the end. */
-  opacity: min(calc(var(--p) * 1.0909), calc(0.6 + (var(--p) - 0.55) * 0.8889));
+  /* 0 at p = 0.3 → 1 at p = 1 (as the keyframes below). */
+  opacity: clamp(0, calc((var(--p) - 0.3) / 0.7), 1);
 }
-.morph-soft img {
+.hero-bd-soft img {
   position: absolute;
   /* Oversized by the blur radius so the blur's soft edge falls outside the layer. */
-  left: calc(var(--pin-blur) * -2);
-  top: calc(var(--pin-blur) * -2);
-  width: calc(100% + var(--pin-blur) * 4);
-  height: calc(100% + var(--pin-blur) * 4);
+  left: calc(var(--bd-blur) * -2);
+  top: calc(var(--bd-blur) * -2);
+  width: calc(100% + var(--bd-blur) * 4);
+  height: calc(100% + var(--bd-blur) * 4);
   object-fit: cover;
   object-position: 50% 22%;
-  filter: blur(var(--pin-blur)) saturate(1.25) brightness(var(--pin-bright));
+  filter: blur(var(--bd-blur)) saturate(1.25) brightness(var(--bd-bright));
 }
 /* Darkened toward the Midnight navy, with the poster's shadow tone in it. */
-.morph-soft::after {
+.hero-bd-soft::after {
   content: "";
   position: absolute;
   inset: 0;
   background: color-mix(in srgb, var(--shadow-tone, #141827) 30%, var(--bg));
-  opacity: var(--pin-tint);
+  opacity: var(--bd-tint);
 }
-.morph-sharp {
+.hero-bd-sharp,
+.hero-bd-band {
   position: absolute;
   inset: 0 0 auto 0;
-  height: var(--pin-hero);
+  height: var(--hero-h);
   will-change: opacity;
-  opacity: calc(1 - clamp(0, calc((var(--p) - 0.2) / 0.65), 1));
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 52%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 52%, transparent 100%);
 }
-.morph-sharp img {
+.hero-bd-sharp {
+  opacity: calc(1 - clamp(0, calc((var(--p) - 0.15) / 0.5), 1));
+}
+/* The middle step: the hero's own framing (the same box and crop as the sharp copy), blurred once and tinted like the soft copy. The
+   full-viewport soft copy is cropped far tighter on a phone (it covers a tall box), so fading the sharp copy straight into it showed a
+   ghost of the sharp figures at another size; the sharp copy fades into this one (same crop: it only softens), and this fades into the
+   soft copy (two blurs: no detail left to ghost). */
+.hero-bd-band {
+  opacity: min(calc(var(--p) * 2), calc((1 - var(--p)) * 2));
+}
+.hero-bd-band img {
+  filter: blur(var(--bd-blur)) saturate(1.25) brightness(var(--bd-bright));
+}
+.hero-bd-band::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--shadow-tone, #141827) 30%, var(--bg));
+  opacity: var(--bd-tint);
+}
+.hero-bd-sharp img,
+.hero-bd-band img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -885,56 +824,67 @@ input[type="range"].range {
   object-fit: cover;
   object-position: 50% 22%;
 }
-.morph-shade {
+.hero-bd-shade {
   position: absolute;
   inset: 0;
 }
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
-    .morph,
-    .morph-soft,
-    .morph-sharp {
+    .hero-bd,
+    .hero-bd-soft,
+    .hero-bd-band,
+    .hero-bd-sharp {
       animation-timeline: scroll(root block);
-      animation-range: 0px var(--pin-hero);
+      animation-range: 0px var(--hero-h);
       animation-timing-function: linear;
       animation-fill-mode: both;
     }
-    .morph {
-      animation-name: morph-dim;
+    .hero-bd {
+      animation-name: hero-bd-dim;
     }
-    .morph-soft {
-      animation-name: morph-soft-in;
+    .hero-bd-soft {
+      animation-name: hero-bd-soft-in;
     }
-    .morph-sharp {
-      animation-name: morph-sharp-out;
+    .hero-bd-band {
+      animation-name: hero-bd-band-through;
+    }
+    .hero-bd-sharp {
+      animation-name: hero-bd-sharp-out;
     }
   }
 }
-@keyframes morph-dim {
+@keyframes hero-bd-dim {
   from {
     opacity: 1;
   }
   to {
-    opacity: var(--pin-strength);
+    opacity: var(--bd-strength);
   }
 }
-@keyframes morph-soft-in {
-  from {
+@keyframes hero-bd-soft-in {
+  from,
+  30% {
     opacity: 0;
   }
-  55% {
-    opacity: 0.6;
-  }
   to {
     opacity: 1;
   }
 }
-@keyframes morph-sharp-out {
+@keyframes hero-bd-band-through {
   from,
-  20% {
+  to {
+    opacity: 0;
+  }
+  50% {
     opacity: 1;
   }
-  85%,
+}
+@keyframes hero-bd-sharp-out {
+  from,
+  15% {
+    opacity: 1;
+  }
+  65%,
   to {
     opacity: 0;
   }

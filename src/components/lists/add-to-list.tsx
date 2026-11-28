@@ -9,7 +9,7 @@ import { Check, ListPlus, Plus } from "../icons";
 import { fromTitleKey, titleKey } from "@/lib/title-key";
 import type { MediaType } from "@/lib/validation";
 import { useTitles } from "../titles-provider";
-import { withoutLabParams } from "@/lib/backdrop-lab";
+import { withoutLabParams } from "@/lib/lab-params";
 import { FloatingMenu, MENU_ROW } from "./floating-menu";
 import { VisibilityIcon } from "./list-ui";
 

@@ -6,7 +6,6 @@ import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { BACKDROP_PARAM, parseBackdropVariant } from "@/lib/backdrop-lab";
 import { MovieDetailView, movieThemeOf } from "@/components/movie-detail/movie-detail";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { SiteFooter } from "@/components/site-footer";
@@ -44,7 +43,7 @@ export async function generateMetadata({ params }: PageProps<"/movie/[id]">): Pr
 /** Movies we've never seen are fetched from TMDB on first view: at most this many new ones per minute per IP (per server instance). */
 const newMovieLimiter = createLimiter(20, 60_000);
 
-export default function MoviePage({ params, searchParams }: PageProps<"/movie/[id]">) {
+export default function MoviePage({ params }: PageProps<"/movie/[id]">) {
   return (
     <>
       {/* The header floats over the hero artwork. */}
@@ -60,7 +59,7 @@ export default function MoviePage({ params, searchParams }: PageProps<"/movie/[i
             </>
           }
         >
-          <Detail params={params} searchParams={searchParams} />
+          <Detail params={params} />
         </Suspense>
       </div>
       <SiteFooter />
@@ -68,11 +67,9 @@ export default function MoviePage({ params, searchParams }: PageProps<"/movie/[i
   );
 }
 
-async function Detail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function Detail({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id: raw } = await params;
-  // Design lab only: `?backdrop=soft|medium|strong` pins the backdrop behind the page. Off by default.
-  const backdropVariant = parseBackdropVariant((await searchParams)[BACKDROP_PARAM]);
   // Digits only (no "1e3", no signs or decimals), at most 8 of them.
   if (!/^\d{1,8}$/.test(raw)) notFound();
   const id = Number(raw);
@@ -159,7 +156,6 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
       similar={similar}
       mine={f.services}
       ratingsPending={ratingsPending}
-      backdropVariant={backdropVariant}
       friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} /> : undefined}
       lists={<ListsWithMovie lists={withMovie} />}
       series={series ? <SeriesSection series={series} /> : undefined}

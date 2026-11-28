@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after, connection } from "next/server";
 import { Suspense } from "react";
-import { BACKDROP_PARAM, parseBackdropVariant } from "@/lib/backdrop-lab";
 import { NotifyBell } from "@/components/show-detail/notify-bell";
 import { Seasons } from "@/components/show-detail/seasons-server";
 import { getShowNotifyMode, watchedEpisodeCount } from "@/lib/tv-ui-queries";
@@ -137,13 +136,10 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
   const withShow = await listsWithMovie(db, user?.id ?? null, id, 8, "tv").catch(() => []);
   // `?season=N` opens that season in the Seasons section (a link from a notification, a refresh).
   const seasonRaw = (await searchParams).season;
-  // Design lab only: `?backdrop=soft|medium|strong` pins the backdrop behind the page. Off by default.
-  const backdropVariant = parseBackdropVariant((await searchParams)[BACKDROP_PARAM]);
   const season = typeof seasonRaw === "string" && /^\d{1,3}$/.test(seasonRaw) ? Number(seasonRaw) : null;
   const notifyMode = user ? await getShowNotifyMode(db, user.id, id).catch(() => null) : null;
   const view = (
     <ShowDetailView
-      backdropVariant={backdropVariant}
       show={show}
       extras={extras}
       similar={similar}

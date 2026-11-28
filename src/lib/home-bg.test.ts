@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hexToHsl } from "./color";
-import { withoutLabParams } from "./backdrop-lab";
+import { withoutLabParams } from "./lab-params";
 import { switchWhen } from "./when";
 import { AURORA_BLOBS, AURORA_FALLBACK, auroraKey, cardColor, parseHomeBg, pickAuroraColors, pickDaily, usableColor, wallPosters, washColor, type AuroraCard } from "./home-bg";
 
@@ -22,11 +22,11 @@ describe("parseHomeBg", () => {
 });
 
 describe("the lab param never leaks", () => {
-  it("withoutLabParams drops ?bg= (and ?backdrop=) and keeps the rest", () => {
+  it("withoutLabParams drops ?bg= and keeps the rest", () => {
     expect(withoutLabParams("/?bg=aurora")).toBe("/");
     expect(withoutLabParams("/theaters?bg=wall&when=soon")).toBe("/theaters?when=soon");
     expect(withoutLabParams("/?genres=27&bg=lobby&do=shelf.want#x")).toBe("/?genres=27&do=shelf.want#x");
-    expect(withoutLabParams("/tv?bg=aurora&backdrop=soft&sort=popular")).toBe("/tv?sort=popular");
+    expect(withoutLabParams("/tv?bg=aurora&sort=popular")).toBe("/tv?sort=popular");
     expect(withoutLabParams("https://matinee-topaz.vercel.app/?bg=wall")).toBe("https://matinee-topaz.vercel.app/");
   });
   it("leaves other URLs alone", () => {

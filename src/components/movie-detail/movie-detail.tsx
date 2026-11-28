@@ -1,4 +1,3 @@
-import type { BackdropVariant } from "@/lib/backdrop-lab";
 import { comingLine } from "@/lib/coming-soon";
 import { metaItems } from "@/lib/detail-layout";
 import { fmtDate, fmtRuntime, fmtUsd, langName, todayUS } from "@/lib/format";
@@ -51,7 +50,6 @@ export function MovieDetailView({
   friendsAverage,
   defaultReviewVisibility,
   ratingsPending = false,
-  backdropVariant = null,
 }: {
   movie: MovieDetail;
   extras: MovieExtras | null;
@@ -68,8 +66,6 @@ export function MovieDetailView({
   defaultReviewVisibility?: "private" | "friends" | "public";
   /** Scores are being fetched in the background: look again shortly. */
   ratingsPending?: boolean;
-  /** Design lab only (`?backdrop=soft|medium|strong`): pinned backdrop. Null = off. */
-  backdropVariant?: BackdropVariant | null;
 }) {
   // One date format in "More like this" (cards otherwise say "Jul 25" for this year and "Apr 8, 2025" for older ones).
   const similar = similarRaw.map((m) => ({ ...m, homeLabel: m.homeReleaseDate ? fmtDate(m.homeReleaseDate) : m.homeLabel }));
@@ -115,7 +111,6 @@ export function MovieDetailView({
       backdropPath={movie.backdropPath}
       posterColor={movie.posterColor}
       top={ratingsPending ? <RatingsRefresh /> : null}
-      pinned={backdropVariant}
       metaLine={
         <>
           {extras?.certification && (

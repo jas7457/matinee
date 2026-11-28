@@ -1,4 +1,3 @@
-import type { BackdropVariant } from "@/lib/backdrop-lab";
 import { metaItems } from "@/lib/detail-layout";
 import { fmtDate, langName, todayUS } from "@/lib/format";
 import { airDates, episodesLabel, heroRunLine, showStatusLine, statusLabel } from "@/lib/show-status";
@@ -78,7 +77,6 @@ export function ShowDetailView({
   friendsAverage,
   defaultReviewVisibility,
   ratingsPending = false,
-  backdropVariant = null,
   seasons,
   bell,
 }: {
@@ -92,8 +90,6 @@ export function ShowDetailView({
   friendsAverage?: { stars: number; count: number } | null;
   defaultReviewVisibility?: "private" | "friends" | "public";
   ratingsPending?: boolean;
-  /** Design lab only (`?backdrop=soft|medium|strong`): pinned backdrop. Null = off. */
-  backdropVariant?: BackdropVariant | null;
   /** The Seasons section (episodes, check-offs; streamed in by the page). */
   seasons?: React.ReactNode;
   /** The notification bell next to the shelf buttons. */
@@ -136,7 +132,6 @@ export function ShowDetailView({
       backdropPath={show.backdropPath}
       posterColor={show.posterColor}
       top={ratingsPending ? <RatingsRefresh /> : null}
-      pinned={backdropVariant}
       metaLine={
         <>
           {show.contentRating && (

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { withoutLabParams } from "@/lib/backdrop-lab";
+import { withoutLabParams } from "@/lib/lab-params";
 import type { SavedView } from "@/lib/saved-views";
 import { matchesView, MAX_VIEW_NAME, MAX_VIEWS_PER_SCOPE } from "@/lib/view-params";
 import { Check, Ellipsis, Plus } from "../icons";

@@ -3,7 +3,7 @@
  * It is NOT a user setting and not part of the product: with no (or any other) value the pages look exactly as before.
  * The param is read on the server for one page load. While you stay on the page it is kept by the filter bar / Now-Coming soon
  * switch (those rewrite the query string, so the preview survives filtering); every link, sign-in return address and nav tab drops it
- * (`withoutLabParams` in backdrop-lab.ts).
+ * (`withoutLabParams` in lab-params.ts).
  *
  * Pure helpers here (parsing, the aurora colour pick, the day-stable lobby pick) so they can be unit tested.
  */

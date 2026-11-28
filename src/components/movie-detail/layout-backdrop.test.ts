@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildMovieTheme } from "@/lib/movie-theme";
 import { DetailLayout } from "./layout";
 
-const render = (pinned: "morph" | "soft" | null, backdropPath: string | null) =>
+const render = (backdropPath: string | null) =>
   renderToStaticMarkup(
     createElement(DetailLayout, {
       theme: buildMovieTheme(null),
@@ -19,30 +19,25 @@ const render = (pinned: "morph" | "soft" | null, backdropPath: string | null) =>
       whereCompact: null,
       main: null,
       side: null,
-      pinned,
     }),
   );
 // <img> tags only (React may also hoist a <link rel="preload"> for an image).
 const count = (html: string, s: string) => (html.match(/<img [^>]*>/g) ?? []).filter((t) => t.includes(s)).length;
 
-describe("DetailLayout backdrop (design lab)", () => {
-  it("off by default: one hero image, no fixed layers", () => {
-    const html = render(null, "/a.jpg");
-    expect(count(html, "t/p/w1280/a.jpg")).toBe(1);
-    expect(html).not.toContain('class="morph');
-    expect(html).not.toContain('class="pin"');
-  });
-  it("morph: the hero's own image moves into the fixed layer (not drawn twice by the hero)", () => {
-    const html = render("morph", "/a.jpg");
-    // two copies, both inside the fixed morph layer
+describe("DetailLayout hero backdrop", () => {
+  it("with a backdrop, the hero image lives in the fixed layer (always on, no param): two copies, both inside it, before the stage", () => {
+    const html = render("/a.jpg");
     expect(count(html, "t/p/w1280/a.jpg")).toBe(2);
-    const layer = html.slice(html.indexOf('class="morph"'));
+    const layer = html.slice(html.indexOf('class="hero-bd"'));
     expect(count(layer.slice(0, layer.indexOf("</article>")), "t/p/w1280/a.jpg")).toBe(2);
-    expect(html.indexOf('class="morph"')).toBeLessThan(html.indexOf("data-stage"));
+    expect(html.indexOf('class="hero-bd"')).toBeLessThan(html.indexOf("data-stage"));
+    // the hero itself no longer draws the artwork
+    expect(html).not.toContain("linear-gradient(135deg");
   });
-  it("morph without a backdrop: today's look (fallback gradient, no layer)", () => {
-    const html = render("morph", null);
-    expect(html).not.toContain('class="morph');
+  it("without a backdrop: today's gradient hero, no fixed layer", () => {
+    const html = render(null);
+    expect(html).not.toContain("hero-bd");
+    expect(count(html, "w1280")).toBe(0);
     expect(html).toContain("linear-gradient(135deg");
   });
 });
