@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIBRARY_MEDIA, mergeShelf, parseLibraryParams, shelfHref, shelvesOf } from "./library";
+import { LIBRARY_MEDIA, mergeShelf, parseLibraryParams, shelfHref, shelvesOf, sortShelf } from "./library";
 
 describe("Library params (the All · Movies · TV switch and the shelf)", () => {
   it("defaults to All, Want to watch", () => {
@@ -56,5 +56,30 @@ describe("mergeShelf", () => {
     const d = (n: number) => ({ statusChangedAt: new Date(2026, 0, n) });
     const out = mergeShelf([{ ...d(3), k: "m3" }, { ...d(1), k: "m1" }], [{ ...d(2), k: "s2" }, { ...d(4), k: "s4" }]);
     expect(out.map((x) => x.k)).toEqual(["s4", "m3", "s2", "m1"]);
+  });
+});
+
+describe("shelf sort", () => {
+  const d = (s: string) => new Date(s);
+  const rows = [
+    { id: "a", statusChangedAt: d("2026-11-20"), addedAt: d("2026-01-01"), streamDate: "2026-03-01" },
+    { id: "b", statusChangedAt: d("2026-11-25"), addedAt: d("2026-06-01"), streamDate: null },
+    { id: "c", statusChangedAt: d("2026-11-10"), addedAt: d("2026-09-01"), streamDate: "2026-12-05" },
+    { id: "d", statusChangedAt: d("2026-11-01"), addedAt: d("2026-02-01"), streamDate: "2025-07-04" },
+  ];
+  it("parses ?sort= (default recent) and keeps it in shelf links", () => {
+    expect(parseLibraryParams({}).sort).toBe("recent");
+    expect(parseLibraryParams({ sort: "added" }).sort).toBe("added");
+    expect(parseLibraryParams({ sort: "streaming" }).sort).toBe("streaming");
+    expect(parseLibraryParams({ sort: "bogus" }).sort).toBe("recent");
+    expect(shelfHref("all", "watched", { sort: "added" })).toBe("/library?shelf=watched&sort=added#shelves");
+    expect(shelfHref("all", "want_to_watch", { sort: "recent" })).toBe("/library#shelves");
+  });
+  it("recent: most recently moved; added: newest addition first", () => {
+    expect(sortShelf(rows, "recent").map((r) => r.id)).toEqual(["b", "a", "c", "d"]);
+    expect(sortShelf(rows, "added").map((r) => r.id)).toEqual(["c", "b", "d", "a"]);
+  });
+  it("streaming: latest date first (announced dates on top), unknown dates last", () => {
+    expect(sortShelf(rows, "streaming").map((r) => r.id)).toEqual(["c", "a", "d", "b"]);
   });
 });

@@ -164,6 +164,8 @@ export type ShelfEntry = {
   hasReview: boolean;
   /** On "want to watch", it became available after it was added (the daily sync noticed and notified). */
   nowStreaming: boolean;
+  /** When it became (or becomes) available to stream at home: the first home date, else an announced one (YYYY-MM-DD). TV: the latest season's premiere. */
+  streamDate: string | null;
 };
 
 export async function shelfCounts(db: Db, userId: string, mediaType: MediaType = "movie"): Promise<Record<Shelf, number>> {
@@ -184,7 +186,9 @@ export async function getShelf(db: Db, userId: string, status: Shelf, t: Thresho
     .from(userTitles)
     .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, "movie"), eq(userTitles.status, status)))
     .orderBy(desc(userTitles.statusChangedAt), desc(userTitles.tmdbId));
-  const items = new Map((await getMoviesByIds(db as never, rows.map((r) => r.tmdbId), t, { includeUnlisted: true })).map((m) => [m.tmdbId, m]));
+  const ids = rows.map((r) => r.tmdbId);
+  const [found, dates] = await Promise.all([getMoviesByIds(db as never, ids, t, { includeUnlisted: true }), movieStreamDates(db, ids)]);
+  const items = new Map(found.map((m) => [m.tmdbId, m]));
   return rows.flatMap((r) => {
     const movie = items.get(r.tmdbId);
     return movie
@@ -198,6 +202,7 @@ export async function getShelf(db: Db, userId: string, status: Shelf, t: Thresho
             rating: r.rating,
             hasReview: r.review !== null,
             nowStreaming: r.status === "want_to_watch" && !r.availableAtAdd && r.notifiedAt !== null && movie.where.length > 0,
+            streamDate: dates.get(r.tmdbId) ?? null,
           },
         ]
       : [];
@@ -206,6 +211,26 @@ export async function getShelf(db: Db, userId: string, status: Shelf, t: Thresho
 
 export type ShowShelfEntry = Omit<ShelfEntry, "movie" | "nowStreaming"> & { show: ShowItem };
 
+/** Movie id → its streaming date (first home date, else an announced home date). */
+async function movieStreamDates(db: Db, ids: number[]): Promise<Map<number, string | null>> {
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: schema.movies.tmdbId, home: schema.movies.homeReleaseDate, soon: schema.movies.upcomingHomeDate })
+    .from(schema.movies)
+    .where(inArray(schema.movies.tmdbId, ids));
+  return new Map(rows.map((r) => [r.id, r.home ?? r.soon ?? null]));
+}
+
+/** Show id → the latest season's premiere (else the first air date). */
+async function showStreamDates(db: Db, ids: number[]): Promise<Map<number, string | null>> {
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: schema.shows.tmdbId, latest: schema.shows.latestSeasonAirDate, first: schema.shows.firstAirDate })
+    .from(schema.shows)
+    .where(inArray(schema.shows.tmdbId, ids));
+  return new Map(rows.map((r) => [r.id, r.latest ?? r.first ?? null]));
+}
+
 /** One TV shelf, most recently moved first. (No "now streaming" step for TV: nothing is notified.) */
 export async function getShowShelf(db: Db, userId: string, status: Shelf, t: Thresholds): Promise<ShowShelfEntry[]> {
   const rows = await db
@@ -213,9 +238,11 @@ export async function getShowShelf(db: Db, userId: string, status: Shelf, t: Thr
     .from(userTitles)
     .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, "tv"), eq(userTitles.status, status)))
     .orderBy(desc(userTitles.statusChangedAt), desc(userTitles.tmdbId));
-  const items = new Map((await getShowsByIds(db as never, rows.map((r) => r.tmdbId), t, { includeUnlisted: true })).map((m) => [m.tmdbId, m]));
+  const ids = rows.map((r) => r.tmdbId);
+  const [found, dates] = await Promise.all([getShowsByIds(db as never, ids, t, { includeUnlisted: true }), showStreamDates(db, ids)]);
+  const items = new Map(found.map((m) => [m.tmdbId, m]));
   return rows.flatMap((r) => {
     const show = items.get(r.tmdbId);
-    return show ? [{ show, status: r.status, addedAt: r.addedAt, statusChangedAt: r.statusChangedAt, watchedAt: r.watchedAt, rating: r.rating, hasReview: r.review !== null }] : [];
+    return show ? [{ show, status: r.status, addedAt: r.addedAt, statusChangedAt: r.statusChangedAt, watchedAt: r.watchedAt, rating: r.rating, hasReview: r.review !== null, streamDate: dates.get(r.tmdbId) ?? null }] : [];
   });
 }
