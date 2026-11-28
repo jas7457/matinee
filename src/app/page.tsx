@@ -12,9 +12,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
-import { HomeBg } from "@/components/home-bg";
-import { BG_PARAM, parseHomeBg, usesPosterColors } from "@/lib/home-bg";
-import { lobbyPick } from "@/lib/home-bg-query";
+import { PosterGlow } from "@/components/poster-glow";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { getDefaults } from "@/lib/user-prefs";
@@ -48,8 +46,6 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   // What the URL explicitly says, on top of my defaults (profile if signed in, else the prefs cookie). Defaults never go into the URL.
   const raw = await searchParams;
   const url = flattenParams(raw);
-  // Design lab only: `?bg=aurora|lobby|wall` (off by default, see src/lib/home-bg.ts).
-  const bg = parseHomeBg(raw[BG_PARAM]);
   const { prefs: defaults, user } = await getDefaults();
   const params = effectiveParams(defaults, url);
   const [saved, views] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), listViews(db, user.id, "home").catch(() => [])]) : [{}, []];
@@ -57,22 +53,20 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
 
-  const [page, total, withOtherLanguages, options, lobby] = await Promise.all([
+  const [page, total, withOtherLanguages, options] = await Promise.all([
     queryMovies(db, filters),
     countMovies(db, filters),
     filters.languages.length ? countMovies(db, { ...filters, languages: [] }) : Promise.resolve(null),
     getFilterOptions(db, filters),
-    bg === "lobby" ? lobbyPick(db, "home").catch(() => null) : Promise.resolve(null),
   ]);
 
   const content = (
     <FiltersProvider options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={views}>
-      {bg && <HomeBg variant={bg} items={page.items} lobby={lobby} />}
+      <PosterGlow />
       <Controls />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}
-          hbg={usesPosterColors(bg)}
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}

@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clearShowProgressAction } from "@/app/tv-actions";
 import { rateTitle, removeTitleAction, reviewTitle, setTitleStatus, type ActionResult } from "@/app/account-actions";
-import { withoutLabParams } from "@/lib/lab-params";
 import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
 import { fromTitleKey } from "@/lib/title-key";
 import { HoverPreviewHost } from "./hover-preview/host";
@@ -53,7 +52,7 @@ const PENDING = /^(status|rate|review)\.([a-z0-9_]{1,16})\.(-?\d{1,8})$/;
 function signInUrl(action: string) {
   const url = new URL(window.location.href);
   url.searchParams.set("do", action);
-  return `/sign-in?next=${encodeURIComponent(withoutLabParams(url.pathname + url.search))}`;
+  return `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`;
 }
 
 /**

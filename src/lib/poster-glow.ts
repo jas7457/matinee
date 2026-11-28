@@ -1,34 +1,12 @@
 /**
- * Design-lab only: a livelier page background for the browse pages (At Home, In Theaters, TV), previewed with `?bg=aurora|lobby|wall|aurora-soft|aurora-spotlight|aurora-edges|aurora-band|aurora-grain`.
- * It is NOT a user setting and not part of the product: with no (or any other) value the pages look exactly as before.
- * The param is read on the server for one page load. While you stay on the page it is kept by the filter bar / Now-Coming soon
- * switch (those rewrite the query string, so the preview survives filtering); every link, sign-in return address and nav tab drops it
- * (`withoutLabParams` in lab-params.ts).
+ * The browse pages' background (At Home, In Theaters, TV): a soft glow that takes its colours from the posters on screen, under a fine
+ * film grain and a vignette. Always on, not a setting, no URL parameter. Pure colour logic here (unit tested); the layer that applies it
+ * is src/components/poster-glow.tsx and the `.poster-glow*` CSS in globals.css.
  *
- * Pure helpers here (parsing, the aurora colour pick, the day-stable lobby pick) so they can be unit tested.
+ * The cards on screen vote (weight = visible share, read once after scrolling settles, never per frame); the picks go through
+ * `washColor` / `quiet`, i.e. they are mixed toward the Midnight navy, so text on top stays legible however loud a poster is.
  */
 import { hexToHsl, hslToHex, hexToRgb } from "./color";
-
-export const BG_PARAM = "bg";
-
-/** The aurora riffs (src/lib/home-bg-riffs.ts): different takes on "the background takes its colour from the posters on screen". */
-export const RIFF_VARIANTS = ["aurora-soft", "aurora-spotlight", "aurora-edges", "aurora-band", "aurora-grain"] as const;
-export type RiffVariant = (typeof RIFF_VARIANTS)[number];
-
-export type HomeBgVariant = "aurora" | "lobby" | "wall" | RiffVariant;
-
-const VARIANTS: readonly string[] = ["aurora", "lobby", "wall", ...RIFF_VARIANTS];
-
-export const isRiff = (v: HomeBgVariant | null): v is RiffVariant => !!v && (RIFF_VARIANTS as readonly string[]).includes(v);
-
-/** The variants that read the posters' colours (the cards then carry `data-hbg*`): the aurora and every riff. */
-export const usesPosterColors = (v: HomeBgVariant | null): boolean => v === "aurora" || isRiff(v);
-
-/** `?bg=` → a variant, or null (off) for anything else, including repeated or odd-cased values. */
-export function parseHomeBg(raw: string | string[] | null | undefined): HomeBgVariant | null {
-  if (typeof raw !== "string") return null;
-  return VARIANTS.includes(raw) ? (raw as HomeBgVariant) : null;
-}
 
 /** The Midnight navy the washes are mixed toward (`--bg`). */
 export const NAVY = "#090d20";
@@ -123,39 +101,42 @@ export function pickAuroraColors(cards: AuroraCard[], opts: { hovered?: Pick<Aur
   return out;
 }
 
-/** Stable key of a palette (no needless cross-fade when the colours didn't change). */
-export const auroraKey = (colors: string[]) => colors.join("|");
+export type Viewport = { w: number; h: number };
+/** A poster card on screen: its colours and its rectangle in viewport pixels. */
+export type GlowCard = { id: string; dominant?: string | null; accent?: string | null; x: number; y: number; w: number; h: number };
 
-/** FNV-1a, 32 bit: a tiny stable string hash. */
-function hash(s: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
+/** How much of the card is inside the viewport, 0–1. */
+export function visibleRatio(c: Pick<GlowCard, "x" | "y" | "w" | "h">, vp: Viewport): number {
+  if (c.w <= 0 || c.h <= 0) return 0;
+  const w = Math.min(c.x + c.w, vp.w) - Math.max(c.x, 0);
+  const h = Math.min(c.y + c.h, vp.h) - Math.max(c.y, 0);
+  return w <= 0 || h <= 0 ? 0 : (w * h) / (c.w * c.h);
+}
+
+/** `hex` with its saturation scaled down and a little navy mixed in: the film-stock look (not neon). */
+export function quiet(hex: string, sat = 0.6, mix = 0.12): string {
+  const [h, s, l] = hexToHsl(hex);
+  return mixHex(hslToHex(h, s * sat, l), NAVY, mix);
 }
 
 /**
- * The lobby's top pick: one of the candidates (already the most popular new titles of the page's scope), chosen by the day, so it is the
- * same title for everyone all day (and across reloads, filters and pages of that scope) and rotates through the shortlist day by day.
- * Candidates are ordered by id first, so a popularity reshuffle during the day doesn't change the pick.
+ * The glow's three colours (`--c1`..`--c3`) for the cards on screen: the aurora pick with the saturation pulled back. Only cards at least
+ * AURORA_MIN_RATIO visible count; `hovered` (desktop) leads. Always three colours, whatever is on screen.
  */
-export function pickDaily<T extends { tmdbId: number }>(candidates: T[], day: string, salt = ""): T | null {
-  if (!candidates.length) return null;
-  const sorted = [...candidates].sort((a, b) => a.tmdbId - b.tmdbId);
-  return sorted[hash(`${day}:${salt}`) % sorted.length];
+export function pickGlowColors(cards: GlowCard[], vp: Viewport, hovered?: GlowCard | null): string[] {
+  const seen = cards
+    .map((c) => ({ id: c.id, ratio: visibleRatio(c, vp), dominant: c.dominant, accent: c.accent }))
+    .filter((c) => c.ratio >= AURORA_MIN_RATIO)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const hov = hovered ? { dominant: hovered.dominant, accent: hovered.accent } : null;
+  return pickAuroraColors(seen, { hovered: hov }).map((c) => quiet(c));
 }
 
-/** The wall's posters: the list's first posters that have artwork, distinct, up to `max`. */
-export function wallPosters<T extends { tmdbId: number; posterPath: string | null }>(items: T[], max = 18): { tmdbId: number; posterPath: string }[] {
-  const out: { tmdbId: number; posterPath: string }[] = [];
-  const seen = new Set<number>();
-  for (const it of items) {
-    if (!it.posterPath || seen.has(it.tmdbId)) continue;
-    seen.add(it.tmdbId);
-    out.push({ tmdbId: it.tmdbId, posterPath: it.posterPath });
-    if (out.length >= max) break;
-  }
-  return out;
+/** The layer's custom properties for the cards on screen. */
+export function glowVars(cards: GlowCard[], vp: Viewport, hovered?: GlowCard | null): Record<string, string> {
+  const c = pickGlowColors(cards, vp, hovered);
+  return { "--c1": c[0], "--c2": c[1], "--c3": c[2] };
 }
+
+/** Stable key of a palette (no needless cross-fade when nothing changed). */
+export const glowKey = (v: Record<string, string>) => Object.entries(v).map(([k, x]) => `${k}:${x}`).join(";");

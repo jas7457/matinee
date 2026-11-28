@@ -29,7 +29,7 @@ export type ShowItem = {
   backdropPath: string | null;
   /** Dominant poster color ("#rrggbb"): tints hovers and glows. */
   posterColor: string | null;
-  /** The poster's vivid accent (from its palette): the design-lab home background (`?bg=aurora`) reads it. */
+  /** The poster's vivid accent (from its palette): the browse pages' background glow (PosterGlow) reads it. */
   posterAccent?: string | null;
   /** YouTube id of its trailer (null: none known). */
   trailerKey: string | null;

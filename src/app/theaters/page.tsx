@@ -13,9 +13,7 @@ import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
-import { HomeBg } from "@/components/home-bg";
-import { BG_PARAM, parseHomeBg, usesPosterColors } from "@/lib/home-bg";
-import { lobbyPick } from "@/lib/home-bg-query";
+import { PosterGlow } from "@/components/poster-glow";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { listViews } from "@/lib/saved-views";
@@ -47,8 +45,6 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   // The URL holds only what the visitor changed; my defaults (language, review-count minimums) come from the profile / cookie.
   const raw = await searchParams;
   const url = flattenParams(raw);
-  // Design lab only: `?bg=aurora|lobby|wall` (off by default, see src/lib/home-bg.ts).
-  const bg = parseHomeBg(raw[BG_PARAM]);
   const { prefs: defaults, user } = await getDefaults();
   const params = effectiveParams(defaults, url);
   const [saved, views] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), listViews(db, user.id, "theaters").catch(() => [])]) : [{}, []];
@@ -56,23 +52,21 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
 
-  const [page, total, withOtherLanguages, options, lobby] = await Promise.all([
+  const [page, total, withOtherLanguages, options] = await Promise.all([
     queryMovies(db, filters, { scope: "theaters" }),
     countMovies(db, filters, "theaters"),
     filters.languages.length ? countMovies(db, { ...filters, languages: [] }, "theaters") : Promise.resolve(null),
     getFilterOptions(db, filters, "theaters"),
-    bg === "lobby" ? lobbyPick(db, "theaters").catch(() => null) : Promise.resolve(null),
   ]);
 
   const content = (
     <FiltersProvider scope="theaters" options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={views}>
-      {bg && <HomeBg variant={bg} items={page.items} lobby={lobby} />}
+      <PosterGlow />
       <Controls />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}
           scope="theaters"
-          hbg={usesPosterColors(bg)}
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}

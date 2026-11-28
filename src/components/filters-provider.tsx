@@ -4,7 +4,6 @@ import { createContext, useContext, useMemo, useOptimistic, useTransition, type 
 import { usePathname, useRouter } from "next/navigation";
 import { saveDefaults } from "@/app/account-actions";
 import { usesCompactServices } from "@/lib/filter-labels";
-import { BG_PARAM } from "@/lib/home-bg";
 import { applyChanges, BUILTIN_PREFS, effectiveParams, explicitParams, prefsFromParams } from "@/lib/defaults";
 import { DEFAULT_THRESHOLDS, type Scope, type When } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
@@ -122,15 +121,12 @@ export function FiltersProvider({
     const languages = langParam === undefined ? ["en"] : langParam === "all" || langParam === "" ? [] : langParam.split(",").filter(Boolean);
 
     function navigate(changed: Record<string, string>, nextDefaults: Prefs = mine, after?: Promise<unknown>) {
-      // Design lab (`?bg=`): the preview stays on the page through every filter change, Reset and applying a view (it is not a filter).
-      const lab = view[BG_PARAM];
-      const nextUrl = lab !== undefined && !(BG_PARAM in changed) ? { ...changed, [BG_PARAM]: lab } : changed;
-      const qs = new URLSearchParams(nextUrl).toString();
+      const qs = new URLSearchParams(changed).toString();
       const target = qs ? `${pathname}?${qs}` : pathname;
       // Same URL (e.g. only my defaults changed): replace() may not refetch, so refresh the server render.
       const same = target === window.location.pathname + window.location.search;
       startTransition(async () => {
-        setState({ url: nextUrl, defaults: nextDefaults });
+        setState({ url: changed, defaults: nextDefaults });
         await after;
         if (same) router.refresh();
         else router.replace(target, { scroll: false });

@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { withoutLabParams } from "@/lib/lab-params";
 import type { SavedView } from "@/lib/saved-views";
 import { matchesView, MAX_VIEW_NAME, MAX_VIEWS_PER_SCOPE } from "@/lib/view-params";
 import { Check, Ellipsis, Plus } from "../icons";
@@ -18,7 +17,7 @@ const ERROR = "mt-2 text-[13px] leading-snug text-[#ff8a8a]";
 export function signInToSaveView() {
   const url = new URL(window.location.href);
   url.searchParams.set("do", "saveview");
-  return `/sign-in?next=${encodeURIComponent(withoutLabParams(url.pathname + url.search))}`;
+  return `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`;
 }
 
 /**

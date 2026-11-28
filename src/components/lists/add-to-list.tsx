@@ -9,7 +9,6 @@ import { Check, ListPlus, Plus } from "../icons";
 import { fromTitleKey, titleKey } from "@/lib/title-key";
 import type { MediaType } from "@/lib/validation";
 import { useTitles } from "../titles-provider";
-import { withoutLabParams } from "@/lib/lab-params";
 import { FloatingMenu, MENU_ROW } from "./floating-menu";
 import { VisibilityIcon } from "./list-ui";
 
@@ -160,7 +159,7 @@ export function useListPicker(tmdbId: number) {
       if (!signedIn) {
         const url = new URL(window.location.href);
         url.searchParams.set("do", `addlist.${tmdbId}`);
-        router.push(`/sign-in?next=${encodeURIComponent(withoutLabParams(url.pathname + url.search))}`);
+        router.push(`/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`);
         return;
       }
       setAnchor((cur) => (cur ? null : el));
