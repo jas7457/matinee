@@ -1,6 +1,6 @@
 /** "Watch tonight" on the person page (pure): which services to filter by, TMDB offers → the card's where-to-watch. */
 import type { WhereGroup, MovieItem } from "./movies-query";
-import type { FilmographyEntry } from "./person";
+import { isMeaningfulTv, rankWeight, type FilmographyEntry } from "./person";
 import { mapProvider, SERVICES } from "./services";
 import { tmdbWatchUrl } from "./watch-links";
 
@@ -84,6 +84,29 @@ export function pickTonight(hits: DiscoverHit[], filmography: Pick<FilmographyEn
   const credited = new Set(filmography.map((e) => e.id));
   const seen = new Set<number>();
   return hits.filter((h) => Number.isInteger(h.id) && h.title && !skip.has(h.id) && (!o.strict || credited.has(h.id)) && !seen.has(h.id) && seen.add(h.id)).slice(0, o.max ?? TONIGHT_MAX);
+}
+
+/** Most shows Watch tonight adds (they come from our own database: no TMDB request per show). */
+export const TONIGHT_SHOWS_MAX = 12;
+
+/** The shows in a filmography worth looking up in our database for Watch tonight: real credits (not appearances, not guest spots). */
+export const tonightShowIds = (filmography: FilmographyEntry[]): number[] => filmography.filter(isMeaningfulTv).map((e) => e.id);
+
+/** The meaningful TV credits that stream (`streaming`: ids our database says are on a service), most notable first. */
+export function pickTonightShows(filmography: FilmographyEntry[], streaming: Set<number>, max = TONIGHT_SHOWS_MAX): FilmographyEntry[] {
+  return filmography
+    .filter((e) => isMeaningfulTv(e) && streaming.has(e.id))
+    .sort((a, b) => rankWeight(b) - rankWeight(a) || b.popularity - a.popularity || a.id - b.id)
+    .slice(0, max);
+}
+
+/**
+ * Movies and shows as one Watch tonight list. Without shows the movies keep TMDB's popularity order; with shows everything is ordered
+ * by `weight` (`rankWeight` of its credit: a movie's votes, a show's scaled votes), movies first on ties. At most `max`.
+ */
+export function mergeTonight<T extends { weight: number; kind: "movie" | "show" }>(movies: T[], shows: T[], max = TONIGHT_MAX): T[] {
+  if (!shows.length) return movies.slice(0, max);
+  return [...movies, ...shows].sort((a, b) => b.weight - a.weight || (a.kind === b.kind ? 0 : a.kind === "movie" ? -1 : 1)).slice(0, max);
 }
 
 /** TMDB's US `flatrate` / `free` / `ads` lists → offers (rent and buy are ignored). */

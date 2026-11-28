@@ -29,20 +29,20 @@ type Raw = {
   biography?: string;
   imdb_id?: string | null;
   external_ids?: { imdb_id?: string | null; instagram_id?: string | null };
-  movie_credits?: { cast?: RawMovieCredit[]; crew?: RawMovieCredit[] };
+  combined_credits?: { cast?: RawMovieCredit[]; crew?: RawMovieCredit[] };
 };
 
 // Handles end up in a link: accept only what an Instagram/IMDb id can look like.
 const igOk = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9._]{1,30}$/.test(s);
 const imdbOk = (s: unknown): s is string => typeof s === "string" && /^nm\d{5,12}$/.test(s);
 
-/** A person with their movie credits, from TMDB, cached for a day. null: no such (or an adult) person. Other failures throw (and are not cached). */
+/** A person with their movie and TV credits (one TMDB request: `combined_credits`), from TMDB, cached for a day. null: no such (or an adult) person. Other failures throw (and are not cached). */
 export async function getPerson(id: number): Promise<Person | null> {
   "use cache";
   cacheLife("days");
   const token = process.env.TMDB_READ_TOKEN;
   if (!token) throw new Error("TMDB_READ_TOKEN is not set");
-  const res = await fetch(`https://api.themoviedb.org/3/person/${id}?append_to_response=movie_credits,external_ids&language=en-US`, {
+  const res = await fetch(`https://api.themoviedb.org/3/person/${id}?append_to_response=combined_credits,external_ids&language=en-US`, {
     headers: { Authorization: `Bearer ${token}`, accept: "application/json" },
   });
   if (res.status === 404) return null;
@@ -62,6 +62,6 @@ export async function getPerson(id: number): Promise<Person | null> {
     biography: p.biography?.trim() || null,
     imdbId: imdbOk(imdb) ? imdb : null,
     instagramId: igOk(ig) ? ig : null,
-    filmography: buildFilmography(p.movie_credits?.cast, p.movie_credits?.crew),
+    filmography: buildFilmography(p.combined_credits?.cast, p.combined_credits?.crew),
   };
 }

@@ -1,8 +1,10 @@
 import "server-only";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { providers, ratings, services } from "@/db/schema";
-import { rowScore, type RowScores } from "./person";
+import { providers, ratings, services, showAvailability, showRatings, shows } from "@/db/schema";
+import { todayUS } from "./format";
+import { rowScore, type RowScores, type TvRowInfo } from "./person";
+import { showYears } from "./show-format";
 
 /** Scores we have for some movies (one query), as the filmography rows show them. */
 export async function getRowScores(db: Db, ids: number[], t: { minCritics: number; minVotes: number }): Promise<Map<number, RowScores>> {
@@ -26,4 +28,40 @@ export async function getServiceCatalog(db: Db) {
     db.select({ key: services.key, name: services.name, logoPath: services.logoPath }).from(services),
   ]);
   return { providers: prov, logos: new Map(svc.map((s) => [s.key, { name: s.name, logoPath: s.logoPath }])) };
+}
+
+/** Shows we hold, for the filmography's TV rows (one query): their run ("2022–present") and scores. Shows we don't hold are simply absent. */
+export async function getShowRowInfo(db: Db, ids: number[], t: { minCritics: number; minVotes: number }): Promise<Map<number, TvRowInfo>> {
+  const out = new Map<number, TvRowInfo>();
+  if (!ids.length) return out;
+  const rows = await db
+    .select({
+      id: shows.tmdbId,
+      firstAirDate: shows.firstAirDate,
+      lastAirDate: shows.lastAirDate,
+      status: shows.status,
+      rtCritic: showRatings.rtCritic,
+      rtCriticCount: showRatings.rtCriticCount,
+      imdbRating: showRatings.imdbRating,
+      imdbVotes: showRatings.imdbVotes,
+    })
+    .from(shows)
+    .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
+    .where(inArray(shows.tmdbId, ids));
+  const today = todayUS();
+  for (const r of rows) out.set(r.id, { years: showYears(r, today), scores: rowScore(r, t) });
+  return out;
+}
+
+/**
+ * Which of these shows stream in the US (subscription, free or ad-supported; rent / buy don't count) according to OUR database, on
+ * one of `providerIds` when given. Shows we don't hold are absent: Watch tonight never spends a TMDB request on them.
+ */
+export async function getStreamingShowIds(db: Db, ids: number[], providerIds: number[] = []): Promise<Set<number>> {
+  if (!ids.length) return new Set();
+  const rows = await db
+    .selectDistinct({ id: showAvailability.showId })
+    .from(showAvailability)
+    .where(and(inArray(showAvailability.showId, ids), inArray(showAvailability.type, ["flatrate", "free", "ads"]), providerIds.length ? inArray(showAvailability.providerId, providerIds) : undefined));
+  return new Set(rows.map((r) => r.id));
 }

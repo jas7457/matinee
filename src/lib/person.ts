@@ -1,10 +1,17 @@
 /** Person page logic (pure): credits → one filmography list, ages and dates. */
 import { fmtDate } from "./format";
+import type { LibraryMedia } from "./library";
 
+/** One credit from TMDB: a movie (`title`, `release_date`) or, in `combined_credits`, a TV show (`name`, `first_air_date`, `episode_count`). */
 export type RawMovieCredit = {
   id?: number;
+  media_type?: string;
   title?: string;
+  name?: string;
   release_date?: string;
+  first_air_date?: string;
+  /** TV: how many episodes the credit covers. */
+  episode_count?: number;
   poster_path?: string | null;
   adult?: boolean;
   video?: boolean;
@@ -23,6 +30,8 @@ export type Role = (typeof ROLES)[number];
 
 export type FilmographyEntry = {
   id: number;
+  /** Movie and TV ids are separate TMDB id spaces: an entry is (media, id). */
+  media: "movie" | "tv";
   title: string;
   /** "YYYY-MM-DD" or null (unreleased and undated). */
   releaseDate: string | null;
@@ -41,9 +50,14 @@ export type FilmographyEntry = {
   billing: number | null;
   /** Only a "Self" / archive-footage / making-of appearance: hidden by default. */
   appearance: boolean;
+  /** TV: episodes the credit covers (cast credits add up, crew credits take the largest); null for movies and when TMDB doesn't say. */
+  episodes: number | null;
+  /** TV: hosts the show themselves ("Self - Host" over many episodes): a real credit, but ranked low. */
+  host: boolean;
 };
 
 const CREW_JOBS: Record<string, string> = {
+  Creator: "Creator",
   Director: "Director",
   Writer: "Writer",
   Screenplay: "Writer",
@@ -54,9 +68,15 @@ const CREW_JOBS: Record<string, string> = {
   "Co-Writer": "Writer",
   Teleplay: "Writer",
 };
-const JOB_ROLE: Record<string, Role> = { Director: "Directing", Writer: "Writing", Producer: "Producing" };
-const JOB_ORDER = ["Director", "Writer", "Producer"];
+const JOB_ROLE: Record<string, Role> = { Creator: "Writing", Director: "Directing", Writer: "Writing", Producer: "Producing" };
+const JOB_ORDER = ["Creator", "Director", "Writer", "Producer"];
 const DOCUMENTARY = 99;
+/** TMDB genres of shows where a person mostly plays themselves: Talk, News, Reality. */
+const SELF_GENRES = [10767, 10763, 10764];
+/** A TV credit with fewer episodes than this is a guest spot: in the filmography, never in Known for or Watch tonight. */
+export const MIN_TV_EPISODES = 3;
+/** A talk / news / reality credit counts as a real role only from this many episodes (sketch casts, panel regulars with a character). */
+const SELF_SHOW_EPISODES = 10;
 
 const isDate = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
 
@@ -88,16 +108,21 @@ export function isMakingOf(title: string): boolean {
  * roles or several crew jobs), adult titles and "video" extras are dropped, newest first with undated movies last.
  */
 export function buildFilmography(cast: RawMovieCredit[] | undefined, crew: RawMovieCredit[] | undefined): FilmographyEntry[] {
-  type Draft = FilmographyEntry & { doc: boolean };
-  const byId = new Map<number, Draft>();
+  type Draft = FilmographyEntry & { doc: boolean; selfShow: boolean; castEpisodes: Map<string, number>; crewEpisodes: number };
+  const byId = new Map<string, Draft>();
   const entry = (c: RawMovieCredit): Draft | null => {
-    if (!Number.isInteger(c.id) || !c.title || c.adult || c.video) return null;
-    let e = byId.get(c.id!);
+    const media = c.media_type === "tv" ? "tv" : "movie";
+    const title = media === "tv" ? c.name : c.title;
+    if (!Number.isInteger(c.id) || !title || c.adult || c.video) return null;
+    const key = `${media}:${c.id}`;
+    let e = byId.get(key);
     if (!e) {
-      const releaseDate = isDate(c.release_date) ? c.release_date : null;
+      const date = media === "tv" ? c.first_air_date : c.release_date;
+      const releaseDate = isDate(date) ? date : null;
       e = {
         id: c.id!,
-        title: c.title,
+        media,
+        title,
         releaseDate,
         year: releaseDate?.slice(0, 4) ?? null,
         posterPath: c.poster_path ?? null,
@@ -108,38 +133,63 @@ export function buildFilmography(cast: RawMovieCredit[] | undefined, crew: RawMo
         roles: [],
         billing: null,
         appearance: false,
+        episodes: null,
+        host: false,
         doc: !!c.genre_ids?.includes(DOCUMENTARY),
+        selfShow: !!c.genre_ids?.some((g) => SELF_GENRES.includes(g)),
+        castEpisodes: new Map(),
+        crewEpisodes: 0,
       };
-      byId.set(c.id!, e);
+      byId.set(key, e);
     }
     return e;
   };
-  const acted = new Set<number>();
+  const acted = new Set<string>();
+  const keyOf = (e: { media: string; id: number }) => `${e.media}:${e.id}`;
   for (const c of cast ?? []) {
     const e = entry(c);
     if (!e) continue;
-    acted.add(e.id);
+    acted.add(keyOf(e));
     const ch = c.character?.trim();
     if (ch && !e.characters.includes(ch)) e.characters.push(ch);
+    // Episodes add up over different characters of one show (Conan: "Self", "Self - Guest": different episodes); the same
+    // character listed twice is one credit, so its largest count stands.
+    if (typeof c.episode_count === "number") e.castEpisodes.set(ch ?? "", Math.max(e.castEpisodes.get(ch ?? "") ?? 0, c.episode_count));
     if (typeof c.order === "number" && (e.billing === null || c.order < e.billing)) e.billing = c.order;
   }
   for (const c of crew ?? []) {
     const job = crewJob(c.job);
     if (!job) continue;
     const e = entry(c);
-    if (e && !e.jobs.includes(job)) e.jobs.push(job);
+    if (!e) continue;
+    if (!e.jobs.includes(job)) e.jobs.push(job);
+    if (typeof c.episode_count === "number") e.crewEpisodes = Math.max(e.crewEpisodes, c.episode_count);
   }
   return [...byId.values()]
-    .map(({ doc, ...e }) => {
+    .map(({ doc, selfShow, castEpisodes, crewEpisodes, ...e }) => {
       const jobs = [...e.jobs].sort((a, b) => JOB_ORDER.indexOf(a) - JOB_ORDER.indexOf(b));
-      const acting = acted.has(e.id);
+      const acting = acted.has(keyOf(e));
       // Documentaries list the person "Self - Director / Writer": when they have the crew credit, that line only repeats it.
       const characters = jobs.length ? e.characters.filter((c) => !/^self\b/i.test(c)) : e.characters;
       const roles = ROLES.filter((r) => (r === "Acting" ? acting : jobs.some((j) => JOB_ROLE[j] === r)));
-      // Only an appearance when acting is all they did there and every line says "Self" / archive footage
-      // (or it is a documentary / making-of with no character at all).
-      const appearance = acting && !jobs.length && (e.characters.length ? e.characters.every(isAppearanceCharacter) : doc || isMakingOf(e.title));
-      return { ...e, jobs, characters, roles, appearance };
+      const tv = e.media === "tv";
+      const episodes = tv ? Math.max([...castEpisodes.values()].reduce((a, b) => a + b, 0), crewEpisodes) || null : null;
+      const host = tv && acting && (episodes ?? 0) >= SELF_SHOW_EPISODES && e.characters.some((c) => /\bhost\b/i.test(c));
+      let appearance: boolean;
+      if (!tv) {
+        // Only an appearance when acting is all they did there and every line says "Self" / archive footage
+        // (or it is a documentary / making-of with no character at all).
+        appearance = acting && !jobs.length && (e.characters.length ? e.characters.every(isAppearanceCharacter) : doc || isMakingOf(e.title));
+      } else if (!acting || jobs.length || host) {
+        appearance = false;
+      } else if (e.characters.length && e.characters.every(isAppearanceCharacter)) {
+        appearance = true; // playing themselves
+      } else if (!e.characters.length) {
+        appearance = selfShow || doc; // no role at all in a talk / news / reality / documentary show
+      } else {
+        appearance = selfShow && (episodes ?? 0) < SELF_SHOW_EPISODES; // a bit in a talk show; a long-running sketch cast stays
+      }
+      return { ...e, jobs, characters, roles, appearance, episodes, host };
     })
     .sort(compareEntries);
 }
@@ -151,14 +201,18 @@ export function compareEntries(a: FilmographyEntry, b: FilmographyEntry): number
     if (!b.releaseDate) return -1;
     return a.releaseDate < b.releaseDate ? 1 : -1;
   }
-  return b.popularity - a.popularity || a.title.localeCompare(b.title) || a.id - b.id;
+  return b.popularity - a.popularity || a.title.localeCompare(b.title) || (a.media === b.media ? 0 : a.media === "movie" ? -1 : 1) || a.id - b.id;
 }
 
-/** The line under a filmography title: "Cooper · Director, Writer", "Director", "Mal (voice)". */
-export function roleText(e: Pick<FilmographyEntry, "characters" | "jobs">): string {
+/** "19 episodes" / "1 episode". */
+export const episodesText = (n: number) => `${n} ${n === 1 ? "episode" : "episodes"}`;
+
+/** The line under a filmography title: "Cooper · Director, Writer", "Director", "Mal (voice)"; a show adds its episodes: "Mark Scout · 19 episodes". */
+export function roleText(e: Pick<FilmographyEntry, "characters" | "jobs"> & { media?: "movie" | "tv"; episodes?: number | null }): string {
   const chars = e.characters.slice(0, 2).join(" / ");
   const jobs = e.jobs.join(", ");
-  return [chars, jobs].filter(Boolean).join(" · ");
+  const eps = e.media === "tv" && e.episodes ? episodesText(e.episodes) : "";
+  return [chars, jobs, eps].filter(Boolean).join(" · ");
 }
 
 /** Whole years between two "YYYY-MM-DD" dates. */
@@ -210,19 +264,39 @@ export function defaultRole(department: string | null | undefined, counts: { rol
 
 export const KNOWN_FOR_COUNT = 8;
 const MIN_BILLED = 12;
+/** TV vote counts run several times lower than movies' for the same fame (Severance 3k vs Interstellar 42k): this evens them out when the two are ranked together. */
+export const TV_VOTE_WEIGHT = 2.5;
+
+/** A TV credit that is a real part of someone's work: not an appearance, and either a creator credit or at least a few episodes. */
+export const isMeaningfulTv = (e: Pick<FilmographyEntry, "media" | "appearance" | "episodes" | "jobs">): boolean =>
+  e.media === "tv" && !e.appearance && (e.jobs.includes("Creator") || (e.episodes ?? 0) >= MIN_TV_EPISODES);
+
+/** How much of a show the person is: a series regular (20+ episodes) counts in full, a handful of episodes about half, a host a third of that. */
+export function tvProminence(e: Pick<FilmographyEntry, "episodes" | "host">): number {
+  const n = e.episodes ?? 0;
+  const base = n >= 20 || n === 0 ? 1 : n >= 10 ? 0.9 : n >= 5 ? 0.7 : 0.5;
+  return e.host ? base * 0.3 : base;
+}
+
+/** "How notable here", movies and shows on one scale: a movie's votes; a show's votes × TV_VOTE_WEIGHT × how much of it they are. */
+export const rankWeight = (e: Pick<FilmographyEntry, "media" | "voteCount" | "episodes" | "host">): number =>
+  e.media === "tv" ? e.voteCount * TV_VOTE_WEIGHT * tvProminence(e) : e.voteCount;
 
 /**
- * "Known for": the most notable movies in the person's main field, by all-time TMDB votes (popularity breaks ties).
- * Actors: top-billed credits first (a cameo in a huge movie isn't what they're known for), unless there are too few of those.
- * Unreleased titles, appearances and posterless titles are skipped.
+ * "Known for": the most notable movies and shows in the person's main field (`rankWeight`: all-time TMDB votes, shows scaled and
+ * weighted by their share of it; popularity breaks ties). Actors: top-billed movies first (a cameo in a huge movie isn't what they're
+ * known for), unless there are too few of those; shows need at least a few episodes (guest spots stay out) and talk / news / reality
+ * appearances never count. Unreleased titles, appearances and posterless titles are skipped.
  */
 export function pickKnownFor(entries: FilmographyEntry[], department: string | null | undefined, today: string, limit = KNOWN_FOR_COUNT): FilmographyEntry[] {
   const role = defaultRole(department, roleCounts(entries));
   if (!role) return [];
-  const pool = entries.filter((e) => e.roles.includes(role) && !e.appearance && e.posterPath && e.releaseDate !== null && e.releaseDate <= today && e.voteCount > 0);
-  const billed = role === "Acting" ? pool.filter((e) => e.billing !== null && e.billing < MIN_BILLED) : pool;
-  const from = billed.length >= limit ? billed : pool;
-  return [...from].sort((a, b) => b.voteCount - a.voteCount || b.popularity - a.popularity || a.id - b.id).slice(0, limit);
+  const pool = entries.filter((e) => e.roles.includes(role) && !e.appearance && e.posterPath && e.releaseDate !== null && e.releaseDate <= today && e.voteCount > 0 && (e.media === "movie" || isMeaningfulTv(e)));
+  const movies = pool.filter((e) => e.media === "movie");
+  const shows = pool.filter((e) => e.media === "tv");
+  const billed = role === "Acting" ? movies.filter((e) => e.billing !== null && e.billing < MIN_BILLED) : movies;
+  const from = billed.length + shows.length >= limit ? [...billed, ...shows] : pool;
+  return [...from].sort((a, b) => rankWeight(b) - rankWeight(a) || b.voteCount - a.voteCount || b.popularity - a.popularity || (a.media === b.media ? 0 : a.media === "movie" ? -1 : 1) || a.id - b.id).slice(0, limit);
 }
 
 /** One filmography row as sent to the browser (short keys: the whole list ships as JSON). */
@@ -236,7 +310,12 @@ export type FilmRow = {
   roles: number;
   /** 1 when it is only an appearance. */
   app?: 1;
+  /** 1 for a TV show (its id is a TV id, linked to /tv/<id>). */
+  tv?: 1;
+  /** Sort weight: a movie's TMDB votes; a show's votes scaled onto the same range (`TV_VOTE_WEIGHT`). */
   votes: number;
+  /** TV: "2022–present" / "2005–2013" when our database knows the show (otherwise the row shows the first-air year). */
+  years?: string;
   /** "Cooper · Director" */
   line?: string;
   /** Tomatometer % and IMDb rating, when our database has a score that counts. */
@@ -245,6 +324,8 @@ export type FilmRow = {
 };
 
 export type RowScores = { rt?: number; imdb?: number };
+/** What our database adds to a TV row: its run ("2022–present") and scores. */
+export type TvRowInfo = { years: string | null; scores: RowScores };
 
 /** Most rows we ever send: the credits beyond it are appearances and the least-voted ones nobody scrolls to. */
 export const MAX_ROWS = 400;
@@ -255,12 +336,17 @@ const roleMask = (roles: Role[]) => roles.reduce((m, r) => m | (1 << ROLES.index
 export const hasRole = (mask: number, role: Role) => (mask & (1 << ROLES.indexOf(role))) !== 0;
 
 /** Compact rows for the client list. Over `max`, appearances go first, then the least-voted credits. */
-export function toRows(entries: FilmographyEntry[], scores: Map<number, RowScores> = new Map(), max = MAX_ROWS): FilmRow[] {
-  const keep = entries.length > max ? [...entries].sort((a, b) => Number(a.appearance) - Number(b.appearance) || b.voteCount - a.voteCount || b.popularity - a.popularity || a.id - b.id).slice(0, max) : entries;
+export function toRows(entries: FilmographyEntry[], scores: Map<number, RowScores> = new Map(), max = MAX_ROWS, shows: Map<number, TvRowInfo> = new Map()): FilmRow[] {
+  const weight = (e: FilmographyEntry) => (e.media === "tv" ? e.voteCount * TV_VOTE_WEIGHT : e.voteCount);
+  const keep = entries.length > max ? [...entries].sort((a, b) => Number(a.appearance) - Number(b.appearance) || weight(b) - weight(a) || b.popularity - a.popularity || a.id - b.id).slice(0, max) : entries;
   return keep.map((e) => {
     const line = roleText(e);
-    const s = scores.get(e.id);
-    const row: FilmRow = { id: e.id, title: e.title.slice(0, TITLE_MAX), date: e.releaseDate ?? "", poster: e.posterPath, roles: roleMask(e.roles), votes: e.voteCount };
+    const tv = e.media === "tv";
+    const info = tv ? shows.get(e.id) : undefined;
+    const s = tv ? info?.scores : scores.get(e.id);
+    const row: FilmRow = { id: e.id, title: e.title.slice(0, TITLE_MAX), date: e.releaseDate ?? "", poster: e.posterPath, roles: roleMask(e.roles), votes: Math.round(weight(e)) };
+    if (tv) row.tv = 1;
+    if (info?.years) row.years = info.years;
     if (e.appearance) row.app = 1;
     if (line) row.line = line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1)}…` : line;
     if (s?.rt !== undefined) row.rt = s.rt;
@@ -271,6 +357,19 @@ export function toRows(entries: FilmographyEntry[], scores: Map<number, RowScore
 
 export type FilmSort = "newest" | "popular";
 
+/** All · Movies · TV, as the Library's switch (`?type=movies|tv` here; anything else is All). */
+export function parsePersonMedia(v: string | string[] | undefined): LibraryMedia {
+  const t = Array.isArray(v) ? v[0] : v;
+  return t === "tv" ? "tv" : t === "movies" || t === "movie" ? "movie" : "all";
+}
+const inMedia = (r: Pick<FilmRow, "tv">, media: LibraryMedia = "all") => media === "all" || (media === "tv") === !!r.tv;
+
+/** The role chips for the rows of one media filter (same rule as `roleCounts`). */
+export function rowRoleCounts(rows: Pick<FilmRow, "roles" | "app" | "tv">[], media: LibraryMedia = "all"): { role: Role; count: number }[] {
+  const list = rows.filter((r) => inMedia(r, media));
+  return ROLES.map((role) => ({ role, count: list.filter((r) => !r.app && hasRole(r.roles, role)).length })).filter((r) => r.count > 0 || (r.role === "Acting" && list.some((x) => x.app)));
+}
+
 /** Not out yet: a future date, or none. */
 export const isUpcoming = (date: string, today: string) => date === "" || date > today;
 
@@ -279,8 +378,8 @@ export const isUpcoming = (date: string, today: string) => date === "" || date >
  * Newest: unreleased movies first as "upcoming" (soonest first, undated last), then the released ones newest first.
  * Most popular: one list by TMDB votes.
  */
-export function selectRows(rows: FilmRow[], o: { role: Role; sort: FilmSort; appearances: boolean; today: string }): { upcoming: FilmRow[]; released: FilmRow[]; appearances: number } {
-  const inRole = rows.filter((r) => hasRole(r.roles, o.role));
+export function selectRows(rows: FilmRow[], o: { role: Role; sort: FilmSort; appearances: boolean; today: string; media?: LibraryMedia }): { upcoming: FilmRow[]; released: FilmRow[]; appearances: number } {
+  const inRole = rows.filter((r) => hasRole(r.roles, o.role) && inMedia(r, o.media));
   const appearances = inRole.filter((r) => r.app).length;
   const shown = inRole.filter((r) => o.appearances || !r.app);
   if (o.sort === "popular") return { upcoming: [], released: [...shown].sort((a, b) => b.votes - a.votes || a.title.localeCompare(b.title) || a.id - b.id), appearances };

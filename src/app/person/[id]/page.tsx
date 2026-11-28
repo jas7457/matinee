@@ -10,17 +10,20 @@ import { Bio } from "@/components/person/bio";
 import { Filmography } from "@/components/person/filmography";
 import { KnownFor } from "@/components/person/known-for";
 import { ShowMore } from "@/components/person/show-more";
+import { ShowCard } from "@/components/show-card";
 import { scoreSpecs } from "@/components/scores";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { TitlesProvider } from "@/components/titles-provider";
+import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { todayUS } from "@/lib/format";
 import { parseFilters } from "@/lib/movie-filters";
 import { getMoviesByIds, type MovieItem } from "@/lib/movies-query";
-import { bioParagraphs, defaultRole, lifeText, pickKnownFor, roleCounts, roleText, toRows, tracksDepartment } from "@/lib/person";
-import { getRowScores, getServiceCatalog } from "@/lib/person-db";
-import { pickTonight, resolveWatchScope, streamingItem, TONIGHT_FIRST, type WatchScope } from "@/lib/person-watch";
+import { bioParagraphs, lifeText, parsePersonMedia, pickKnownFor, rankWeight, roleText, toRows, tracksDepartment } from "@/lib/person";
+import { getRowScores, getServiceCatalog, getShowRowInfo, getStreamingShowIds } from "@/lib/person-db";
+import { mergeTonight, pickTonight, pickTonightShows, resolveWatchScope, streamingItem, TONIGHT_FIRST, tonightShowIds, type WatchScope } from "@/lib/person-watch";
+import { getShowsByIds, type ShowItem } from "@/lib/shows-query";
+import { keyStates } from "@/lib/title-key";
 import { getPerson, type Person } from "@/lib/tmdb-person";
 import { getStreamingDiscover, withOffers } from "@/lib/tmdb-person-watch";
 import { getTitleStates } from "@/lib/titles";
@@ -66,6 +69,7 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
   const f = parseFilters(prefs);
   const sp = await searchParams;
   const all = (Array.isArray(sp.all) ? sp.all[0] : sp.all) === "1";
+  const media = parsePersonMedia(sp.type);
   const today = todayUS();
 
   // The rest of the page's data, in parallel: where they stream (best effort), the rows' scores, the service catalog.
@@ -74,16 +78,21 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
     return { providers: [], logos: new Map<string, { name: string; logoPath: string | null }>() };
   });
   const scope = resolveWatchScope(f.services, catalog.providers, all);
-  const [tonight, scores] = await Promise.all([
+  const tvIds = person.filmography.filter((e) => e.media === "tv").map((e) => e.id);
+  const [tonight, scores, showInfo] = await Promise.all([
     loadTonight(person, scope, f, catalog.logos),
-    getRowScores(db, person.filmography.map((e) => e.id), f).catch(() => new Map()),
+    getRowScores(db, person.filmography.filter((e) => e.media === "movie").map((e) => e.id), f).catch(() => new Map()),
+    getShowRowInfo(db, tvIds, f).catch(() => new Map()),
   ]);
-  const saved = user && tonight ? await getTitleStates(db, user.id, tonight.items.map((c) => c.item.tmdbId)).catch(() => ({})) : {};
+  const movieIds = tonight ? tonight.items.flatMap((c) => (c.kind === "movie" ? [c.item.tmdbId] : [])) : [];
+  const showKeys = tonight ? tonight.items.flatMap((c) => (c.kind === "show" ? [c.show.tmdbId] : [])) : [];
+  const none: Record<number, ClientTitle> = {};
+  const [savedMovies, savedShows] = user && tonight ? await Promise.all([getTitleStates(db, user.id, movieIds).catch(() => none), showKeys.length ? getTitleStates(db, user.id, showKeys, "tv").catch(() => none) : none]) : [none, none];
+  const saved: Record<number, ClientTitle> = { ...savedMovies, ...keyStates(savedShows, "tv") };
 
-  const counts = roleCounts(person.filmography);
-  const initialRole = defaultRole(person.department, counts);
   const knownFor = pickKnownFor(person.filmography, person.department, today);
-  const rows = toRows(person.filmography, scores);
+  const knownForYears = Object.fromEntries(knownFor.flatMap((e) => (e.media === "tv" && showInfo.get(e.id)?.years ? [[e.id, showInfo.get(e.id)!.years!]] : [])));
+  const rows = toRows(person.filmography, scores, undefined, showInfo);
 
   const life = lifeText(person.birthday, person.deathday, today);
   const bio = bioParagraphs(person.biography);
@@ -104,7 +113,7 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
             </h2>
             {scope.canWiden && (
               <Link
-                href={all ? `/person/${person.id}` : `/person/${person.id}?all=1`}
+                href={personHref(person.id, { all: !all, media })}
                 scroll={false}
                 replace
                 aria-pressed={all}
@@ -116,16 +125,20 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
           </div>
           {tonight.items.length ? (
             <ShowMore first={TONIGHT_FIRST} className={GRID}>
-              {tonight.items.map((c, i) => (
-                <MovieCard key={c.item.tmdbId} movie={c.item} priority={i < 6} note={c.note} selectedServices={scope.keys} hideScores={!c.known || scoreSpecs(c.item).length === 0} />
-              ))}
+              {tonight.items.map((c, i) =>
+                c.kind === "show" ? (
+                  <ShowCard key={`tv${c.show.tmdbId}`} show={c.show} priority={i < 6} note={c.note} selectedServices={scope.keys} chip={{ label: "TV" }} />
+                ) : (
+                  <MovieCard key={c.item.tmdbId} movie={c.item} priority={i < 6} note={c.note} selectedServices={scope.keys} hideScores={!c.known || scoreSpecs(c.item).length === 0} />
+                ),
+              )}
             </ShowMore>
           ) : (
             <p className="border-t border-line pt-4 text-fg-3">Nothing of theirs on your services right now. Try “All services”.</p>
           )}
         </section>
       )}
-      <KnownFor entries={knownFor} />
+      <KnownFor entries={knownFor} years={knownForYears} />
     </>
   );
 
@@ -192,39 +205,74 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
           watch
         )}
 
-        {initialRole && <Filmography rows={rows} counts={counts} initialRole={initialRole} today={today} />}
-        {!initialRole && <p className="mt-12 text-fg-3">No movie credits yet.</p>}
+        <Filmography rows={rows} department={person.department} initialMedia={media} today={today} />
       </div>
     </article>
   );
 }
 
-type TonightCard = { item: MovieItem; note?: string; /** In our database (so it has scores to show). */ known: boolean };
+/** `/person/<id>` with the page-local params that are on: `?all=1` (all services) and `?type=movies|tv`. */
+function personHref(id: number, o: { all: boolean; media: string }) {
+  const q = new URLSearchParams();
+  if (o.all) q.set("all", "1");
+  if (o.media !== "all") q.set("type", o.media === "tv" ? "tv" : "movies");
+  return q.size ? `/person/${id}?${q}` : `/person/${id}`;
+}
+
+type TonightCard =
+  | { kind: "movie"; weight: number; item: MovieItem; note?: string; /** In our database (so it has scores to show). */ known: boolean }
+  | { kind: "show"; weight: number; show: ShowItem; note?: string };
 
 /**
- * Their movies you can stream in the US now (any year, not only ours): TMDB discover, filtered to the viewer's services when
- * they have some. null: hide the section (nothing streams, or TMDB failed; the rest of the page doesn't depend on it).
+ * Their movies and shows you can stream in the US now, filtered to the viewer's services when they have some. Movies (any year, not
+ * only ours): TMDB discover. Shows: credits we hold whose availability in OUR database matches (no TMDB request per show; a show we
+ * don't hold is skipped). null: hide the section (nothing streams, or both lookups failed; the rest of the page doesn't depend on it).
  * No services match but the person streams elsewhere: an empty list with the "All services" toggle.
  */
 async function loadTonight(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, logos: Map<string, { name: string; logoPath: string | null }>): Promise<{ items: TonightCard[] } | null> {
+  const [movies, shows] = await Promise.all([loadTonightMovies(person, scope, f, logos), loadTonightShows(person, scope, f)]);
+  if (!movies && !shows) return null;
+  return { items: mergeTonight(movies?.items ?? [], shows?.items ?? []) };
+}
+
+async function loadTonightMovies(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, logos: Map<string, { name: string; logoPath: string | null }>): Promise<{ items: TonightCard[] } | null> {
   const strict = tracksDepartment(person.department);
   try {
-    const hits = pickTonight(await getStreamingDiscover(person.id, scope.providerIds.join("|")), person.filmography, { strict });
+    const filmography = person.filmography.filter((e) => e.media === "movie");
+    const hits = pickTonight(await getStreamingDiscover(person.id, scope.providerIds.join("|")), filmography, { strict });
     if (!hits.length) {
-      const widerHasSome = scope.keys.length > 0 && pickTonight(await getStreamingDiscover(person.id, ""), person.filmography, { strict }).length > 0;
+      const widerHasSome = scope.keys.length > 0 && pickTonight(await getStreamingDiscover(person.id, ""), filmography, { strict }).length > 0;
       return widerHasSome ? { items: [] } : null;
     }
     const movies = await withOffers(hits);
     const known = new Map((await getMoviesByIds(db, movies.map((m) => m.id), f, { includeUnlisted: true }).catch(() => [])).map((m) => [m.tmdbId, m]));
-    const credit = new Map(person.filmography.map((e) => [e.id, e]));
+    const credit = new Map(filmography.map((e) => [e.id, e]));
     return {
-      items: movies.map((m) => {
+      items: movies.map((m): TonightCard => {
         const e = credit.get(m.id);
-        return { item: streamingItem(m, known.get(m.id), logos), note: (e && roleText(e)) || undefined, known: known.has(m.id) };
+        return { kind: "movie", weight: e ? rankWeight(e) : 0, item: streamingItem(m, known.get(m.id), logos), note: (e && roleText(e)) || undefined, known: known.has(m.id) };
       }),
     };
   } catch (err) {
     console.error("watch tonight failed:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+async function loadTonightShows(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>): Promise<{ items: TonightCard[] } | null> {
+  try {
+    const candidates = tonightShowIds(person.filmography);
+    if (!candidates.length) return null;
+    let picked = pickTonightShows(person.filmography, await getStreamingShowIds(db, candidates, scope.providerIds));
+    if (!picked.length) {
+      const widerHasSome = scope.keys.length > 0 && pickTonightShows(person.filmography, await getStreamingShowIds(db, candidates)).length > 0;
+      return widerHasSome ? { items: [] } : null;
+    }
+    const held = new Map((await getShowsByIds(db, picked.map((e) => e.id), f, { includeUnlisted: true })).map((s) => [s.tmdbId, s]));
+    picked = picked.filter((e) => held.has(e.id));
+    return { items: picked.map((e): TonightCard => ({ kind: "show", weight: rankWeight(e), show: held.get(e.id)!, note: roleText(e) || undefined })) };
+  } catch (err) {
+    console.error("watch tonight shows failed:", err instanceof Error ? err.message : err);
     return null;
   }
 }

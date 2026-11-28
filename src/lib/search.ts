@@ -70,8 +70,7 @@ export function toTvHit(r: RawMultiItem): TmdbTvHit | null {
 export function toPersonHit(r: RawMultiItem): TmdbPersonHit | null {
   if (!Number.isInteger(r.id) || !r.name || r.adult) return null;
   const knownFor = (r.known_for ?? [])
-    .filter((k) => k.media_type !== "tv")
-    .map((k) => k.title ?? "")
+    .map((k) => (k.media_type === "tv" ? k.name : k.title) ?? "")
     .filter(Boolean)
     .slice(0, 3);
   return { id: r.id!, name: r.name, profilePath: r.profile_path ?? null, department: r.known_for_department ?? null, knownFor };

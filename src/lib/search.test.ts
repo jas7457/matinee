@@ -35,7 +35,7 @@ describe("query validation", () => {
 });
 
 describe("splitMulti", () => {
-  it("keeps movies and people, drops TV and adult, in TMDB's order", () => {
+  it("keeps movies and people, drops TV hits and adult, in TMDB's order; a person's known-for line includes their TV shows", () => {
     const { movies, people, peopleFirst } = splitMulti([
       { id: 1, media_type: "movie", title: "Oppenheimer", release_date: "2023-07-19", poster_path: "/a.jpg" },
       { id: 2, media_type: "tv", name: "Some Show" },
@@ -46,7 +46,19 @@ describe("splitMulti", () => {
     expect(peopleFirst).toBe(false);
     expect(movies.map((m) => m.id)).toEqual([1, 5]);
     expect(movies[1].releaseDate).toBeNull();
-    expect(people).toEqual([{ id: 3, name: "Christopher Nolan", profilePath: "/p.jpg", department: "Directing", knownFor: ["Inception"] }]);
+    expect(people).toEqual([{ id: 3, name: "Christopher Nolan", profilePath: "/p.jpg", department: "Directing", knownFor: ["Inception", "A Series"] }]);
+  });
+  it("a TV-first actor's known-for line lists shows and movies in TMDB's order, three at most, skipping untitled entries", () => {
+    const { people } = splitMulti([
+      {
+        id: 55638,
+        media_type: "person",
+        name: "Adam Scott",
+        known_for_department: "Acting",
+        known_for: [{ name: "Severance", media_type: "tv" }, { media_type: "tv" }, { title: "Step Brothers", media_type: "movie" }, { name: "Parks and Recreation", media_type: "tv" }, { name: "Party Down", media_type: "tv" }],
+      },
+    ]);
+    expect(people[0].knownFor).toEqual(["Severance", "Step Brothers", "Parks and Recreation"]);
   });
 });
 
