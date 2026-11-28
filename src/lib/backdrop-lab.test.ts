@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { BACKDROP_VARIANTS, parseBackdropVariant, withoutLabParams } from "./backdrop-lab";
+
+describe("parseBackdropVariant", () => {
+  it("is off by default", () => {
+    expect(parseBackdropVariant(undefined)).toBeNull();
+    expect(parseBackdropVariant(null)).toBeNull();
+    expect(parseBackdropVariant("")).toBeNull();
+  });
+  it("accepts exactly soft and strong", () => {
+    expect(parseBackdropVariant("soft")).toBe("soft");
+    expect(parseBackdropVariant("strong")).toBe("strong");
+  });
+  it("ignores everything else (case, whitespace, repeated params, junk)", () => {
+    for (const v of ["Soft", " soft", "STRONG", "on", "1", "true", "none", "soft,strong"]) expect(parseBackdropVariant(v)).toBeNull();
+    expect(parseBackdropVariant(["soft", "strong"])).toBeNull();
+  });
+  it("strong is stronger and lighter-blurred than soft", () => {
+    expect(BACKDROP_VARIANTS.strong.strength).toBeGreaterThan(BACKDROP_VARIANTS.soft.strength);
+    expect(BACKDROP_VARIANTS.strong.blur).toBeLessThan(BACKDROP_VARIANTS.soft.blur);
+    expect(BACKDROP_VARIANTS.soft.strength).toBeGreaterThanOrEqual(0.15);
+    expect(BACKDROP_VARIANTS.strong.strength).toBeLessThanOrEqual(0.4);
+  });
+});
+
+describe("withoutLabParams", () => {
+  it("drops the lab param and keeps the rest", () => {
+    expect(withoutLabParams("/movie/1?backdrop=soft")).toBe("/movie/1");
+    expect(withoutLabParams("/tv/95396?season=2&backdrop=strong")).toBe("/tv/95396?season=2");
+    expect(withoutLabParams("/tv/95396?backdrop=soft&do=shelf.want#seasons")).toBe("/tv/95396?do=shelf.want#seasons");
+    expect(withoutLabParams("/movie/1?backdrop=soft#cast")).toBe("/movie/1#cast");
+  });
+  it("leaves other URLs alone", () => {
+    expect(withoutLabParams("/movie/1")).toBe("/movie/1");
+    expect(withoutLabParams("/tv/1?season=2#seasons")).toBe("/tv/1?season=2#seasons");
+    expect(withoutLabParams("/?q=a%20b")).toBe("/?q=a%20b");
+  });
+});

@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Pinned backdrop · Matinee design lab</title>
+<style>
+body{margin:0;background:#090d20;color:#e8ebf7;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:30px;margin:0 0 6px} .lead{color:#9aa3c2;margin:0 0 28px;max-width:75ch}
+section{border-top:1px solid #222a4a;padding:32px 0} h2{font-size:24px;margin:0 0 6px} h2 small{font-weight:400;color:#7f88aa;font-size:14px}
+h3{font-size:18px;margin:0 0 4px}
+p{margin:0 0 10px;max-width:80ch;color:#c4cae0} .links a{color:#ff4d7d;text-decoration:none} .links a:hover{text-decoration:underline}
+.var{margin-top:28px}
+.desk{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.ph{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:12px;margin-top:12px}
+img{width:100%;border-radius:10px;border:1px solid #222a4a;display:block}
+.notes li{margin-bottom:6px;color:#c4cae0;max-width:80ch}
+@media(max-width:800px){.desk{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Pinned backdrop: movie and TV pages</h1>
+<p class="lead">The hero backdrop stays behind the page while you scroll, instead of scrolling away. Two strengths to compare, for a movie (The Odyssey) and a TV show (Severance). Both are real, off-by-default code on the live pages: add <code>?backdrop=soft</code> or <code>?backdrop=strong</code> to any <code>/movie/…</code> or <code>/tv/…</code> address to try it (lab only: it is not a setting, is never kept, and never travels into links). Screenshots: phone 390×844 @2×, desktop 1440×900. Click any screenshot for full size.</p>
+<ul class="notes">
+  <li><b>Nothing changes at the top:</b> the pinned layer is invisible until you scroll; the hero is exactly today's.</li>
+  <li><b>How it is built:</b> one <code>position: fixed</code> layer sized to the large viewport and the safe areas (works on iOS Safari, where <code>background-attachment: fixed</code> doesn't), holding a small w780 backdrop blurred once with CSS. Scrolling only changes the layer's opacity, driven by a CSS scroll-driven animation (compositor only) where supported, else a one-time class flip with a short fade; with reduced motion it just switches.</li>
+</ul>
+<section id="odyssey">
+  <h2>The Odyssey <small>movie · /movie/1368337</small></h2>
+  <p>Each pair is the top of the page and the page scrolled into the cast area. At the top all three are identical (the pinned layer is hidden until the hero scrolls away).</p>
+  <div class="var">
+    <h3>Today</h3><p>Reference: the hero scrolls away with the page.</p>
+    <p class="links"><a href="/movie/1368337">Open live</a> · <a href="/design-lab/_frame.html?src=%2Fmovie%2F1368337">Phone frame (390px)</a></p>
+    <div class="desk"><a href="/design-lab/shots/backdrop-odyssey-today-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-today-desktop-top.jpg" alt="The Odyssey Today desktop top"></a><a href="/design-lab/shots/backdrop-odyssey-today-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-today-desktop-scrolled.jpg" alt="The Odyssey Today desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/backdrop-odyssey-today-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-today-phone-top.jpg" alt="The Odyssey Today phone top"></a><a href="/design-lab/shots/backdrop-odyssey-today-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-today-phone-scrolled.jpg" alt="The Odyssey Today phone scrolled"></a></div>
+  </div>
+  <div class="var">
+    <h3>Pinned, soft</h3><p>Pinned backdrop at 18% strength, heavy blur (38px), darkened toward the navy. Reads as the title's ambient colour.</p>
+    <p class="links"><a href="/movie/1368337?backdrop=soft">Open live</a> · <a href="/design-lab/_frame.html?src=%2Fmovie%2F1368337%3Fbackdrop%3Dsoft">Phone frame (390px)</a></p>
+    <div class="desk"><a href="/design-lab/shots/backdrop-odyssey-soft-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-soft-desktop-top.jpg" alt="The Odyssey Pinned, soft desktop top"></a><a href="/design-lab/shots/backdrop-odyssey-soft-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-soft-desktop-scrolled.jpg" alt="The Odyssey Pinned, soft desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/backdrop-odyssey-soft-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-soft-phone-top.jpg" alt="The Odyssey Pinned, soft phone top"></a><a href="/design-lab/shots/backdrop-odyssey-soft-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-soft-phone-scrolled.jpg" alt="The Odyssey Pinned, soft phone scrolled"></a></div>
+  </div>
+  <div class="var">
+    <h3>Pinned, stronger</h3><p>35% strength, light blur (9px). You can still make out the artwork.</p>
+    <p class="links"><a href="/movie/1368337?backdrop=strong">Open live</a> · <a href="/design-lab/_frame.html?src=%2Fmovie%2F1368337%3Fbackdrop%3Dstrong">Phone frame (390px)</a></p>
+    <div class="desk"><a href="/design-lab/shots/backdrop-odyssey-strong-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-strong-desktop-top.jpg" alt="The Odyssey Pinned, stronger desktop top"></a><a href="/design-lab/shots/backdrop-odyssey-strong-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-strong-desktop-scrolled.jpg" alt="The Odyssey Pinned, stronger desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/backdrop-odyssey-strong-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-strong-phone-top.jpg" alt="The Odyssey Pinned, stronger phone top"></a><a href="/design-lab/shots/backdrop-odyssey-strong-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-odyssey-strong-phone-scrolled.jpg" alt="The Odyssey Pinned, stronger phone scrolled"></a></div>
+  </div>
+</section>
+<section id="severance">
+  <h2>Severance <small>TV show · /tv/95396</small></h2>
+  <p>Each pair is the top of the page and the page scrolled into the seasons area. At the top all three are identical (the pinned layer is hidden until the hero scrolls away).</p>
+  <div class="var">
+    <h3>Today</h3><p>Reference: the hero scrolls away with the page.</p>
+    <p class="links"><a href="/tv/95396">Open live</a> · <a href="/design-lab/_frame.html?src=%2Ftv%2F95396">Phone frame (390px)</a></p>
+    <div class="desk"><a href="/design-lab/shots/backdrop-severance-today-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-today-desktop-top.jpg" alt="Severance Today desktop top"></a><a href="/design-lab/shots/backdrop-severance-today-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-today-desktop-scrolled.jpg" alt="Severance Today desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/backdrop-severance-today-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-today-phone-top.jpg" alt="Severance Today phone top"></a><a href="/design-lab/shots/backdrop-severance-today-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-today-phone-scrolled.jpg" alt="Severance Today phone scrolled"></a></div>
+  </div>
+  <div class="var">
+    <h3>Pinned, soft</h3><p>Pinned backdrop at 18% strength, heavy blur (38px), darkened toward the navy. Reads as the title's ambient colour.</p>
+    <p class="links"><a href="/tv/95396?backdrop=soft">Open live</a> · <a href="/design-lab/_frame.html?src=%2Ftv%2F95396%3Fbackdrop%3Dsoft">Phone frame (390px)</a></p>
+    <div class="desk"><a href="/design-lab/shots/backdrop-severance-soft-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-soft-desktop-top.jpg" alt="Severance Pinned, soft desktop top"></a><a href="/design-lab/shots/backdrop-severance-soft-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-soft-desktop-scrolled.jpg" alt="Severance Pinned, soft desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/backdrop-severance-soft-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-soft-phone-top.jpg" alt="Severance Pinned, soft phone top"></a><a href="/design-lab/shots/backdrop-severance-soft-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-soft-phone-scrolled.jpg" alt="Severance Pinned, soft phone scrolled"></a></div>
+  </div>
+  <div class="var">
+    <h3>Pinned, stronger</h3><p>35% strength, light blur (9px). You can still make out the artwork.</p>
+    <p class="links"><a href="/tv/95396?backdrop=strong">Open live</a> · <a href="/design-lab/_frame.html?src=%2Ftv%2F95396%3Fbackdrop%3Dstrong">Phone frame (390px)</a></p>
+    <div class="desk"><a href="/design-lab/shots/backdrop-severance-strong-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-strong-desktop-top.jpg" alt="Severance Pinned, stronger desktop top"></a><a href="/design-lab/shots/backdrop-severance-strong-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-strong-desktop-scrolled.jpg" alt="Severance Pinned, stronger desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/backdrop-severance-strong-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-strong-phone-top.jpg" alt="Severance Pinned, stronger phone top"></a><a href="/design-lab/shots/backdrop-severance-strong-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/backdrop-severance-strong-phone-scrolled.jpg" alt="Severance Pinned, stronger phone scrolled"></a></div>
+  </div>
+</section>
+</main></body></html>

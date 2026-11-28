@@ -5,6 +5,8 @@ import { buildMovieTheme, type MovieTheme } from "@/lib/movie-theme";
 import type { PosterPalette } from "@/lib/poster-color";
 import { User } from "../icons";
 import { PosterBox } from "./poster-box";
+import { PinnedBackdrop } from "./pinned-backdrop";
+import type { BackdropVariant } from "@/lib/backdrop-lab";
 
 const IMG = "https://image.tmdb.org/t/p";
 
@@ -127,6 +129,7 @@ export function DetailLayout({
   side,
   below,
   top,
+  pinned = null,
 }: {
   theme: MovieTheme;
   title: string;
@@ -145,6 +148,8 @@ export function DetailLayout({
   side: ReactNode;
   below?: ReactNode;
   top?: ReactNode;
+  /** Design lab only (`?backdrop=`): pin the backdrop behind the page. Null = today's look. */
+  pinned?: BackdropVariant | null;
 }) {
   const t = theme.solid.dominant;
   const long = title.length > 28 ? "text-[clamp(28px,3.4vw,50px)]" : title.length > 18 ? "text-[clamp(34px,4.4vw,62px)]" : "text-[clamp(36px,5.4vw,76px)]";
@@ -168,6 +173,8 @@ export function DetailLayout({
           }}
         />
       </div>
+
+      {pinned && <PinnedBackdrop backdropPath={backdropPath} variant={pinned} />}
 
       {/* Hero: fixed height per breakpoint, so the poster and title never move with the artwork's size. The header floats over it. */}
       <div className="relative z-[1] h-[360px] min-[701px]:h-[512px] min-[1180px]:h-[592px]">
