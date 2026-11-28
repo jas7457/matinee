@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageTitle } from "@/lib/page-title";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -36,7 +37,11 @@ import { getShelf, getShowShelf, getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 import { HANDLE_RE, type MediaType } from "@/lib/validation";
 
-export const metadata: Metadata = { title: "Profile · Matinee" };
+// The handle is already in the URL, so the tab title shows nothing the page doesn't.
+export async function generateMetadata({ params }: PageProps<"/u/[handle]">): Promise<Metadata> {
+  const handle = decodeURIComponent((await params).handle).replace(/^@/, "").toLowerCase();
+  return { title: pageTitle(HANDLE_RE.test(handle) ? `@${handle}` : "Profile") };
+}
 
 export default function ProfilePage({ params, searchParams }: PageProps<"/u/[handle]">) {
   return (

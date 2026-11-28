@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { firstParam, listTitle } from "@/lib/page-title";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
@@ -18,7 +19,9 @@ import { listViews } from "@/lib/saved-views";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 
-export const metadata: Metadata = { title: "In Theaters · Matinee" };
+export async function generateMetadata({ searchParams }: PageProps<"/theaters">): Promise<Metadata> {
+  return { title: listTitle("theaters", firstParam((await searchParams).when)) };
+}
 
 export default function TheatersPage({ searchParams }: PageProps<"/theaters">) {
   return (

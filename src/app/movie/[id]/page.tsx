@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { titleMetadata } from "@/lib/page-title";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after, connection } from "next/server";
@@ -28,7 +29,16 @@ import { fetchAndStoreCollection } from "@/sync/collections";
 import { getPrivacy } from "@/lib/profile";
 import { getFriendsOnTitle } from "@/lib/social-queries";
 
-export const metadata: Metadata = { title: "Matinee" };
+export async function generateMetadata({ params }: PageProps<"/movie/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  if (!/^\d{1,8}$/.test(id)) return titleMetadata(null);
+  const [m] = await db
+    .select({ name: schema.movies.title, date: schema.movies.firstUsReleaseDate, overview: schema.movies.overview, backdropPath: schema.movies.backdropPath, posterPath: schema.movies.posterPath })
+    .from(schema.movies)
+    .where(eq(schema.movies.tmdbId, Number(id)))
+    .catch(() => []);
+  return titleMetadata(m ?? null);
+}
 
 /** Movies we've never seen are fetched from TMDB on first view: at most this many new ones per minute per IP (per server instance). */
 const newMovieLimiter = createLimiter(20, 60_000);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { firstParam, searchTitle } from "@/lib/page-title";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -16,7 +17,9 @@ import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-se
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 
-export const metadata: Metadata = { title: "Search · Matinee", robots: { index: false } };
+export async function generateMetadata({ searchParams }: PageProps<"/search">): Promise<Metadata> {
+  return { title: searchTitle(firstParam((await searchParams).q)), robots: { index: false } };
+}
 
 export default function SearchPage({ searchParams }: PageProps<"/search">) {
   return (

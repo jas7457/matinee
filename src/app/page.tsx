@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
@@ -16,6 +17,11 @@ import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { getDefaults } from "@/lib/user-prefs";
 import { listViews } from "@/lib/saved-views";
 import { getTitleStates } from "@/lib/titles";
+import { firstParam, listTitle } from "@/lib/page-title";
+
+export async function generateMetadata({ searchParams }: PageProps<"/">): Promise<Metadata> {
+  return { title: listTitle("home", firstParam((await searchParams).when)) };
+}
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (

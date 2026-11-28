@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { firstParam, listTitle } from "@/lib/page-title";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
@@ -21,7 +22,9 @@ import { getTitleStates } from "@/lib/titles";
 import { getContinueWatching } from "@/lib/tv-ui-queries";
 import { getDefaults } from "@/lib/user-prefs";
 
-export const metadata: Metadata = { title: "Streaming · TV · Matinee" };
+export async function generateMetadata({ searchParams }: PageProps<"/tv">): Promise<Metadata> {
+  return { title: listTitle("tv", firstParam((await searchParams).when)) };
+}
 
 export default function TvPage({ searchParams }: PageProps<"/tv">) {
   return (

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { titleMetadata } from "@/lib/page-title";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after, connection } from "next/server";
@@ -29,7 +30,16 @@ import { runOnce } from "@/sync/ondemand";
 import { ensureShowBudgeted, fetchShowRatingsOnDemand, showDetailsStale, showRatingsWanted } from "@/sync/tv-ondemand";
 import { syncShow } from "@/sync/tv";
 
-export const metadata: Metadata = { title: "Matinee" };
+export async function generateMetadata({ params }: PageProps<"/tv/[id]">): Promise<Metadata> {
+  const { id } = await params;
+  if (!/^\d{1,8}$/.test(id)) return titleMetadata(null);
+  const [s] = await db
+    .select({ name: schema.shows.name, date: schema.shows.firstAirDate, overview: schema.shows.overview, backdropPath: schema.shows.backdropPath, posterPath: schema.shows.posterPath })
+    .from(schema.shows)
+    .where(eq(schema.shows.tmdbId, Number(id)))
+    .catch(() => []);
+  return titleMetadata(s ?? null);
+}
 
 /** Shows we've never seen are fetched from TMDB on first view: at most this many new ones per minute per IP (per server instance). */
 const newShowLimiter = createLimiter(20, 60_000);
