@@ -25,11 +25,11 @@ const render = (backdropPath: string | null) =>
 const count = (html: string, s: string) => (html.match(/<img [^>]*>/g) ?? []).filter((t) => t.includes(s)).length;
 
 describe("DetailLayout hero backdrop", () => {
-  it("with a backdrop, the hero image lives in the fixed layer (always on, no param): two copies, both inside it, before the stage", () => {
+  it("with a backdrop, the hero image lives in the fixed layer (always on, no param): three copies, all inside it, before the stage", () => {
     const html = render("/a.jpg");
-    expect(count(html, "t/p/w1280/a.jpg")).toBe(2);
+    expect(count(html, "t/p/w1280/a.jpg")).toBe(3);
     const layer = html.slice(html.indexOf('class="hero-bd"'));
-    expect(count(layer.slice(0, layer.indexOf("</article>")), "t/p/w1280/a.jpg")).toBe(2);
+    expect(count(layer.slice(0, layer.indexOf("</article>")), "t/p/w1280/a.jpg")).toBe(3);
     expect(html.indexOf('class="hero-bd"')).toBeLessThan(html.indexOf("data-stage"));
     // the hero itself no longer draws the artwork
     expect(html).not.toContain("linear-gradient(135deg");

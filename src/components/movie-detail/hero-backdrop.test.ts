@@ -9,15 +9,17 @@ describe("HeroBackdrop", () => {
   it("renders nothing without a backdrop (the hero keeps its plain gradient)", () => {
     expect(renderToStaticMarkup(createElement(HeroBackdrop, { backdropPath: null }))).toBe("");
   });
-  it("renders one aria-hidden fixed layer holding a sharp and a blurred copy of the SAME image (one download, same framing)", () => {
+  it("renders one aria-hidden fixed layer holding three copies of the SAME image (one download): ambient, hero-crop blurred band, sharp", () => {
     expect(html).toContain('class="hero-bd"');
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain('class="hero-bd-soft"');
+    expect(html).toContain('class="hero-bd-band"');
     expect(html).toContain('class="hero-bd-sharp"');
     const srcs = [...html.matchAll(/<img [^>]*src="([^"]+)"/g)].map((m) => m[1]);
-    expect(srcs).toEqual(["https://image.tmdb.org/t/p/w1280/a.jpg", "https://image.tmdb.org/t/p/w1280/a.jpg"]);
-    // the ambient copy comes first (below), the hero copy on top
-    expect(html.indexOf("hero-bd-soft")).toBeLessThan(html.indexOf("hero-bd-sharp"));
+    expect(srcs).toEqual(["https://image.tmdb.org/t/p/w1280/a.jpg", "https://image.tmdb.org/t/p/w1280/a.jpg", "https://image.tmdb.org/t/p/w1280/a.jpg"]);
+    // bottom to top: the ambient copy, the middle step (the hero's own crop, blurred: no ghost on phones), the sharp hero copy
+    expect(html.indexOf("hero-bd-soft")).toBeLessThan(html.indexOf("hero-bd-band"));
+    expect(html.indexOf("hero-bd-band")).toBeLessThan(html.indexOf("hero-bd-sharp"));
   });
   it("carries the end-state numbers as CSS variables, and has no links", () => {
     expect(html).toContain(`--bd-strength:${HERO_BACKDROP.strength}`);
