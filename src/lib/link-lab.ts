@@ -22,8 +22,7 @@ export type LabMethod =
   | "window-open"
   | "a-redirect" // an in-scope link that 302s out
   | "real-sign-in" // the real <SignInButtons> component
-  | "a-oauth" // a direct link to a full Google authorize URL
-  | "a-x-safari";
+  | "a-oauth" // a direct link to a full Google authorize URL;
 
 export type LabTest = {
   /** A letter, so the owner can reply "A S, C E, J B". */
@@ -45,7 +44,6 @@ export const LAB_TESTS: LabTest[] = [
   { id: "G", method: "a-redirect", label: "Our page that redirects to TMDB", how: `<a href="/debug/pwa/go"> → 302 (shape of /auth/start/google)`, url: LAB_REDIRECT_PATH },
   { id: "H", method: "real-sign-in", label: "The real Google sign-in button", how: "the sign-in page's own button, to /auth/start/google → 302 → Google (it signs you in)", url: "/auth/start/google?next=%2Fdebug%2Fpwa" },
   { id: "I", method: "a-oauth", label: "Direct link to a Google sign-in URL", how: "<a href> straight to accounts.google.com/o/oauth2/v2/auth?… (stops at Google; sign-in would not complete)", url: "" },
-  { id: "J", method: "a-x-safari", label: "Safari handoff link", how: `<a href="x-safari-https://…"> (asks Safari itself)`, url: `x-safari-${LAB_TARGET}` },
   { id: "K", method: "a-blank-noopener-noreferrer", label: "Letterboxd, as on the movie page", how: `<a target="_blank" rel="noopener noreferrer"> to letterboxd.com`, url: LETTERBOXD_URL },
   { id: "L", method: "a", label: "IMDb (control)", how: "plain link; the IMDb app claims it (worked before)", url: "https://www.imdb.com/" },
 ];

@@ -2,20 +2,19 @@ import { describe, expect, it } from "vitest";
 import { formatClock, iosVersions, demoAuthorizeUrl, LAB_REDIRECT_PATH, LAB_TARGET, LAB_TESTS, LETTERBOXD_URL, matchingDisplayModes, parseLog, pushLog } from "./link-lab";
 
 describe("link lab tests", () => {
-  it("ids are the letters A..L, unique and in order", () => {
-    expect(LAB_TESTS.map((t) => t.id).join("")).toBe("ABCDEFGHIJKL");
+  it("ids are the letters A..L (J, the x-safari handoff, removed: it strands the installed app), unique and in order", () => {
+    expect(LAB_TESTS.map((t) => t.id).join("")).toBe("ABCDEFGHIKL");
   });
   it("covers every navigation method the owner asked for, all to a real site (never example.com)", () => {
     const methods = new Set(LAB_TESTS.map((t) => t.method));
-    for (const m of ["a", "a-blank", "a-blank-noopener-noreferrer", "a-noopener-noreferrer", "location-href", "window-open", "a-redirect", "real-sign-in", "a-oauth", "a-x-safari"]) expect(methods.has(m as never)).toBe(true);
+    for (const m of ["a", "a-blank", "a-blank-noopener-noreferrer", "a-noopener-noreferrer", "location-href", "window-open", "a-redirect", "real-sign-in", "a-oauth"]) expect(methods.has(m as never)).toBe(true);
     expect(JSON.stringify(LAB_TESTS)).not.toContain("example.com");
   });
-  it("destinations: TMDB for the method tests, our redirect, the real sign-in path, the x-safari handoff, Letterboxd and IMDb", () => {
+  it("destinations: TMDB for the method tests, our redirect, the real sign-in path, Letterboxd and IMDb", () => {
     const by = Object.fromEntries(LAB_TESTS.map((t) => [t.id, t]));
     for (const id of ["A", "B", "C", "D", "E", "F"]) expect(by[id].url).toBe(LAB_TARGET);
     expect(by.G.url).toBe(LAB_REDIRECT_PATH);
     expect(by.H.url).toBe("/auth/start/google?next=%2Fdebug%2Fpwa");
-    expect(by.J.url).toBe(`x-safari-${LAB_TARGET}`);
     expect(by.K.url).toBe(LETTERBOXD_URL);
     expect(by.L.url).toBe("https://www.imdb.com/");
   });

@@ -13,7 +13,8 @@ describe("LinkLab (server render)", () => {
     expect(html).toContain('href="/auth/start/google?next=%2Fdebug%2Fpwa"'); // H: the real sign-in component
     expect(html).toContain("Continue with Google");
     expect(html).toContain('href="https://accounts.google.com/o/oauth2/v2/auth?client_id=x"'); // I
-    expect(html).toContain('href="x-safari-https://www.themoviedb.org/"');
+    // never an x-safari link: navigating the installed app's window to it leaves iOS restoring an invalid address on every relaunch
+    expect(html).not.toContain("x-safari");
     expect(html).toContain('href="https://letterboxd.com/tmdb/1368337/"');
     expect(html).not.toContain("example.com");
   });

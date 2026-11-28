@@ -164,7 +164,6 @@ export function LinkLab({ googleConfigured, oauthUrl }: { googleConfigured: bool
     switch (t.method) {
       case "a":
       case "a-redirect":
-      case "a-x-safari":
         return (
           <a href={t.url} onClick={tap} className={pill}>
             Open
