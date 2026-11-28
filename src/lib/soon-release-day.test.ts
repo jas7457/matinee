@@ -31,13 +31,15 @@ beforeAll(async () => {
   await movie(5, { upcomingTheatricalDate: day(-grace), tmdbPopularity: 7 });
   await movie(6, { upcomingTheatricalDate: day(-grace - 1) });
   // At Home: 11 digital tomorrow, 12 digital today and not on a service (the Samurai and the Prisoner), 13 digital 3 days ago, not on a service,
-  // 14 digital today but already available (rent / buy: arrived), 15 Netflix premiere 2 days ago and the movie is at home elsewhere (not on Netflix yet),
-  // 16 date 8 days ago (grace over), 17 a Japanese movie out today (Language: Any)
+  // 14 digital today but already available (rent / buy: arrived), 15 a Netflix premiere 2 days ago of a movie not on any service yet,
+  // 16 date 8 days ago (grace over), 17 a Japanese movie out today (Language: Any), 18 a Netflix premiere in 2 days of a movie already at home
+  // elsewhere (The Super Mario Galaxy Movie: digital in May, Netflix in Nov): not coming soon, it's in Now
   await movie(11, { upcomingHomeDate: day(1), tmdbPopularity: 3 });
   await movie(12, { upcomingHomeDate: day(0), tmdbPopularity: 5.4, originalLanguage: "ja", usTheatricalDate: day(-120), mdblistDigitalDate: null });
   await movie(13, { upcomingHomeDate: day(-3), tmdbPopularity: 4 });
   await movie(14, { upcomingHomeDate: day(0), isAvailable: true });
-  await movie(15, { upcomingHomeDate: day(-2), upcomingHomeService: "netflix", isAvailable: true });
+  await movie(15, { upcomingHomeDate: day(-2), upcomingHomeService: "netflix" });
+  await movie(18, { upcomingHomeDate: day(2), upcomingHomeService: "netflix", isAvailable: true, homeReleaseDate: day(-190), tmdbPopularity: 30 });
   await movie(16, { upcomingHomeDate: day(-grace - 1) });
 });
 
@@ -69,6 +71,10 @@ describe("In Theaters → Coming soon: release-day gap", () => {
 describe("At Home → Coming soon: release-day gap", () => {
   it("keeps a movie whose home date came but isn't on a service yet; not one that arrived or whose grace is over", async () => {
     expect(ids(await home())).toEqual([13, 15, 12, 11]);
+  });
+  it("a streaming premiere of a movie already at home elsewhere is not coming soon (the first home date counts)", async () => {
+    expect(ids(await home({ languages: [] }))).not.toContain(18);
+    expect(ids(await home({ services: ["netflix"] }))).not.toContain(18);
   });
   it("The Samurai and the Prisoner (Japanese, digital today) shows as Out today with Language: Any, and not with English only", async () => {
     const any = await home({ languages: [] });

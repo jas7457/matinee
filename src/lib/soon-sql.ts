@@ -4,10 +4,11 @@
  * (release-day gap: the date has come but the movie isn't in theaters / on a service yet, so it stays as "Out today").
  *
  *  - In Theaters: not yet flagged `in_theaters` (once flagged it is in "Now").
- *  - At Home: not available on a US service, except a streaming premiere on a named service (`upcoming_home_service`): the movie
- *    may already be at home elsewhere, and the sync clears the date once it is on that service.
+ *  - At Home: only movies not yet available at home ANYWHERE in the US (stream, rent or buy). A streaming premiere for a movie that is
+ *    already at home elsewhere (e.g. "coming to Netflix" months after its digital release) is not "coming soon": the movie is in Now.
+ *    The owner's rule: the first date it could be watched at home is the one that counts.
  */
-import { and, gt, gte, eq, isNotNull, lte, or, type SQL } from "drizzle-orm";
+import { and, gt, gte, eq, lte, or, type SQL } from "drizzle-orm";
 import { movies } from "../db/schema";
 import { SYNC_CONFIG } from "../sync/config";
 import { addDays, todayUS } from "./format";
@@ -21,6 +22,6 @@ export const soonDateColumn = (scope: SoonScope) => (scope === "theaters" ? movi
 export function soonCond(scope: SoonScope, today: string = todayUS()): SQL {
   const col = soonDateColumn(scope);
   const from = addDays(today, -SYNC_CONFIG.upcoming.arrivalGraceDays);
-  const notArrived = scope === "theaters" ? eq(movies.inTheaters, false) : or(eq(movies.isAvailable, false), isNotNull(movies.upcomingHomeService))!;
-  return or(gt(col, today), and(gte(col, from), lte(col, today), notArrived))!;
+  if (scope === "theaters") return or(gt(col, today), and(gte(col, from), lte(col, today), eq(movies.inTheaters, false)))!;
+  return and(eq(movies.isAvailable, false), gte(col, from))!;
 }

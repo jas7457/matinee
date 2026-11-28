@@ -74,6 +74,8 @@ describe("Length in the queries", () => {
       { tmdbId: 2, title: "Exactly 105", runtime: 105, ...base, ...soon },
       { tmdbId: 3, title: "Long 150", runtime: 150, ...base, ...soon },
       { tmdbId: 4, title: "Unknown", runtime: null, ...base, ...soon },
+      // At Home → Coming soon only lists movies not at home anywhere yet
+      ...[80, 105, 150, null].map((runtime, i) => ({ tmdbId: 11 + i, title: `Soon ${runtime}`, runtime, sortTitle: "x", originalLanguage: "en", upcomingHomeDate: addDays(today, 10), tmdbPopularity: 50 })),
     ]);
   });
 
@@ -92,9 +94,9 @@ describe("Length in the queries", () => {
     expect(await ids({}, "theaters")).toEqual([1, 2, 3, 4]);
   });
   it("works on Coming soon, At Home and In Theaters", async () => {
-    expect(await ids({ when: "soon", len: "105" }, "home")).toEqual([1, 2]);
+    expect(await ids({ when: "soon", len: "105" }, "home")).toEqual([11, 12]);
     expect(await ids({ when: "soon", len: "105" }, "theaters")).toEqual([1, 2]);
-    expect(await ids({ when: "soon" }, "home")).toEqual([1, 2, 3, 4]);
+    expect(await ids({ when: "soon" }, "home")).toEqual([11, 12, 13, 14]);
   });
   it("service counts follow the length", async () => {
     await db.insert(s.services).values({ key: "netflix", name: "Netflix" });
