@@ -178,6 +178,8 @@ export function DetailLayout({
 
       {/* Hero: fixed height per breakpoint, so the poster and title never move with the artwork's size. The header floats over it. */}
       <div className="relative z-[1] h-[360px] min-[701px]:h-[512px] min-[1180px]:h-[592px]">
+        {/* Design lab `?backdrop=morph`: the fixed layer (PinnedBackdrop) draws this artwork instead, so it never scrolls. */}
+        {!(pinned === "morph" && backdropPath) && (
         <div className="absolute inset-0 [mask-image:linear-gradient(to_bottom,#000_0%,#000_52%,transparent_100%)]">
           {backdropPath ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -195,6 +197,7 @@ export function DetailLayout({
             }}
           />
         </div>
+        )}
       </div>
 
       <div data-stage className="wrap stage">

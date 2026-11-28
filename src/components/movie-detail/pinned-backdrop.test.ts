@@ -16,4 +16,26 @@ describe("PinnedBackdrop (design lab)", () => {
     expect(strong).toContain("--pin-strength:0.35");
     expect(strong).not.toContain("<a ");
   });
+
+  describe("morph", () => {
+    const html = renderToStaticMarkup(createElement(PinnedBackdrop, { backdropPath: "/a.jpg", variant: "morph" }));
+    it("renders nothing without a backdrop", () => {
+      expect(renderToStaticMarkup(createElement(PinnedBackdrop, { backdropPath: null, variant: "morph" }))).toBe("");
+    });
+    it("renders one aria-hidden fixed layer holding a sharp and a blurred copy of the SAME image (one download, same framing)", () => {
+      expect(html).toContain('class="morph"');
+      expect(html).toContain('aria-hidden="true"');
+      expect(html).toContain('class="morph-soft"');
+      expect(html).toContain('class="morph-sharp"');
+      const srcs = [...html.matchAll(/<img [^>]*src="([^"]+)"/g)].map((m) => m[1]);
+      expect(srcs).toEqual(["https://image.tmdb.org/t/p/w1280/a.jpg", "https://image.tmdb.org/t/p/w1280/a.jpg"]);
+      // the ambient copy comes first (below), the hero copy on top
+      expect(html.indexOf("morph-soft")).toBeLessThan(html.indexOf("morph-sharp"));
+    });
+    it("carries the end-state numbers (medium's) as CSS variables", () => {
+      expect(html).toContain("--pin-strength:0.26");
+      expect(html).toContain("--pin-blur:20px");
+      expect(html).not.toContain("<a ");
+    });
+  });
 });
