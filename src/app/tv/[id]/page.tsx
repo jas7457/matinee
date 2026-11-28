@@ -137,7 +137,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
   const withShow = await listsWithMovie(db, user?.id ?? null, id, 8, "tv").catch(() => []);
   // `?season=N` opens that season in the Seasons section (a link from a notification, a refresh).
   const seasonRaw = (await searchParams).season;
-  // Design lab only: `?backdrop=soft|strong` pins the backdrop behind the page. Off by default.
+  // Design lab only: `?backdrop=soft|medium|strong` pins the backdrop behind the page. Off by default.
   const backdropVariant = parseBackdropVariant((await searchParams)[BACKDROP_PARAM]);
   const season = typeof seasonRaw === "string" && /^\d{1,3}$/.test(seasonRaw) ? Number(seasonRaw) : null;
   const notifyMode = user ? await getShowNotifyMode(db, user.id, id).catch(() => null) : null;

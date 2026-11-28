@@ -7,8 +7,9 @@ describe("parseBackdropVariant", () => {
     expect(parseBackdropVariant(null)).toBeNull();
     expect(parseBackdropVariant("")).toBeNull();
   });
-  it("accepts exactly soft and strong", () => {
+  it("accepts exactly soft, medium and strong", () => {
     expect(parseBackdropVariant("soft")).toBe("soft");
+    expect(parseBackdropVariant("medium")).toBe("medium");
     expect(parseBackdropVariant("strong")).toBe("strong");
   });
   it("ignores everything else (case, whitespace, repeated params, junk)", () => {
@@ -17,6 +18,11 @@ describe("parseBackdropVariant", () => {
   });
   it("strong is stronger and lighter-blurred than soft", () => {
     expect(BACKDROP_VARIANTS.strong.strength).toBeGreaterThan(BACKDROP_VARIANTS.soft.strength);
+    // medium sits in between on strength and blur
+    expect(BACKDROP_VARIANTS.medium.strength).toBeGreaterThan(BACKDROP_VARIANTS.soft.strength);
+    expect(BACKDROP_VARIANTS.medium.strength).toBeLessThan(BACKDROP_VARIANTS.strong.strength);
+    expect(BACKDROP_VARIANTS.medium.blur).toBeLessThan(BACKDROP_VARIANTS.soft.blur);
+    expect(BACKDROP_VARIANTS.medium.blur).toBeGreaterThan(BACKDROP_VARIANTS.strong.blur);
     expect(BACKDROP_VARIANTS.strong.blur).toBeLessThan(BACKDROP_VARIANTS.soft.blur);
     expect(BACKDROP_VARIANTS.soft.strength).toBeGreaterThanOrEqual(0.15);
     expect(BACKDROP_VARIANTS.strong.strength).toBeLessThanOrEqual(0.4);

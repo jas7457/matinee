@@ -92,7 +92,7 @@ export function ShowDetailView({
   friendsAverage?: { stars: number; count: number } | null;
   defaultReviewVisibility?: "private" | "friends" | "public";
   ratingsPending?: boolean;
-  /** Design lab only (`?backdrop=soft|strong`): pinned backdrop. Null = off. */
+  /** Design lab only (`?backdrop=soft|medium|strong`): pinned backdrop. Null = off. */
   backdropVariant?: BackdropVariant | null;
   /** The Seasons section (episodes, check-offs; streamed in by the page). */
   seasons?: React.ReactNode;

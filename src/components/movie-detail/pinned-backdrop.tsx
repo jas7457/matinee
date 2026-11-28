@@ -6,7 +6,7 @@ import { BACKDROP_VARIANTS, type BackdropVariant } from "@/lib/backdrop-lab";
 const IMG = "https://image.tmdb.org/t/p";
 
 /**
- * DESIGN LAB (`?backdrop=soft|strong`, off by default): the hero backdrop pinned behind the whole page. A `position: fixed` layer
+ * DESIGN LAB (`?backdrop=soft|medium|strong`, off by default): the hero backdrop pinned behind the whole page. A `position: fixed` layer
  * (iOS Safari ignores `background-attachment: fixed`), sized to the large viewport and the safe areas. Hidden at the top, where the
  * hero looks like today; it fades in to `strength` as the hero scrolls away. The layer holds a small w780 backdrop blurred ONCE
  * with CSS (`filter` on the image, `opacity` on the composited layer), so scrolling only changes the layer's opacity: nothing is

@@ -68,7 +68,7 @@ export function MovieDetailView({
   defaultReviewVisibility?: "private" | "friends" | "public";
   /** Scores are being fetched in the background: look again shortly. */
   ratingsPending?: boolean;
-  /** Design lab only (`?backdrop=soft|strong`): pinned backdrop. Null = off. */
+  /** Design lab only (`?backdrop=soft|medium|strong`): pinned backdrop. Null = off. */
   backdropVariant?: BackdropVariant | null;
 }) {
   // One date format in "More like this" (cards otherwise say "Jul 25" for this year and "Apr 8, 2025" for older ones).
