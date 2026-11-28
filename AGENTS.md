@@ -18,5 +18,5 @@ Read `PLAN.md` first: it is the product spec (what the site does, data sources, 
   - App code imports `db` from `@/db` (server only). Scripts/tests use `createDb()` from `src/db/client.ts`.
 - Secrets live in `.env.local` (see `.env.example`); never commit them. Server-side only; never expose API keys to the browser.
 - Checks before committing: `pnpm typecheck`, `pnpm lint`, `pnpm test`.
-- Credits required in the UI: TMDB (logo + "This product uses the TMDB API but is not endorsed or certified by TMDB"), "Streaming data provided by JustWatch", MDBList.
+- Credits required in the UI: TMDB (logo + "This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB"), "Streaming data provided by JustWatch", MDBList.
 - Git: commit and push directly to `main` (no pull requests). Run the checks above first; CI runs on every push and Vercel deploys `main`.

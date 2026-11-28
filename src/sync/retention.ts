@@ -1,0 +1,278 @@
+/**
+ * TMDB data retention. TMDB's API Terms of Use (§1.C) don't allow caching TMDB information for longer than 6 months, so every row we
+ * derived from TMDB is re-read from TMDB, or deleted, once it is older than `SYNC_CONFIG.retention.maxAgeDays` (150 days).
+ *
+ * What counts as TMDB-derived, and the timestamp that says how old it is:
+ *   movies        `details_fetched_at`          (the `availability`, genre and rating rows hang off the movie row and go with it)
+ *   shows         `details_fetched_at`          (same)
+ *   collections   `fetched_at`
+ *   season cache  `show_seasons.checked_at` / `.fetched_at` and the `show_episodes` of that show
+ * (Scores come from MDBList, links from Streaming Availability: not TMDB. Person pages, similar titles and previews are only cached
+ * by Next for hours / days. Providers and genres are re-read from TMDB by every sync run.)
+ *
+ * Rule per stale row, oldest first, a limited number per run so the TMDB rate limit and the job's time box hold:
+ *   - listed (or in theaters / announced) or referenced by anybody (a shelf, a list, a notification, an episode watch / rating / review,
+ *     a notification choice)  →  REFRESH it from TMDB (the normal `syncMovie` / `syncShow`);
+ *   - otherwise  →  DELETE it (a page view fetches it again if somebody ever opens it).
+ * A referenced row that TMDB no longer knows (404) can't be refreshed: its TMDB text and artwork are cleared instead (the title stays,
+ * so the shelf still reads), and it is marked as read now. A user's own rows (shelves, ratings, reviews, lists, watches, notifications)
+ * are never deleted here.
+ */
+import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { collections, movies, showEpisodes, shows, showSeasons } from "../db/schema";
+import { SYNC_CONFIG } from "./config";
+import { fetchAndStoreCollection, type CollectionRow } from "./collections";
+import type { SyncDb } from "./run";
+import { refreshShowSeasons, trackedShowIds, type RefreshResult } from "./tv-seasons";
+
+const CFG = SYNC_CONFIG.retention;
+export const TMDB_MAX_AGE_DAYS = CFG.maxAgeDays;
+const DAY = 86_400_000;
+
+/** Rows last read from TMDB before this are due. */
+export const retentionCutoff = (now: Date, days = TMDB_MAX_AGE_DAYS) => new Date(now.getTime() - days * DAY);
+/** The cutoff as a SQL value: a bare Date parameter inside `sql` isn't serialised by the production driver (postgres.js), an ISO string with a cast is. */
+const cutoffSql = (now: Date) => sql`${retentionCutoff(now).toISOString()}::timestamptz`;
+
+export type Action = "refresh" | "delete";
+export interface Stale {
+  id: number;
+  action: Action;
+  /** When it was last read from TMDB (the row's own timestamp). */
+  at: Date;
+}
+
+// ── who needs a row ─────────────────────────────────────────────────────────
+/** A movie that must stay (and so be refreshed): listed, in theaters, announced, or on someone's shelf / list / notifications. */
+const movieKept = sql`(${movies.isListed} or ${movies.inTheaters} or ${movies.upcomingTheatricalDate} is not null or ${movies.upcomingHomeDate} is not null
+  or exists (select 1 from user_titles x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
+  or exists (select 1 from list_items x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
+  or exists (select 1 from notifications x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId}))`;
+
+/** A show that must stay: listed, or on a shelf / list / notification, watched, rated, reviewed or given a notification choice. */
+const showKept = sql`(${shows.isListed}
+  or exists (select 1 from user_titles x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
+  or exists (select 1 from list_items x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
+  or exists (select 1 from notifications x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
+  or exists (select 1 from title_notify x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
+  or exists (select 1 from user_episode_watches x where x.show_id = ${shows.tmdbId})
+  or exists (select 1 from user_season_ratings x where x.show_id = ${shows.tmdbId})
+  or exists (select 1 from user_episode_ratings x where x.show_id = ${shows.tmdbId})
+  or exists (select 1 from user_season_reviews x where x.show_id = ${shows.tmdbId}))`;
+
+const movieAge = sql`coalesce(${movies.detailsFetchedAt}, ${movies.createdAt})`;
+const showAge = sql`coalesce(${shows.detailsFetchedAt}, ${shows.createdAt})`;
+
+// ── selection (pure reads) ──────────────────────────────────────────────────
+/** Movies older than the limit, oldest first, each with what to do with it. */
+export async function staleMovies(db: SyncDb, now: Date, limit: number = CFG.perRun): Promise<Stale[]> {
+  const rows = await db
+    .select({ id: movies.tmdbId, keep: sql<boolean>`${movieKept}`, at: sql<Date>`${movieAge}`.mapWith((v) => new Date(v)) })
+    .from(movies)
+    .where(sql`${movieAge} < ${cutoffSql(now)}`)
+    .orderBy(asc(movieAge), asc(movies.tmdbId))
+    .limit(limit);
+  return rows.map((r) => ({ id: r.id, action: r.keep ? "refresh" : "delete", at: r.at }));
+}
+
+/** Shows older than the limit, oldest first. */
+export async function staleShows(db: SyncDb, now: Date, limit: number = CFG.perRun): Promise<Stale[]> {
+  const rows = await db
+    .select({ id: shows.tmdbId, keep: sql<boolean>`${showKept}`, at: sql<Date>`${showAge}`.mapWith((v) => new Date(v)) })
+    .from(shows)
+    .where(sql`${showAge} < ${cutoffSql(now)}`)
+    .orderBy(asc(showAge), asc(shows.tmdbId))
+    .limit(limit);
+  return rows.map((r) => ({ id: r.id, action: r.keep ? "refresh" : "delete", at: r.at }));
+}
+
+/** Collections older than the limit; kept (refreshed) while a movie of ours belongs to one, otherwise deleted. */
+export async function staleCollections(db: SyncDb, now: Date, limit: number = CFG.perRun): Promise<Stale[]> {
+  const rows = await db
+    .select({ id: collections.id, keep: sql<boolean>`exists (select 1 from movies m where m.collection_id = ${collections.id})`, at: collections.fetchedAt })
+    .from(collections)
+    .where(lt(collections.fetchedAt, retentionCutoff(now)))
+    .orderBy(asc(collections.fetchedAt), asc(collections.id))
+    .limit(limit);
+  return rows.map((r) => ({ id: r.id, action: r.keep ? "refresh" : "delete", at: r.at }));
+}
+
+/**
+ * Shows whose cached seasons / episodes are older than the limit (the season list not read, or a season's episodes not read, since the cutoff).
+ * A tracked show is refreshed (`tracked`: someone follows it), any other show's cache is dropped (the normal 45-day prune already does that).
+ */
+export async function staleSeasonCaches(db: SyncDb, now: Date, limit: number = CFG.perRun): Promise<Stale[]> {
+  const cut = cutoffSql(now);
+  const rows = await db
+    .select({ id: showSeasons.showId, at: sql<Date>`least(min(${showSeasons.checkedAt}), coalesce(min(${showSeasons.fetchedAt}), min(${showSeasons.checkedAt})))`.mapWith((v) => new Date(v)) })
+    .from(showSeasons)
+    .groupBy(showSeasons.showId)
+    .having(sql`min(${showSeasons.checkedAt}) < ${cut} or min(${showSeasons.fetchedAt}) < ${cut}`)
+    .orderBy(sql`2`, asc(showSeasons.showId))
+    .limit(limit);
+  if (!rows.length) return [];
+  const tracked = new Set(await trackedShowIds(db));
+  return rows.map((r) => ({ id: r.id, action: tracked.has(r.id) ? "refresh" : "delete", at: r.at }));
+}
+
+export interface Backlog {
+  movies: { refresh: number; delete: number };
+  shows: { refresh: number; delete: number };
+  collections: { refresh: number; delete: number };
+  seasonCaches: { refresh: number; delete: number };
+}
+
+const split = (rows: Stale[]) => ({ refresh: rows.filter((r) => r.action === "refresh").length, delete: rows.filter((r) => r.action === "delete").length });
+
+/** How many rows are over the limit right now, per kind (what the next runs will work through). */
+export async function retentionBacklog(db: SyncDb, now: Date): Promise<Backlog> {
+  const all = 1_000_000;
+  const [m, s, c, q] = await Promise.all([staleMovies(db, now, all), staleShows(db, now, all), staleCollections(db, now, all), staleSeasonCaches(db, now, all)]);
+  return { movies: split(m), shows: split(s), collections: split(c), seasonCaches: split(q) };
+}
+
+// ── doing it ────────────────────────────────────────────────────────────────
+export interface KindSummary {
+  refreshed: number;
+  deleted: number;
+  /** TMDB no longer has it: kept because somebody needs it, with its TMDB text cleared. */
+  cleared: number;
+  failed: number;
+}
+export interface RetentionSummary {
+  movies: KindSummary;
+  shows: KindSummary;
+  collections: KindSummary;
+  seasonCaches: KindSummary;
+  /** Rows still over the limit after this run (all kinds). */
+  remaining: number;
+  elapsedMs: number;
+}
+const zero = (): KindSummary => ({ refreshed: 0, deleted: 0, cleared: 0, failed: 0 });
+
+/** Run `fn` over `items`, `concurrency` at a time, until the deadline. Failures are counted and logged, never thrown. */
+async function eachUntil<T>(items: T[], deadline: number, concurrency: number, fn: (item: T) => Promise<void>, onError: (item: T, err: unknown) => void) {
+  for (let i = 0; i < items.length && Date.now() < deadline; i += concurrency) {
+    const chunk = items.slice(i, i + concurrency);
+    const res = await Promise.allSettled(chunk.map(fn));
+    res.forEach((r, j) => r.status === "rejected" && onError(chunk[j], r.reason));
+  }
+}
+const logFail = (kind: string) => (item: Stale, err: unknown) => console.error(`retention: ${kind} ${item.id} failed:`, err instanceof Error ? err.message : err);
+
+export interface RetentionOpts {
+  deadline: number;
+  now?: Date;
+  limit?: number;
+  concurrency?: number;
+  /** The normal per-row syncs (run.ts / tv.ts), injected so this file doesn't pull the whole pipeline in at load time. */
+  syncMovie: (db: SyncDb, id: number) => Promise<void>;
+  syncShow: (db: SyncDb, id: number) => Promise<void>;
+  fetchCollection?: (db: SyncDb, id: number, now: Date) => Promise<CollectionRow | null>;
+  refreshSeasons?: (db: SyncDb, showId: number, o: { now: Date; force: boolean }) => Promise<RefreshResult>;
+}
+
+/** Delete a stale movie unless it has become needed since it was selected (one statement, so a shelf added meanwhile wins). */
+export async function deleteMovieIfUnneeded(db: SyncDb, id: number, now: Date): Promise<boolean> {
+  const gone = await db.delete(movies).where(and(eq(movies.tmdbId, id), sql`${movieAge} < ${cutoffSql(now)}`, sql`not ${movieKept}`)).returning({ id: movies.tmdbId });
+  return gone.length > 0;
+}
+export async function deleteShowIfUnneeded(db: SyncDb, id: number, now: Date): Promise<boolean> {
+  const gone = await db.delete(shows).where(and(eq(shows.tmdbId, id), sql`${showAge} < ${cutoffSql(now)}`, sql`not ${showKept}`)).returning({ id: shows.tmdbId });
+  return gone.length > 0;
+}
+
+/** A needed movie TMDB no longer has: clear what came from TMDB (not the title, the shelf still shows it) and mark it read. */
+async function clearMovie(db: SyncDb, id: number, now: Date) {
+  await db
+    .update(movies)
+    .set({ overview: null, posterPath: null, backdropPath: null, posterColor: null, posterPalette: null, trailerKey: null, detailsFetchedAt: now, updatedAt: now })
+    .where(eq(movies.tmdbId, id));
+}
+async function clearShow(db: SyncDb, id: number, now: Date) {
+  await db
+    .update(shows)
+    .set({ overview: null, tagline: null, posterPath: null, backdropPath: null, posterColor: null, posterPalette: null, trailerKey: null, recommendedIds: null, detailsFetchedAt: now, updatedAt: now })
+    .where(eq(shows.tmdbId, id));
+}
+
+/**
+ * One time-boxed pass: collections and season caches first (cheap), then shows, then movies (the biggest table gets the remaining time).
+ * Safe to run any number of times a day; the state is the rows' own timestamps, so a cut-off run just continues next time.
+ */
+export async function runTmdbRetention(db: SyncDb, opts: RetentionOpts): Promise<RetentionSummary> {
+  const t0 = Date.now();
+  const now = opts.now ?? new Date();
+  const limit = opts.limit ?? CFG.perRun;
+  const conc = opts.concurrency ?? CFG.concurrency;
+  const out: RetentionSummary = { movies: zero(), shows: zero(), collections: zero(), seasonCaches: zero(), remaining: 0, elapsedMs: 0 };
+  const step = async (name: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (err) {
+      console.error(`retention: ${name} failed:`, err instanceof Error ? err.message : err);
+    }
+  };
+
+  await step("collections", async () => {
+    const fetchCollection = opts.fetchCollection ?? fetchAndStoreCollection;
+    await eachUntil(await staleCollections(db, now, limit), opts.deadline, conc, async (c) => {
+      if (c.action === "delete") {
+        await db.delete(collections).where(eq(collections.id, c.id));
+        out.collections.deleted++;
+      } else if (await fetchCollection(db, c.id, now)) out.collections.refreshed++;
+      else {
+        // TMDB doesn't know it any more: forget it (the movies keep their id; the page just shows no series).
+        await db.update(movies).set({ collectionId: null }).where(eq(movies.collectionId, c.id));
+        await db.delete(collections).where(eq(collections.id, c.id));
+        out.collections.deleted++;
+      }
+    }, (c, e) => (out.collections.failed++, logFail("collection")(c, e)));
+  });
+
+  await step("season caches", async () => {
+    const refresh = opts.refreshSeasons ?? ((d, id, o) => refreshShowSeasons(d, id, o));
+    await eachUntil(await staleSeasonCaches(db, now, limit), opts.deadline, conc, async (c) => {
+      const result: RefreshResult | "drop" = c.action === "refresh" ? await refresh(db, c.id, { now, force: true }) : "drop";
+      if (result === "fetched") out.seasonCaches.refreshed++;
+      else {
+        // Not tracked, or TMDB / our shows table no longer has the show: drop the cache (watches and ratings are separate tables and stay).
+        await db.delete(showEpisodes).where(eq(showEpisodes.showId, c.id));
+        await db.delete(showSeasons).where(eq(showSeasons.showId, c.id));
+        out.seasonCaches.deleted++;
+      }
+    }, (c, e) => (out.seasonCaches.failed++, logFail("season cache")(c, e)));
+  });
+
+  await step("shows", async () => {
+    await eachUntil(await staleShows(db, now, limit), opts.deadline, conc, async (c) => {
+      if (c.action === "refresh") {
+        await opts.syncShow(db, c.id);
+        const [row] = await db.select({ at: shows.detailsFetchedAt }).from(shows).where(eq(shows.tmdbId, c.id));
+        if (row?.at && row.at > c.at) return void out.shows.refreshed++;
+        // syncShow marked it hidden and didn't update it: TMDB says 404.
+      }
+      if (await deleteShowIfUnneeded(db, c.id, now)) return void out.shows.deleted++;
+      await clearShow(db, c.id, now);
+      out.shows.cleared++;
+    }, (c, e) => (out.shows.failed++, logFail("show")(c, e)));
+  });
+
+  await step("movies", async () => {
+    await eachUntil(await staleMovies(db, now, limit), opts.deadline, conc, async (c) => {
+      if (c.action === "refresh") {
+        await opts.syncMovie(db, c.id);
+        const [row] = await db.select({ at: movies.detailsFetchedAt }).from(movies).where(eq(movies.tmdbId, c.id));
+        if (row?.at && row.at > c.at) return void out.movies.refreshed++;
+      }
+      if (await deleteMovieIfUnneeded(db, c.id, now)) return void out.movies.deleted++;
+      await clearMovie(db, c.id, now);
+      out.movies.cleared++;
+    }, (c, e) => (out.movies.failed++, logFail("movie")(c, e)));
+  });
+
+  const left = await retentionBacklog(db, now).catch(() => null);
+  out.remaining = left ? Object.values(left).reduce((n, k) => n + k.refresh + k.delete, 0) : -1;
+  out.elapsedMs = Date.now() - t0;
+  return out;
+}

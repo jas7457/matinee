@@ -15,6 +15,7 @@
     "sync:links": "tsx scripts/sync-links.ts",
     "sync:tv": "tsx scripts/sync-tv.ts",
     "sync:tv-tracking": "tsx scripts/sync-tv-tracking.ts",
+    "sync:retention": "tsx scripts/sync-retention.ts",
     "sync:theaters": "tsx scripts/sync-theaters.ts",
     "sync:upcoming": "tsx scripts/sync-upcoming.ts",
     "sync:backfill": "tsx scripts/sync-backfill.ts",

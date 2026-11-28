@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal-page";
+import { TMDB_NOTICE } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Credits · Matinee" };
 
@@ -7,7 +8,7 @@ const link = "text-fg underline decoration-line-3 underline-offset-[3px] transit
 
 /**
  * The data providers' attributions, in the wording their terms ask for:
- * - TMDB (API FAQ): approved logo, less prominent than ours, plus the exact notice, in an "About"/"Credits" section; link to themoviedb.org.
+ * - TMDB (API Terms of Use §3 and the logos page): a current approved logo, less prominent than ours, plus the exact notice (TMDB_NOTICE), in an "About"/"Credits" section; link to themoviedb.org.
  * - JustWatch: TMDB's watch-provider data must be attributed to JustWatch.
  * - Streaming Availability API (pricing FAQ / terms): "… provided by Streaming Availability API by Movie of the Night", linked to its API page.
  * - MDBList: not required; credited anyway.
@@ -19,7 +20,7 @@ export default function CreditsPage() {
       <section>
         <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" className="mb-3 inline-block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/tmdb-logo.svg" alt="TMDB" width={154} height={20} className="h-3.5 w-auto" />
+          <img src="/tmdb-logo.svg" alt="TMDB" width={65} height={28} className="h-7 w-auto" />
         </a>
         <h2>The Movie Database (TMDB)</h2>
         <p>
@@ -29,16 +30,16 @@ export default function CreditsPage() {
           </a>
           .
         </p>
-        <p className="mt-2">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+        <p className="mt-2">{TMDB_NOTICE}</p>
       </section>
       <section>
         <h2>JustWatch</h2>
         <p>
-          Where-to-watch data (which services have a movie) is provided by{" "}
+          Streaming data provided by{" "}
           <a href="https://www.justwatch.com" target="_blank" rel="noopener noreferrer" className={link}>
             JustWatch
           </a>
-          .
+          : where-to-watch data (which services have a movie or show), shown on posters and title pages.
         </p>
       </section>
       <section>

@@ -264,6 +264,19 @@ export const SYNC_CONFIG = {
     onDemandDailyBudget: 300,
   },
 
+  /**
+   * TMDB's API Terms of Use (§1.C) don't allow keeping TMDB data for more than 6 months. `src/sync/retention.ts` (step `pnpm sync:retention`)
+   * refreshes, or deletes when nothing needs it, every TMDB-derived row (movies, shows, collections, season / episode caches) older than
+   * `maxAgeDays`, oldest first. 150 days leaves a month of slack before the 6-month limit.
+   */
+  retention: {
+    maxAgeDays: 150,
+    /** Most rows (per kind) one run takes on; the rest waits for the next run (the sync runs three times a day). */
+    perRun: 3000,
+    /** TMDB requests in flight at once (the normal sync uses 4-8). */
+    concurrency: 4,
+  },
+
   /** Discover passes: release types × monetization groups. */
   discover: {
     releaseTypes: ["2|3", "4", "5"],

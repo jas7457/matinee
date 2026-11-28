@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ContactSection } from "@/components/contact-line";
 import { LegalPage } from "@/components/legal-page";
+import { MIN_AGE } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Terms · Matinee" };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms" updated="November 23, 2026">
+    <LegalPage title="Terms" updated="December 1, 2026">
       <p>Matinee is a free, non-commercial hobby site. By using it you agree to these simple terms.</p>
+      <section>
+        <h2>Who can use it</h2>
+        <p>You must be at least {MIN_AGE} years old to create an account. Browsing without an account is open to everyone.</p>
+      </section>
       <section>
         <h2>The information on the site</h2>
         <p>
@@ -27,6 +33,7 @@ export default function TermsPage() {
         <h2>No warranty</h2>
         <p>The site is provided as is, without any guarantee that it will be available or error-free.</p>
       </section>
+      <ContactSection />
       <p>
         See also our{" "}
         <Link href="/privacy" className="text-fg underline underline-offset-[3px]">

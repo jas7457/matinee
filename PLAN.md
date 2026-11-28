@@ -481,12 +481,24 @@ NEXT_PUBLIC_VAPID_PUBLIC_KEY=...  # the public half (also the default in src/lib
 
 Put them in `.env.local` for local dev (never committed) and in Vercel → Project → Settings → Environment Variables.
 
-## Required credits (in the footer)
+## Licensing & attribution
 
-- TMDB logo + "This product uses the TMDB API but is not endorsed or certified by TMDB."
-- "Streaming data provided by JustWatch."
-- "Streaming links by Streaming Availability API by Movie of the Night" (link to movieofthenight.com/about/api), required by their terms when the data is public.
-- Credit for MDBList (and OMDb if used).
+Matinee is a free, non-commercial hobby site; each data provider's terms and where we meet them:
+
+| Provider | Requirement | Where we meet it |
+|---|---|---|
+| **TMDB** ([API Terms of Use](https://www.themoviedb.org/api-terms-of-use), [logos](https://www.themoviedb.org/about/logos-attribution)) | §3: an approved logo, less prominent than ours, plus exactly "This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB." (`TMDB_NOTICE` in `src/lib/site.ts`), link to themoviedb.org, in an About / Credits section | `/credits` (logo `public/tmdb-logo.svg` = the current "Primary short (blue)" mark, 28px high; our wordmark is larger), linked from every footer |
+| **TMDB** | §1.C: don't cache TMDB data for more than 6 months | `src/sync/retention.ts` (`pnpm sync:retention`, last step of the workflow's `sync-tv` job, 3x a day): every row older than **150 days** (movies / shows by `details_fetched_at`, collections by `fetched_at`, season / episode caches by `checked_at` / `fetched_at`; oldest first, at most 3,000 per kind and 6 minutes per run) is **refreshed** from TMDB when it is listed, in theaters, announced, or referenced by a shelf, list, notification, watch, rating, review or notification choice, and **deleted** otherwise (a page view fetches it again). A needed row TMDB no longer has keeps its title and loses TMDB's text and artwork. Users' own rows are never deleted. `pnpm sync:retention --report` counts what is over the limit (read-only). Scores (MDBList) and links (Streaming Availability) are not TMDB data. Notifications keep a snapshot of a title / show name and poster path in their payload; they are not swept (open question for the owner: prune old ones or accept) |
+| **JustWatch** (via TMDB watch providers) | "You must attribute the source of the data as JustWatch" | The footer on every page: "Streaming data provided by JustWatch" (linked, `src/components/site-footer.tsx`), so cards, lists, search, profiles and the library are covered; the movie / show pages keep their own line; `/credits` |
+| **Streaming Availability API** (Movie of the Night) | "Streaming links by Streaming Availability API by Movie of the Night", linked to movieofthenight.com/about/api, when the data is public | `/credits` |
+| **MDBList** | none required | `/credits` |
+| Rotten Tomatoes / IMDb scores (through MDBList) | Pending owner decision about the score icons and display; not changed here | n/a |
+
+Legal pages: `/terms` states the minimum age (13+, `MIN_AGE`), `/privacy` says how the Google / Apple sign-in data (name, email, picture) is used and stored, that nothing is sold or shared, and how to delete the account (Settings → Delete account; it removes the user row and everything cascades). Both end with a Contact section that renders only when `CONTACT_EMAIL` in `src/lib/site.ts` is set (empty = hidden).
+
+## Required credits
+
+See "Licensing & attribution" above: TMDB logo + notice and the other credits on `/credits`, the JustWatch line in every footer.
 
 ## Open risks
 

@@ -237,7 +237,7 @@ export async function pruneSeasonCache(db: SyncDb, now = new Date()): Promise<nu
       .select({ id: showSeasons.showId })
       .from(showSeasons)
       .groupBy(showSeasons.showId)
-      .having(sql`max(${showSeasons.checkedAt}) < ${cut}`)
+      .having(sql`max(${showSeasons.checkedAt}) < ${cut.toISOString()}::timestamptz`)
   ).map((r) => r.id).filter((id) => !tracked.includes(id));
   for (let i = 0; i < idle.length; i += 500) {
     const chunk = idle.slice(i, i + 500);
