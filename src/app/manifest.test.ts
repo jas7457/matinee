@@ -38,17 +38,18 @@ describe("web app manifest", () => {
 });
 
 describe("headers", () => {
-  it("serves /sw.js uncached as JavaScript; the other security headers stay while the CSP is off", async () => {
+  it("serves /sw.js uncached as JavaScript, and the CSP allows our own worker and manifest only", async () => {
     const rules = await nextConfig.headers!();
     const sw = rules.find((r) => r.source === "/sw.js")!;
     const h = Object.fromEntries(sw.headers.map((x) => [x.key, x.value]));
     expect(h["Content-Type"]).toMatch(/^application\/javascript/);
     expect(h["Cache-Control"]).toMatch(/no-cache/);
     expect(h["Service-Worker-Allowed"]).toBe("/");
-    // The CSP is temporarily off (diagnostic for the installed iPhone app, see next.config.ts); the other security headers stay.
     const all = rules.find((r) => r.source.startsWith("/:path"))!;
-    const keys = all.headers.map((x) => x.key);
-    expect(keys).toEqual(expect.arrayContaining(["X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"]));
+    const csp = all.headers.find((x) => x.key === "Content-Security-Policy")!.value;
+    expect(csp).toContain("worker-src 'self'");
+    expect(csp).toContain("manifest-src 'self'");
+    expect(csp).toContain("connect-src 'self'"); // the worker's re-subscribe POST is same-origin
   });
 });
 
