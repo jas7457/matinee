@@ -203,6 +203,15 @@ describe("runTmdbRetention", () => {
     expect(r.remaining).toBe(1);
   });
 
+  it("a refresh that silently changed nothing on a still-listed movie is a failure to retry, never a clear", async () => {
+    await mkMovie(1, { isListed: true, overview: "keep me" });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await run({ syncMovie: async () => {} });
+    err.mockRestore();
+    expect(r.movies).toEqual({ refreshed: 0, deleted: 0, cleared: 0, failed: 1 });
+    expect((await db.select().from(movies))[0].overview).toBe("keep me");
+  });
+
   it("limit per run and the deadline bound the work; the rest is left, oldest first, for the next run", async () => {
     for (const id of [1, 2, 3, 4, 5]) await mkMovie(id, { isListed: true, detailsFetchedAt: ago(200 + id) });
     const r = await run({ limit: 2, concurrency: 1 });

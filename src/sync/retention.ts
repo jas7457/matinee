@@ -124,11 +124,19 @@ export interface Backlog {
 
 const split = (rows: Stale[]) => ({ refresh: rows.filter((r) => r.action === "refresh").length, delete: rows.filter((r) => r.action === "delete").length });
 
-/** How many rows are over the limit right now, per kind (what the next runs will work through). */
+/** How many rows are over the limit right now, per kind (what the next runs will work through). Counted in SQL: no rows are loaded. */
 export async function retentionBacklog(db: SyncDb, now: Date): Promise<Backlog> {
-  const all = 1_000_000;
-  const [m, s, c, q] = await Promise.all([staleMovies(db, now, all), staleShows(db, now, all), staleCollections(db, now, all), staleSeasonCaches(db, now, all)]);
-  return { movies: split(m), shows: split(s), collections: split(c), seasonCaches: split(q) };
+  const count = (keep: ReturnType<typeof sql>) => ({
+    refresh: sql<number>`count(*) filter (where ${keep})`.mapWith(Number),
+    delete: sql<number>`count(*) filter (where not ${keep})`.mapWith(Number),
+  });
+  const [[m], [s], [c], q] = await Promise.all([
+    db.select(count(movieKept)).from(movies).where(sql`${movieAge} < ${cutoffSql(now)}`),
+    db.select(count(showKept)).from(shows).where(sql`${showAge} < ${cutoffSql(now)}`),
+    db.select(count(sql`exists (select 1 from movies m where m.collection_id = ${collections.id})`)).from(collections).where(lt(collections.fetchedAt, retentionCutoff(now))),
+    staleSeasonCaches(db, now, 1_000_000),
+  ]);
+  return { movies: m, shows: s, collections: c, seasonCaches: split(q) };
 }
 
 // ── doing it ────────────────────────────────────────────────────────────────
@@ -248,9 +256,10 @@ export async function runTmdbRetention(db: SyncDb, opts: RetentionOpts): Promise
     await eachUntil(await staleShows(db, now, limit), opts.deadline, conc, async (c) => {
       if (c.action === "refresh") {
         await opts.syncShow(db, c.id);
-        const [row] = await db.select({ at: shows.detailsFetchedAt }).from(shows).where(eq(shows.tmdbId, c.id));
+        const [row] = await db.select({ at: shows.detailsFetchedAt, listed: shows.isListed }).from(shows).where(eq(shows.tmdbId, c.id));
         if (row?.at && row.at > c.at) return void out.shows.refreshed++;
-        // syncShow marked it hidden and didn't update it: TMDB says 404.
+        // syncShow hides a show TMDB answers 404 for and leaves it otherwise untouched: a row still listed was not refreshed for another reason, so try again next run.
+        if (row?.listed) throw new Error("not refreshed");
       }
       if (await deleteShowIfUnneeded(db, c.id, now)) return void out.shows.deleted++;
       await clearShow(db, c.id, now);
@@ -262,8 +271,10 @@ export async function runTmdbRetention(db: SyncDb, opts: RetentionOpts): Promise
     await eachUntil(await staleMovies(db, now, limit), opts.deadline, conc, async (c) => {
       if (c.action === "refresh") {
         await opts.syncMovie(db, c.id);
-        const [row] = await db.select({ at: movies.detailsFetchedAt }).from(movies).where(eq(movies.tmdbId, c.id));
+        const [row] = await db.select({ at: movies.detailsFetchedAt, listed: movies.isListed }).from(movies).where(eq(movies.tmdbId, c.id));
         if (row?.at && row.at > c.at) return void out.movies.refreshed++;
+        // syncMovie hides a movie TMDB answers 404 for and leaves it otherwise untouched: a row still listed was not refreshed for another reason, so try again next run.
+        if (row?.listed) throw new Error("not refreshed");
       }
       if (await deleteMovieIfUnneeded(db, c.id, now)) return void out.movies.deleted++;
       await clearMovie(db, c.id, now);
