@@ -36,7 +36,7 @@ const outline = "hit press inline-flex h-9 shrink-0 items-center rounded-full bo
  * "Install Matinee": Chromium's Install app button (beforeinstallprompt) or, on iPhone / iPad Safari, the Share → Add to Home Screen steps.
  * Shown only when installing is possible and the app isn't already installed (standalone), and until dismissed (remembered per place, `where`).
  */
-export function InstallCard({ where, className = "" }: { where: "settings" | "library"; className?: string }) {
+export function InstallCard({ where, className = "" }: { where: "settings"; className?: string }) {
   const [ready, setReady] = useState(false);
   const [ios, setIos] = useState(false);
   const [hidden, setHidden] = useState(true);

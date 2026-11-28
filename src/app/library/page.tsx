@@ -9,7 +9,6 @@ import { JumpNav, SectionSkeleton } from "@/components/library/section";
 import { Shelves } from "@/components/library/shelves";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-import { InstallCard } from "@/components/pwa/install-card";
 import { ContinueWatching } from "@/components/tv/continue-watching";
 import { ThisWeek } from "@/components/tv/this-week";
 import { parseLibraryParams } from "@/lib/library";
@@ -49,7 +48,6 @@ async function Library({ searchParams }: { searchParams: Promise<Record<string, 
         <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[30px]">Library</h1>
       </div>
       <JumpNav />
-      <InstallCard where="library" className="mb-8" />
       <Suspense fallback={null}>
         <Resume userId={user.id} />
       </Suspense>
