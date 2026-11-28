@@ -1,24 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, iosVersions, LAB_REDIRECT_PATH, LAB_SITE, LAB_TESTS, matchingDisplayModes, parseLog, pushLog } from "./link-lab";
+import { formatClock, iosVersions, demoAuthorizeUrl, LAB_REDIRECT_PATH, LAB_TARGET, LAB_TESTS, LETTERBOXD_URL, matchingDisplayModes, parseLog, pushLog } from "./link-lab";
 
 describe("link lab tests", () => {
-  it("numbers are 1..n, unique and in order", () => {
-    expect(LAB_TESTS.map((t) => t.id)).toEqual(LAB_TESTS.map((_, i) => i + 1));
+  it("ids are the letters A..L, unique and in order", () => {
+    expect(LAB_TESTS.map((t) => t.id).join("")).toBe("ABCDEFGHIJKL");
   });
-  it("covers every navigation method the brief asks for", () => {
+  it("covers every navigation method the owner asked for, all to a real site (never example.com)", () => {
     const methods = new Set(LAB_TESTS.map((t) => t.method));
-    for (const m of ["a", "a-blank", "a-blank-noopener", "location-href", "location-assign", "window-open", "form-get", "a-redirect", "location-href-redirect", "a-x-safari"]) expect(methods.has(m as never)).toBe(true);
+    for (const m of ["a", "a-blank", "a-blank-noopener-noreferrer", "a-noopener-noreferrer", "location-href", "window-open", "a-redirect", "real-sign-in", "a-oauth", "a-x-safari"]) expect(methods.has(m as never)).toBe(true);
+    expect(JSON.stringify(LAB_TESTS)).not.toContain("example.com");
   });
-  it("every destination is an https site we don't own, our harmless redirect, or the x-safari handoff", () => {
-    for (const t of LAB_TESTS) {
-      if (t.method === "a-redirect" || t.method === "location-href-redirect") expect(t.url).toBe(LAB_REDIRECT_PATH);
-      else if (t.method === "a-x-safari") expect(t.url).toBe(`x-safari-${LAB_SITE}`);
-      else expect(t.url).toMatch(/^https:\/\/[a-z0-9.-]+\//);
-    }
+  it("destinations: TMDB for the method tests, our redirect, the real sign-in path, the x-safari handoff, Letterboxd and IMDb", () => {
+    const by = Object.fromEntries(LAB_TESTS.map((t) => [t.id, t]));
+    for (const id of ["A", "B", "C", "D", "E", "F"]) expect(by[id].url).toBe(LAB_TARGET);
+    expect(by.G.url).toBe(LAB_REDIRECT_PATH);
+    expect(by.H.url).toBe("/auth/start/google?next=%2Fdebug%2Fpwa");
+    expect(by.J.url).toBe(`x-safari-${LAB_TARGET}`);
+    expect(by.K.url).toBe(LETTERBOXD_URL);
+    expect(by.L.url).toBe("https://www.imdb.com/");
   });
-  it("includes the real failures (TMDB, Google), Tier's domain and the IMDb control", () => {
-    const urls = LAB_TESTS.map((t) => t.url);
-    expect(urls).toEqual(expect.arrayContaining(["https://www.themoviedb.org/", "https://accounts.google.com/", "https://music-tier.vercel.app/", "https://www.imdb.com/"]));
+});
+
+describe("demoAuthorizeUrl", () => {
+  it("is a Google authorize URL with our callback and no secret, or null when Google isn't configured", () => {
+    expect(demoAuthorizeUrl(undefined, "https://x.test")).toBeNull();
+    const u = new URL(demoAuthorizeUrl("cid.apps.googleusercontent.com", "https://x.test")!);
+    expect(u.origin + u.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+    expect(u.searchParams.get("client_id")).toBe("cid.apps.googleusercontent.com");
+    expect(u.searchParams.get("redirect_uri")).toBe("https://x.test/api/auth/callback/google");
+    expect(u.searchParams.get("scope")).toBe("email profile openid");
+    expect(u.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(u.searchParams.has("client_secret")).toBe(false);
   });
 });
 

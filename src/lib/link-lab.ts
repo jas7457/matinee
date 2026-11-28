@@ -4,19 +4,30 @@
  * (link-lab.test.ts); the page is src/components/pwa/link-lab.tsx. Nothing here is secret and nothing reads user data.
  */
 
-/** A website with no iPhone app that claims it (no universal link), so the navigation can't be answered by an app. */
-export const LAB_SITE = "https://example.com/";
+/** The destination of almost every test: a real, working site with no iPhone app that claims it (TMDB). v1 used example.com, which fails on the owner's phone for its own reasons. */
+export const LAB_TARGET = "https://www.themoviedb.org/";
 /** Tier ("Playlist Party"), the owner's other home-screen app that DOES work on the same phone: another *.vercel.app site. */
 export const TIER_URL = "https://music-tier.vercel.app/";
-/** An in-scope URL that answers 302 → LAB_SITE (src/app/debug/pwa/go/route.ts): the shape of /auth/start/google. */
+/** An in-scope URL that answers 302 → LAB_TARGET (src/app/debug/pwa/go/route.ts): the shape of /auth/start/google. */
 export const LAB_REDIRECT_PATH = "/debug/pwa/go";
+/** The exact Letterboxd link the movie page renders (src/components/movie-detail/cards.tsx), to a real film. */
+export const LETTERBOXD_URL = "https://letterboxd.com/tmdb/1368337/";
 
-export type LabMethod = "a" | "a-blank" | "a-blank-noopener" | "location-href" | "location-assign" | "window-open" | "form-get" | "a-redirect" | "location-href-redirect" | "a-x-safari";
+export type LabMethod =
+  | "a" // <a href>
+  | "a-blank" // <a target="_blank">
+  | "a-blank-noopener-noreferrer" // <a target="_blank" rel="noopener noreferrer">: the movie page's markup
+  | "a-noopener-noreferrer" // <a rel="noopener noreferrer">: the same without target
+  | "location-href"
+  | "window-open"
+  | "a-redirect" // an in-scope link that 302s out
+  | "real-sign-in" // the real <SignInButtons> component
+  | "a-oauth" // a direct link to a full Google authorize URL
+  | "a-x-safari";
 
 export type LabTest = {
-  id: number;
-  /** "method": same site (example.com), different way of navigating. "site": the same plain link, different destination. */
-  group: "method" | "site";
+  /** A letter, so the owner can reply "A S, C E, J B". */
+  id: string;
   method: LabMethod;
   label: string;
   /** What the code does, in the page's small print. */
@@ -25,21 +36,38 @@ export type LabTest = {
 };
 
 export const LAB_TESTS: LabTest[] = [
-  { id: 1, group: "method", method: "a", label: "Plain link", how: `<a href>`, url: LAB_SITE },
-  { id: 2, group: "method", method: "a-blank", label: "New-tab link", how: `<a target="_blank">`, url: LAB_SITE },
-  { id: 3, group: "method", method: "a-blank-noopener", label: "New-tab link, noopener", how: `<a target="_blank" rel="noopener">`, url: LAB_SITE },
-  { id: 4, group: "method", method: "location-href", label: "location.href on tap", how: `location.href = url (what Tier's Spotify login does)`, url: LAB_SITE },
-  { id: 5, group: "method", method: "location-assign", label: "location.assign on tap", how: `location.assign(url)`, url: LAB_SITE },
-  { id: 6, group: "method", method: "window-open", label: "window.open on tap", how: `window.open(url)`, url: LAB_SITE },
-  { id: 7, group: "method", method: "form-get", label: "Form GET", how: `<form method="get" action=url>`, url: LAB_SITE },
-  { id: 8, group: "method", method: "a-redirect", label: "Our page that redirects out", how: `<a href="/debug/pwa/go"> → 302 (like /auth/start/google)`, url: LAB_REDIRECT_PATH },
-  { id: 9, group: "method", method: "location-href-redirect", label: "location.href to our redirecting page", how: `location.href = "/debug/pwa/go" on tap (Tier's login shape, but via our 302)`, url: LAB_REDIRECT_PATH },
-  { id: 10, group: "method", method: "a-x-safari", label: "Safari handoff link", how: `<a href="x-safari-https://…"> (opens Safari itself)`, url: `x-safari-${LAB_SITE}` },
-  { id: 11, group: "site", method: "a", label: "themoviedb.org", how: "plain link, no TMDB app", url: "https://www.themoviedb.org/" },
-  { id: 12, group: "site", method: "a", label: "accounts.google.com", how: "plain link, the Google sign-in host", url: "https://accounts.google.com/" },
-  { id: 13, group: "site", method: "a", label: "Tier (music-tier.vercel.app)", how: "plain link to your other app's own site", url: TIER_URL },
-  { id: 14, group: "site", method: "a", label: "imdb.com", how: "plain link; the IMDb app claims it (worked before)", url: "https://www.imdb.com/" },
+  { id: "A", method: "a", label: "Plain link to TMDB", how: "<a href> (known good)", url: LAB_TARGET },
+  { id: "B", method: "a-blank", label: "New-tab link", how: `<a target="_blank">`, url: LAB_TARGET },
+  { id: "C", method: "a-blank-noopener-noreferrer", label: "New-tab link, noopener noreferrer", how: `<a target="_blank" rel="noopener noreferrer"> (exactly the movie page's TMDB link)`, url: LAB_TARGET },
+  { id: "D", method: "a-noopener-noreferrer", label: "Link with rel only", how: `<a rel="noopener noreferrer"> (no target)`, url: LAB_TARGET },
+  { id: "E", method: "location-href", label: "location.href on tap", how: "location.href = url (Tier's login shape)", url: LAB_TARGET },
+  { id: "F", method: "window-open", label: "window.open on tap", how: "window.open(url)", url: LAB_TARGET },
+  { id: "G", method: "a-redirect", label: "Our page that redirects to TMDB", how: `<a href="/debug/pwa/go"> → 302 (shape of /auth/start/google)`, url: LAB_REDIRECT_PATH },
+  { id: "H", method: "real-sign-in", label: "The real Google sign-in button", how: "the sign-in page's own button, to /auth/start/google → 302 → Google (it signs you in)", url: "/auth/start/google?next=%2Fdebug%2Fpwa" },
+  { id: "I", method: "a-oauth", label: "Direct link to a Google sign-in URL", how: "<a href> straight to accounts.google.com/o/oauth2/v2/auth?… (stops at Google; sign-in would not complete)", url: "" },
+  { id: "J", method: "a-x-safari", label: "Safari handoff link", how: `<a href="x-safari-https://…"> (asks Safari itself)`, url: `x-safari-${LAB_TARGET}` },
+  { id: "K", method: "a-blank-noopener-noreferrer", label: "Letterboxd, as on the movie page", how: `<a target="_blank" rel="noopener noreferrer"> to letterboxd.com`, url: LETTERBOXD_URL },
+  { id: "L", method: "a", label: "IMDb (control)", how: "plain link; the IMDb app claims it (worked before)", url: "https://www.imdb.com/" },
 ];
+
+/**
+ * A Google authorize URL shaped like Better Auth's (client id, redirect_uri = our callback, openid email profile, state, PKCE challenge) but with a fixed
+ * dummy state and challenge: it only opens Google's page (test I). Public values only (the client id appears in every sign-in URL); no secret, no DB.
+ * Returns null when Google sign-in isn't configured.
+ */
+export function demoAuthorizeUrl(clientId: string | undefined, origin: string): string | null {
+  if (!clientId) return null;
+  const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  u.searchParams.set("response_type", "code");
+  u.searchParams.set("client_id", clientId);
+  u.searchParams.set("state", "linklab0123456789linklab0123456789ab");
+  u.searchParams.set("scope", "email profile openid");
+  u.searchParams.set("redirect_uri", `${origin}/api/auth/callback/google`);
+  u.searchParams.set("prompt", "select_account");
+  u.searchParams.set("code_challenge", "linklab0123456789linklab0123456789linklab01234");
+  u.searchParams.set("code_challenge_method", "S256");
+  return u.toString();
+}
 
 /** A readable iOS version: the UA's "iPhone OS 18_6" is frozen at 18.x on newer systems, so also report Safari's own "Version/26.x". */
 export function iosVersions(ua: string): { osInUa: string | null; safari: string | null } {

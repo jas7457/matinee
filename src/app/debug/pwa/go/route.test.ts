@@ -3,10 +3,10 @@ import { GET } from "./route";
 import { metadata } from "../page";
 
 describe("/debug/pwa/go", () => {
-  it("is a 302 to the fixed example.com address, uncached and unindexed", () => {
+  it("is a 302 to the fixed TMDB address, uncached and unindexed", () => {
     const res = GET();
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("https://example.com/");
+    expect(res.headers.get("location")).toBe("https://www.themoviedb.org/");
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-robots-tag")).toBe("noindex");
   });

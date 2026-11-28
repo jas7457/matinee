@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { SignInButtons } from "@/components/account/sign-in-buttons";
 import { formatClock, iosVersions, LAB_TESTS, matchingDisplayModes, parseLog, pushLog, TIER_URL, type LabLogEntry, type LabTest } from "@/lib/link-lab";
 
 /**
@@ -92,7 +93,7 @@ async function readEnv(): Promise<Env> {
   };
 }
 
-export function LinkLab() {
+export function LinkLab({ googleConfigured, oauthUrl }: { googleConfigured: boolean; oauthUrl: string | null }) {
   const [log, setLog] = useState<LabLogEntry[]>([]);
   const [env, setEnv] = useState<Env | null>(null);
   const [copied, setCopied] = useState("");
@@ -131,7 +132,7 @@ export function LinkLab() {
     };
   }, [note]);
 
-  const lastTap = (id: number) => {
+  const lastTap = (id: string) => {
     const e = [...log].reverse().find((l) => l.msg.startsWith(`tap #${id} `));
     return e ? formatClock(e.t) : null;
   };
@@ -159,7 +160,7 @@ export function LinkLab() {
   };
 
   const control = (t: LabTest) => {
-    const tap = () => note(`tap #${t.id} ${t.label} → ${t.url}`);
+    const tap = () => note(`tap #${t.id} ${t.label} → ${t.url || "(no url)"}`);
     switch (t.method) {
       case "a":
       case "a-redirect":
@@ -175,12 +176,28 @@ export function LinkLab() {
             Open
           </a>
         );
-      case "a-blank-noopener":
+      case "a-blank-noopener-noreferrer":
         return (
-          <a href={t.url} target="_blank" rel="noopener" onClick={tap} className={pill}>
+          <a href={t.url} target="_blank" rel="noopener noreferrer" onClick={tap} className={pill}>
             Open
           </a>
         );
+      case "a-noopener-noreferrer":
+        return (
+          <a href={t.url} rel="noopener noreferrer" onClick={tap} className={pill}>
+            Open
+          </a>
+        );
+      case "a-oauth":
+        return oauthUrl ? (
+          <a href={oauthUrl} onClick={tap} className={pill}>
+            Open
+          </a>
+        ) : (
+          <span className="text-[12px] text-fg-3">not configured</span>
+        );
+      case "real-sign-in":
+        return googleConfigured ? null : <span className="text-[12px] text-fg-3">not configured</span>;
       case "location-href":
         return (
           <button
@@ -189,32 +206,6 @@ export function LinkLab() {
             onClick={() => {
               tap();
               window.location.href = t.url;
-            }}
-          >
-            Open
-          </button>
-        );
-      case "location-href-redirect":
-        return (
-          <button
-            type="button"
-            className={pill}
-            onClick={() => {
-              tap();
-              window.location.href = t.url;
-            }}
-          >
-            Open
-          </button>
-        );
-      case "location-assign":
-        return (
-          <button
-            type="button"
-            className={pill}
-            onClick={() => {
-              tap();
-              window.location.assign(t.url);
             }}
           >
             Open
@@ -234,26 +225,26 @@ export function LinkLab() {
             Open
           </button>
         );
-      case "form-get":
-        return (
-          <form action={t.url} method="get">
-            <button type="submit" className={pill} onClick={tap}>
-              Open
-            </button>
-          </form>
-        );
     }
   };
 
   const row = (t: LabTest) => (
-    <li key={t.id} className="flex items-center gap-3 border-b border-line py-2">
-      <span className="num w-6 shrink-0 text-[15px] font-semibold text-accent">{t.id}</span>
-      <div className="min-w-0 flex-1">
-        <div className="text-[15px] leading-tight text-fg">{t.label}</div>
-        <div className="text-[12px] leading-snug text-fg-3">{t.how}</div>
-        {lastTap(t.id) && <div className="text-[12px] text-fg-2">tapped {lastTap(t.id)}, and this page is still here</div>}
+    <li key={t.id} className="border-b border-line py-2">
+      <div className="flex items-center gap-3">
+        <span className="num w-6 shrink-0 text-[17px] font-semibold text-accent">{t.id}</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[15px] leading-tight text-fg">{t.label}</div>
+          <div className="text-[12px] leading-snug text-fg-3">{t.how}</div>
+          {lastTap(t.id) && <div className="text-[12px] text-fg-2">tapped {lastTap(t.id)}, and this page is still here</div>}
+        </div>
+        {control(t)}
       </div>
-      {control(t)}
+      {t.method === "real-sign-in" && googleConfigured && (
+        // The real component, as the sign-in page renders it (capture: log the tap before the link navigates).
+        <div className="mt-2 pl-9" onClickCapture={() => note(`tap #${t.id} ${t.label} → ${t.url}`)}>
+          <SignInButtons providers={["google"]} next="/debug/pwa" />
+        </div>
+      )}
     </li>
   );
 
@@ -264,15 +255,12 @@ export function LinkLab() {
       </Link>
       <h1 className="mt-3 text-[24px] font-semibold leading-tight tracking-[-0.02em]">Link lab</h1>
       <p className="mt-1 text-[14px] leading-snug text-fg-2">
-        Tap each Open. Then, for each number, note what happened: <b className="text-fg">S</b> opened inside the app (a sheet with ✕ or Done),{" "}
-        <b className="text-fg">B</b> switched to Safari or Chrome, <b className="text-fg">E</b> an error page, <b className="text-fg">A</b> opened an app, <b className="text-fg">N</b> nothing. Example reply: &quot;1 E, 2 E, 10 B, 14 A&quot;.
+        Tap each Open. Then, for each number, note what happened (A to L): <b className="text-fg">S</b> opened inside the app (a sheet with ✕ or Done),{" "}
+        <b className="text-fg">B</b> switched to Safari or Chrome, <b className="text-fg">E</b> an error page, <b className="text-fg">A</b> opened an app, <b className="text-fg">N</b> nothing. Example reply: &quot;A S, C E, J B, L A&quot;.
       </p>
 
-      <h2 className={h2}>Same site (example.com), different ways</h2>
-      <ul>{LAB_TESTS.filter((t) => t.group === "method").map(row)}</ul>
-
-      <h2 className={h2}>Plain link, different sites</h2>
-      <ul>{LAB_TESTS.filter((t) => t.group === "site").map(row)}</ul>
+      <h2 className={h2}>Tests (A to G, J, K all go to real sites: TMDB, Letterboxd)</h2>
+      <ul>{LAB_TESTS.map(row)}</ul>
 
       <h2 className={h2}>What happened (survives leaving this page)</h2>
       <ol className="space-y-0.5 text-[12px] leading-snug text-fg-2">
@@ -420,7 +408,7 @@ function ProbeImage({ label, src, referrerPolicy }: { label: string; src: string
 
 const PROBES: { label: string; url: string; cors?: boolean }[] = [
   { label: "image.tmdb.org", url: "https://image.tmdb.org/t/p/w154/rK1KljqmbvO9HQa1PBFLILWah72.png" },
-  { label: "example.com", url: "https://example.com/" },
+  { label: "www.themoviedb.org", url: "https://www.themoviedb.org/" },
   { label: "accounts.google.com", url: "https://accounts.google.com/" },
   { label: "Tier site", url: TIER_URL },
   { label: "Tier manifest (CORS, readable)", url: "https://music-tier.vercel.app/manifest.json", cors: true },
