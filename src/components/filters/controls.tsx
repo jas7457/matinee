@@ -327,7 +327,7 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
         {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned as a compact icon button (the pills get the room). */}
         <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:py-1 max-[700px]:pr-7 fade-x">
           <ScrollFade />
-          {compactServices && (
+          {compactServices && scope !== "theaters" && (
             <Pill name="services" open={open} onOpen={onOpen} active={changed("services")} label={servicesLabel.text}>
               {servicesLabel.all ? (
                 "All services"
