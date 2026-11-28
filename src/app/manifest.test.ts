@@ -54,6 +54,13 @@ describe("headers", () => {
 });
 
 describe("installed iPhone app mode", () => {
+  it("the home-screen name, manifest and icons are written into <head> directly (not via metadata, which streams into <body> on dynamic pages)", () => {
+    const layout = readFileSync("src/app/layout.tsx", "utf8");
+    const head = layout.slice(layout.indexOf("function InstallHead"), layout.indexOf("export default function RootLayout"));
+    for (const t of ['rel="manifest"', 'name="apple-mobile-web-app-title" content="Matinee"', 'rel="apple-touch-icon"']) expect(head).toContain(t);
+    expect(layout).toMatch(/<head>\s*<InstallHead \/>/);
+    expect(layout).not.toMatch(/appleWebApp:/);
+  });
   it("never emits the legacy apple-mobile-web-app-capable tag (old web-clip mode hands every outside link to the default browser)", () => {
     const layout = readFileSync("src/app/layout.tsx", "utf8");
     expect(layout).not.toMatch(/["']apple-mobile-web-app-capable["']\s*:/);
