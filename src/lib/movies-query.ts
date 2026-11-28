@@ -60,6 +60,8 @@ export type MovieItem = {
   backdropPath: string | null;
   /** Dominant poster color ("#rrggbb"): tints hovers and glows. */
   posterColor: string | null;
+  /** The poster's vivid accent ("#rrggbb", from its palette): the design-lab home background (`?bg=aurora`) reads it. */
+  posterAccent?: string | null;
   /** YouTube id of its trailer (null: none known): the card shows a ▶ only when set. */
   trailerKey: string | null;
   overview: string | null;
@@ -219,6 +221,7 @@ export const ITEM_COLUMNS = {
   posterPath: movies.posterPath,
   backdropPath: movies.backdropPath,
   posterColor: movies.posterColor,
+  posterPalette: movies.posterPalette,
   trailerKey: movies.trailerKey,
   overview: movies.overview,
   runtime: movies.runtime,
@@ -255,6 +258,7 @@ export async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds, soon?: 
     posterPath: r.posterPath,
     backdropPath: r.backdropPath,
     posterColor: safeColor(r.posterColor),
+    posterAccent: safePalette(r.posterPalette)?.accent ?? null,
     trailerKey: isYoutubeKey(r.trailerKey) ? r.trailerKey : null,
     overview: r.overview,
     runtime: r.runtime,

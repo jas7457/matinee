@@ -85,6 +85,7 @@ export function PosterCard({
   title,
   posterPath,
   posterColor,
+  labColors,
   trailerKey,
   priority = false,
   chipLabel,
@@ -99,6 +100,8 @@ export function PosterCard({
   title: string;
   posterPath: string | null;
   posterColor: string | null;
+  /** Design lab only (`?bg=aurora`): the poster's colours, as data attributes the background reads. Unset = nothing is rendered. */
+  labColors?: { dominant: string | null; accent: string | null };
   trailerKey: string | null;
   priority?: boolean;
   chipLabel: string;
@@ -112,7 +115,7 @@ export function PosterCard({
 }) {
   return (
     // data-preview is the title key (minus the id for a show), so the hover host knows which preview route to ask.
-    <article data-preview={titleKey(media, id)} data-media={media === "tv" ? "tv" : undefined} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": posterColor ?? undefined } as React.CSSProperties}>
+    <article data-preview={titleKey(media, id)} data-media={media === "tv" ? "tv" : undefined} {...(labColors ? { "data-hbg": id, "data-hbg-c": labColors.dominant ?? undefined, "data-hbg-a": labColors.accent ?? undefined } : null)} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": posterColor ?? undefined } as React.CSSProperties}>
       <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
         <div className="size-full transition-transform duration-500 ease-out-soft group-hover/card:scale-[1.035]">
           <Poster title={title} posterPath={posterPath} priority={priority} />
@@ -170,6 +173,7 @@ export function MovieCard({
   note,
   scope = "home",
   hideScores = false,
+  hbg = false,
 }: {
   movie: MovieItem;
   sort?: string;
@@ -183,6 +187,8 @@ export function MovieCard({
   scope?: Scope;
   /** No score strip (a movie we have no scores for: the person page's TMDB-only cards). */
   hideScores?: boolean;
+  /** Design lab (`?bg=aurora`): mark the card with its poster colours so the page background can follow the posters on screen. */
+  hbg?: boolean;
 }) {
   const theaters = scope === "theaters";
   // Coming soon: the announced date is the chip, scores show as on Now, and at home the service is named when TMDB names one.
@@ -198,6 +204,7 @@ export function MovieCard({
       title={movie.title}
       posterPath={movie.posterPath}
       posterColor={movie.posterColor}
+      labColors={hbg ? { dominant: movie.posterColor, accent: movie.posterAccent ?? null } : undefined}
       trailerKey={movie.trailerKey}
       priority={priority}
       highlight={chip?.highlight}

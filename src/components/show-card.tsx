@@ -12,6 +12,7 @@ export function ShowCard({
   chip,
   note,
   progress,
+  hbg = false,
 }: {
   show: ShowItem;
   sort?: string;
@@ -23,6 +24,8 @@ export function ShowCard({
   note?: string;
   /** Library: how far through the show the viewer is (percentage of aired episodes watched), as a thin bar under the title. */
   progress?: number;
+  /** Design lab (`?bg=aurora`): mark the card with its poster colours for the page background. */
+  hbg?: boolean;
 }) {
   const soon = show.soon;
   const sub = note ?? (soon ? [soon.kind === "series" ? "New series" : "New season", show.genres[0]].filter(Boolean).join(" · ") : show.sub);
@@ -33,6 +36,7 @@ export function ShowCard({
       title={show.name}
       posterPath={show.posterPath}
       posterColor={show.posterColor}
+      labColors={hbg ? { dominant: show.posterColor, accent: show.posterAccent ?? null } : undefined}
       trailerKey={show.trailerKey}
       priority={priority}
       highlight={chip?.highlight}

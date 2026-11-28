@@ -13,11 +13,11 @@ import { ShowCard } from "./show-card";
 type Item = MovieItem | ShowItem;
 
 /** One card, by what it is: the TV pages list shows, the movie pages movies. */
-function Card({ item, scope, sort, selected, priority }: { item: Item; scope: FilterScope; sort?: string; selected: string[]; priority: boolean }) {
+function Card({ item, scope, sort, selected, priority, hbg }: { item: Item; scope: FilterScope; sort?: string; selected: string[]; priority: boolean; hbg: boolean }) {
   return scope === "tv" ? (
-    <ShowCard show={item as ShowItem} sort={sort} selectedServices={selected} priority={priority} />
+    <ShowCard show={item as ShowItem} sort={sort} selectedServices={selected} priority={priority} hbg={hbg} />
   ) : (
-    <MovieCard movie={item as MovieItem} sort={sort} selectedServices={selected} priority={priority} scope={scope} />
+    <MovieCard movie={item as MovieItem} sort={sort} selectedServices={selected} priority={priority} scope={scope} hbg={hbg} />
   );
 }
 
@@ -33,6 +33,7 @@ export function MovieList({
   heading,
   count,
   scope = "home",
+  hbg = false,
 }: {
   initialItems: Item[];
   initialHasMore: boolean;
@@ -40,6 +41,8 @@ export function MovieList({
   heading: string;
   count: number;
   scope?: FilterScope;
+  /** Design lab (`?bg=aurora`): cards carry their poster colours for the background. */
+  hbg?: boolean;
 }) {
   const { reset, otherLanguages, languages, set, when, anyActive } = useFilters();
   const soon = when === "soon";
@@ -150,7 +153,7 @@ export function MovieList({
       </div>
       <div className={GRID}>
         {items.map((m, i) => (
-          <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={i < 6} />
+          <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={i < 6} hbg={hbg} />
         ))}
         {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
       </div>

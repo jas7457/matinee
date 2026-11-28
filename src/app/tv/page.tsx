@@ -14,6 +14,9 @@ import { ContinueWatching } from "@/components/tv/continue-watching";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
+import { HomeBg } from "@/components/home-bg";
+import { BG_PARAM, parseHomeBg } from "@/lib/home-bg";
+import { lobbyPick } from "@/lib/home-bg-query";
 import type { RawParams } from "@/lib/movie-filters";
 import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
@@ -47,7 +50,10 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   await connection();
   // What the URL explicitly says, on top of my defaults (profile if signed in, else the prefs cookie). Defaults never go into the URL.
   // The movie default for "Released" is about movies: on TV that filter is the first-air year and starts at "any".
-  const url = flattenParams(await searchParams);
+  const raw = await searchParams;
+  const url = flattenParams(raw);
+  // Design lab only: `?bg=aurora|lobby|wall` (off by default, see src/lib/home-bg.ts).
+  const bg = parseHomeBg(raw[BG_PARAM]);
   const { prefs: mine, user } = await getDefaults();
   const { released: keepReleased, ...defaults } = mine;
   const params = effectiveParams(defaults, url);
@@ -57,13 +63,14 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const scope = soon ? "soon" : "now";
   const newestFirst = filters.sort === "newest";
 
-  const [page, total, withOtherLanguages, options, upNext] = await Promise.all([
+  const [page, total, withOtherLanguages, options, upNext, lobby] = await Promise.all([
     queryShows(db, filters, scope),
     countShows(db, filters, scope),
     filters.languages.length ? countShows(db, { ...filters, languages: [] }, scope) : Promise.resolve(null),
     getShowFilterOptions(db, filters, scope),
     // "Continue watching" (signed in, only when something waits); a failure just leaves it out.
     user ? getContinueWatching(db, user.id, 12).catch(() => []) : Promise.resolve([]),
+    bg === "lobby" ? lobbyPick(db, "tv").catch(() => null) : Promise.resolve(null),
   ]);
 
   const content = (
@@ -77,12 +84,14 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
       otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total}
       signedIn={!!user}
     >
+      {bg && <HomeBg variant={bg} items={page.items} lobby={lobby} />}
       {upNext.length > 0 && <ContinueWatching items={upNext} className="pb-2 pt-1.5" />}
       <Controls />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}
           scope="tv"
+          hbg={bg === "aurora"}
           initialItems={page.items}
           initialHasMore={page.hasMore}
           params={params}

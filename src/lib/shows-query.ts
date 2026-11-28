@@ -29,6 +29,8 @@ export type ShowItem = {
   backdropPath: string | null;
   /** Dominant poster color ("#rrggbb"): tints hovers and glows. */
   posterColor: string | null;
+  /** The poster's vivid accent (from its palette): the design-lab home background (`?bg=aurora`) reads it. */
+  posterAccent?: string | null;
   /** YouTube id of its trailer (null: none known). */
   trailerKey: string | null;
   overview: string | null;
@@ -177,6 +179,7 @@ export const SHOW_ITEM_COLUMNS = {
   posterPath: shows.posterPath,
   backdropPath: shows.backdropPath,
   posterColor: shows.posterColor,
+  posterPalette: shows.posterPalette,
   trailerKey: shows.trailerKey,
   overview: shows.overview,
   status: shows.status,
@@ -219,6 +222,7 @@ export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opt
       posterPath: r.posterPath,
       backdropPath: r.backdropPath,
       posterColor: safeColor(r.posterColor),
+      posterAccent: safePalette(r.posterPalette)?.accent ?? null,
       trailerKey: isYoutubeKey(r.trailerKey) ? r.trailerKey : null,
       overview: r.overview,
       status: r.status,

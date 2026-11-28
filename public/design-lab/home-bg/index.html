@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Home background · Matinee design lab</title>
+<style>
+body{margin:0;background:#090d20;color:#e8ebf7;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:40px 24px 80px}
+h1{font-size:30px;margin:0 0 6px} .lead{color:#9aa3c2;margin:0 0 28px;max-width:75ch}
+section{border-top:1px solid #222a4a;padding:32px 0} h2{font-size:24px;margin:0 0 6px} h2 small{font-weight:400;color:#7f88aa;font-size:14px}
+h3{font-size:18px;margin:0 0 4px}
+p{margin:0 0 10px;max-width:80ch;color:#c4cae0} .links a{color:#ff4d7d;text-decoration:none} .links a:hover{text-decoration:underline}
+.var{margin-top:28px}
+.desk{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.ph{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:12px;margin-top:12px}
+img{width:100%;border-radius:10px;border:1px solid #222a4a;display:block}
+.notes li{margin-bottom:6px;color:#c4cae0;max-width:80ch}
+code{color:#e8ebf7}
+@media(max-width:800px){.desk{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Home background: three prototypes</h1>
+<p class="lead">The browse pages (At Home, In Theaters, TV) share one background today: the Midnight navy with two soft corner glows. Three livelier options to compare, each real, off-by-default code: add <code>?bg=aurora</code>, <code>?bg=lobby</code> or <code>?bg=wall</code> to <code>/</code>, <code>/theaters</code> or <code>/tv</code> to try it (lab only: not a setting, never saved, and it never travels into links or sign-in return addresses). Screenshots: phone 390×844 @2×, desktop 1440×900, at the top and scrolled about 1.5 screens into the grid, on the live At Home page. Click any screenshot for full size.</p>
+<ul class="notes">
+  <li><b>Without the param nothing changes</b> (the page is identical). While you stay on the page, the filter bar, Reset and the Now / Coming soon switch keep <code>?bg=</code> in the address so the preview survives filtering; nav tabs, card links and sign-in return addresses drop it.</li>
+  <li><b>Performance:</b> every layer is a few fixed (or one absolute) elements that only animate <code>opacity</code> / <code>transform</code> (compositor only). Blurs are applied once to static images, never animated. Aurora cross-fades two stacked sets of gradients (no per-frame JS: an IntersectionObserver on the cards plus a 250 ms debounce). Lobby uses a CSS scroll-driven animation where supported (else a one-time class flip). Reduced motion: no drift, no fades.</li>
+  <li><b>Legibility:</b> header and bottom-bar blur, the sticky filter bar, sheets, hover previews and the trailer ▶ sit above the layers and are unchanged.</li>
+</ul>
+<section id="home">
+  <h2>At home <small>/</small></h2>
+  <div class="var">
+    <h3>Today</h3><p>Reference: the page as it is now (Midnight navy with the two soft corner glows, the same on every page).</p>
+    <p class="links"><a href="/">Open live</a> · <a href="/design-lab/_frame.html?src=%2F">Phone frame (390px)</a></p>
+    <div class="desk"><a href="/design-lab/shots/home-bg-today-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-today-desktop-top.jpg" alt="Today desktop top"></a><a href="/design-lab/shots/home-bg-today-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-today-desktop-scrolled.jpg" alt="Today desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/home-bg-today-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-today-phone-top.jpg" alt="Today phone top"></a><a href="/design-lab/shots/home-bg-today-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-today-phone-scrolled.jpg" alt="Today phone scrolled"></a></div>
+  </div>
+  <div class="var">
+    <h3>Aurora · colours follow the posters</h3><p>A slow, soft wash of three colour blobs built from the posters on screen. Scroll the grid and the colours cross-fade (about 1 second) to the rows in view; on desktop, resting the pointer on a card nudges the wash toward that poster. Colours are mixed toward the navy and capped in saturation and lightness, so it stays dark and never flashy.</p>
+    <p class="links"><a href="/?bg=aurora">Open live</a> · <a href="/design-lab/_frame.html?src=%2F%3Fbg%3Daurora">Phone frame (390px)</a> · <a href="/theaters?bg=aurora">In theaters</a> · <a href="/tv?bg=aurora">TV</a></p>
+    <div class="desk"><a href="/design-lab/shots/home-bg-aurora-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-aurora-desktop-top.jpg" alt="Aurora · colours follow the posters desktop top"></a><a href="/design-lab/shots/home-bg-aurora-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-aurora-desktop-scrolled.jpg" alt="Aurora · colours follow the posters desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/home-bg-aurora-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-aurora-phone-top.jpg" alt="Aurora · colours follow the posters phone top"></a><a href="/design-lab/shots/home-bg-aurora-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-aurora-phone-scrolled.jpg" alt="Aurora · colours follow the posters phone scrolled"></a></div>
+  </div>
+  <div class="var">
+    <h3>Lobby · a movie backdrop at the top</h3><p>Today's pick (one of the most popular new titles of the page, chosen by the day, the same all day) as a backdrop behind the page head, dimmed toward the navy. It stays fixed and softens (sharp copy fades out, a pre-blurred copy fades in) as you scroll past the head, ending as a faint ambient wash.</p>
+    <p class="links"><a href="/?bg=lobby">Open live</a> · <a href="/design-lab/_frame.html?src=%2F%3Fbg%3Dlobby">Phone frame (390px)</a> · <a href="/theaters?bg=lobby">In theaters</a> · <a href="/tv?bg=lobby">TV</a></p>
+    <div class="desk"><a href="/design-lab/shots/home-bg-lobby-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-lobby-desktop-top.jpg" alt="Lobby · a movie backdrop at the top desktop top"></a><a href="/design-lab/shots/home-bg-lobby-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-lobby-desktop-scrolled.jpg" alt="Lobby · a movie backdrop at the top desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/home-bg-lobby-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-lobby-phone-top.jpg" alt="Lobby · a movie backdrop at the top phone top"></a><a href="/design-lab/shots/home-bg-lobby-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-lobby-phone-scrolled.jpg" alt="Lobby · a movie backdrop at the top phone scrolled"></a></div>
+  </div>
+  <div class="var">
+    <h3>Wall · a blurred poster wall</h3><p>A faint, heavily blurred mosaic of the list's first 18 posters (w185) behind the header and page head, fading into the navy below the filter bar. Static: it scrolls away with the page (the scrolled shots therefore equal Today); only a very slow sideways drift.</p>
+    <p class="links"><a href="/?bg=wall">Open live</a> · <a href="/design-lab/_frame.html?src=%2F%3Fbg%3Dwall">Phone frame (390px)</a> · <a href="/theaters?bg=wall">In theaters</a> · <a href="/tv?bg=wall">TV</a></p>
+    <div class="desk"><a href="/design-lab/shots/home-bg-wall-desktop-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-wall-desktop-top.jpg" alt="Wall · a blurred poster wall desktop top"></a><a href="/design-lab/shots/home-bg-wall-desktop-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-wall-desktop-scrolled.jpg" alt="Wall · a blurred poster wall desktop scrolled"></a></div>
+    <div class="ph"><a href="/design-lab/shots/home-bg-wall-phone-top.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-wall-phone-top.jpg" alt="Wall · a blurred poster wall phone top"></a><a href="/design-lab/shots/home-bg-wall-phone-scrolled.jpg" target="_blank"><img loading="lazy" src="/design-lab/shots/home-bg-wall-phone-scrolled.jpg" alt="Wall · a blurred poster wall phone scrolled"></a></div>
+  </div>
+</section>
+</main></body></html>
