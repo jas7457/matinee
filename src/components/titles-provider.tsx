@@ -37,8 +37,10 @@ type Ctx = {
   rate: (id: number, quarters: number | null) => void;
   /** Resolves true when saved. Empty text deletes the review. */
   review: (id: number, text: string, visibility: ReviewVisibility) => Promise<boolean>;
-  /** A review editor should open for this movie (set when someone returns from sign-in after clicking "Write a review"). */
-  openReviewFor: number | null;
+  /** "Write a review" was clicked (in the rating row, or back from sign-in after clicking it): the review editor of this title should open. `n` makes every click a new request. */
+  reviewRequest: { id: number; n: number } | null;
+  /** Open the review editor of this title (signed out: sign in first, then it opens). */
+  requestReview: (id: number) => void;
   /** Where "sign in" goes for a signed-out visitor who clicked something: back here, then do `action`. */
   signInFor: (action: string) => void;
 };
@@ -69,7 +71,7 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
     setState({ base: initial, titles });
   }
   const [toast, setToast] = useState<string | null>(null);
-  const [openReviewFor, setOpenReviewFor] = useState<number | null>(null);
+  const [reviewRequest, setReviewRequest] = useState<{ id: number; n: number } | null>(null);
   const latest = useRef(titles);
   useEffect(() => {
     latest.current = titles;
@@ -151,11 +153,12 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
           () => reviewTitle({ ...fromTitleKey(id), text, visibility }),
         );
       },
-      openReviewFor,
+      reviewRequest,
+      requestReview: (id) => (signedIn ? setReviewRequest((r) => ({ id, n: (r?.n ?? 0) + 1 })) : signInFor(`review.0.${id}`)),
       signInFor,
     };
     return api;
-  }, [signedIn, titles, mutate, patch, openReviewFor, signInFor]);
+  }, [signedIn, titles, mutate, patch, reviewRequest, signInFor]);
 
   // Back from sign-in: finish what the visitor clicked, then clean the URL.
   const ran = useRef(false);
@@ -173,7 +176,7 @@ export function TitlesProvider({ initial, signedIn, children }: { initial: Recor
     else if (verb === "status" && arg === "remove") api.remove(id);
     else if (verb === "rate" && /^\d+$/.test(arg)) api.rate(id, Number(arg) >= 1 && Number(arg) <= 20 ? Number(arg) : null);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to the URL (an external system), once
-    else if (verb === "review") setOpenReviewFor(id);
+    else if (verb === "review") setReviewRequest({ id, n: 1 });
   }, [signedIn, api]);
 
   useEffect(() => {

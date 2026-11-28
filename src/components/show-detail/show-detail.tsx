@@ -6,7 +6,7 @@ import type { ShowDetail, ShowItem } from "@/lib/shows-query";
 import type { ShowExtras } from "@/lib/tmdb-show-extras";
 import { ChevronRight, Play } from "../icons";
 import { PageListButton } from "../lists/add-to-list";
-import { MyTake } from "../my-take";
+import { MyRating, MyReview } from "../my-take";
 import { uniqueServices } from "../movie-card";
 import { PageShelfButton } from "../shelf-menu";
 import { ShowCard } from "../show-card";
@@ -163,6 +163,7 @@ export function ShowDetailView({
       actions={
         <>
           <ScoreRow movie={show} />
+          <MyRating tmdbId={show.tmdbId} media="tv" friendsAverage={friendsAverage} />
           <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 min-[701px]:flex min-[701px]:flex-wrap min-[701px]:gap-x-4 min-[701px]:gap-y-2">
             {trailerKey && (
               <TrailerButton videoKey={trailerKey} title={show.name} syncUrl className="btn btn-primary max-[700px]:col-span-2 max-[700px]:h-12 max-[700px]:w-full">
@@ -190,7 +191,7 @@ export function ShowDetailView({
       }
       main={
         <>
-          <MyTake tmdbId={show.tmdbId} media="tv" friendsAverage={friendsAverage} defaultVisibility={defaultReviewVisibility} />
+          <MyReview tmdbId={show.tmdbId} media="tv" defaultVisibility={defaultReviewVisibility} />
           {friends}
           {lists}
 

@@ -6,17 +6,72 @@ import { LIMITS, fmtStars } from "@/lib/limits";
 import { titleKey } from "@/lib/title-key";
 import type { MediaType } from "@/lib/validation";
 import { Sheet, usePhone } from "./sheet";
+import { Close } from "./icons";
 import { StarInput } from "./star-rating";
 import { type ReviewVisibility, useTitles } from "./titles-provider";
 
 const VIS_LABEL: Record<ReviewVisibility, string> = { friends: "Friends", private: "Only me", public: "Everyone" };
 const day = (iso: string | null | undefined) => (iso ? fmtShort(iso.slice(0, 10)) : "");
 
+/** The hint about what rating does for a title that isn't on a shelf yet: a tooltip on the stars (hover, keyboard focus, tap), never a visible line. */
+export const ratingHint = (media: MediaType) => `Rating ${media === "tv" ? "a show" : "a movie"} adds it to Watched`;
+
+const LINK = "hit press text-[14px] text-fg-2 underline decoration-line-3 underline-offset-[3px] transition-colors hover:text-fg [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]";
+
 /**
- * "Your rating" (quarter stars) and "Your review" on the movie page. Always shown: signed out, using it sends you to sign-in
- * and back. The review is plain text, shown with `white-space: pre-wrap` through React's normal escaping (never as HTML).
+ * "Your rating" as one compact line right under the scores: label, five stars (quarter precision, see `StarInput`), the number and a
+ * clear (x) once rated, then a small "Write a review" link ("Edit review" when there is one; it opens the editor in `MyReview`).
+ * Always shown: signed out, using it sends you to sign-in and back. The "adds it to Watched" hint is the stars' tooltip (the app's
+ * shared one, see `ScoreTips`) and their accessible description. Friends' average stays on the line from 701px (phones have it under Friends).
  */
-export function MyTake({ tmdbId: id, media = "movie", friendsAverage, defaultVisibility = "friends" }: { tmdbId: number; media?: MediaType; friendsAverage?: { stars: number; count: number } | null; defaultVisibility?: ReviewVisibility }) {
+export function MyRating({ tmdbId: id, media = "movie", friendsAverage }: { tmdbId: number; media?: MediaType; friendsAverage?: { stars: number; count: number } | null }) {
+  const t = useTitles();
+  const tmdbId = titleKey(media, id);
+  const cur = t?.get(tmdbId);
+  if (!t) return null;
+  const rating = cur?.rating ?? null;
+  const hint = cur ? null : ratingHint(media);
+  const hintId = `rating-hint-${tmdbId}`;
+  return (
+    <div role="group" aria-label="Your rating" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-0.5 max-[700px]:mt-3">
+      <span className="text-[14px] font-medium text-fg-2 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]">Your rating</span>
+      <span className="inline-flex [filter:drop-shadow(0_1px_6px_rgb(0_0_0/0.55))]" {...(hint ? { "data-tip-name": hint } : {})}>
+        <StarInput value={rating} onChange={(q) => t.rate(tmdbId, q)} size={20} className="hit" describedBy={hint ? hintId : undefined} />
+        {hint && (
+          <span id={hintId} className="sr-only">
+            {hint}
+          </span>
+        )}
+      </span>
+      {rating !== null && <span className="num -ml-1 text-[14px] font-semibold tabular-nums">{fmtStars(rating)}</span>}
+      {rating !== null && (
+        <button type="button" aria-label="Clear your rating" title="Clear your rating" onClick={() => t.rate(tmdbId, null)} className="hit press -ml-1.5 grid size-6 place-items-center rounded-full text-fg-3 transition-colors hover:text-fg">
+          <Close className="size-3.5" />
+        </button>
+      )}
+      <span className="whitespace-nowrap">
+        <span aria-hidden className="mr-2.5 text-fg-3">
+          ·
+        </span>
+        <button type="button" onClick={() => t.requestReview(tmdbId)} className={LINK}>
+          {cur?.review ? "Edit review" : "Write a review"}
+        </button>
+      </span>
+      {friendsAverage && (
+        <span className="text-[13px] text-fg-3 max-[700px]:hidden" title={`Average of ${friendsAverage.count} friends’ ratings`}>
+          Friends’ average <b className="num font-semibold text-fg-2">{friendsAverage.stars}★</b>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Your review": the editor (inline; a bottom sheet on a phone) and, once written, the review itself. Opened by "Write a review" /
+ * "Edit review" in the rating row (`MyRating`, through the titles provider's review request) or by Edit here. Shows nothing otherwise.
+ * The review is plain text, shown with `white-space: pre-wrap` through React's normal escaping (never as HTML).
+ */
+export function MyReview({ tmdbId: id, media = "movie", defaultVisibility = "friends" }: { tmdbId: number; media?: MediaType; defaultVisibility?: ReviewVisibility }) {
   const t = useTitles();
   // The browser keys a TV show by the negative of its id (see title-key.ts).
   const tmdbId = titleKey(media, id);
@@ -26,53 +81,40 @@ export function MyTake({ tmdbId: id, media = "movie", friendsAverage, defaultVis
   const [vis, setVis] = useState<ReviewVisibility>("friends");
   const [saving, setSaving] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+  const root = useRef<HTMLElement>(null);
   const phone = usePhone();
   const formId = `review-form-${tmdbId}`;
 
+  // "Write a review" / "Edit review" in the rating row, or back from sign-in: open the editor (every click is a new request).
+  const req = t?.reviewRequest;
+  const [seen, setSeen] = useState<number | null>(null);
+  if (req && req.id === tmdbId && req.n !== seen) {
+    setSeen(req.n);
+    setText(cur?.review ?? "");
+    setVis(cur?.reviewVisibility ?? defaultVisibility);
+    setEditing(true);
+  }
+  useEffect(() => {
+    if (!editing) return;
+    area.current?.focus({ preventScroll: true });
+    // Inline editor (not the phone sheet): bring it (and its Save button) into view; the request came from the row above.
+    if (!phone) root.current?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [editing, phone]);
+
+  if (!t) return null;
+  const review = cur?.review ?? null;
+  if (!editing && !review) return null;
+
   const startEdit = () => {
-    if (!t) return;
     if (!t.signedIn) return t.signInFor(`review.0.${tmdbId}`);
     setText(cur?.review ?? "");
     setVis(cur?.reviewVisibility ?? defaultVisibility);
     setEditing(true);
   };
-  // Back from sign-in after clicking "Write a review".
-  const requested = t?.openReviewFor === tmdbId;
-  const [opened, setOpened] = useState(false);
-  if (requested && !opened) {
-    setOpened(true);
-    setText("");
-    setVis(defaultVisibility);
-    setEditing(true);
-  }
-  useEffect(() => {
-    if (editing) area.current?.focus();
-  }, [editing]);
-
-  if (!t) return null;
-  const rating = cur?.rating ?? null;
-  const review = cur?.review ?? null;
 
   return (
-    <section aria-label="Your rating and review" className="max-w-[640px]">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="text-[15px] font-semibold text-[var(--heading)]">Your rating</h2>
-        <StarInput value={rating} onChange={(q) => t.rate(tmdbId, q)} size={28} />
-        <span className="num min-w-[3ch] text-[17px] font-semibold tabular-nums">{rating ? fmtStars(rating) : ""}</span>
-        {friendsAverage && (
-          <span className="text-[13px] text-fg-3" title={`Average of ${friendsAverage.count} friends’ ratings`}>
-            Friends’ average <b className="num font-semibold text-fg-2">{friendsAverage.stars}★</b>
-          </span>
-        )}
-        {rating !== null && (
-          <button type="button" onClick={() => t.rate(tmdbId, null)} className="text-[13px] text-fg-3 underline decoration-line-3 underline-offset-[3px] hover:text-fg">
-            Clear
-          </button>
-        )}
-      </div>
-      {!cur && <p className="mt-1.5 text-[13px] text-fg-3">Rating {media === "tv" ? "a show" : "a movie"} adds it to Watched.</p>}
-
-      <div className="mt-5">
+    <section ref={root} aria-label="Your review" className="max-w-[640px] scroll-mt-24">
+      <div>
         {editing ? (
           (() => {
             const form = (
@@ -148,7 +190,7 @@ export function MyTake({ tmdbId: id, media = "movie", friendsAverage, defaultVis
               form
             );
           })()
-        ) : review ? (
+        ) : (
           <div>
             <h2 className="mb-2 text-[15px] font-semibold text-[var(--heading)]">Your review</h2>
             {/* Text only: React escapes it; line breaks come from CSS. */}
@@ -173,10 +215,6 @@ export function MyTake({ tmdbId: id, media = "movie", friendsAverage, defaultVis
               </button>
             </p>
           </div>
-        ) : (
-          <button type="button" onClick={startEdit} className="hit press btn btn-text -ml-1 h-9 text-[15px]">
-            Write a review
-          </button>
         )}
       </div>
     </section>

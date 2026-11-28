@@ -7,6 +7,7 @@ type Tip = { x: number; y: number; bottom: number; name: string; source: string;
 /**
  * One tooltip for every score on the page (cards, rail, movie page). Elements opt in with `data-tip-name`,
  * `data-tip-source`, optional `data-tip-note`, and an inner `[data-tip-icon]` whose markup is shown beside the title.
+ * Only `data-tip-name` is required: with no source and no icon it is a plain one-line hint (the rating stars' "adds it to Watched").
  * Works on hover, keyboard focus and tap.
  */
 export function ScoreTips() {
@@ -93,10 +94,10 @@ export function ScoreTips() {
       className="pointer-events-none fixed left-0 top-0 z-[100] flex max-w-[280px] flex-col gap-0.5 rounded-xl border border-line-3 bg-pop px-3 py-2.5 text-[13px] leading-snug text-fg-2 shadow-[0_14px_30px_-8px_rgb(0_0_0/0.8)] transition-opacity duration-100"
     >
       <span className="flex items-center gap-2">
-        <i aria-hidden className="block [&_svg]:size-4 [&_svg[viewBox='0_0_40_20']]:h-[14px] [&_svg[viewBox='0_0_40_20']]:w-7" dangerouslySetInnerHTML={{ __html: tip.icon }} />
+        {tip.icon && <i aria-hidden className="block [&_svg]:size-4 [&_svg[viewBox='0_0_40_20']]:h-[14px] [&_svg[viewBox='0_0_40_20']]:w-7" dangerouslySetInnerHTML={{ __html: tip.icon }} />}
         <strong className="text-[13px] font-semibold text-fg">{tip.name}</strong>
       </span>
-      <span>{tip.source}</span>
+      {tip.source && <span>{tip.source}</span>}
       {tip.note && <em className="mt-1 border-t border-line-2 pt-1.5 not-italic text-accent-hi">{tip.note}</em>}
     </div>
   );

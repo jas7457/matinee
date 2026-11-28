@@ -35,7 +35,7 @@ const clampQ = (q: number) => Math.max(1, Math.min(20, q));
  * sets it, dragging adjusts; the value is committed on release). Keyboard: ←/→ (or ↑/↓) step 0.25, 1–5 jump to whole stars,
  * Backspace/Delete clear. `value` is in quarters (1..20) or null.
  */
-export function StarInput({ value, onChange, size = 30, label = "Your rating" }: { value: number | null; onChange: (q: number | null) => void; size?: number; label?: string }) {
+export function StarInput({ value, onChange, size = 30, label = "Your rating", className = "", describedBy }: { value: number | null; onChange: (q: number | null) => void; size?: number; label?: string; className?: string; describedBy?: string }) {
   const el = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const [draft, setDraft] = useState<number | null>(null); // keyboard changes, committed after a pause
@@ -67,6 +67,7 @@ export function StarInput({ value, onChange, size = 30, label = "Your rating" }:
       role="slider"
       tabIndex={0}
       aria-label={label}
+      aria-describedby={describedBy}
       aria-valuemin={0}
       aria-valuemax={5}
       aria-valuenow={(draft ?? value ?? 0) / 4}
@@ -97,7 +98,7 @@ export function StarInput({ value, onChange, size = 30, label = "Your rating" }:
         if (next !== cur) keyChange(next);
       }}
       style={{ width: size * 5, height: size, touchAction: "pan-y" }}
-      className="cursor-pointer rounded-md outline-offset-4"
+      className={`cursor-pointer rounded-md outline-offset-4 ${className}`}
     >
       <Stars quarters={shown} size={size} />
       <span className="sr-only">{shown ? `${fmtStars(shown)} stars` : "Not rated"}</span>
