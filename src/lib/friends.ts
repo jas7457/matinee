@@ -317,17 +317,39 @@ export async function pendingRequestCount(db: Db, me: string): Promise<number> {
 
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+/** Rows per page of the Matinee users section in global search (and its "Load more"). */
+export const USER_SEARCH_PAGE = 10;
+/** Deepest `offset` the global search will page to. */
+export const USER_SEARCH_MAX_OFFSET = 200;
+
 /**
  * Find people by @handle or display name: case-insensitive, matches the start of the handle, of the name or of any word in it
- * (so "addle" finds "Jason Addleman"), at least 2 characters, at most 20 results. Never returns emails or internal ids; hides
- * you, and anyone who blocked you or whom you blocked. The caller rate-limits.
+ * (so "addle" finds "Jason Addleman": first name, last name or username), at least 2 characters, at most 20 results. Never
+ * returns emails or internal ids; hides you, and anyone who blocked you or whom you blocked. The caller rate-limits.
  */
 export async function searchPeople(db: Db, me: string, raw: unknown): Promise<(Person & { state: RelState })[]> {
-  const q = peopleQuery.parse(raw);
+  return (await searchUsers(db, me, peopleQuery.parse(raw), { limit: 20 })).users; // a bad query is an error here (the friends page shows it)
+}
+
+/**
+ * The same search, paged (global search's "Matinee users" section): `limit` rows from `offset`, ordered by handle (unique, so
+ * pages never overlap), plus `total` matches and whether more follow. A query that doesn't pass `peopleQuery` finds nobody.
+ */
+export async function searchUsers(
+  db: Db,
+  me: string,
+  raw: unknown,
+  { limit = USER_SEARCH_PAGE, offset = 0 }: { limit?: number; offset?: number } = {},
+): Promise<{ users: (Person & { state: RelState })[]; total: number; hasMore: boolean }> {
+  const parsed = peopleQuery.safeParse(raw);
+  const lim = Math.min(Math.max(Math.floor(limit), 1), 50);
+  const off = Math.min(Math.max(Math.floor(offset) || 0, 0), USER_SEARCH_MAX_OFFSET);
+  if (!parsed.success) return { users: [], total: 0, hasMore: false }; // global search just finds nobody
+  const q = parsed.data;
   const starts = `${likeEscape(q)}%`;
   const word = `% ${likeEscape(q)}%`;
   const rows = await db
-    .select({ id: user.id, name: user.name, image: user.image, handle: userSettings.handle })
+    .select({ id: user.id, name: user.name, image: user.image, handle: userSettings.handle, total: sql<number>`count(*) over ()::int` })
     .from(userSettings)
     .innerJoin(user, eq(user.id, userSettings.userId))
     .where(
@@ -344,13 +366,19 @@ export async function searchPeople(db: Db, me: string, raw: unknown): Promise<(P
       ),
     )
     .orderBy(asc(userSettings.handle))
-    .limit(20);
-  if (rows.length === 0) return [];
+    .limit(lim)
+    .offset(off);
+  if (rows.length === 0) return { users: [], total: 0, hasMore: false };
   const ids = rows.map((r) => r.id);
   const rels = await db
     .select()
     .from(fs)
     .where(or(and(eq(fs.requesterId, me), inArray(fs.addresseeId, ids)), and(eq(fs.addresseeId, me), inArray(fs.requesterId, ids))));
   const byOther = new Map(rels.map((r) => [r.requesterId === me ? r.addresseeId : r.requesterId, r]));
-  return rows.map((r) => ({ handle: r.handle!, name: r.name, image: safeImage(r.image), state: stateOf(me, byOther.get(r.id)) }));
+  const total = rows[0].total;
+  return {
+    users: rows.map((r) => ({ handle: r.handle!, name: r.name, image: safeImage(r.image), state: stateOf(me, byOther.get(r.id)) })),
+    total,
+    hasMore: off + rows.length < total,
+  };
 }

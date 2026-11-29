@@ -115,6 +115,7 @@ Behavior:
 The two triggers must share the same prompt state.
 
 ### 9. Add Matinee Users to Global Search
+**DONE** (see PLAN.md → Search → Matinee users).
 Extend global search to include Matinee users.
 - Add a dedicated Matinee Users section alongside Movies, TV Shows, and People.
 - Support searching by username, first name, and last name.

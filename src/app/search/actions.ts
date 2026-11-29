@@ -1,10 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
+import { db } from "@/db";
+import { searchUsers, USER_SEARCH_MAX_OFFSET, USER_SEARCH_PAGE, type Person, type RelState } from "@/lib/friends";
 import { clientIp } from "@/lib/ip-rate-limit";
 import { normalizeQuery, mergeTv, MAX_PAGE, type SearchPerson, type SearchTv } from "@/lib/search";
 import { toCards, type SearchCard } from "@/lib/search-cards";
-import { searchLimiter } from "@/lib/search-limit";
+import { searchLimiter, userSearchLimiter } from "@/lib/search-limit";
+import { getSessionUser } from "@/lib/session";
 import { searchMovies, searchPeople, searchTv } from "@/lib/tmdb-search";
 
 export type SearchMore = { movies: SearchCard[]; tv: SearchTv[]; people: SearchPerson[]; hasMore: boolean };
@@ -30,5 +33,25 @@ export async function loadMoreSearch(rawQ: string, type: "movie" | "tv" | "perso
   } catch (err) {
     console.error("search load-more failed:", err instanceof Error ? err.message : err);
     throw new Error("Search is unavailable right now."); // the page shows its "Couldn't load more" notice
+  }
+}
+
+export type SearchMoreUsers = { users: (Person & { state: RelState })[]; hasMore: boolean };
+
+/** Search page "Load more users": the next 10 Matinee users from `offset` (session user only; same blocks and limits as the first page). */
+export async function loadMoreUsers(rawQ: string, rawOffset: number): Promise<SearchMoreUsers> {
+  const empty: SearchMoreUsers = { users: [], hasMore: false };
+  const q = normalizeQuery(rawQ);
+  const offset = Math.floor(Number(rawOffset));
+  if (!q || !Number.isInteger(offset) || offset < USER_SEARCH_PAGE || offset > USER_SEARCH_MAX_OFFSET) return empty;
+  if (!userSearchLimiter.hit(clientIp(await headers()))) return empty;
+  const me = await getSessionUser();
+  if (!me) return empty;
+  try {
+    const r = await searchUsers(db, me.id, q, { limit: USER_SEARCH_PAGE, offset });
+    return { users: r.users, hasMore: r.hasMore };
+  } catch (err) {
+    console.error("user search load-more failed:", err instanceof Error ? err.message : err);
+    throw new Error("Search is unavailable right now.");
   }
 }

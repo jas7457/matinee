@@ -148,6 +148,8 @@ export type SearchMovie = {
 };
 /** A TV show in the results: poster, name, first-air year; links to `/tv/<id>`. */
 export type SearchTv = { id: number; name: string; year: string | null; posterPath: string | null };
+/** A Matinee user in the results (never an email or internal id): links to `/u/<handle>`. */
+export type SearchUser = { handle: string; name: string; image: string | null };
 export type SearchPerson = { id: number; name: string; profilePath: string | null; department: string | null; knownFor: string[] };
 
 function statusOf(hit: TmdbMovieHit, known: KnownMovie | undefined, today: string): ReleaseStatus {
@@ -223,6 +225,8 @@ export type SearchResponse = {
   /** TV shows. */
   tv?: SearchTv[];
   people: SearchPerson[];
+  /** Matinee users (filled by `/api/search/users`, signed-in viewers only; kept apart from TMDB people). */
+  users?: SearchUser[];
   /** List the people before the movies. */
   peopleFirst?: boolean;
   /** List TV shows before the movies. */
@@ -238,3 +242,9 @@ export function addTitleHits(data: { movies?: SearchMovie[]; tv?: SearchTv[]; tv
   const shows: AddHit[] = (data?.tv ?? []).map((s) => ({ key: -s.id, id: s.id, media: "tv", title: s.name, year: s.year, posterPath: s.posterPath, label: "TV show" }));
   return data?.tvFirst ? [...shows, ...movies] : [...movies, ...shows];
 }
+
+/** The user search treats a leading "@" as "looking for a username": that section leads. */
+export const usersFirst = (q: string): boolean => q.startsWith("@");
+
+/** Rows of Matinee users in the type-ahead dropdown. */
+export const DROPDOWN_USERS = 3;

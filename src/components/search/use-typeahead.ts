@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { normalizeQuery, type SearchResponse } from "@/lib/search";
+import { normalizeQuery, type SearchResponse, type SearchUser } from "@/lib/search";
 
 export type Typeahead = {
   /** Normalized query ("" when the text isn't searchable yet: under 2 characters). */
@@ -22,7 +22,11 @@ export function useTypeahead(text: string): Typeahead {
   const q = normalizeQuery(text) ?? "";
   const key = q.toLowerCase();
   const [answers, setAnswers] = useState<Record<string, SearchResponse | { error: string }>>({});
+  // Matinee users come from their own request (the answer depends on who asks, so it is never cached): they join the dropdown
+  // when they arrive, and a failure or a signed-out visitor just means no users group.
+  const [userAnswers, setUserAnswers] = useState<Record<string, SearchUser[]>>({});
   const answer = key ? answers[key] : undefined;
+  const users = key ? userAnswers[key] : undefined;
 
   useEffect(() => {
     if (!key || answers[key]) return;
@@ -49,8 +53,28 @@ export function useTypeahead(text: string): Typeahead {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, q]);
 
+  useEffect(() => {
+    if (!key || userAnswers[key]) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search/users?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+        const body = (await res.json().catch(() => null)) as { users?: SearchUser[] } | null;
+        setUserAnswers((a) => ({ ...a, [key]: res.ok && Array.isArray(body?.users) ? body.users : [] }));
+      } catch (err) {
+        if ((err as { name?: string }).name === "AbortError") return;
+        setUserAnswers((a) => ({ ...a, [key]: [] }));
+      }
+    }, DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, q]);
+
   if (!key) return { q: "", loading: false, error: null, data: null };
   if (!answer) return { q, loading: true, error: null, data: null };
   if ("error" in answer) return { q, loading: false, error: answer.error, data: null };
-  return { q, loading: false, error: null, data: answer };
+  return { q, loading: false, error: null, data: users?.length ? { ...answer, users } : answer };
 }

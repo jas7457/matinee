@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import type { SearchMovie, SearchPerson, SearchTv } from "@/lib/search";
+import { usersFirst, type SearchMovie, type SearchPerson, type SearchTv, type SearchUser } from "@/lib/search";
+import { Avatar } from "../account/account-menu";
 import { Close, Search, User } from "../icons";
 import { ServiceLogo } from "../service-logo";
 import { useKeyboardInset } from "../sheet";
@@ -11,20 +12,22 @@ import { useTypeahead, type Typeahead } from "./use-typeahead";
 
 const IMG = "https://image.tmdb.org/t/p";
 
-type Row = { id: string; href: string; kind: "movie" | "tv" | "person" | "all"; movie?: SearchMovie; tv?: SearchTv; person?: SearchPerson };
+type Row = { id: string; href: string; kind: "movie" | "tv" | "person" | "user" | "all"; movie?: SearchMovie; tv?: SearchTv; person?: SearchPerson; user?: SearchUser };
 
-const FIELD_LABEL = "Search movies, TV and people";
+const FIELD_LABEL = "Search movies, TV, people and users";
 
 const searchHref = (q: string) => `/search?q=${encodeURIComponent(q)}`;
 
-/** Flat list of what's selectable: movies and TV shows (whichever ranks first on top), then people (or first), then "See all results". */
+/** Flat list of what's selectable: movies and TV shows (whichever ranks first on top), then people (or first), then Matinee users (first for "@name"), then "See all results". */
 function rowsOf(t: Typeahead, base: string): Row[] {
   if (!t.data) return [];
   const movies: Row[] = t.data.movies.map((m) => ({ id: `${base}-m${m.id}`, href: `/movie/${m.id}`, kind: "movie" as const, movie: m }));
   const people: Row[] = t.data.people.map((p) => ({ id: `${base}-p${p.id}`, href: `/person/${p.id}`, kind: "person" as const, person: p }));
   const shows: Row[] = (t.data.tv ?? []).map((v) => ({ id: `${base}-t${v.id}`, href: `/tv/${v.id}`, kind: "tv" as const, tv: v }));
   const titles = t.data.tvFirst ? [...shows, ...movies] : [...movies, ...shows];
-  const rows: Row[] = t.data.peopleFirst ? [...people, ...titles] : [...titles, ...people];
+  const users: Row[] = (t.data.users ?? []).map((u) => ({ id: `${base}-u${u.handle}`, href: `/u/${u.handle}`, kind: "user" as const, user: u }));
+  const ordered: Row[] = t.data.peopleFirst ? [...people, ...titles] : [...titles, ...people];
+  const rows: Row[] = usersFirst(t.q) ? [...users, ...ordered] : [...ordered, ...users];
   if (rows.length) rows.push({ id: `${base}-all`, href: searchHref(t.q), kind: "all" });
   return rows;
 }
@@ -126,9 +129,10 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
   // Movies carry a "Movie" chip only when TV shows are listed too (TV rows always say "TV").
   const mixed = movies.length > 0 && shows.length > 0;
   const people = rows.filter((r) => r.kind === "person");
+  const users = rows.filter((r) => r.kind === "user");
   const all = rows.find((r) => r.kind === "all");
   const empty = t.data && rows.length === 0;
-  const status = t.loading ? "Searching…" : t.error ? t.error : empty ? "No results" : t.data ? `${movies.length} movies, ${shows.length} TV shows, ${people.length} people` : "";
+  const status = t.loading ? "Searching…" : t.error ? t.error : empty ? "No results" : t.data ? `${movies.length} movies, ${shows.length} TV shows, ${people.length} people, ${users.length} Matinee users` : "";
 
   const option = (r: Row, children: React.ReactNode) => (
     <Link
@@ -223,6 +227,26 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
       })}
     </div>
   );
+  const usersGroup = users.length > 0 && (
+    <div role="group" aria-labelledby={`${listId}-users`}>
+      <h3 id={`${listId}-users`} className="px-2.5 pb-1 pt-3 text-xs font-medium text-fg-3">
+        Matinee users
+      </h3>
+      {users.map((r) => {
+        const u = r.user!;
+        return option(
+          r,
+          <>
+            <Avatar name={u.name} image={u.image} className="size-10 text-sm" />
+            <span className="min-w-0 flex-1">
+              <b className="block truncate text-[15px] font-medium">{u.name}</b>
+              <span className="mt-0.5 block truncate text-[13px] text-fg-3">@{u.handle}</span>
+            </span>
+          </>,
+        );
+      })}
+    </div>
+  );
 
     return (
       <div className={large ? "" : "max-h-[min(70vh,560px)] overflow-y-auto overscroll-contain"}>
@@ -245,6 +269,7 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
         {t.error && <p className="px-4 py-5 text-sm text-fg-2">{t.error}</p>}
         {empty && <p className="px-4 py-5 text-sm text-fg-2">Nothing found for “{t.q}”.</p>}
         <div id={listId} role="listbox" aria-label="Search results" hidden={rows.length === 0} className="p-1.5">
+          {usersFirst(t.q) ? usersGroup : null}
           {c.t.data?.peopleFirst ? peopleGroup : null}
           {c.t.data?.tvFirst ? (
             <>
@@ -258,6 +283,7 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
             </>
           )}
           {c.t.data?.peopleFirst ? null : peopleGroup}
+          {usersFirst(t.q) ? null : usersGroup}
           {all &&
             option(
               all,

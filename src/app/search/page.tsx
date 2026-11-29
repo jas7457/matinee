@@ -11,8 +11,9 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
+import { searchUsers, USER_SEARCH_PAGE } from "@/lib/friends";
 import { toCards } from "@/lib/search-cards";
-import { MAX_PAGE, mergeTv, normalizeQuery, peopleOutrank, QUERY_MAX, tvOutranks } from "@/lib/search";
+import { MAX_PAGE, mergeTv, normalizeQuery, peopleOutrank, QUERY_MAX, tvOutranks, usersFirst } from "@/lib/search";
 import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-search";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
@@ -78,11 +79,13 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
   }
   const cards = await toCards(movies.results);
   const tv = shows ? mergeTv(shows.results) : [];
-  if (cards.length === 0 && tv.length === 0 && people.results.length === 0) {
+  // Matinee users are for signed-in viewers (profiles need an account); a failing user search never takes the page down.
+  const { user } = await getDefaults();
+  const found = user ? await searchUsers(db, user.id, q, { limit: USER_SEARCH_PAGE }).catch(() => null) : null;
+  if (cards.length === 0 && tv.length === 0 && people.results.length === 0 && !found?.users.length) {
     return <Notice title={`No results for “${q}”`}>Check the spelling, or try fewer words, like just the title.</Notice>;
   }
 
-  const { user } = await getDefaults();
   const saved = user ? await getTitleStates(db, user.id, cards.map((c) => c.item.tmdbId)).catch(() => ({})) : {};
   const body = (
     <SearchResults
@@ -99,6 +102,10 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
       people={people.results}
       peopleMore={people.page < Math.min(people.totalPages, MAX_PAGE)}
       totalPeople={people.totalResults}
+      users={found?.users ?? []}
+      usersMore={found?.hasMore ?? false}
+      totalUsers={found?.total ?? 0}
+      usersFirst={usersFirst(q)}
       peopleFirst={peopleOutrank(q, [...movies.results, ...(shows?.results.map((t) => ({ title: t.name })) ?? [])], people.results)}
     />
   );
