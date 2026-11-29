@@ -82,7 +82,7 @@ export function PushPrompt() {
 /** The card itself (presentational). */
 export function PushPromptCard({ copy, phase, onTurnOn, onNotNow }: { copy: { title: string; body: string }; phase: Phase; onTurnOn: () => void; onNotNow: () => void }) {
   return (
-    <div role="dialog" aria-label="Notifications" className="fixed inset-x-0 bottom-6 z-[80] mx-auto w-[calc(100%-32px)] max-w-[420px] rounded-2xl border border-line-3 bg-pop p-4 text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] max-[700px]:bottom-[calc(70px+env(safe-area-inset-bottom))]">
+    <div role="dialog" aria-label="Notifications" className="fixed inset-x-0 bottom-6 z-[80] mx-auto w-[calc(100%-32px)] max-w-[420px] rounded-2xl border border-line-3 bg-pop p-4 text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] max-[700px]:bottom-[calc(var(--tabbar-h)+12px)]">
       {phase === "done" || phase === "failed" ? (
         <p role="status" className="text-sm">
           {phase === "done" ? "Notifications are on. You can change them in Settings → Notifications." : "Couldn’t turn notifications on. You can try again in Settings → Notifications."}

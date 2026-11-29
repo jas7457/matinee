@@ -131,7 +131,7 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
   };
 
   const toastEl = toast && (
-    <div role={toast.undoTo ? "status" : "alert"} className="fixed inset-x-0 bottom-6 z-[80] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-3 pl-5 pr-5 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] max-[700px]:bottom-[calc(70px+env(safe-area-inset-bottom))]">
+    <div role={toast.undoTo ? "status" : "alert"} className="fixed inset-x-0 bottom-6 z-[80] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-3 pl-5 pr-5 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] max-[700px]:bottom-[calc(var(--tabbar-h)+12px)]">
       <span className="min-w-0">{toast.text}</span>
       {toast.undoTo && (
         <button type="button" disabled={saving} onClick={() => void apply(revertKeys(prefs, toast.undoTo!, toast.undoKeys ?? []))} className="-my-1 -mr-2 shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1] disabled:opacity-50">

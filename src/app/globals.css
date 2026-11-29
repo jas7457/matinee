@@ -207,6 +207,12 @@ html {
     position: sticky;
     top: 0;
   }
+  /* Fixed to the screen (not part of the bouncing page): iOS's top rubber band moves the sticky header with the page, and a scrim that
+     went with it would slide down over the fixed artwork. Same size as before (the header row + the status-bar area + 20px). */
+  .site-scrim {
+    position: fixed;
+    height: calc(env(safe-area-inset-top, 0px) + var(--header-h) + 20px);
+  }
   .site-header[data-fade] > .site-scrim {
     transition: opacity 180ms ease-out;
   }
@@ -234,10 +240,21 @@ body {
   font-family: var(--font-sans);
 }
 
-/* Phone: keep the page's bottom (footer, last row) clear of the fixed tab bar (components/nav/bottom-bar.tsx). */
+/*
+ * The phone tab bar's size (components/nav/bottom-bar.tsx), ONE definition: everything that has to clear the bar (page bottom, toasts,
+ * the push prompt, Settings' Save bar) reads --tabbar-h. Like a native iOS tab bar (49pt + the home-indicator inset): a 49px row +
+ * its 1px hairline, and only part of the bottom inset under it (labels sit above the home indicator, the rest of the inset is bar
+ * background). In a Safari tab the inset is ~0: the 6px floor keeps the labels off the screen edge.
+ */
+:root {
+  --tabbar-row: 49px;
+  --tabbar-pad: max(calc(env(safe-area-inset-bottom, 0px) - 14px), 6px);
+  --tabbar-h: calc(var(--tabbar-row) + 1px + var(--tabbar-pad));
+}
+/* Phone: keep the page's bottom (footer, last row) clear of the fixed tab bar. */
 @media (max-width: 700px) {
   body:has([data-bottom-bar]) {
-    padding-bottom: calc(58px + env(safe-area-inset-bottom));
+    padding-bottom: var(--tabbar-h);
   }
 }
 
@@ -745,7 +762,7 @@ input[type="range"].range {
 }
 @media (max-width: 700px) {
   .above-bottom-bar {
-    bottom: calc(58px + env(safe-area-inset-bottom));
+    bottom: var(--tabbar-h);
   }
   body:has([data-bottom-bar][inert]) .above-bottom-bar {
     bottom: 0;

@@ -22,6 +22,13 @@ describe("pinned phone header", () => {
     expect(html).toMatch(/<i[^>]*class="site-scrim"/);
   });
 
+  it("the overlay scrim is fixed to the screen on phones (iOS's top bounce moves the sticky header, never the scrim over the artwork)", () => {
+    const phone = css.slice(css.indexOf("@media (max-width: 700px) {\n  :root {\n    --header-h"));
+    expect(phone).toMatch(/\.site-scrim\s*{[^}]*position:\s*fixed/);
+    // Desktop: the header scrolls away, so the scrim is part of it (absolute).
+    expect(css).toMatch(/\.site-glass,\s*\.site-scrim\s*{[^}]*position:\s*absolute/);
+  });
+
   it("the shell is sticky at the top on phones only, above the sticky bars and below sheets", () => {
     const phone = css.slice(css.indexOf("@media (max-width: 700px) {\n  :root {\n    --header-h"));
     expect(phone).toMatch(/\.site-pin\s*{[^}]*position:\s*sticky[^}]*top:\s*0/);

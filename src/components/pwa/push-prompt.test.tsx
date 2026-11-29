@@ -18,7 +18,7 @@ describe("PushPrompt", () => {
     expect(html).toMatch(/<button[^>]*btn btn-primary[^>]*>Turn on</);
     expect(html).toMatch(/<button[^>]*>Not now</);
     expect(html).toContain("Settings → Notifications");
-    expect(html).toContain("max-[700px]:bottom-[calc(70px+env(safe-area-inset-bottom))]");
+    expect(html).toContain("max-[700px]:bottom-[calc(var(--tabbar-h)+12px)]");
     expect(html).not.toMatch(/backdrop|aria-modal/);
   });
 

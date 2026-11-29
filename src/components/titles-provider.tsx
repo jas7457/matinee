@@ -248,7 +248,7 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
       <HoverPreviewHost />
       <CardLongPressHost />
       {toast && (
-        <div role={toast.undo ? "status" : "alert"} className="fixed inset-x-0 bottom-6 z-[80] max-[700px]:bottom-[calc(70px+env(safe-area-inset-bottom))] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-3 pl-5 pr-5 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]">
+        <div role={toast.undo ? "status" : "alert"} className="fixed inset-x-0 bottom-6 z-[80] max-[700px]:bottom-[calc(var(--tabbar-h)+12px)] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-3 pl-5 pr-5 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]">
           <span className="min-w-0">{toast.text}</span>
           {toast.undo && (
             <button type="button" onClick={toast.undo} className="-my-1 -mr-2 shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1]">

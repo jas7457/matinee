@@ -47,9 +47,9 @@ export function BottomBar({ tab, interactive = true }: { tab: Tab | null; intera
         aria-label="Primary"
         data-bottom-bar
         inert={hidden || undefined}
-        className={`fixed inset-x-0 bottom-0 z-50 border-t border-line bg-[rgb(9_13_32/0.82)] pb-[env(safe-area-inset-bottom)] backdrop-blur-[20px] backdrop-saturate-[1.8] transition-transform duration-200 min-[701px]:hidden ${hidden ? "translate-y-full" : ""}`}
+        className={`fixed inset-x-0 bottom-0 z-50 border-t border-line bg-[rgb(9_13_32/0.82)] pb-[var(--tabbar-pad)] backdrop-blur-[20px] backdrop-saturate-[1.8] transition-transform duration-200 min-[701px]:hidden ${hidden ? "translate-y-full" : ""}`}
       >
-        <ul className="mx-auto flex h-[58px] max-w-[480px]">
+        <ul className="mx-auto flex h-[var(--tabbar-row)] max-w-[480px]">
           {tabs.map((t) => {
             const on = tab === t.key;
             const Icon = ICONS[t.key];

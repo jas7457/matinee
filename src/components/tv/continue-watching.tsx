@@ -129,7 +129,7 @@ export function ContinueWatching({ items, className = "", inline = false }: { it
         {!inline && <div aria-hidden className="rail-gutter" />}
       </div>
       {toast && (
-        <div role="status" className="fixed inset-x-0 bottom-6 z-[80] mx-auto w-fit max-w-[calc(100%-32px)] rounded-full border border-line-3 bg-pop px-5 py-3 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] max-[700px]:bottom-[calc(70px+env(safe-area-inset-bottom))]">
+        <div role="status" className="fixed inset-x-0 bottom-6 z-[80] mx-auto w-fit max-w-[calc(100%-32px)] rounded-full border border-line-3 bg-pop px-5 py-3 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] max-[700px]:bottom-[calc(var(--tabbar-h)+12px)]">
           {toast}
         </div>
       )}
