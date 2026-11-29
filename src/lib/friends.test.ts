@@ -12,7 +12,8 @@ import { blockUser, cancelRequest, listBlocked, listFriends, listIncoming, listO
 import { listNotifications, unreadCount } from "./notifications";
 import { checkRate, RateLimitError, WRITE_LIMITS } from "./rate-limit";
 import { canSee, safeImage, visibleEntry, visibleTo } from "./social";
-import { getActivity, getFriendsOnTitle, getProfile, getProfileCounts, getProfileReviews } from "./social-queries";
+import { getActivity, getFriendsOnTitle, getProfile, getProfileCounts } from "./social-queries";
+import { getVisibleReviewsForUser } from "./tv-reviews";
 import { getPrivacy, saveSettings } from "./profile";
 import { handleRef, peopleQuery } from "./validation";
 
@@ -217,6 +218,7 @@ describe("friends (PGlite)", () => {
     await expect(checkRate(db, "a", "search", now)).rejects.toBeInstanceOf(RateLimitError);
   });
 
+  const reviewsOf = async (viewer: string, author: string) => (await getVisibleReviewsForUser(db, viewer, author)).items;
   describe("profiles, movie section and feed", () => {
     beforeEach(async () => {
       // b: friends with a. c: stranger. b's shelves are friends-only; one review each visibility.
@@ -229,24 +231,24 @@ describe("friends (PGlite)", () => {
     it("a non-friend sees only public items; friends see friends+public; the owner sees all; private is owner-only", async () => {
       const asStranger = (await getProfile(db, "c", "b_user"))!;
       expect(asStranger).toMatchObject({ relation: "none", shelvesVisible: false });
-      expect((await getProfileReviews(db, asStranger)).map((r) => r.review)).toEqual(["public-review"]);
+      expect((await reviewsOf("c", "b")).map((r) => r.review)).toEqual(["public-review"]);
       expect(await getProfileCounts(db, "c", asStranger)).toMatchObject({ shelves: { watched: 0, want_to_watch: 0 }, ratings: 0, reviews: 1 });
 
       const asFriend = (await getProfile(db, "a", "b_user"))!;
       expect(asFriend).toMatchObject({ relation: "friends", shelvesVisible: true });
-      expect((await getProfileReviews(db, asFriend)).map((r) => r.review).sort()).toEqual(["friends-review", "public-review"]);
+      expect((await reviewsOf("a", "b")).map((r) => r.review).sort()).toEqual(["friends-review", "public-review"]);
       expect(await getProfileCounts(db, "a", asFriend)).toMatchObject({ shelves: { watched: 2, want_to_watch: 1 }, ratings: 1, reviews: 2 });
 
       const own = (await getProfile(db, "b", "b_user"))!;
       expect(own.relation).toBe("self");
-      expect((await getProfileReviews(db, own)).map((r) => r.review).sort()).toEqual(["friends-review", "private-review", "public-review"]);
+      expect((await reviewsOf("b", "b")).map((r) => r.review).sort()).toEqual(["friends-review", "private-review", "public-review"]);
     });
 
     it("shelves visibility: 'private' hides shelves and ratings from friends (reviews keep their own setting); 'public' opens them to everyone", async () => {
       await db.update(userSettings).set({ shelvesVisibility: "private" }).where(eq(userSettings.userId, "b"));
       const f = (await getProfile(db, "a", "b_user"))!;
       expect(f.shelvesVisible).toBe(false);
-      expect((await getProfileReviews(db, f)).every((r) => r.rating === null)).toBe(true);
+      expect((await reviewsOf("a", "b")).every((r) => r.rating === null)).toBe(true);
       expect((await getProfile(db, "b", "b_user"))!.shelvesVisible).toBe(true);
       await db.update(userSettings).set({ shelvesVisibility: "public" }).where(eq(userSettings.userId, "b"));
       expect((await getProfile(db, "c", "b_user"))!.shelvesVisible).toBe(true);
@@ -337,7 +339,7 @@ describe("friends (PGlite)", () => {
     await shelve("b", 1, { review: payload, reviewVisibility: "public", reviewUpdatedAt: new Date(), reviewCreatedAt: new Date() });
     await befriend("a", "b");
     const profile = (await getProfile(db, "a", "b_user"))!;
-    const reviews = await getProfileReviews(db, profile);
+    const reviews = await reviewsOf("a", "b");
     const feed = await getActivity(db, "a");
     const fr = await getFriendsOnTitle(db, "a", 1);
     const html = renderToStaticMarkup(

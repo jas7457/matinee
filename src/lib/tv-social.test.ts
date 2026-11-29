@@ -8,8 +8,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
-import { getActivity, getProfile, getProfileCounts, getProfileRatings, getProfileReviews } from "./social-queries";
-import { getShowShelf, getShelf } from "./titles";
+import { loadActivity, type ActivityOwner } from "./activity";
+import { getActivity, getProfile, getProfileCounts } from "./social-queries";
+import { toRelation } from "./friends";
+import { getVisibleReviewsForUser } from "./tv-reviews";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }), usePathname: () => "/" }));
 
@@ -47,21 +49,21 @@ describe("TV on profiles and in the activity feed (PGlite)", () => {
   const profileOf = async (viewer: string, owner: string) => (await getProfile(db, viewer, `${owner}_user`))!;
   const now = () => new Date();
 
-  it("counts, shelves and ratings are per media type", async () => {
+  const ownerOf = (p: Awaited<ReturnType<typeof profileOf>>): ActivityOwner => ({ id: p.id, relation: toRelation(p.relation), shelvesVisible: p.shelvesVisible });
+  const reviewsOf = async (viewer: string, author: string, kind: "tv" | "movie") => (await getVisibleReviewsForUser(db, viewer, author, { kind })).items;
+
+  it("counts add movies and shows; the browser tells them apart (same id, no mix-up) and carries ratings", async () => {
     await put("b", "movie", 5, { rating: 20, ratedAt: now() });
     await put("b", "tv", 5, { status: "stopped", rating: 12, ratedAt: now() });
     await put("b", "tv", 6, { status: "watching" });
     const p = await profileOf("a", "b");
-    expect((await getProfileCounts(db, "a", p)).shelves).toMatchObject({ watched: 1, stopped: 0 });
-    expect((await getProfileCounts(db, "a", p, "tv")).shelves).toMatchObject({ watched: 0, watching: 1, stopped: 1 });
-    expect((await getProfileCounts(db, "a", p)).ratings).toBe(1);
-    expect((await getProfileCounts(db, "a", p, "tv")).ratings).toBe(1);
-    expect((await getShowShelf(db, "b", "stopped", T)).map((e) => e.show.name)).toEqual(["Show Five"]);
-    expect((await getShelf(db, "b", "watched", T)).map((e) => e.movie.title)).toEqual(["Movie Five"]);
-    const r = await getProfileRatings(db, p, T, "tv");
-    expect(r.map((e) => [e.show?.name, e.rating])).toEqual([["Show Five", 12]]);
-    expect(r[0].movie.title).toBe("Show Five"); // movie-shaped twin
-    expect((await getProfileRatings(db, p, T)).map((e) => e.movie.title)).toEqual(["Movie Five"]);
+    expect((await getProfileCounts(db, "a", p)).shelves).toMatchObject({ watched: 1, watching: 1, stopped: 1 });
+    expect((await getProfileCounts(db, "a", p)).ratings).toBe(2);
+    const all = await loadActivity(db, ownerOf(p), T);
+    expect(all.filter((e) => e.status === "stopped").map((e) => e.show?.name)).toEqual(["Show Five"]);
+    expect(all.filter((e) => e.status === "watched").map((e) => e.movie.title)).toEqual(["Movie Five"]);
+    expect(all.filter((e) => e.rating !== null).map((e) => [e.mediaType, e.movie.title, e.rating]).sort()).toEqual([["movie", "Movie Five", 20], ["tv", "Show Five", 12]]);
+    expect(new Set(all.map((e) => e.key)).size).toBe(3); // movie 5 and show 5 have different keys
   });
 
   it("reviews per media type; visibility rules are the same (private never shown, shelves hidden hides the rating)", async () => {
@@ -69,18 +71,21 @@ describe("TV on profiles and in the activity feed (PGlite)", () => {
     await put("b", "tv", 6, { review: "private-tv", reviewVisibility: "private", reviewUpdatedAt: now() });
     await put("b", "movie", 5, { review: "movie-review", reviewVisibility: "public", reviewUpdatedAt: now() });
     const p = await profileOf("a", "b");
-    expect((await getProfileReviews(db, p, "tv")).map((r) => [r.mediaType, r.title, r.review, r.rating])).toEqual([["tv", "Show Five", "friends-tv", 16]]);
-    expect((await getProfileReviews(db, p)).map((r) => [r.mediaType, r.title])).toEqual([["movie", "Movie Five"]]);
-    expect((await getProfileCounts(db, "a", p, "tv")).reviews).toBe(1);
+    expect((await reviewsOf("a", "b", "tv")).map((r) => [r.kind, r.title, r.review, r.rating])).toEqual([["tv", "Show Five", "friends-tv", 16]]);
+    expect((await reviewsOf("a", "b", "movie")).map((r) => [r.kind, r.title])).toEqual([["movie", "Movie Five"]]);
+    expect((await getProfileCounts(db, "a", p)).reviews).toBe(2);
+    // The browser's "has review" only ever says yes for a review the viewer may read: the private one is invisible, not even a flag.
+    const viewed = await loadActivity(db, ownerOf(p), T);
+    expect(viewed.filter((e) => e.hasReview).map((e) => e.movie.title).sort()).toEqual(["Movie Five", "Show Five"]);
+    expect(viewed.find((e) => e.tmdbId === 6)!.hasReview).toBe(false);
     // A stranger (not a friend) sees only public reviews: none for TV.
-    const stranger = await profileOf("c", "b");
-    expect(await getProfileReviews(db, stranger, "tv")).toEqual([]);
-    expect((await getProfileReviews(db, stranger, "movie")).map((r) => r.review)).toEqual(["movie-review"]);
+    expect(await reviewsOf("c", "b", "tv")).toEqual([]);
+    expect((await reviewsOf("c", "b", "movie")).map((r) => r.review)).toEqual(["movie-review"]);
     // The owner sees their private one too.
-    expect((await getProfileReviews(db, await profileOf("b", "b"), "tv")).map((r) => r.review).sort()).toEqual(["friends-tv", "private-tv"]);
+    expect((await reviewsOf("b", "b", "tv")).map((r) => r.review).sort()).toEqual(["friends-tv", "private-tv"]);
     // Shelves private: the review stays (own visibility), its rating goes.
     await db.update(userSettings).set({ shelvesVisibility: "private" }).where(eq(userSettings.userId, "b"));
-    expect((await getProfileReviews(db, await profileOf("a", "b"), "tv"))[0].rating).toBeNull();
+    expect((await reviewsOf("a", "b", "tv"))[0].rating).toBeNull();
   });
 
   it("activity: a friend's TV activity shows up beside movies, once per (friend, media type, id), with the show's name and the right link target", async () => {

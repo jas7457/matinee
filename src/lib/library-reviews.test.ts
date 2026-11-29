@@ -5,13 +5,11 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
-import { countMyRatingsAndReviews, getMyRatings } from "./library-queries";
-import { getMyReviews } from "./tv-reviews";
+import { countMyReviews, getMyReviews } from "./tv-reviews";
 
 const { movies, shows, user, userSettings, userTitles } = schema;
-const T = { minCritics: 0, minAudience: 0, minVotes: 0 };
 
-describe("Library: my ratings and reviews (PGlite)", () => {
+describe("Library: my reviews (PGlite)", () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let db: any;
   beforeAll(async () => {
@@ -31,20 +29,6 @@ describe("Library: my ratings and reviews (PGlite)", () => {
   });
   const at = (d: number) => new Date(2026, 0, d);
 
-  it("lists my movie and show ratings together (same id, no mix-up), newest first, and nobody else's", async () => {
-    await db.insert(userTitles).values([
-      { userId: "a", mediaType: "movie", tmdbId: 5, status: "watched", rating: 16, ratedAt: at(1) },
-      { userId: "a", mediaType: "tv", tmdbId: 5, status: "watching", rating: 12, ratedAt: at(2) },
-      { userId: "b", mediaType: "movie", tmdbId: 5, status: "watched", rating: 4, ratedAt: at(3) },
-    ]);
-    const rows = await getMyRatings(db, "a", T, 10);
-    expect(rows.map((r) => [r.mediaType, r.rating, r.movie?.title ?? r.show?.name])).toEqual([
-      ["tv", 12, "Show 5"],
-      ["movie", 16, "Movie 5"],
-    ]);
-    expect(await getMyRatings(db, "nobody", T, 10)).toEqual([]);
-  });
-
   it("reviews of every visibility are mine to read; others' never appear; counts match", async () => {
     await db.insert(userTitles).values([
       { userId: "a", mediaType: "movie", tmdbId: 5, status: "watched", rating: 16, ratedAt: at(1), review: "Mine, private <script>", reviewVisibility: "private", reviewUpdatedAt: at(5) },
@@ -56,7 +40,7 @@ describe("Library: my ratings and reviews (PGlite)", () => {
       ["tv", "Show 5", "Mine, public", "public"],
       ["movie", "Movie 5", "Mine, private <script>", "private"],
     ]);
-    expect(await countMyRatingsAndReviews(db, "a")).toEqual({ ratings: 1, reviews: 2 });
-    expect(await countMyRatingsAndReviews(db, "nobody")).toEqual({ ratings: 0, reviews: 0 });
+    expect((await countMyReviews(db, "a")).all).toBe(2);
+    expect((await countMyReviews(db, "nobody")).all).toBe(0);
   });
 });

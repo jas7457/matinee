@@ -8,34 +8,27 @@ import { db } from "@/db";
 import { Avatar } from "@/components/account/account-menu";
 import { Bookmark, Film } from "@/components/icons";
 import { ListRow } from "@/components/lists/list-ui";
-import { CardSkeleton, GRID, MovieCard } from "@/components/movie-card";
-import { ShowCard } from "@/components/show-card";
+import { CardSkeleton, GRID } from "@/components/movie-card";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { PersonLink } from "@/components/social/person-row";
 import { BlockButton, PersonActions } from "@/components/social/person-actions";
-import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
+import { ActivityBrowser } from "@/components/activity/activity-browser";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { ScrollFade } from "@/components/scroll-fade";
-import { fmtShort, usDay } from "@/lib/format";
-import { fmtStars } from "@/lib/limits";
 import { profileListCount, profileLists } from "@/lib/lists";
 import { mutedHandles, toRelation } from "@/lib/friends";
-import { parseFilters } from "@/lib/movie-filters";
-import type { MovieItem } from "@/lib/movies-query";
-import { showAsMovie } from "@/lib/show-as-movie";
-import type { ShowItem } from "@/lib/shows-query";
-import { SHELF_LABEL, type Shelf } from "@/lib/shelves";
-import { keyStates } from "@/lib/title-key";
+import { RATED_PATCH, activityHref, parseActivityParams, type ActivityBase } from "@/lib/activity-view";
+import type { ActivityOwner } from "@/lib/activity";
+import type { Shelf } from "@/lib/shelves";
 import { KindFilter } from "@/components/reviews/kind-filter";
 import { ReviewsList } from "@/components/reviews/reviews-list";
 import { getPrivacy } from "@/lib/profile";
 import { parseReviewKind, toRow, type ReviewKind } from "@/lib/review-rows";
 import { countVisibleReviews, getVisibleReviewsForUser } from "@/lib/tv-reviews";
-import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, getProfileRatings, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
-import { getShelf, getShowShelf, getTitleStates } from "@/lib/titles";
+import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
 import { getDefaults } from "@/lib/user-prefs";
-import { HANDLE_RE, type MediaType } from "@/lib/validation";
+import { HANDLE_RE } from "@/lib/validation";
 
 // The handle is already in the URL, so the tab title shows nothing the page doesn't.
 export async function generateMetadata({ params }: PageProps<"/u/[handle]">): Promise<Metadata> {
@@ -69,19 +62,19 @@ export default function ProfilePage({ params, searchParams }: PageProps<"/u/[han
 }
 
 const TABS = [
-  { id: "watching", label: "Watching", shelf: "watching" },
-  { id: "want", label: "Want to watch", shelf: "want_to_watch" },
-  { id: "watched", label: "Watched", shelf: "watched" },
-  { id: "stopped", label: "Stopped watching", shelf: "stopped" },
-  { id: "ratings", label: "Ratings", shelf: null },
-  { id: "reviews", label: "Reviews", shelf: null },
-  { id: "friends", label: "Friends", shelf: null },
-  { id: "lists", label: "Lists", shelf: null },
+  { id: "shelves", label: "Shelves" },
+  { id: "reviews", label: "Reviews" },
+  { id: "friends", label: "Friends" },
+  { id: "lists", label: "Lists" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
+/** A profile opens on what they watched (my Library opens on what I still want to watch). */
+const PROFILE_SHELF = "watched" as const;
+/** The old tabs (`?tab=watched|want|watching|stopped|ratings`) are shelves now: the same links keep working. */
+const LEGACY_SHELF: Record<string, string> = { watching: "watching", want: "want", watched: "watched", stopped: "stopped" };
+
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const day = (d: Date) => fmtShort(usDay(d));
 
 async function Profile({ params, searchParams }: { params: Promise<{ handle: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
@@ -96,22 +89,24 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   if (!profile) notFound();
 
   const sp = await searchParams;
-  const wanted = one(sp.tab);
-  // Movies or TV (shelves, ratings and reviews are per media type; friends and lists are not).
-  const media: MediaType = one(sp.type) === "tv" ? "tv" : "movie";
+  const legacy = one(sp.tab);
   const shown = Math.min(FRIENDS_MAX, Math.max(FRIENDS_PAGE, Math.floor(Number(one(sp.n))) || FRIENDS_PAGE));
-  const [counts, friends, listCount, reviewCounts] = await Promise.all([getProfileCounts(db, user.id, profile, media), getProfileFriends(db, user.id, profile, shown), profileListCount(db, profile.id, toRelation(profile.relation)), countVisibleReviews(db, user.id, profile.id)]);
+  const [counts, friends, listCount, reviewCounts] = await Promise.all([getProfileCounts(db, user.id, profile), getProfileFriends(db, user.id, profile, shown), profileListCount(db, profile.id, toRelation(profile.relation)), countVisibleReviews(db, user.id, profile.id)]);
   const muted = await mutedHandles(db, user.id);
-  // "Stopped watching" is a TV shelf only.
-  const visibleTabs = TABS.filter((t) => (t.id === "stopped" && media !== "tv" ? false : t.id === "reviews" || t.id === "lists" ? true : t.id === "friends" ? profile.friendsVisible : profile.shelvesVisible));
-  const tab: TabId = visibleTabs.find((t) => t.id === wanted)?.id ?? (profile.shelvesVisible ? "watched" : "reviews");
-  const f = parseFilters(prefs);
+  const visibleTabs = TABS.filter((t) => (t.id === "shelves" ? profile.shelvesVisible : t.id === "friends" ? profile.friendsVisible : true));
+  // Old links: `?tab=watched` is Shelves on the Watched shelf, `?tab=ratings` the Ratings shortcut (Watched + Rated).
+  const wanted = legacy && (legacy in LEGACY_SHELF || legacy === "ratings") ? "shelves" : legacy;
+  const tab: TabId = visibleTabs.find((t) => t.id === wanted)?.id ?? (profile.shelvesVisible ? "shelves" : "reviews");
+  const rawActivity = legacy === "ratings" && !sp.shelf ? { ...sp, shelf: "all", rating: "rated", sort: "rated" } : legacy && legacy in LEGACY_SHELF && !sp.shelf ? { ...sp, shelf: LEGACY_SHELF[legacy] } : sp;
+  const activity = parseActivityParams(rawActivity, PROFILE_SHELF);
+  const base: ActivityBase = { path: `/u/${profile.handle}`, defaultShelf: PROFILE_SHELF };
   const self = profile.relation === "self";
-  const tabHref = (id: TabId, m: MediaType = media) => `/u/${profile.handle}?tab=${id}${m === "tv" && id !== "friends" && id !== "lists" && id !== "reviews" ? "&type=tv" : ""}`;
-  // Reviews has its own kind filter (movies, shows, seasons, episodes), so the Movies / TV switch doesn't apply there (nor to friends and lists).
-  const perMedia = tab !== "friends" && tab !== "lists" && tab !== "reviews";
+  const tabHref = (id: TabId) => (id === "shelves" ? `/u/${profile.handle}` : `/u/${profile.handle}?tab=${id}`);
   const reviewKind = parseReviewKind(sp.kind);
-  const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "ratings" ? counts.ratings : id === "reviews" ? reviewCounts.all : counts.shelves[TABS.find((t) => t.id === id)!.shelf as Shelf]);
+  const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "reviews" ? reviewCounts.all : null);
+  const owner: ActivityOwner = { id: profile.id, relation: toRelation(profile.relation), shelvesVisible: profile.shelvesVisible };
+  const ratingsHref = activityHref(base, activity, RATED_PATCH);
+  const shelfHref = (shelf: Shelf) => activityHref(base, parseActivityParams({}, PROFILE_SHELF), { shelf });
 
   return (
     <>
@@ -133,9 +128,10 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
           ) : null}
           {profile.shelvesVisible && (
             <p className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 whitespace-nowrap text-[13px] text-fg-2 min-[701px]:mt-2.5 min-[701px]:gap-x-5 min-[701px]:text-[14px]">
-              <span><b className="num font-semibold text-fg">{counts.shelves.watched}</b> watched</span>
-              <span><b className="num font-semibold text-fg">{counts.shelves.want_to_watch}</b> want to watch</span>
-              <span><b className="num font-semibold text-fg">{counts.ratings}</b> {counts.ratings === 1 ? "rating" : "ratings"}</span>
+              <Link href={shelfHref("watched")} className="hover:text-fg"><b className="num font-semibold text-fg">{counts.shelves.watched}</b> watched</Link>
+              <Link href={shelfHref("want_to_watch")} className="hover:text-fg"><b className="num font-semibold text-fg">{counts.shelves.want_to_watch}</b> want to watch</Link>
+              {/* The Ratings shortcut: Watched + Rated by date rated, on any shelf, so this number is what that list holds. */}
+              <Link href={ratingsHref} className="hover:text-fg"><b className="num font-semibold text-fg">{counts.ratings}</b> {counts.ratings === 1 ? "rating" : "ratings"}</Link>
             </p>
           )}
         </div>
@@ -157,32 +153,35 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         <p className="mb-6 max-w-[60ch] text-[15px] leading-snug text-fg-3">{hiddenNote(profile)}</p>
       )}
 
-      {perMedia && profile.shelvesVisible && (
-        <nav aria-label="Movies or TV" className="mb-3 flex gap-2">
-          {(["movie", "tv"] as const).map((m) => (
-            <Link key={m} href={tabHref(tab, m)} aria-current={m === media ? "page" : undefined} className={`flex h-8 items-center rounded-full px-3.5 text-[13px] font-medium transition-colors ${m === media ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}>
-              {m === "tv" ? "TV" : "Movies"}
-            </Link>
-          ))}
-        </nav>
-      )}
       <nav aria-label="Profile sections" className="pill-row fade-x no-scrollbar mb-6 flex gap-2 overflow-x-auto border-b border-line pb-3">
         <ScrollToCurrent />
         <ScrollFade />
-        {visibleTabs.map((t) => (
-          <Link
-            key={t.id}
-            href={tabHref(t.id)}
-            aria-current={t.id === tab ? "page" : undefined}
-            className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${t.id === tab ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
-          >
-            {t.label}
-            <span className={`num text-[13px] ${t.id === tab ? "text-bg/70" : "text-fg-3"}`}>{count(t.id)}</span>
-          </Link>
-        ))}
+        {visibleTabs.map((t) => {
+          const n = count(t.id);
+          return (
+            <Link
+              key={t.id}
+              href={tabHref(t.id)}
+              aria-current={t.id === tab ? "page" : undefined}
+              className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors ${t.id === tab ? "bg-fg text-bg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+            >
+              {t.label}
+              {n !== null && <span className={`num text-[13px] ${t.id === tab ? "text-bg/70" : "text-fg-3"}`}>{n}</span>}
+            </Link>
+          );
+        })}
       </nav>
 
-      {tab === "lists" ? <ProfileLists profile={profile} /> : tab === "friends" ? <FriendsList profile={profile} friends={friends} shown={shown} muted={muted} /> : tab === "reviews" ? <Reviews profile={profile} viewerId={user.id} kind={reviewKind} counts={reviewCounts} /> : <Movies profile={profile} tab={tab} media={media} viewerId={user.id} thresholds={f} />}
+      {tab === "lists" ? (
+        <ProfileLists profile={profile} />
+      ) : tab === "friends" ? (
+        <FriendsList profile={profile} friends={friends} shown={shown} muted={muted} />
+      ) : tab === "reviews" ? (
+        <Reviews profile={profile} viewerId={user.id} kind={reviewKind} counts={reviewCounts} />
+      ) : (
+        // Authorization lives in getProfile (shelvesVisible), and again in loadActivity: nothing is read unless it is true.
+        <ActivityBrowser owner={owner} ownerName={profile.name} viewerId={user.id} prefs={prefs} params={activity} base={base} />
+      )}
     </>
   );
 }
@@ -204,35 +203,6 @@ function Empty({ icon, title, text }: { icon: "bookmark" | "film"; title: string
       <h2 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">{title}</h2>
       <p className="leading-normal">{text}</p>
     </div>
-  );
-}
-
-async function Movies({ profile, tab, media, viewerId, thresholds }: { profile: ProfileView; tab: Exclude<TabId, "reviews" | "friends" | "lists">; media: MediaType; viewerId: string; thresholds: ReturnType<typeof parseFilters> }) {
-  const shelf = TABS.find((t) => t.id === tab)!.shelf;
-  // Authorization lives in getProfile (shelvesVisible); these reads are scoped to that person only if it is true.
-  if (!profile.shelvesVisible) return null;
-  const noteOf = (s: Shelf, e: { addedAt: Date; statusChangedAt: Date; watchedAt: Date | null; rating: number | null }) => {
-    const rated = e.rating ? ` · ${fmtStars(e.rating)}★` : "";
-    return s === "want_to_watch" ? `Added ${day(e.addedAt)}` : s === "watching" ? `Started ${day(e.statusChangedAt)}` : s === "stopped" ? `Stopped ${day(e.statusChangedAt)}${rated}` : `Watched ${day(e.watchedAt ?? e.statusChangedAt)}${rated}`;
-  };
-  type Card = { movie: MovieItem; show?: ShowItem; note: string };
-  let cards: Card[];
-  if (!shelf) cards = (await getProfileRatings(db, profile, thresholds, media)).map((e) => ({ movie: e.movie, show: e.show, note: `${fmtStars(e.rating)}★ · Rated ${day(e.ratedAt)}` }));
-  else if (media === "tv") cards = (await getShowShelf(db, profile.id, shelf, thresholds)).map((e) => ({ movie: showAsMovie(e.show), show: e.show, note: noteOf(shelf, e) }));
-  else cards = (await getShelf(db, profile.id, shelf, thresholds)).map((e) => ({ movie: e.movie, note: noteOf(shelf, e) }));
-  // The bookmark on each card shows MY shelf for that title.
-  const ids = cards.map((c) => c.movie.tmdbId);
-  const mine: Record<number, ClientTitle> = keyStates(await getTitleStates(db, viewerId, ids, media).catch(() => ({})), media);
-  const noun = media === "tv" ? "shows" : "movies";
-  if (cards.length === 0) {
-    return <Empty icon="bookmark" title={tab === "ratings" ? "No ratings yet" : `Nothing on ${SHELF_LABEL[shelf as Shelf]}`} text={profile.relation === "self" ? `Shelve and rate ${noun} and they’ll show up here.` : `${profile.name} hasn’t added anything here yet.`} />;
-  }
-  return (
-    <TitlesProvider initial={mine} signedIn>
-      <div className={GRID}>
-        {cards.map((c, i) => (c.show ? <ShowCard key={c.movie.tmdbId} show={c.show} priority={i < 6} note={c.note} /> : <MovieCard key={c.movie.tmdbId} movie={c.movie} priority={i < 6} note={c.note} />))}
-      </div>
-    </TitlesProvider>
   );
 }
 

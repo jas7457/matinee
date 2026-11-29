@@ -2,10 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, notExists, or, sql } from 
 import type { PgColumn, PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { findVisiblePerson, relationState, relationStates, toRelation, type Person, type RelState } from "./friends";
-import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import type { Shelf } from "./shelves";
-import { showAsMovie } from "./show-as-movie";
-import { getShowsByIds, type ShowItem } from "./shows-query";
 import type { MediaType } from "./validation";
 import { canSee, canSeeFriends, canSeeMutual, safeImage, visibleEntry, visibleTo, type Relation, type Visibility } from "./social";
 import { shelfCounts } from "./titles";
@@ -98,74 +95,25 @@ export async function getProfileFriends(db: Db, viewerId: string, profile: Profi
 
 export type ProfileCounts = { shelves: Record<Shelf, number>; ratings: number; reviews: number };
 
-/** Counts of what the viewer may see: shelves and ratings only when the shelves are visible; reviews by each review's visibility. */
-export async function getProfileCounts(db: Db, viewerId: string, profile: ProfileView, media: MediaType = "movie"): Promise<ProfileCounts> {
+/**
+ * Counts of what the viewer may see, movies and shows together: shelves and ratings only when the shelves are visible; title reviews by each
+ * review's visibility. (The browser itself, `loadActivity` in activity.ts, is what lists the titles.)
+ */
+export async function getProfileCounts(db: Db, viewerId: string, profile: ProfileView): Promise<ProfileCounts> {
   const rel = toRelation(profile.relation);
   const [reviews] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(ut)
-    .where(and(eq(ut.userId, profile.id), eq(ut.mediaType, media), isNotNull(ut.review), inArray(ut.reviewVisibility, visibleTo(rel))));
+    .where(and(eq(ut.userId, profile.id), isNotNull(ut.review), inArray(ut.reviewVisibility, visibleTo(rel))));
   if (!profile.shelvesVisible) return { shelves: { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 }, ratings: 0, reviews: reviews?.n ?? 0 };
-  const [shelves, [rated]] = await Promise.all([
-    shelfCounts(db, profile.id, media),
-    db.select({ n: sql<number>`count(*)::int` }).from(ut).where(and(eq(ut.userId, profile.id), eq(ut.mediaType, media), isNotNull(ut.rating))),
+  const [movieShelves, showShelves, [rated]] = await Promise.all([
+    shelfCounts(db, profile.id, "movie"),
+    shelfCounts(db, profile.id, "tv"),
+    db.select({ n: sql<number>`count(*)::int` }).from(ut).where(and(eq(ut.userId, profile.id), isNotNull(ut.rating))),
   ]);
+  const shelves: Record<Shelf, number> = { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 };
+  for (const s of Object.keys(shelves) as Shelf[]) shelves[s] = movieShelves[s] + showShelves[s];
   return { shelves, ratings: rated?.n ?? 0, reviews: reviews?.n ?? 0 };
-}
-
-/** `movie` is always set (a show in movie shape, for code that works on both); `show` is the real item of a TV show. */
-export type RatedEntry = { movie: MovieItem; show?: ShowItem; rating: number; ratedAt: Date };
-
-/** Their rated movies (or shows), newest rating first. Caller has checked `profile.shelvesVisible`. */
-export async function getProfileRatings(db: Db, profile: ProfileView, t: Thresholds, media: MediaType = "movie"): Promise<RatedEntry[]> {
-  if (!profile.shelvesVisible) return [];
-  const rows = await db
-    .select({ id: ut.tmdbId, rating: ut.rating, ratedAt: ut.ratedAt })
-    .from(ut)
-    .where(and(eq(ut.userId, profile.id), eq(ut.mediaType, media), isNotNull(ut.rating)))
-    .orderBy(desc(ut.ratedAt), desc(ut.tmdbId))
-    .limit(200);
-  const ids = rows.map((r) => r.id);
-  if (media === "tv") {
-    const items = new Map((await getShowsByIds(db as never, ids, t, { includeUnlisted: true })).map((m) => [m.tmdbId, m]));
-    return rows.flatMap((r) => {
-      const show = items.get(r.id);
-      return show && r.rating !== null && r.ratedAt ? [{ movie: showAsMovie(show), show, rating: r.rating, ratedAt: r.ratedAt }] : [];
-    });
-  }
-  const items = new Map((await getMoviesByIds(db as never, ids, t, { includeUnlisted: true })).map((m) => [m.tmdbId, m]));
-  return rows.flatMap((r) => {
-    const movie = items.get(r.id);
-    return movie && r.rating !== null && r.ratedAt ? [{ movie, rating: r.rating, ratedAt: r.ratedAt }] : [];
-  });
-}
-
-export type ReviewEntry = { tmdbId: number; mediaType: MediaType; title: string; posterPath: string | null; review: string; rating: number | null; visibility: Visibility; at: Date };
-
-/** Their reviews that the viewer may read (private: only the owner; friends: friends; public: everyone), newest first. */
-export async function getProfileReviews(db: Db, profile: ProfileView, media: MediaType = "movie"): Promise<ReviewEntry[]> {
-  const rel = toRelation(profile.relation);
-  const rows = await db
-    .select({
-      id: ut.tmdbId,
-      review: ut.review,
-      rating: ut.rating,
-      visibility: ut.reviewVisibility,
-      at: ut.reviewUpdatedAt,
-      title: sql<string | null>`coalesce(${movies.title}, ${shows.name})`,
-      posterPath: sql<string | null>`coalesce(${movies.posterPath}, ${shows.posterPath})`,
-    })
-    .from(ut)
-    .leftJoin(movies, and(eq(ut.mediaType, "movie"), eq(movies.tmdbId, ut.tmdbId)))
-    .leftJoin(shows, and(eq(ut.mediaType, "tv"), eq(shows.tmdbId, ut.tmdbId)))
-    .where(and(eq(ut.userId, profile.id), eq(ut.mediaType, media), isNotNull(ut.review), inArray(ut.reviewVisibility, visibleTo(rel)), sql`coalesce(${movies.title}, ${shows.name}) is not null`))
-    .orderBy(desc(ut.reviewUpdatedAt), desc(ut.tmdbId))
-    .limit(100);
-  return rows.flatMap((r) =>
-    r.review !== null && r.at && r.title !== null
-      ? [{ tmdbId: r.id, mediaType: media, title: r.title, posterPath: r.posterPath, review: r.review, rating: profile.shelvesVisible ? r.rating : null, visibility: r.visibility, at: r.at }]
-      : [],
-  );
 }
 
 /* ───────── activity feed ───────── */

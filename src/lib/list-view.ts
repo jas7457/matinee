@@ -63,7 +63,7 @@ export function parseListParams(raw: Raw): ListViewParams {
   };
 }
 
-function formatSpec(v: string): string {
+export function formatSpec(v: string): string {
   const spec = parseReleased(v);
   return spec.kind === "all" ? "all" : spec.kind === "range" ? (spec.to === null ? `${spec.from}-` : spec.from === spec.to ? String(spec.from) : `${spec.from}-${spec.to}`) : spec.kind;
 }

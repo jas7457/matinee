@@ -30,6 +30,7 @@ Owner (2026-11-28): work through the whole list; keep starting sub-agents as ear
 - Done: #3 not interested (Sven, 014a749), #4/#5 lists (Nadia, 5e124e6), #10/#11 notifications (Hazel, d1502fa). Code reviews running for all three (+ dc2b7a6).
 - Done: #8 contextual push prompt (Hazel, f6add35). Reviews done (Soren, Carmen, Gloria); fixes: Tuck (not interested), Fleur (lists), lead (notifications, 5afe70b).
 - Done: #7 departure alerts (Mabel, 4b26ade).
+- Done: #6 unified watched / ratings (Theo): one activity browser + query layer for the Library and profiles (Option B: Rating filter, Ratings shortcut; profile tabs Shelves · Reviews · Friends · Lists), same filters and sorts, privacy in `loadActivity`.
 - Done: review fixes (Tuck c597cfc/8d76c32, Fleur 9451971), do= replay guard everywhere (Grace, 5faab16).
 - Owner picked all three (2026-11-29). Building: #2 home "For you" carousel (Flora, DONE: layout B, all 4 sections on for everyone, signed-out Trending + Popular, ✕ hides for good + Undo, Now only, follows filters), #6 activity browser (Theo: Ratings = Watched + Rated filter, tabs Shelves·Reviews·Friends·Lists, profiles default All, default shelves stay different, Seen by me + On my services, score sorts included, has-review respects visibility), #1 Smart lists (Ned: pages /v/<id>, Library section, pin ≤3 pills, TV in first build, "Make a list from these", existing views carried over).
 - Later ideas (owner: not yet): smart-list alerts for new matches; sharing smart lists (design for it); "hide watched" on smart lists.
@@ -87,7 +88,7 @@ Add the ability to delete lists through the UI.
 - Ensure the delete action is consistently available regardless of list type.
 - Include appropriate confirmation before deletion.
 
-### 6. Unified Watched and Ratings Experiences
+### 6. Unified Watched and Ratings Experiences — **DONE** (see PLAN.md → "Watched & ratings: one activity browser")
 Make browsing watched titles and ratings consistent across personal and friends' activity.
 - Apply the same sorting capabilities to both.
 - Apply the same filtering capabilities to both.

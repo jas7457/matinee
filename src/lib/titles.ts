@@ -1,9 +1,7 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
-import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import type { Shelf } from "./shelves";
-import { getShowsByIds, type ShowItem } from "./shows-query";
 import type { ReviewWrite } from "./friend-review";
 import { rateInput, removeInput, reviewInput, setStatusInput, type MediaType } from "./validation";
 
@@ -160,20 +158,6 @@ export async function getTitleStates(db: Db, userId: string, ids?: number[], med
   return Object.fromEntries(rows.map((r) => [r.id, { status: r.status, rating: r.rating }]));
 }
 
-export type ShelfEntry = {
-  movie: MovieItem;
-  status: Shelf;
-  addedAt: Date;
-  statusChangedAt: Date;
-  watchedAt: Date | null;
-  rating: number | null;
-  hasReview: boolean;
-  /** On "want to watch", it became available after it was added (the daily sync noticed and notified). */
-  nowStreaming: boolean;
-  /** When it became (or becomes) available to stream at home: the first home date, else an announced one (YYYY-MM-DD). TV: the latest season's premiere. */
-  streamDate: string | null;
-};
-
 export async function shelfCounts(db: Db, userId: string, mediaType: MediaType = "movie"): Promise<Record<Shelf, number>> {
   const rows = await db
     .select({ status: userTitles.status, n: sql<number>`count(*)::int` })
@@ -183,72 +167,4 @@ export async function shelfCounts(db: Db, userId: string, mediaType: MediaType =
   const out: Record<Shelf, number> = { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 };
   for (const r of rows) out[r.status] = r.n;
   return out;
-}
-
-/** One shelf, most recently moved first. */
-export async function getShelf(db: Db, userId: string, status: Shelf, t: Thresholds): Promise<ShelfEntry[]> {
-  const rows = await db
-    .select()
-    .from(userTitles)
-    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, "movie"), eq(userTitles.status, status)))
-    .orderBy(desc(userTitles.statusChangedAt), desc(userTitles.tmdbId));
-  const ids = rows.map((r) => r.tmdbId);
-  const [found, dates] = await Promise.all([getMoviesByIds(db as never, ids, t, { includeUnlisted: true }), movieStreamDates(db, ids)]);
-  const items = new Map(found.map((m) => [m.tmdbId, m]));
-  return rows.flatMap((r) => {
-    const movie = items.get(r.tmdbId);
-    return movie
-      ? [
-          {
-            movie,
-            status: r.status,
-            addedAt: r.addedAt,
-            statusChangedAt: r.statusChangedAt,
-            watchedAt: r.watchedAt,
-            rating: r.rating,
-            hasReview: r.review !== null,
-            nowStreaming: r.status === "want_to_watch" && !r.availableAtAdd && r.notifiedAt !== null && movie.where.length > 0,
-            streamDate: dates.get(r.tmdbId) ?? null,
-          },
-        ]
-      : [];
-  });
-}
-
-export type ShowShelfEntry = Omit<ShelfEntry, "movie" | "nowStreaming"> & { show: ShowItem };
-
-/** Movie id → its streaming date (first home date, else an announced home date). */
-async function movieStreamDates(db: Db, ids: number[]): Promise<Map<number, string | null>> {
-  if (!ids.length) return new Map();
-  const rows = await db
-    .select({ id: schema.movies.tmdbId, home: schema.movies.homeReleaseDate, soon: schema.movies.upcomingHomeDate })
-    .from(schema.movies)
-    .where(inArray(schema.movies.tmdbId, ids));
-  return new Map(rows.map((r) => [r.id, r.home ?? r.soon ?? null]));
-}
-
-/** Show id → the latest season's premiere (else the first air date). */
-async function showStreamDates(db: Db, ids: number[]): Promise<Map<number, string | null>> {
-  if (!ids.length) return new Map();
-  const rows = await db
-    .select({ id: schema.shows.tmdbId, latest: schema.shows.latestSeasonAirDate, first: schema.shows.firstAirDate })
-    .from(schema.shows)
-    .where(inArray(schema.shows.tmdbId, ids));
-  return new Map(rows.map((r) => [r.id, r.latest ?? r.first ?? null]));
-}
-
-/** One TV shelf, most recently moved first. (No "now streaming" step for TV: nothing is notified.) */
-export async function getShowShelf(db: Db, userId: string, status: Shelf, t: Thresholds): Promise<ShowShelfEntry[]> {
-  const rows = await db
-    .select()
-    .from(userTitles)
-    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, "tv"), eq(userTitles.status, status)))
-    .orderBy(desc(userTitles.statusChangedAt), desc(userTitles.tmdbId));
-  const ids = rows.map((r) => r.tmdbId);
-  const [found, dates] = await Promise.all([getShowsByIds(db as never, ids, t, { includeUnlisted: true }), showStreamDates(db, ids)]);
-  const items = new Map(found.map((m) => [m.tmdbId, m]));
-  return rows.flatMap((r) => {
-    const show = items.get(r.tmdbId);
-    return show ? [{ show, status: r.status, addedAt: r.addedAt, statusChangedAt: r.statusChangedAt, watchedAt: r.watchedAt, rating: r.rating, hasReview: r.review !== null, streamDate: dates.get(r.tmdbId) ?? null }] : [];
-  });
 }
