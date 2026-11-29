@@ -165,4 +165,5 @@ Settings → Notifications:
 5. These are approved feature ideas, not completed implementations.
 
 ## Also pending (from the lead's chat, not in the list above)
+- Follow-up from Tuck (ni-fixes): the sign-in `do=` replay is nonce-guarded for TitlesProvider verbs only; the other `do=` parsers (episodes, notify bell, list join, add-to-list, saved views) are still unguarded. Apply `src/lib/pending-action.ts` to them (after Fleur's lists fixes land).
 - List pages' filter bar (`ListToolbar`) is still a solid band; make it see-through like the browse pages? (awaiting owner)
