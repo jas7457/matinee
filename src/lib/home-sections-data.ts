@@ -116,7 +116,7 @@ export async function getFriendsPicks(db: Db, me: string, media: "movie" | "tv",
         sql`not exists (select 1 from user_titles m where m.user_id = ${me} and m.media_type = ${media} and m.tmdb_id = ${ut.tmdbId} and m.status in ('watching','watched','stopped'))`,
       ),
     )
-    .orderBy(desc(happened))
+    .orderBy(desc(happened), ut.userId)
     .limit(600);
   const byTitle = new Map<number, { names: string[]; users: Set<string>; latest: number; first: (typeof rows)[number] }>();
   for (const r of rows) {

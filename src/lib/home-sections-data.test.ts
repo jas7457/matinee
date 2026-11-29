@@ -202,7 +202,7 @@ describe("Friends are watching", () => {
     await shelf("b", 1, "watched", { rating: 18 });
     await shelf("b", 2, "watching");
     await shelf("b", 3, "watched");
-    await shelf("d", 3, "watched", { rating: 16 });
+    await shelf("d", 3, "watched", { rating: 16, days: 2 }); // earlier than b, so b is named first
     await shelf("b", 4, "want_to_watch"); // not "watching"
     const picks = await getFriendsPicks(db, "a", "movie");
     expect(picks.map((p) => p.tmdbId)).toEqual(expect.arrayContaining([1, 2, 3]));
