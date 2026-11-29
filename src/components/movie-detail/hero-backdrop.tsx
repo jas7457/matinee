@@ -15,9 +15,9 @@ const IMG = "https://image.tmdb.org/t/p";
  * Everything that is layered under or over the artwork lives in this same fixed layer, so it never moves against the image (iOS's top
  * rubber band moves the page, not fixed layers): the hero's bottom / side shading is inside `.hero-bd-sharp`, and the page-wide poster wash
  * (`PosterWash fixed`, `.hero-wash`) is a fixed sibling under it that is moved up by the scroll amount (a scroll-driven animation, never
- * negative), which is the same thing as scrolling with the page, except at negative offsets. The header's dark top scrim (`.site-scrim`) is
- * `position: fixed` on phones for the same reason (it would otherwise ride the bounce with the sticky header over the artwork). Browsers without scroll-driven animations
- * (`@supports not`, see globals.css) have it `absolute` in the article instead: it scrolls with the page, no JS.
+ * negative), which is the same thing as scrolling with the page, except at negative offsets. Browsers without scroll-driven animations
+ * (`@supports not`, see globals.css) have it `absolute` in the article instead: it scrolls with the page, no JS. The header's dark top
+ * scrim (`.site-scrim`) is `position: fixed` on phones for the same reason (a child of the sticky header, it would ride the bounce).
  *
  * Performance: nothing is blurred per frame. A pre-blurred copy (blur applied once, a static layer) sits under the sharp copy; scrolling
  * only changes the opacity of three layers: the sharp copy fades out, the blurred copy comes in, and the whole thing dims to `strength`
