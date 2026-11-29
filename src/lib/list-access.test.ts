@@ -3,7 +3,7 @@ import { canEditNote, canRemoveItem, isListedFor, listAccess, listPath, shareInf
 
 const OWNER = "owner";
 const base: ViewerFacts = { userId: null, isCollaborator: false, isFriend: false, blocked: false, tokenOk: false };
-const VIS: ListVisibility[] = ["private", "link", "friends", "public"];
+const VIS: ListVisibility[] = ["private", "invited", "link", "friends", "public"];
 const access = (visibility: ListVisibility, v: Partial<ViewerFacts>, collaborative = false) => listAccess({ ownerId: OWNER, visibility, collaborative }, { ...base, ...v });
 
 /** Who can VIEW (no token), per visibility. */
@@ -13,26 +13,59 @@ const WHO = {
   friend: { userId: "f", isFriend: true },
   stranger: { userId: "s" },
   signedOut: {},
+  invitedFriend: { userId: "i", isFriend: true, isInvited: true },
+  invitedButUnfriended: { userId: "i", isInvited: true },
+  blockedInvitedFriend: { userId: "i", isFriend: true, isInvited: true, blocked: true },
   blockedFriend: { userId: "f", isFriend: true, blocked: true },
   blockedCollaborator: { userId: "c", isCollaborator: true, blocked: true },
 } as const;
 
 describe("list permission matrix: who can view (without the link)", () => {
-  const expected: Record<keyof typeof WHO, [boolean, boolean, boolean, boolean]> = {
-    //                    private link   friends public
-    owner: [true, true, true, true],
-    collaborator: [true, true, true, true],
-    friend: [false, false, true, true],
-    stranger: [false, false, false, true],
-    signedOut: [false, false, false, true],
-    blockedFriend: [false, false, false, false],
-    blockedCollaborator: [false, false, false, false],
+  const expected: Record<keyof typeof WHO, [boolean, boolean, boolean, boolean, boolean]> = {
+    //                       private invited link   friends public
+    owner: [true, true, true, true, true],
+    collaborator: [true, true, true, true, true],
+    friend: [false, false, false, true, true],
+    invitedFriend: [false, true, false, true, true],
+    invitedButUnfriended: [false, false, false, false, true],
+    stranger: [false, false, false, false, true],
+    signedOut: [false, false, false, false, true],
+    blockedInvitedFriend: [false, false, false, false, false],
+    blockedFriend: [false, false, false, false, false],
+    blockedCollaborator: [false, false, false, false, false],
   };
   for (const [who, row] of Object.entries(expected) as [keyof typeof WHO, boolean[]][]) {
     it(who, () => {
       VIS.forEach((vis, i) => expect(access(vis, WHO[who]).canView, `${who} / ${vis}`).toBe(row[i]));
     });
   }
+});
+
+describe("Specific friends (invited): view only", () => {
+  it("an invited friend views but never edits, adds, reorders or manages; they can leave and copy", () => {
+    const a = access("invited", WHO.invitedFriend);
+    expect(a).toMatchObject({ role: "viewer", canView: true, canAdd: false, canEditDetails: false, canReorder: false, canModerate: false, canManageCollaborators: false, canRegenerateLink: false, canDelete: false, canJoin: false, canLeave: true, canDuplicate: true });
+    expect(canRemoveItem(a, "i", "i")).toBe(false);
+  });
+  it("friends who weren't invited, strangers and signed-out visitors see nothing, even with a stray token on a non-open list", () => {
+    for (const w of [WHO.friend, WHO.stranger, WHO.signedOut]) expect(access("invited", w).canView).toBe(false);
+    expect(access("invited", { userId: "f", isFriend: true, tokenOk: true }).canView).toBe(false);
+  });
+  it("the invite only counts while the list is Specific friends", () => {
+    expect(access("private", WHO.invitedFriend).canView).toBe(false);
+    expect(access("link", WHO.invitedFriend).canView).toBe(false);
+  });
+  it("only the owner may delete; nobody else gets canDelete", () => {
+    for (const vis of VIS) {
+      for (const [who, w] of Object.entries(WHO)) expect(access(vis, w).canDelete, `${who} / ${vis}`).toBe(who === "owner");
+    }
+  });
+  it("is listed only for the invited friend (Shared with you), never on a profile for others", () => {
+    expect(isListedFor({ ownerId: OWNER, visibility: "invited" }, { ...base, userId: "i", isFriend: true, isInvited: true })).toBe(true);
+    expect(isListedFor({ ownerId: OWNER, visibility: "invited" }, { ...base, userId: "f", isFriend: true })).toBe(false);
+    expect(isListedFor({ ownerId: OWNER, visibility: "invited" }, { ...base })).toBe(false);
+    expect(isListedFor({ ownerId: OWNER, visibility: "invited" }, { ...base, userId: "i", isFriend: true, isInvited: true, blocked: true })).toBe(false);
+  });
 });
 
 describe("the share link", () => {
@@ -141,6 +174,8 @@ describe("share link text", () => {
   it("plain URL for public and friends; token for link and collaborative", () => {
     expect(shareInfo({ visibility: "public", collaborative: false }).needsToken).toBe(false);
     expect(shareInfo({ visibility: "friends", collaborative: false }).needsToken).toBe(false);
+    expect(shareInfo({ visibility: "invited", collaborative: false }).needsToken).toBe(false);
+    expect(shareInfo({ visibility: "invited", collaborative: false }).who).toMatch(/invite/);
     expect(shareInfo({ visibility: "link", collaborative: false }).needsToken).toBe(true);
     expect(shareInfo({ visibility: "public", collaborative: true }).needsToken).toBe(true);
     expect(shareInfo({ visibility: "private", collaborative: true }).who).toMatch(/join/);

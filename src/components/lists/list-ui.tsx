@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ListVisibility } from "@/lib/list-access";
-import type { ListCard, ListPerson } from "@/lib/lists";
-import { Avatar } from "../account/account-menu";
-import { Film, Globe, LinkIcon, Lock, Users } from "../icons";
+import type { ListCard } from "@/lib/lists";
+import { Film, Globe, LinkIcon, Lock, UserCheck, Users } from "../icons";
 import { Poster } from "../poster";
+import { ListMenu } from "./list-menu";
 
 const IMG = "https://image.tmdb.org/t/p";
 
@@ -53,16 +53,19 @@ export function ListCover({ posters, backdrop, name, variant = "tile", className
   );
 }
 
-export const VISIBILITY_LABEL: Record<ListVisibility, string> = { private: "Private", link: "Private with link", friends: "Friends", public: "Public" };
+/** The five ways to share a list, in the order the picker shows them (most private first). */
+export const VISIBILITY_ORDER: readonly ListVisibility[] = ["private", "invited", "friends", "link", "public"];
+export const VISIBILITY_LABEL: Record<ListVisibility, string> = { private: "Private", invited: "Specific friends", friends: "Friends", link: "Anyone with the link", public: "Public" };
 export const VISIBILITY_HINT: Record<ListVisibility, string> = {
   private: "Only you (and collaborators) can see it.",
+  invited: "Only friends you pick can view it. They can’t edit it. Remove them any time.",
+  friends: "All your friends can see it, and it shows on your profile for them.",
   link: "Not listed anywhere. Anyone with the link can view it, signed in or not.",
-  friends: "Your friends can see it, and it shows on your profile for them.",
   public: "Anyone can see it, and it shows on your profile.",
 };
 
 export function VisibilityIcon({ v, className = "size-3.5" }: { v: ListVisibility; className?: string }) {
-  const Icon = v === "private" ? Lock : v === "link" ? LinkIcon : v === "friends" ? Users : Globe;
+  const Icon = v === "private" ? Lock : v === "invited" ? UserCheck : v === "link" ? LinkIcon : v === "friends" ? Users : Globe;
   return <Icon className={className} />;
 }
 
@@ -77,44 +80,11 @@ export function VisibilityBadge({ v, collaborative = false }: { v: ListVisibilit
   );
 }
 
-const personHref = (p: ListPerson) => (p.handle ? `/u/${p.handle}` : null);
-
-/** Owner and collaborators: overlapping avatars, then "by Name" (+ "and 2 others"). Plain text only. */
-export function People({ owner, collaborators }: { owner: ListPerson; collaborators: ListPerson[] }) {
-  const all = [owner, ...collaborators];
-  const link = personHref(owner);
-  return (
-    <span className="inline-flex items-center gap-2.5">
-      <span className="flex -space-x-1.5">
-        {all.slice(0, 4).map((p, i) => (
-          <Avatar key={`${p.handle ?? p.name}-${i}`} name={p.name} image={p.image} className="size-6 border-2 border-bg text-[10px]" />
-        ))}
-      </span>
-      <span>
-        by{" "}
-        {link ? (
-          <Link href={link} className="font-medium text-fg hover:underline">
-            {owner.name}
-          </Link>
-        ) : (
-          <span className="font-medium text-fg">{owner.name}</span>
-        )}
-        {collaborators.length > 0 && (
-          <span className="text-fg-3">
-            {" "}
-            + {collaborators.length} {collaborators.length === 1 ? "collaborator" : "collaborators"}
-          </span>
-        )}
-      </span>
-    </span>
-  );
-}
-
 /** One list in a listing (my lists, a profile's Lists tab): cover tile, name, counts and visibility. */
-export function ListRow({ l, showOwner = false }: { l: ListCard; showOwner?: boolean }) {
+export function ListRow({ l, showOwner = false, manage = false }: { l: ListCard; showOwner?: boolean; /** My own Library: a "…" with Delete list (my lists) or Leave list (shared with me). */ manage?: boolean }) {
   return (
-    <li>
-      <Link href={`/l/${l.slug}`} className="group flex items-center gap-4 py-4 transition-colors hover:bg-white/[0.03] min-[701px]:gap-5">
+    <li className="flex items-center gap-1">
+      <Link href={`/l/${l.slug}`} className="group flex min-w-0 flex-1 items-center gap-4 py-4 transition-colors hover:bg-white/[0.03] min-[701px]:gap-5">
         <ListCover posters={l.posters} backdrop={l.coverBackdrop} name={l.name} className="w-[76px] shrink-0 rounded-xl ring-1 ring-white/10 min-[701px]:w-[92px]" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[17px] font-semibold leading-tight tracking-[-0.01em] group-hover:underline">{l.name}</span>
@@ -128,6 +98,7 @@ export function ListRow({ l, showOwner = false }: { l: ListCard; showOwner?: boo
           {l.description && <span className="mt-1.5 line-clamp-1 block text-[14px] text-fg-2">{l.description}</span>}
         </span>
       </Link>
+      {manage && <ListMenu slug={l.slug} name={l.name} kind={l.role === "owner" ? "owner" : "member"} after="refresh" className="shrink-0" />}
     </li>
   );
 }

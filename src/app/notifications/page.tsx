@@ -69,7 +69,7 @@ async function List() {
       <NotificationsMarker unread={unread} />
       <ul className="max-w-[720px] divide-y divide-line border-y border-line">
         {items.map((n) => {
-          if (n.type === "list_joined" || n.type === "list_items_added") {
+          if (n.type === "list_joined" || n.type === "list_items_added" || n.type === "list_invited") {
             return (
               <li key={n.id}>
                 <Link href={`/l/${n.list.slug}`} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
@@ -77,7 +77,9 @@ async function List() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] leading-snug">
                       <b className="font-semibold">{n.actor.name}</b>{" "}
-                      {n.type === "list_joined" ? (
+                      {n.type === "list_invited" ? (
+                        <>shared the list <b className="font-semibold">{n.list.name}</b> with you.</>
+                      ) : n.type === "list_joined" ? (
                         <>joined your list <b className="font-semibold">{n.list.name}</b>.</>
                       ) : (
                         <>added {n.count === 1 ? "a movie" : `${n.count} movies`} to <b className="font-semibold">{n.list.name}</b>.</>

@@ -33,7 +33,7 @@ export async function ListsSection({ userId, all, openNew }: { userId: string; a
                 </div>
                 <ul className="divide-y divide-line border-y border-line">
                   {cap(mine).map((l) => (
-                    <ListRow key={l.slug} l={l} />
+                    <ListRow key={l.slug} l={l} manage />
                   ))}
                 </ul>
               </div>
@@ -46,7 +46,7 @@ export async function ListsSection({ userId, all, openNew }: { userId: string; a
                 </div>
                 <ul className="divide-y divide-line border-y border-line">
                   {cap(shared).map((l) => (
-                    <ListRow key={l.slug} l={l} showOwner />
+                    <ListRow key={l.slug} l={l} showOwner manage />
                   ))}
                 </ul>
               </div>

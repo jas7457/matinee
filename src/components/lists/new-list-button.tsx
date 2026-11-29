@@ -36,7 +36,7 @@ export function NewListSection({ autoOpen = false, children }: { autoOpen?: bool
                 if (!r.signedIn) router.push("/sign-in?next=/library");
                 return r.error;
               }
-              router.push(`/l/${r.slug}`);
+              router.push(`/l/${r.slug}${v.visibility === "invited" ? "?invite=1" : ""}`);
               return null;
             }}
           />

@@ -110,6 +110,20 @@ async function clearNotifications(db: Db, userId: string, fromId: string, types:
   else await db.update(notifications).set({ readAt: new Date() }).where(and(where, sql`${notifications.readAt} is null`));
 }
 
+/** Lists a friend was invited to ("Specific friends") stop being shared when the friendship ends or someone is blocked, both ways round (they don't come back if you become friends again). */
+async function dropListInvitesBetween(db: Db, a: string, b: string) {
+  const { lists, listInvites } = schema;
+  const rows = await db
+    .select({ listId: lists.id, slug: lists.slug, userId: listInvites.userId })
+    .from(listInvites)
+    .innerJoin(lists, eq(lists.id, listInvites.listId))
+    .where(or(and(eq(lists.ownerId, a), eq(listInvites.userId, b)), and(eq(lists.ownerId, b), eq(listInvites.userId, a))));
+  for (const r of rows) {
+    await db.delete(listInvites).where(and(eq(listInvites.listId, r.listId), eq(listInvites.userId, r.userId)));
+    await db.delete(notifications).where(and(eq(notifications.userId, r.userId), eq(notifications.type, "list_invited"), sql`${notifications.payload}->>'slug' = ${r.slug}`));
+  }
+}
+
 async function selfInfo(db: Db, me: string) {
   const [r] = await db.select({ id: user.id, name: user.name, image: user.image }).from(user).where(eq(user.id, me));
   return r;
@@ -196,6 +210,7 @@ export async function removeFriend(db: Db, me: string, handleRaw: unknown): Prom
   await db.delete(fs).where(and(pair(me, other.id), eq(fs.status, "accepted")));
   await clearNotifications(db, me, other.id, ["friend_accepted"], "delete");
   await clearNotifications(db, other.id, me, ["friend_accepted"], "delete");
+  await dropListInvitesBetween(db, me, other.id);
   // Their reviews are no longer for each other's eyes: out of the day's bundles.
   await dropAuthorFromBundles(db, me, other.id);
   await dropAuthorFromBundles(db, other.id, me);
@@ -213,6 +228,7 @@ export async function blockUser(db: Db, me: string, handleRaw: unknown): Promise
   await db.delete(fs).where(pair(me, other.id));
   await clearNotifications(db, me, other.id, ["friend_request", "friend_accepted"], "delete");
   await clearNotifications(db, other.id, me, ["friend_request", "friend_accepted"], "delete");
+  await dropListInvitesBetween(db, me, other.id);
   await dropAuthorFromBundles(db, me, other.id);
   await dropAuthorFromBundles(db, other.id, me);
 }

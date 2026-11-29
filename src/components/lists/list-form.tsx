@@ -3,8 +3,8 @@
 import { useState } from "react";
 import type { ListVisibility } from "@/lib/list-access";
 import { LIST_LIMITS } from "@/lib/list-validation";
-import { Segmented } from "../filters/popover-parts";
-import { VISIBILITY_HINT } from "./list-ui";
+import { Check } from "../icons";
+import { VISIBILITY_HINT, VISIBILITY_LABEL, VISIBILITY_ORDER, VisibilityIcon } from "./list-ui";
 
 export type ListFormValues = { name: string; description: string; ranked: boolean; visibility: ListVisibility; collaborative: boolean };
 export const BLANK_LIST: ListFormValues = { name: "", description: "", ranked: false, visibility: "private", collaborative: false };
@@ -61,21 +61,7 @@ export function ListForm({ initial = BLANK_LIST, submitLabel, onSubmit, onCancel
         <textarea value={v.description} onChange={(e) => set("description", e.target.value)} maxLength={LIST_LIMITS.description} rows={3} placeholder="Optional. Plain text." className={`${field} resize-y py-2.5 leading-snug`} />
       </label>
       <Toggle on={v.ranked} onChange={(x) => set("ranked", x)} label="Ranked" hint="Numbered 1, 2, 3… and you can drag movies to reorder." />
-      <div>
-        <span className="mb-1.5 block text-sm font-medium">Who can see it</span>
-        <Segmented
-          label="Who can see it"
-          value={v.visibility}
-          onChange={(x) => set("visibility", x)}
-          options={[
-            { value: "private", label: "Private" },
-            { value: "link", label: "Link" },
-            { value: "friends", label: "Friends" },
-            { value: "public", label: "Public" },
-          ]}
-        />
-        <p className="mt-2 text-[13px] leading-snug text-fg-3">{VISIBILITY_HINT[v.visibility]}</p>
-      </div>
+      <VisibilityPicker value={v.visibility} onChange={(x) => set("visibility", x)} />
       <Toggle on={v.collaborative} onChange={(x) => set("collaborative", x)} label="Anyone with the link who’s signed in can add" hint="They join through the share link and can add movies, and edit or remove their own." />
       {error && (
         <p role="alert" className="text-sm text-[#ff8a8a]">
@@ -93,5 +79,28 @@ export function ListForm({ initial = BLANK_LIST, submitLabel, onSubmit, onCancel
         )}
       </div>
     </form>
+  );
+}
+
+/** "Who can see it": the five ways to share, one row each (icon, name, what it means), most private first. A real radio group. */
+export function VisibilityPicker({ value, onChange }: { value: ListVisibility; onChange: (v: ListVisibility) => void }) {
+  return (
+    <div>
+      <span id="vis-label" className="mb-1.5 block text-sm font-medium">
+        Who can see it
+      </span>
+      <div role="radiogroup" aria-labelledby="vis-label" className="divide-y divide-line border-y border-line">
+        {VISIBILITY_ORDER.map((o) => (
+          <button key={o} type="button" role="radio" aria-checked={o === value} onClick={() => onChange(o)} className="hit press flex min-h-14 w-full items-center gap-3.5 py-2.5 text-left">
+            <VisibilityIcon v={o} className="size-[18px]" />
+            <span className="min-w-0 flex-1">
+              <span className={`block text-[15px] ${o === value ? "font-semibold text-fg" : "font-medium text-fg-2"}`}>{VISIBILITY_LABEL[o]}</span>
+              <span className="block text-[13px] leading-snug text-fg-3">{VISIBILITY_HINT[o]}</span>
+            </span>
+            <Check className={`size-4 shrink-0 text-fg ${o === value ? "" : "invisible"}`} />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

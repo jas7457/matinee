@@ -478,6 +478,8 @@ export type NotificationType =
   | "friend_accepted"
   | "list_joined"
   | "list_items_added"
+  // A friend shared a list with you (visibility "Specific friends").
+  | "list_invited"
   // Removed (no longer created, listed or pushed): old rows stay in the table and are hidden by `listNotifications` / `unreadCount`.
   | "series_new_part"
   | "series_part_arrived"
@@ -526,7 +528,7 @@ export type FriendReviewEntry = {
 export type FriendReviewPayload = { entries: FriendReviewEntry[] };
 /** Payload of friend_request / friend_accepted: who did it (`userId` is only used server-side to resolve their current handle). */
 export type FriendPayload = { userId: string; name: string; image: string | null };
-/** Payload of list_joined / list_items_added: the list (by slug; its current name is looked up), who did it (`userId`, server-side only) and, for adds, how many movies since the notification started. */
+/** Payload of list_joined / list_items_added / list_invited: the list (by slug; its current name is looked up), who did it (`userId`, server-side only) and, for adds, how many movies since the notification started. */
 export type ListPayload = { slug: string; userId: string; count?: number };
 export type NowStreamingPayload = {
   /** Names of the services it is on (stream/free first, then rent/buy). */
@@ -678,7 +680,8 @@ export const savedViews = pgTable(
 /* ───────────────────────── lists ─────────────────────────
  * User-made lists of movies (src/lib/lists.ts; who may do what: src/lib/list-access.ts).
  */
-export type ListVisibility = "private" | "link" | "friends" | "public";
+/** `invited` = "Specific friends": the owner's friends who have a row in `list_invites` can view (not edit). */
+export type ListVisibility = "private" | "invited" | "link" | "friends" | "public";
 
 /**
  * A list. `slug` is the public id in URLs (/l/<slug>), `share_token` is a separate secret for the share / join link
@@ -712,7 +715,7 @@ export const lists = pgTable(
     index("lists_owner_idx").on(t.ownerId, t.updatedAt),
     check("lists_name_len", sql`char_length(${t.name}) between 1 and 80`),
     check("lists_description_len", sql`char_length(${t.description}) <= 1000`),
-    check("lists_visibility_valid", sql`${t.visibility} in ('private','link','friends','public')`),
+    check("lists_visibility_valid", sql`${t.visibility} in ('private','invited','link','friends','public')`),
     check("lists_cover_media_valid", sql`${t.coverMediaType} in ('movie','tv')`),
   ],
 );
@@ -739,6 +742,24 @@ export const listItems = pgTable(
     check("list_items_media_type_valid", sql`${t.mediaType} in ('movie','tv')`),
     check("list_items_note_len", sql`${t.note} is null or char_length(${t.note}) between 1 and 500`),
   ],
+);
+
+/**
+ * Friends the owner invited to view a list whose visibility is `invited` ("Specific friends"): view only, never edit. The invite only counts
+ * while the list is `invited`, the two are still friends and neither blocked the other (checked on every read). Removing the row revokes access.
+ */
+export const listInvites = pgTable(
+  "list_invites",
+  {
+    listId: uuid("list_id")
+      .notNull()
+      .references(() => lists.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    invitedAt: timestamp("invited_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.listId, t.userId] }), index("list_invites_user_idx").on(t.userId)],
 );
 
 /** People who joined a collaborative list through its share link (the owner is not listed here). */

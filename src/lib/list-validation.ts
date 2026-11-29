@@ -3,7 +3,7 @@ import { z } from "zod";
 import { LIMITS } from "./limits";
 import { cleanLine, cleanMultiline, handleRef, MEDIA_TYPES, mediaType, tmdbId } from "./validation";
 
-export const LIST_LIMITS = { name: 80, description: 1000, note: 500, listsPerUser: 100, itemsPerList: 1000, collaborators: 50, addBatch: 25 } as const;
+export const LIST_LIMITS = { name: 80, description: 1000, note: 500, listsPerUser: 100, itemsPerList: 1000, collaborators: 50, invites: 50, inviteBatch: 25, addBatch: 25 } as const;
 
 /** Public id in URLs: 10 characters of base32 (a–z, 2–7). */
 export const SLUG_RE = /^[a-z2-7]{10}$/;
@@ -26,7 +26,7 @@ export const itemNote = z
   .max(LIMITS.rawText)
   .transform(cleanMultiline)
   .pipe(z.string().max(LIST_LIMITS.note, `At most ${LIST_LIMITS.note} characters`));
-export const listVisibility = z.enum(["private", "link", "friends", "public"]);
+export const listVisibility = z.enum(["private", "invited", "link", "friends", "public"]);
 
 export const createListInput = z.object({
   name: listName,
@@ -55,3 +55,5 @@ export const moveItemInput = z.object({ slug, tmdbId, mediaType, to: z.number().
 export const collaboratorInput = z.object({ slug, handle: handleRef });
 export const duplicateInput = z.object({ slug, token: shareToken });
 export const pickerInput = z.object({ tmdbId, mediaType });
+/** Owner invites friends (by @handle) to a "Specific friends" list. */
+export const inviteInput = z.object({ slug, handles: z.array(handleRef).min(1).max(LIST_LIMITS.inviteBatch).transform((a) => [...new Set(a)]) });

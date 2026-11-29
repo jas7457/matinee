@@ -2,9 +2,9 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, inArray, notExists, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
-import { isBlockedEitherWay } from "./friends";
+import { isBlockedEitherWay, listFriends } from "./friends";
 import { canEditNote, canRemoveItem, listAccess, type ListAccess, type ListVisibility, type ViewerFacts } from "./list-access";
-import { addItemsInput, collaboratorInput, createListInput, duplicateInput, joinInput, LIST_LIMITS, moveItemInput, noteInput, removeItemInput, slug as slugSchema, slugInput, updateListInput } from "./list-validation";
+import { addItemsInput, collaboratorInput, createListInput, duplicateInput, inviteInput, joinInput, LIST_LIMITS, moveItemInput, noteInput, removeItemInput, slug as slugSchema, slugInput, updateListInput } from "./list-validation";
 import { isEnabled } from "./notification-prefs";
 import { pushSoon } from "./push-after";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
@@ -16,7 +16,7 @@ import { safeImage, type Relation } from "./social";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
-const { lists, listItems, listCollaborators, user, userSettings, friendships, userBlocks, notifications, movies, shows, userTitles } = schema;
+const { lists, listItems, listCollaborators, listInvites, user, userSettings, friendships, userBlocks, notifications, movies, shows, userTitles } = schema;
 
 /**
  * Lists. Every function takes the id of the signed-in user (`userId`, from the session, never from the request; null = signed out
@@ -101,13 +101,14 @@ async function areFriends(db: Db, a: string, b: string): Promise<boolean> {
 /** Everything `listAccess` needs to know about the viewer (all from the database and the session, nothing from the client but the token). */
 export async function viewerFacts(db: Db, userId: string | null, list: Pick<ListRow, "id" | "ownerId" | "shareToken">, token?: string | null): Promise<ViewerFacts> {
   const tokenOk = tokenMatches(list.shareToken, token);
-  if (!userId || userId === list.ownerId) return { userId, isCollaborator: false, isFriend: false, blocked: false, tokenOk };
-  const [[c], isFriend, blocked] = await Promise.all([
+  if (!userId || userId === list.ownerId) return { userId, isCollaborator: false, isFriend: false, isInvited: false, blocked: false, tokenOk };
+  const [[c], [inv], isFriend, blocked] = await Promise.all([
     db.select({ n: sql<number>`1` }).from(listCollaborators).where(and(eq(listCollaborators.listId, list.id), eq(listCollaborators.userId, userId))).limit(1),
+    db.select({ n: sql<number>`1` }).from(listInvites).where(and(eq(listInvites.listId, list.id), eq(listInvites.userId, userId))).limit(1),
     areFriends(db, userId, list.ownerId),
     isBlockedEitherWay(db, userId, list.ownerId),
   ]);
-  return { userId, isCollaborator: !!c, isFriend, blocked, tokenOk };
+  return { userId, isCollaborator: !!c, isFriend, isInvited: !!inv, blocked, tokenOk };
 }
 
 async function access(db: Db, userId: string | null, list: ListRow, token?: string | null): Promise<ListAccess> {
@@ -230,12 +231,63 @@ export async function removeCollaborator(db: Db, userId: string, raw: unknown): 
   await db.delete(listCollaborators).where(and(eq(listCollaborators.listId, list.id), eq(listCollaborators.userId, p.id)));
 }
 
-/** A collaborator leaves the list. */
+/** A collaborator leaves the list; an invited friend takes themselves off it (the owner can invite them again). Never the owner: they delete. */
 export async function leaveList(db: Db, userId: string, raw: unknown): Promise<void> {
   const { slug } = slugInput.parse(raw);
   const list = await findList(db, slug);
-  if (!list) return;
+  if (!list || list.ownerId === userId) return;
   await db.delete(listCollaborators).where(and(eq(listCollaborators.listId, list.id), eq(listCollaborators.userId, userId)));
+  await db.delete(listInvites).where(and(eq(listInvites.listId, list.id), eq(listInvites.userId, userId)));
+  await clearInviteNotifications(db, userId, list.slug);
+}
+
+/* ───────── invited friends ("Specific friends") ───────── */
+
+/**
+ * Owner only: invite friends (by @handle) to view the list. Only accepted friends, never someone blocked either way, never yourself;
+ * anything else is skipped quietly (the same answer for "not a friend" and "doesn't exist"). Idempotent. Switches nothing else: the list's
+ * visibility has to be `invited` for the invites to count. Each new person gets one `list_invited` notification.
+ */
+export async function inviteFriends(db: Db, userId: string, raw: unknown, now = new Date()): Promise<{ invited: number }> {
+  const input = inviteInput.parse(raw);
+  const list = await findList(db, input.slug);
+  if (!list || list.ownerId !== userId) throw new ListError(NOT_FOUND);
+  const wanted = await db.select({ id: userSettings.userId }).from(userSettings).where(inArray(userSettings.handle, input.handles));
+  const ids = wanted.map((w) => w.id).filter((id) => id !== userId);
+  const friendIds = (await Promise.all(ids.map(async (id) => ((await areFriends(db, userId, id)) && !(await isBlockedEitherWay(db, userId, id)) ? id : null)))).filter((x): x is string => !!x);
+  if (!friendIds.length) return { invited: 0 };
+  const fresh = await locked(db, `list:${list.id}`, async (tx) => {
+    const have = new Set((await tx.select({ id: listInvites.userId }).from(listInvites).where(eq(listInvites.listId, list.id))).map((r) => r.id));
+    const add = friendIds.filter((id) => !have.has(id));
+    if (have.size + add.length > LIST_LIMITS.invites) throw new ListError(`You can invite up to ${LIST_LIMITS.invites} friends to a list.`);
+    if (add.length) await tx.insert(listInvites).values(add.map((id) => ({ listId: list.id, userId: id, invitedAt: now }))).onConflictDoNothing();
+    return add;
+  });
+  for (const id of fresh) await notifyInvited(db, id, list.slug, userId, now);
+  return { invited: fresh.length };
+}
+
+/** Owner only: take a friend off the list's invites. They lose access at once and their notification goes away. Idempotent. */
+export async function uninviteFriend(db: Db, userId: string, raw: unknown): Promise<void> {
+  const input = collaboratorInput.parse(raw);
+  const list = await findList(db, input.slug);
+  if (!list || list.ownerId !== userId) throw new ListError(NOT_FOUND);
+  const [p] = await db.select({ id: userSettings.userId }).from(userSettings).where(eq(userSettings.handle, input.handle));
+  if (!p) return;
+  await db.delete(listInvites).where(and(eq(listInvites.listId, list.id), eq(listInvites.userId, p.id)));
+  await clearInviteNotifications(db, p.id, list.slug);
+}
+
+export type InviteCandidate = ListPerson & { handle: string; invited: boolean };
+
+/** Owner only: my friends (not blocked) for the invite picker, with a flag for the ones already invited. */
+export async function inviteCandidates(db: Db, userId: string, raw: unknown): Promise<InviteCandidate[]> {
+  const { slug } = slugInput.parse(raw);
+  const list = await findList(db, slug);
+  if (!list || list.ownerId !== userId) throw new ListError(NOT_FOUND);
+  const [friends, inv] = await Promise.all([listFriends(db, userId), db.select({ handle: userSettings.handle }).from(listInvites).innerJoin(userSettings, eq(userSettings.userId, listInvites.userId)).where(eq(listInvites.listId, list.id))]);
+  const invited = new Set(inv.map((r) => r.handle));
+  return friends.slice(0, 300).map((f) => ({ handle: f.handle, name: f.name, image: f.image, invited: invited.has(f.handle) }));
 }
 
 /* ───────── notifications ───────── */
@@ -250,6 +302,23 @@ async function notifyJoined(db: Db, ownerId: string, slug: string, actorId: stri
   if (same) return; // leaving and joining again doesn't notify twice
   await db.insert(notifications).values({ userId: ownerId, type: "list_joined", mediaType: "movie", tmdbId: null, payload: { slug, userId: actorId } });
   await pushSoon(db, [ownerId]);
+}
+
+/** `list_invited` for a friend the owner just invited: once per person and list (inviting again doesn't ping twice; revoking clears it so a fresh invite does). */
+async function notifyInvited(db: Db, to: string, slug: string, ownerId: string, now: Date) {
+  if (!(await isEnabled(db, to, "list_invited"))) return; // the invitee's global toggle
+  const [same] = await db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(and(eq(notifications.userId, to), eq(notifications.type, "list_invited"), sql`${notifications.payload}->>'slug' = ${slug}`))
+    .limit(1);
+  if (same) return;
+  await db.insert(notifications).values({ userId: to, type: "list_invited", mediaType: "movie", tmdbId: null, payload: { slug, userId: ownerId }, createdAt: now });
+  await pushSoon(db, [to]);
+}
+
+async function clearInviteNotifications(db: Db, userId: string, slug: string) {
+  await db.delete(notifications).where(and(eq(notifications.userId, userId), eq(notifications.type, "list_invited"), sql`${notifications.payload}->>'slug' = ${slug}`));
 }
 
 /** "Someone added movies": at most one notification per list per hour (further adds inside the hour only raise its count). */
@@ -410,13 +479,29 @@ export type ListView = {
   list: ListSummary;
   access: ListAccess;
   owner: ListPerson;
+  /** Collaborators the viewer may see: nobody the viewer (or the owner) has blocked, or been blocked by. */
   collaborators: ListPerson[];
+  /** The friends invited to view (owner only; empty for everyone else, who never learn who else was invited). */
+  invited: ListPerson[];
   /** Only for people who may share it (owner, collaborators of an open list). */
   shareToken: string | null;
   itemCount: number;
   /** Holds a valid link: the page keeps it on its own URLs. */
   tokenOk: boolean;
 };
+
+/** Everyone who has blocked, or been blocked by, any of these users (ids from the server). */
+async function blockedWith(db: Db, ids: (string | null)[]): Promise<Set<string>> {
+  const who = [...new Set(ids.filter((x): x is string => !!x))];
+  if (!who.length) return new Set();
+  const rows = await db.select({ a: userBlocks.blockerId, b: userBlocks.blockedId }).from(userBlocks).where(or(inArray(userBlocks.blockerId, who), inArray(userBlocks.blockedId, who)));
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (who.includes(r.a)) out.add(r.b);
+    if (who.includes(r.b)) out.add(r.a);
+  }
+  return out;
+}
 
 /** The list as the viewer may see it, or null (missing, or not allowed: the page is a 404). `token` is the `k` from the URL. */
 export async function getListView(db: Db, userId: string | null, slugRaw: unknown, token?: string | null): Promise<ListView | null> {
@@ -425,16 +510,20 @@ export async function getListView(db: Db, userId: string | null, slugRaw: unknow
   const facts = await viewerFacts(db, userId, list, token);
   const a = listAccess(list, facts);
   if (!a.canView) return null;
-  const [[c], collabRows] = await Promise.all([
+  const [[c], collabRows, inviteRows, blockedIds] = await Promise.all([
     db.select({ n: sql<number>`count(*)::int` }).from(listItems).where(eq(listItems.listId, list.id)),
     db.select({ id: listCollaborators.userId }).from(listCollaborators).where(eq(listCollaborators.listId, list.id)).orderBy(asc(listCollaborators.joinedAt)),
+    a.role === "owner" ? db.select({ id: listInvites.userId }).from(listInvites).where(eq(listInvites.listId, list.id)).orderBy(asc(listInvites.invitedAt)) : Promise.resolve([]),
+    blockedWith(db, [userId, list.ownerId]),
   ]);
-  const people = await personsByIds(db, [list.ownerId, ...collabRows.map((r) => r.id)]);
+  const shownCollab = collabRows.filter((r) => !blockedIds.has(r.id));
+  const people = await personsByIds(db, [list.ownerId, ...shownCollab.map((r) => r.id), ...inviteRows.map((r) => r.id)]);
   return {
     list: summary(list),
     access: a,
     owner: people.get(list.ownerId) ?? SOMEONE,
-    collaborators: collabRows.flatMap((r) => (people.has(r.id) ? [people.get(r.id)!] : [])),
+    collaborators: shownCollab.flatMap((r) => (people.has(r.id) ? [people.get(r.id)!] : [])),
+    invited: inviteRows.flatMap((r) => (people.has(r.id) ? [people.get(r.id)!] : [])),
     shareToken: a.canShareToken ? list.shareToken : null,
     itemCount: c?.n ?? 0,
     tokenOk: facts.tokenOk,
@@ -604,9 +693,29 @@ function blockedPair(db: Db, a: string, b: typeof lists.ownerId) {
     .where(or(and(eq(userBlocks.blockerId, a), eq(userBlocks.blockedId, b)), and(eq(userBlocks.blockerId, b), eq(userBlocks.blockedId, a))));
 }
 
-/** My lists: the ones I own and the ones I collaborate on (not where I'm blocked either way with the owner), newest activity first. */
+/** Lists a friend invited me to view ("Specific friends"): the list is `invited`, I have the invite, we're still friends, nobody blocked anybody. */
+function invitedTo(db: Db, userId: string) {
+  return db
+    .select({ l: lists })
+    .from(listInvites)
+    .innerJoin(lists, eq(lists.id, listInvites.listId))
+    .where(
+      and(
+        eq(listInvites.userId, userId),
+        eq(lists.visibility, "invited"),
+        notExists(blockedPair(db, userId, lists.ownerId)),
+        sql`exists (select 1 from friendships f where f.status = 'accepted' and ((f.requester_id = ${userId} and f.addressee_id = ${lists.ownerId}) or (f.addressee_id = ${userId} and f.requester_id = ${lists.ownerId})))`,
+      ),
+    )
+    .orderBy(desc(lists.updatedAt));
+}
+
+/**
+ * My lists: the ones I own, the ones I collaborate on and the ones friends invited me to view (role "viewer"), never where I'm blocked
+ * either way with the owner. Newest activity first within each kind.
+ */
 export async function myLists(db: Db, userId: string): Promise<ListCard[]> {
-  const [owned, joined] = await Promise.all([
+  const [owned, joined, invited] = await Promise.all([
     db.select().from(lists).where(eq(lists.ownerId, userId)).orderBy(desc(lists.updatedAt)),
     db
       .select({ l: lists })
@@ -614,13 +723,16 @@ export async function myLists(db: Db, userId: string): Promise<ListCard[]> {
       .innerJoin(lists, eq(lists.id, listCollaborators.listId))
       .where(and(eq(listCollaborators.userId, userId), notExists(blockedPair(db, userId, lists.ownerId))))
       .orderBy(desc(lists.updatedAt)),
+    invitedTo(db, userId),
   ]);
-  return decorate(db, [...owned, ...joined.map((j) => j.l)], (r) => (r.ownerId === userId ? "owner" : "collaborator"));
+  const collab = new Set(joined.map((j) => j.l.id));
+  const extra = invited.map((j) => j.l).filter((l) => !collab.has(l.id));
+  return decorate(db, [...owned, ...joined.map((j) => j.l), ...extra], (r) => (r.ownerId === userId ? "owner" : collab.has(r.id) ? "collaborator" : "viewer"));
 }
 
 /** Visibilities of someone's lists that a viewer with this relation sees in a listing (their profile). Never link or private for others. */
 export function listedVisibilities(rel: Relation): ListVisibility[] {
-  return rel === "self" ? ["private", "link", "friends", "public"] : rel === "friend" ? ["friends", "public"] : ["public"];
+  return rel === "self" ? ["private", "invited", "link", "friends", "public"] : rel === "friend" ? ["friends", "public"] : ["public"];
 }
 
 /** The lists on someone's profile for this viewer (the caller has already refused blocked pairs). Not their collaborations. */
@@ -654,6 +766,11 @@ export async function listsWithMovie(db: Db, userId: string | null, tmdbId: numb
           or(
             eq(lists.visibility, "public"),
             sql`exists (select 1 from list_collaborators lc where lc.list_id = ${lists.id} and lc.user_id = ${userId})`,
+            and(
+              eq(lists.visibility, "invited"),
+              sql`exists (select 1 from list_invites li where li.list_id = ${lists.id} and li.user_id = ${userId})`,
+              sql`exists (select 1 from friendships f where f.status = 'accepted' and ((f.requester_id = ${userId} and f.addressee_id = ${lists.ownerId}) or (f.addressee_id = ${userId} and f.requester_id = ${lists.ownerId})))`,
+            ),
             and(
               eq(lists.visibility, "friends"),
               sql`exists (select 1 from friendships f where f.status = 'accepted' and ((f.requester_id = ${userId} and f.addressee_id = ${lists.ownerId}) or (f.addressee_id = ${userId} and f.requester_id = ${lists.ownerId})))`,
@@ -692,7 +809,8 @@ export type PickerList = { slug: string; name: string; visibility: ListVisibilit
 
 /** The "Add to list" picker: my lists and the ones I collaborate on, with a flag for the ones that already hold this movie. */
 export async function pickerLists(db: Db, userId: string, tmdbId: number, mediaType: MediaType = "movie"): Promise<PickerList[]> {
-  const mine = await myLists(db, userId);
+  // Only lists I can add to (not the ones I merely may view).
+  const mine = (await myLists(db, userId)).filter((l) => l.role !== "viewer");
   if (!mine.length) return [];
   const rows = await db
     .select({ slug: lists.slug })

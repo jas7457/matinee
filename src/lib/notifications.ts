@@ -7,7 +7,7 @@ import { entryLabel } from "./friend-review";
 import { canSee, safeImage, type Visibility } from "./social";
 import { UNKNOWN_SHOW_NAME, type TvResolved } from "./tv-tracking";
 
-const { notifications, user, userSettings, lists, movies, shows } = schema;
+const { notifications, user, userSettings, lists, listInvites, movies, shows } = schema;
 
 /** Series alerts were removed: old rows stay in the table but are neither listed, counted nor pushed. */
 const REMOVED_TYPES = ["series_new_part", "series_part_arrived"] as const;
@@ -38,7 +38,7 @@ export type NotificationItem = { id: string; tmdbId: number | null; createdAt: D
   | { type: "tv_on_your_services"; payload: TvResolved<schema.TvServicesPayload> }
   | { type: "friend_review"; /** Newest first; only authors who are still friends, not blocked, not muted. */ entries: FriendReviewLine[]; /** Distinct authors, the latest first. */ authors: FriendActor[] }
   | { type: "friend_request" | "friend_accepted"; /** Their CURRENT handle and name. */ actor: FriendActor }
-  | { type: "list_joined" | "list_items_added"; actor: FriendActor; /** The list's CURRENT name. */ list: { slug: string; name: string }; /** Movies added (list_items_added). */ count: number }
+  | { type: "list_joined" | "list_items_added" | "list_invited"; actor: FriendActor; /** The list's CURRENT name. */ list: { slug: string; name: string }; /** Movies added (list_items_added). */ count: number }
 );
 
 /** The user's notifications, newest first. `ids` limits it to those rows (the push sender renders just what it is about to send, with the same privacy filters). */
@@ -51,7 +51,7 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(limit);
   // Friend notifications show who did it with their current handle and name (resolved here; deleted users drop out).
-  const isList = (t: string) => t === "list_joined" || t === "list_items_added";
+  const isList = (t: string) => t === "list_joined" || t === "list_items_added" || t === "list_invited";
   const actorIds = [...new Set(rows.filter((r) => r.type === "friend_request" || r.type === "friend_accepted" || isList(r.type)).map((r) => (r.payload as schema.FriendPayload).userId))];
   const actors = new Map<string, FriendActor>();
   if (actorIds.length) {
@@ -62,9 +62,22 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
       .where(inArray(user.id, actorIds));
     for (const a of found) if (a.handle) actors.set(a.id, { handle: a.handle, name: a.name, image: safeImage(a.image) });
   }
-  // List notifications show the list's current name (a deleted list drops out). Only a list's owner is notified, hence the owner filter.
-  const slugs = [...new Set(rows.filter((r) => isList(r.type)).map((r) => (r.payload as schema.ListPayload).slug))];
-  const listNames = new Map(slugs.length ? (await db.select({ slug: lists.slug, name: lists.name }).from(lists).where(and(inArray(lists.slug, slugs), eq(lists.ownerId, userId)))).map((l) => [l.slug, l.name]) : []);
+  // List notifications show the list's current name (a deleted list drops out). A joined / added notification goes to the list's owner, hence
+  // the owner filter; an invitation goes to the invited friend and only counts while the invite stands (the list is still "Specific friends",
+  // a revoked or ended invite drops out, so a person who lost access never gets a link to a dead page).
+  const slugsOf = (inv: boolean) => [...new Set(rows.filter((r) => isList(r.type) && (r.type === "list_invited") === inv).map((r) => (r.payload as schema.ListPayload).slug))];
+  const [ownSlugs, inviteSlugs] = [slugsOf(false), slugsOf(true)];
+  const listNames = new Map<string, string>();
+  if (ownSlugs.length) for (const l of await db.select({ slug: lists.slug, name: lists.name }).from(lists).where(and(inArray(lists.slug, ownSlugs), eq(lists.ownerId, userId)))) listNames.set(l.slug, l.name);
+  const invitedNames = new Map<string, string>();
+  if (inviteSlugs.length) {
+    const found = await db
+      .select({ slug: lists.slug, name: lists.name })
+      .from(listInvites)
+      .innerJoin(lists, eq(lists.id, listInvites.listId))
+      .where(and(eq(listInvites.userId, userId), eq(lists.visibility, "invited"), inArray(lists.slug, inviteSlugs)));
+    for (const l of found) invitedNames.set(l.slug, l.name);
+  }
   // Friends' review bundles: who is still allowed to appear (friend, not blocked either way, not muted by me), with their current names.
   const reviewIds = [...new Set(rows.filter((r) => r.type === "friend_review").flatMap((r) => ((r.payload as schema.FriendReviewPayload).entries ?? []).map((e) => e.userId)))];
   const reviewAuthors = new Map<string, FriendActor & { shelves: Visibility }>();
@@ -135,9 +148,9 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
       return [{ ...base, type: "friend_review", entries, authors }];
     }
     const actor = actors.get((r.payload as schema.FriendPayload).userId);
-    if (r.type === "list_joined" || r.type === "list_items_added") {
+    if (r.type === "list_joined" || r.type === "list_items_added" || r.type === "list_invited") {
       const p = r.payload as schema.ListPayload;
-      const name = listNames.get(p.slug);
+      const name = (r.type === "list_invited" ? invitedNames : listNames).get(p.slug);
       return actor && name ? [{ ...base, type: r.type, actor, list: { slug: p.slug, name }, count: p.count ?? 1 }] : [];
     }
     return actor ? [{ ...base, type: r.type as "friend_request" | "friend_accepted", actor }] : [];

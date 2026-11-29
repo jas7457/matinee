@@ -3,10 +3,10 @@ import { NOTIFICATION_GROUPS, NOTIFICATION_TYPES } from "./notification-types";
 import { setNotificationPrefInput } from "./tv-validation";
 
 describe("notification settings", () => {
-  it("11 types in three groups, each with a label and a one-line explanation", () => {
+  it("12 types in three groups, each with a label and a one-line explanation", () => {
     expect(NOTIFICATION_GROUPS.map((g) => g.label)).toEqual(["TV", "Movies", "Friends and lists"]);
-    expect(NOTIFICATION_TYPES).toHaveLength(11);
-    expect(new Set(NOTIFICATION_TYPES).size).toBe(11);
+    expect(NOTIFICATION_TYPES).toHaveLength(12);
+    expect(new Set(NOTIFICATION_TYPES).size).toBe(12);
     for (const g of NOTIFICATION_GROUPS) for (const i of g.items) {
       expect(i.label.length).toBeGreaterThan(3);
       expect(i.hint.length).toBeGreaterThan(10);

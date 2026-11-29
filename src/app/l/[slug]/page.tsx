@@ -7,7 +7,8 @@ import { db } from "@/db";
 import { ListActionsBar } from "@/components/lists/list-actions-bar";
 import { ListItems, type ItemView } from "@/components/lists/list-items";
 import { ListToolbar } from "@/components/lists/list-toolbar";
-import { ListCover, People, VisibilityBadge } from "@/components/lists/list-ui";
+import { ListPeople } from "@/components/lists/list-people";
+import { ListCover, VisibilityBadge } from "@/components/lists/list-ui";
 import { Film } from "@/components/icons";
 import { CardSkeleton, GRID } from "@/components/movie-card";
 import { SiteFooter } from "@/components/site-footer";
@@ -147,7 +148,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
           <h1 className="break-words text-[28px] font-semibold leading-[1.12] tracking-[-0.02em] min-[701px]:text-[34px]">{list.name}</h1>
           {list.description && <p className="mt-2.5 max-w-[68ch] whitespace-pre-wrap break-words text-[16px] leading-[1.55] text-fg-2">{list.description}</p>}
           <div className="mt-3.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[14px] text-fg-2">
-            <People owner={view.owner} collaborators={view.collaborators} />
+            <ListPeople owner={view.owner} collaborators={view.collaborators} />
             <VisibilityBadge v={list.visibility} collaborative={list.collaborative} />
             <span>
               <b className="num font-medium text-fg">{size}</b> {unitLabel(size, listUnit(entries))}
@@ -177,6 +178,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
               canRegenerateLink={access.canRegenerateLink}
               token={token}
               collaborators={access.canManageCollaborators ? view.collaborators : []}
+              invited={access.canManageCollaborators ? view.invited : []}
             />
           </div>
         </header>

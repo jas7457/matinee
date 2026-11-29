@@ -27,7 +27,7 @@ const types = async () => (await db.select().from(notifications)).map((n) => `${
 
 describe("global notification settings", () => {
   it("every type in the settings is a known notification type, default on", async () => {
-    expect(NOTIFICATION_TYPES).toHaveLength(11);
+    expect(NOTIFICATION_TYPES).toHaveLength(12);
     expect(isNotificationType("tv_new_episodes")).toBe(true);
     expect(isNotificationType("nope")).toBe(false);
     expect(isNotificationType("series_new_part")).toBe(false); // removed

@@ -59,6 +59,8 @@ export function pushPayload(n: NotificationItem, today?: string): PushPayload {
       return make("Friend request accepted", `${n.actor.name} accepted your friend request.`, `/u/${n.actor.handle}`);
     case "list_joined":
       return make(n.list.name, `${n.actor.name} joined your list.`, `/l/${n.list.slug}`);
+    case "list_invited":
+      return make(n.list.name, `${n.actor.name} shared a list with you.`, `/l/${n.list.slug}`);
     case "list_items_added":
       return make(n.list.name, `${n.actor.name} added ${n.count === 1 ? "a movie" : `${n.count} movies`}.`, `/l/${n.list.slug}`);
   }

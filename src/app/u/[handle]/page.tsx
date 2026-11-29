@@ -243,7 +243,7 @@ async function ProfileLists({ profile }: { profile: ProfileView }) {
   return (
     <ul className="max-w-[760px] divide-y divide-line border-y border-line">
       {cards.map((l) => (
-        <ListRow key={l.slug} l={l} />
+        <ListRow key={l.slug} l={l} manage={profile.relation === "self"} />
       ))}
     </ul>
   );

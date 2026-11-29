@@ -3,6 +3,8 @@
  *
  * Visibility of a list:
  *  - private: only the owner and collaborators.
+ *  - invited ("Specific friends"): the owner and collaborators, plus the friends the owner invited: they can VIEW, never edit. An invite only
+ *    counts while the two are still friends (unfriending revokes it); removing the invite revokes it at once.
  *  - link ("Private with link"): never listed anywhere; anyone holding the share link (`?k=<share_token>`) can view, signed in or not.
  *  - friends: the owner's friends (signed in). Listed on the owner's profile for friends.
  *  - public: anyone, signed in or not. Listed on the owner's profile for everyone.
@@ -10,8 +12,8 @@
  * link also lets them see the list they are being asked to join, whatever its visibility.
  * Blocking (either direction, between the viewer and the owner) removes every right, collaborators included.
  */
-export type ListVisibility = "private" | "link" | "friends" | "public";
-export const LIST_VISIBILITIES: readonly ListVisibility[] = ["private", "link", "friends", "public"];
+export type ListVisibility = "private" | "invited" | "link" | "friends" | "public";
+export const LIST_VISIBILITIES: readonly ListVisibility[] = ["private", "invited", "link", "friends", "public"];
 
 export type ListFacts = { ownerId: string; visibility: ListVisibility; collaborative: boolean };
 export type ViewerFacts = {
@@ -20,6 +22,8 @@ export type ViewerFacts = {
   isCollaborator: boolean;
   /** Accepted friendship with the owner. */
   isFriend: boolean;
+  /** The owner invited this viewer to the list (a `list_invites` row; only counts for `invited` lists). */
+  isInvited?: boolean;
   /** Either of them has blocked the other. */
   blocked: boolean;
   /** The share token in the URL matches the list's current token. */
@@ -91,10 +95,13 @@ export function listAccess(list: ListFacts, v: ViewerFacts): ListAccess {
   const canView =
     list.visibility === "public" ||
     (list.visibility === "friends" && signedIn && v.isFriend) ||
+    (list.visibility === "invited" && signedIn && v.isFriend && !!v.isInvited) ||
     (list.visibility === "link" && v.tokenOk) ||
     (list.collaborative && v.tokenOk);
   if (!canView) return NONE;
-  return { ...NONE, role: "viewer", canView: true, canJoin: signedIn && list.collaborative && v.tokenOk, canDuplicate: signedIn };
+  // An invited friend may remove themselves from the list (the same "Leave list" a collaborator has).
+  const invitedViewer = list.visibility === "invited" && signedIn && v.isFriend && !!v.isInvited;
+  return { ...NONE, role: "viewer", canView: true, canJoin: signedIn && list.collaborative && v.tokenOk, canLeave: invitedViewer, canDuplicate: signedIn };
 }
 
 /** Collaborators may remove the items THEY added; the owner any. (`addedBy` is null when that user was deleted: owner only.) */
@@ -108,13 +115,15 @@ export const canEditNote = canRemoveItem;
 
 /**
  * Is the list shown in a LISTING (a profile's Lists tab, search, "Lists with this movie") to this viewer? Only public lists (anyone),
- * friends lists (friends of the owner) and the viewer's own lists / lists they collaborate on. Link and private lists are never listed
+ * friends lists (friends of the owner), the viewer's own lists / lists they collaborate on, and lists they were invited to (in their own
+ * "Shared with you", never on the owner's profile: `profileLists` uses `listedVisibilities`). Link and private lists are never listed
  * for anyone else, even with the link.
  */
-export function isListedFor(list: Pick<ListFacts, "ownerId" | "visibility">, v: Pick<ViewerFacts, "userId" | "isCollaborator" | "isFriend" | "blocked">): boolean {
+export function isListedFor(list: Pick<ListFacts, "ownerId" | "visibility">, v: Pick<ViewerFacts, "userId" | "isCollaborator" | "isFriend" | "blocked"> & { isInvited?: boolean }): boolean {
   if (v.userId && v.userId === list.ownerId) return true;
   if (v.userId && v.blocked) return false;
   if (v.userId && v.isCollaborator) return true;
+  if (list.visibility === "invited") return !!v.userId && v.isFriend && !!v.isInvited; // only in the invited person's own "Shared with you"
   if (list.visibility === "public") return true;
   return list.visibility === "friends" && !!v.userId && v.isFriend;
 }
@@ -131,7 +140,9 @@ export function shareInfo(list: Pick<ListFacts, "visibility" | "collaborative">)
           ? "Anyone can open this link."
           : list.visibility === "friends"
             ? "Only your friends can open this link."
-            : "Only you can open this link. Change who can see the list to share it.";
+            : list.visibility === "invited"
+              ? "Only the friends you invite can open this link. Invite them below."
+              : "Only you can open this link. Change who can see the list to share it.";
   return { needsToken, who };
 }
 

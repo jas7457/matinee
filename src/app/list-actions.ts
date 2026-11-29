@@ -7,6 +7,8 @@ import {
   createList,
   deleteList,
   duplicateList,
+  inviteCandidates,
+  inviteFriends,
   joinList,
   leaveList,
   ListError,
@@ -16,7 +18,9 @@ import {
   removeCollaborator,
   removeItem,
   setNote,
+  uninviteFriend,
   updateList,
+  type InviteCandidate,
   type ListSummary,
   type PickerList,
 } from "@/lib/lists";
@@ -90,6 +94,24 @@ export async function removeCollaboratorAction(input: unknown) {
     await removeCollaborator(db, u.id, input ?? {});
     return {};
   });
+}
+
+/** { slug, handles } (owner): invite friends to view a "Specific friends" list → { invited }. */
+export async function inviteFriendsAction(input: unknown) {
+  return run((u) => inviteFriends(db, u.id, input ?? {}));
+}
+
+/** { slug, handle } (owner): take a friend off the list's invites; they lose access at once. */
+export async function uninviteFriendAction(input: unknown) {
+  return run(async (u) => {
+    await uninviteFriend(db, u.id, input ?? {});
+    return {};
+  });
+}
+
+/** { slug } (owner) → my friends with a flag for the ones already invited (the invite picker). */
+export async function inviteCandidatesAction(input: unknown): Promise<ListResult<{ friends: InviteCandidate[] }>> {
+  return run(async (u) => ({ friends: await inviteCandidates(db, u.id, input ?? {}) }));
 }
 
 /** { slug, tmdbIds, note?, token? } → { added, total }. Movies we don't know yet are fetched within the on-demand budget. */

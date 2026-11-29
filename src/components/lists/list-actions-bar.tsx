@@ -5,10 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   addToListAction,
-  deleteListAction,
   duplicateListAction,
   joinListAction,
-  leaveListAction,
   regenerateLinkAction,
   removeCollaboratorAction,
   updateListAction,
@@ -18,7 +16,9 @@ import { addTitleHits, type AddHit } from "@/lib/search";
 import { Avatar } from "../account/account-menu";
 import { Check, Close, Copy, Pencil, Plus, PlusBare, Search, Share } from "../icons";
 import { useTypeahead } from "../search/use-typeahead";
+import { InvitedFriends } from "./invite-friends";
 import { BLANK_LIST, ListForm } from "./list-form";
+import { ListMenu } from "./list-menu";
 
 type Person = { handle: string | null; name: string; image: string | null };
 export type ListBarProps = {
@@ -40,6 +40,8 @@ export type ListBarProps = {
   /** The list's share token (only members get it) or the valid `k` from the URL (viewers). */
   token: string | null;
   collaborators: Person[];
+  /** Friends invited to a "Specific friends" list (owner only; empty for everyone else). */
+  invited: Person[];
 };
 
 type Panel = "share" | "edit" | "add" | null;
@@ -87,6 +89,19 @@ export function ListActionsBar(p: ListBarProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.signedIn, p.canJoin]);
 
+  // A new "Specific friends" list opens straight on the invite box (?invite=1 from the create form).
+  const openedInvite = useRef(false);
+  useEffect(() => {
+    if (openedInvite.current || !p.canEditDetails || p.visibility !== "invited") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("invite") !== "1") return;
+    openedInvite.current = true;
+    url.searchParams.delete("invite");
+    window.history.replaceState(null, "", url.pathname + url.search);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opening the box the create form asked for, once
+    setPanel("share");
+  }, [p.canEditDetails, p.visibility]);
+
   const showJoin = p.canJoin || (!p.signedIn && p.collaborative && !!p.token);
   return (
     <div>
@@ -132,20 +147,7 @@ export function ListActionsBar(p: ListBarProps) {
             Duplicate
           </button>
         )}
-        {p.canLeave && (
-          <button
-            type="button"
-            onClick={async () => {
-              if (!window.confirm("Leave this list? You can join again with the link.")) return;
-              const r = await leaveListAction({ slug: p.slug });
-              if (!r.ok) return fail(r);
-              router.push("/library#lists");
-            }}
-            className="h-10 px-2 text-sm font-medium text-fg-2 hover:text-fg"
-          >
-            Leave
-          </button>
-        )}
+        {(p.role === "owner" || p.canLeave) && <ListMenu slug={p.slug} name={p.name} kind={p.role === "owner" ? "owner" : "member"} after="library" className="-ml-1" />}
       </div>
       {error && (
         <p role="alert" className="mt-3 text-sm text-[#ff8a8a]">
@@ -155,7 +157,7 @@ export function ListActionsBar(p: ListBarProps) {
       {panel && (
         <div className="mt-5 border-t border-line pt-5">
           {panel === "share" && <SharePanel {...p} />}
-          {panel === "edit" && <EditPanel {...p} onDone={() => setPanel(null)} />}
+          {panel === "edit" && <EditPanel {...p} onDone={() => setPanel(null)} onSaved={(v) => setPanel(v === "invited" && p.invited.length === 0 ? "share" : null)} />}
           {panel === "add" && <AddPanel slug={p.slug} token={p.token} onClose={() => setPanel(null)} />}
         </div>
       )}
@@ -181,6 +183,7 @@ function SharePanel(p: ListBarProps) {
   }, []);
   const url = origin + listPath(p.slug, info.needsToken ? token : null);
   const usable = p.visibility !== "private" || p.collaborative;
+  const inviting = p.canEditDetails && p.visibility === "invited";
 
   return (
     <div className="max-w-[640px]">
@@ -239,15 +242,19 @@ function SharePanel(p: ListBarProps) {
           {msg && <span className="ml-3 text-fg-3">{msg}</span>}
         </div>
       )}
+      {inviting && (
+        <div className="mt-6 border-t border-line pt-5">
+          <InvitedFriends slug={p.slug} invited={p.invited} />
+        </div>
+      )}
     </div>
   );
 }
 
 /* ───────────────────────── edit ───────────────────────── */
 
-function EditPanel(p: ListBarProps & { onDone: () => void }) {
+function EditPanel(p: ListBarProps & { onDone: () => void; onSaved: (visibility: ListVisibility) => void }) {
   const router = useRouter();
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
     <div className="space-y-9">
@@ -258,7 +265,7 @@ function EditPanel(p: ListBarProps & { onDone: () => void }) {
         onSubmit={async (v) => {
           const r = await updateListAction({ slug: p.slug, ...v });
           if (!r.ok) return r.error;
-          p.onDone();
+          p.onSaved(v.visibility);
           router.refresh();
           return null;
         }}
@@ -307,36 +314,11 @@ function EditPanel(p: ListBarProps & { onDone: () => void }) {
           </ul>
         </div>
       )}
-      <div>
-        {confirmDelete ? (
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-fg-2">
-            <span>Delete this list and everything on it? This can’t be undone.</span>
-            <button
-              type="button"
-              onClick={async () => {
-                const r = await deleteListAction({ slug: p.slug });
-                if (!r.ok) return setErr(r.error);
-                router.push("/library#lists");
-              }}
-              className="font-semibold text-[#ff8a8a] hover:text-[#ffb0b0]"
-            >
-              Delete list
-            </button>
-            <button type="button" onClick={() => setConfirmDelete(false)} className="text-fg-3 hover:text-fg">
-              Cancel
-            </button>
-          </p>
-        ) : (
-          <button type="button" onClick={() => setConfirmDelete(true)} className="text-sm text-fg-3 hover:text-[#ff8a8a]">
-            Delete list…
-          </button>
-        )}
-        {err && (
-          <p role="alert" className="mt-2 text-sm text-[#ff8a8a]">
-            {err}
-          </p>
-        )}
-      </div>
+      {err && (
+        <p role="alert" className="text-sm text-[#ff8a8a]">
+          {err}
+        </p>
+      )}
     </div>
   );
 }

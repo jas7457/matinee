@@ -19,12 +19,13 @@ const items: Record<string, NotificationItem> = {
   friend_request: { ...base, type: "friend_request", actor },
   friend_accepted: { ...base, type: "friend_accepted", actor },
   list_joined: { ...base, type: "list_joined", actor, list: { slug: "movie-night", name: "Movie night" }, count: 1 },
+  list_invited: { ...base, type: "list_invited", actor, list: { slug: "movie-night", name: "Movie night" }, count: 1 },
   list_items_added: { ...base, type: "list_items_added", actor, list: { slug: "movie-night", name: "Movie night" }, count: 3 },
 };
 
 describe("pushPayload", () => {
-  it("builds a small, complete payload for every one of the 11 notification types", () => {
-    expect(Object.keys(items)).toHaveLength(11);
+  it("builds a small, complete payload for every one of the 12 notification types", () => {
+    expect(Object.keys(items)).toHaveLength(12);
     for (const [type, item] of Object.entries(items)) {
       const p = pushPayload(item, "2026-03-01");
       expect(p.title.length, type).toBeGreaterThan(0);
@@ -50,6 +51,7 @@ describe("pushPayload", () => {
     expect(at("friend_review")).toMatchObject({ title: "Friends’ reviews", body: "Sarah reviewed Oppenheimer ★★★★½", url: "/movie/872585" });
     expect(at("friend_request")).toMatchObject({ title: "Friend request", body: "Sarah sent you a friend request.", url: "/friends?tab=requests" });
     expect(at("friend_accepted")).toMatchObject({ body: "Sarah accepted your friend request.", url: "/u/sarah" });
+    expect(at("list_invited")).toMatchObject({ title: "Movie night", body: "Sarah shared a list with you.", url: "/l/movie-night" });
     expect(at("list_joined")).toMatchObject({ title: "Movie night", body: "Sarah joined your list.", url: "/l/movie-night" });
     expect(at("list_items_added")).toMatchObject({ title: "Movie night", body: "Sarah added 3 movies.", url: "/l/movie-night" });
   });

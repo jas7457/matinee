@@ -18,12 +18,16 @@ import {
   createListWithMovieAction,
   deleteListAction,
   duplicateListAction,
+  inviteCandidatesAction,
+  inviteFriendsAction,
   joinListAction,
+  leaveListAction,
   listPickerAction,
   moveItemAction,
   regenerateLinkAction,
   removeFromListAction,
   setNoteAction,
+  uninviteFriendAction,
   updateListAction,
 } from "./list-actions";
 import { WRITE_LIMITS } from "@/lib/rate-limit";
@@ -65,6 +69,10 @@ describe("list server actions (PGlite)", () => {
     expect(await moveItemAction({ slug, tmdbId: 1, to: 0 })).toMatchObject(refused);
     expect(await duplicateListAction({ slug })).toMatchObject(refused);
     expect(await listPickerAction({ tmdbId: 1 })).toMatchObject(refused);
+    expect(await leaveListAction({ slug })).toMatchObject(refused);
+    expect(await inviteFriendsAction({ slug, handles: ["a_user"] })).toMatchObject(refused);
+    expect(await uninviteFriendAction({ slug, handle: "a_user" })).toMatchObject(refused);
+    expect(await inviteCandidatesAction({ slug })).toMatchObject(refused);
     expect(await db.select().from(lists)).toHaveLength(0);
     expect(h.ensure).not.toHaveBeenCalled();
   });
@@ -95,6 +103,37 @@ describe("list server actions (PGlite)", () => {
     expect(await createListAction({ name: "" })).toMatchObject({ ok: false, error: "Give the list a name" });
     expect(await createListAction({ name: "ok", visibility: "everyone" })).toMatchObject({ ok: false });
     expect(await addToListAction({ slug: "nope", tmdbIds: [1] })).toMatchObject({ ok: false });
+  });
+
+  it("delete is owner only for every kind of list; the owner's delete removes it, and the id of the owner is never taken from the input", async () => {
+    as("a");
+    for (const visibility of ["private", "invited", "link", "friends", "public"]) await createListAction({ name: visibility, visibility, ranked: visibility === "friends", collaborative: visibility === "link" });
+    expect(await db.select().from(lists)).toHaveLength(5);
+    const rows = await db.select().from(lists);
+    as("b");
+    for (const r of rows) {
+      expect(await deleteListAction({ slug: r.slug, ownerId: "b" })).toMatchObject({ ok: true });
+      expect(await leaveListAction({ slug: r.slug })).toMatchObject({ ok: true }); // not a member: nothing happens
+    }
+    expect(await db.select().from(lists)).toHaveLength(5);
+    expect(await deleteListAction({ slug: "nope" })).toMatchObject({ ok: false });
+    as("a");
+    for (const r of rows) expect(await deleteListAction({ slug: r.slug })).toMatchObject({ ok: true });
+    expect(await db.select().from(lists)).toHaveLength(0);
+  });
+
+  it("inviting is owner only, validated, and answered the same for a list you can't see", async () => {
+    as("a");
+    const { slug } = (await createListAction({ name: "Club", visibility: "invited" })) as { slug: string };
+    as("b");
+    expect(await inviteFriendsAction({ slug, handles: ["b_user"] })).toMatchObject({ ok: false, signedIn: true });
+    expect(await inviteCandidatesAction({ slug })).toMatchObject({ ok: false });
+    expect(await uninviteFriendAction({ slug, handle: "b_user" })).toMatchObject({ ok: false });
+    as("a");
+    expect(await inviteFriendsAction({ slug, handles: [] })).toMatchObject({ ok: false });
+    expect(await inviteFriendsAction({ slug, handles: ["not a handle"] })).toMatchObject({ ok: false });
+    expect(await inviteFriendsAction({ slug, handles: ["b_user"] })).toMatchObject({ ok: true, invited: 0 }); // not a friend: skipped
+    expect(await inviteCandidatesAction({ slug })).toMatchObject({ ok: true, friends: [] });
   });
 
   it("adding a movie not in our database goes through the on-demand fetch; its refusals reach the user", async () => {
