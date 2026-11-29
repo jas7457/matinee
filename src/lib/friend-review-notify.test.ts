@@ -69,6 +69,8 @@ describe("friend_review bundling", () => {
     expect((await entries("b")).map((e) => [e.kind, e.tmdbId, e.season, e.episode])).toEqual([["movie", 1, null, null], ["episode", 1, 1, 2], ["season", 1, 1, null]]);
     // The payload carries no review text.
     expect(JSON.stringify(rows[0].payload)).not.toMatch(/Great|Nice ep|Strong season/);
+    // …and no TMDB data either (title, episode name, poster): the bell looks the current title up by id.
+    for (const e of await entries("b")) for (const k of ["title", "label", "posterPath"]) expect(e).not.toHaveProperty(k);
   });
 
   it("other authors join the same bundle (“Sarah and Tom posted reviews”); the next day starts a new one", async () => {

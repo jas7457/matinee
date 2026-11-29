@@ -45,8 +45,10 @@ describe("drops: one alert per release day", () => {
     expect(await notifyDrops(db)).toBe(1);
     const [n] = await notes();
     expect(n).toMatchObject({ userId: "a", type: "tv_new_episodes", mediaType: "tv", tmdbId: 10, dedupeKey: `S2-${day(0)}` });
-    expect(n.payload).toMatchObject({ showName: "Severance", season: 2, kind: "episode", first: 5, last: 5, count: 1, date: day(0) });
-    expect(tvNotificationText({ type: "tv_new_episodes", payload: n.payload as never })).toBe("Severance: new episode, S2 E5");
+    expect(n.payload).toMatchObject({ season: 2, kind: "episode", first: 5, last: 5, count: 1, date: day(0) });
+    expect(n.payload).not.toHaveProperty("showName"); // no TMDB data in the row: the bell looks the name up
+    expect(n.payload).not.toHaveProperty("posterPath");
+    expect(tvNotificationText({ type: "tv_new_episodes", payload: { ...(n.payload as object), showName: "Severance" } as never })).toBe("Severance: new episode, S2 E5");
   });
 
   it("reruns and the next day's run never duplicate; the next release day is a new alert", async () => {
@@ -68,7 +70,7 @@ describe("drops: one alert per release day", () => {
     expect(await notifyDrops(db)).toBe(1);
     const [n] = await notes();
     expect(n.payload).toMatchObject({ kind: "season", count: 10, total: 10 });
-    expect(tvNotificationText({ type: "tv_new_episodes", payload: n.payload as never })).toBe("The Bear: Season 3 is out, all 10 episodes");
+    expect(tvNotificationText({ type: "tv_new_episodes", payload: { ...(n.payload as object), showName: "The Bear" } as never })).toBe("The Bear: Season 3 is out, all 10 episodes");
   });
 
   it("split season: one alert per part (Part 2 today; Part 1 is older than the lookback)", async () => {
@@ -78,7 +80,7 @@ describe("drops: one alert per release day", () => {
     await notifyDrops(db);
     const [n] = await notes();
     expect(n.dedupeKey).toBe(`S2-${day(0)}`);
-    expect(tvNotificationText({ type: "tv_new_episodes", payload: n.payload as never })).toBe("Wednesday: Season 2 Part 2 is out, 4 episodes");
+    expect(tvNotificationText({ type: "tv_new_episodes", payload: { ...(n.payload as object), showName: "Wednesday" } as never })).toBe("Wednesday: Season 2 Part 2 is out, 4 episodes");
   });
 
   it("premiere batch: Watching users get the drop alert, Watched users get the premiere alert (never both)", async () => {
@@ -90,7 +92,7 @@ describe("drops: one alert per release day", () => {
     await notifyDrops(db);
     expect(await summary()).toEqual([`a:tv_new_episodes:S1-${day(0)}`, "b:tv_season_premiere:S1"]);
     const b = (await notes("tv_season_premiere"))[0];
-    expect(tvNotificationText({ type: "tv_season_premiere", payload: b.payload as never })).toBe("New Show: Season 1 is out, first 3 episodes");
+    expect(tvNotificationText({ type: "tv_season_premiere", payload: { ...(b.payload as object), showName: "New Show" } as never })).toBe("New Show: Season 1 is out, first 3 episodes");
     // A mid-season drop is not a premiere: Watched users get nothing.
     await db.delete(notifications);
     await db.delete(showEpisodes);
@@ -160,8 +162,10 @@ describe("season announcements", () => {
     expect(await notifySeasonsAnnounced(db)).toBe(6); // a, b, d × seasons 3 and 4
     expect(await summary("tv_season_announced")).toEqual(["a:tv_season_announced:S3", "a:tv_season_announced:S4", "b:tv_season_announced:S3", "b:tv_season_announced:S4", "d:tv_season_announced:S3", "d:tv_season_announced:S4"]);
     const s3 = (await notes("tv_season_announced"))[0];
-    expect(s3.payload).toMatchObject({ showName: "Severance", season: 3, date: day(40), episodes: 2 });
-    expect(tvNotificationText({ type: "tv_season_announced", payload: s3.payload as never }, today)).toMatch(/^Severance: Season 3 announced, coming [A-Z][a-z]{2} \d+/);
+    expect(s3.payload).toMatchObject({ season: 3, date: day(40), episodes: 2 });
+    expect(s3.payload).not.toHaveProperty("showName");
+    expect(s3.payload).not.toHaveProperty("posterPath");
+    expect(tvNotificationText({ type: "tv_season_announced", payload: { ...(s3.payload as object), showName: "Severance" } as never }, today)).toMatch(/^Severance: Season 3 announced, coming [A-Z][a-z]{2} \d+/);
     expect(await notifySeasonsAnnounced(db)).toBe(0); // rerun-safe
   });
 
@@ -203,7 +207,7 @@ describe("tv_on_your_services", () => {
     expect(await notifyOnYourServices(db)).toBe(1);
     const [n] = await notes();
     expect(n).toMatchObject({ userId: "a", type: "tv_on_your_services", dedupeKey: "services", tmdbId: 10 });
-    expect(n.payload).toMatchObject({ showName: "Severance", services: ["Netflix"] });
+    expect(n.payload).toEqual({ services: ["Netflix"] });
     const [row] = await db.select().from(userTitles).where(and(eq(userTitles.userId, "a")));
     expect(row.notifiedAt).not.toBeNull();
     expect(await notifyOnYourServices(db)).toBe(0);

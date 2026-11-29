@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
-import { deleteMovieIfUnneeded, deleteShowIfUnneeded, retentionBacklog, retentionCutoff, runTmdbRetention, staleCollections, staleMovies, staleSeasonCaches, staleShows, TMDB_MAX_AGE_DAYS } from "./retention";
+import { countPrunableNotifications, deleteMovieIfUnneeded, deleteShowIfUnneeded, NOTIFICATION_READ_MAX_AGE_DAYS, pruneReadNotifications, retentionBacklog, retentionCutoff, runTmdbRetention, staleCollections, staleMovies, staleSeasonCaches, staleShows, TMDB_MAX_AGE_DAYS } from "./retention";
 import type { SyncDb } from "./run";
 
 const { movies, shows, collections, showSeasons, showEpisodes, userTitles, listItems, lists, notifications, userEpisodeWatches, titleNotify, syncState } = schema;
@@ -264,3 +264,52 @@ describe("runTmdbRetention", () => {
     expect(r).toMatchObject({ movies: { refreshed: 0, deleted: 0 }, shows: { refreshed: 0 }, remaining: 0 });
   });
 });
+
+describe("notifications are references", () => {
+  it("a title named only inside a friends' reviews bundle is kept (refreshed), not deleted", async () => {
+    for (const id of [1, 2, 3]) await mkMovie(id);
+    for (const id of [1, 2, 3]) await mkShow(db, id, { detailsFetchedAt: OLD, createdAt: OLD, isListed: false });
+    const entry = (kind: string, tmdbId: number) => ({ userId: "a", kind, tmdbId, season: null, episode: null, rating: null, at: now.toISOString() });
+    await db.insert(notifications).values({ userId: "a", type: "friend_review", mediaType: "movie", tmdbId: 0, dedupeKey: "2027-05-30", payload: { entries: [entry("movie", 1), entry("episode", 2)] as never } });
+    expect(Object.fromEntries((await staleMovies(db, now)).map((r) => [r.id, r.action]))).toEqual({ 1: "refresh", 2: "delete", 3: "delete" });
+    expect(Object.fromEntries((await staleShows(db, now)).map((r) => [r.id, r.action]))).toEqual({ 1: "delete", 2: "refresh", 3: "delete" });
+  });
+});
+
+describe("pruneReadNotifications: read notifications older than 90 days go, unread ones stay", () => {
+  const mk = (over: Partial<typeof notifications.$inferInsert>) => db.insert(notifications).values({ userId: "a", type: "friend_request", mediaType: "movie", tmdbId: null, payload: { userId: "x", name: "X", image: null }, ...over });
+  const left = async () => (await db.select({ id: notifications.dedupeKey }).from(notifications)).map((r) => r.id).sort();
+
+  it("deletes only READ rows whose last change is over 90 days ago", async () => {
+    const old = ago(NOTIFICATION_READ_MAX_AGE_DAYS + 1);
+    const recent = ago(NOTIFICATION_READ_MAX_AGE_DAYS - 1);
+    await mk({ dedupeKey: "read-old", createdAt: old, readAt: ago(10) });
+    await mk({ dedupeKey: "unread-old", createdAt: old, readAt: null }); // unread stays until it is seen, however old
+    await mk({ dedupeKey: "read-recent", createdAt: recent, readAt: ago(1) });
+    await mk({ dedupeKey: "read-old-pending-push", createdAt: old, readAt: ago(5), pushPendingAt: ago(100) }); // outbox columns are on the row: nothing else to clean
+    // a bundle that grew (createdAt moved to now, marked unread again) is not old any more
+    await mk({ dedupeKey: "bundle-grew", type: "friend_review", createdAt: now, readAt: null, payload: { entries: [] } });
+    expect(await countPrunableNotifications(db, now)).toBe(2);
+    expect(await pruneReadNotifications(db, now)).toBe(2);
+    expect(await left()).toEqual(["bundle-grew", "read-recent", "unread-old"]);
+    expect(await pruneReadNotifications(db, now)).toBe(0); // idempotent
+  });
+
+  it("works through a large backlog in batches", async () => {
+    const old = ago(200);
+    await db.insert(notifications).values(Array.from({ length: 5200 }, (_, i) => ({ userId: "a", type: "friend_accepted" as const, mediaType: "movie" as const, tmdbId: null, dedupeKey: `k${i}`, payload: { userId: "x", name: "X", image: null }, createdAt: old, readAt: old })));
+    expect(await pruneReadNotifications(db, now, 1)).toBe(5000); // one batch per statement
+    expect(await pruneReadNotifications(db, now)).toBe(200);
+  });
+
+  it("a season announcement stays (it is the 'already told' marker) until the premiere date has passed", async () => {
+    await mkShow(db, 5, { detailsFetchedAt: FRESH, createdAt: OLD });
+    const old = ago(120);
+    const row = (key: string, date: string) => ({ userId: "a", type: "tv_season_announced" as const, mediaType: "tv" as const, tmdbId: 5, dedupeKey: key, createdAt: old, readAt: ago(60), payload: { season: Number(key.slice(1)), date, episodes: null } });
+    await db.insert(notifications).values([row("S2", "2027-05-01"), row("S3", "2027-09-01"), row("S4", "2027-05-02")]); // S2 aired; S3 is ahead; S4's payload date passed but TMDB moved it later
+    await db.insert(showSeasons).values({ showId: 5, seasonNumber: 4, airDate: "2027-10-01", firstSeenAt: old, checkedAt: now } as never);
+    expect(await pruneReadNotifications(db, now)).toBe(1);
+    expect(await left()).toEqual(["S3", "S4"]);
+  });
+});
+

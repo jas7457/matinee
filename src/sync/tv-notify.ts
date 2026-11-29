@@ -117,7 +117,7 @@ export async function refreshTrackedSeasons(db: SyncDb, deadline: number, opts: 
 
 /* ───────────────────────── 3. notifications ───────────────────────── */
 
-type Recipient = { userId: string; showId: number; shelf: string | null; addedAt: Date; name: string; posterPath: string | null };
+type Recipient = { userId: string; showId: number; shelf: string | null; addedAt: Date };
 type NewNotification = typeof notifications.$inferInsert;
 
 async function insertAll(db: SyncDb, rows: NewNotification[]): Promise<number> {
@@ -135,12 +135,12 @@ async function insertAll(db: SyncDb, rows: NewNotification[]): Promise<number> {
  */
 async function loadRecipients(db: SyncDb) {
   const shelved: Recipient[] = await db
-    .select({ userId: userTitles.userId, showId: userTitles.tmdbId, shelf: userTitles.status, addedAt: userTitles.addedAt, name: shows.name, posterPath: shows.posterPath })
+    .select({ userId: userTitles.userId, showId: userTitles.tmdbId, shelf: userTitles.status, addedAt: userTitles.addedAt })
     .from(userTitles)
     .innerJoin(shows, eq(shows.tmdbId, userTitles.tmdbId))
     .where(eq(userTitles.mediaType, "tv"));
   const shelfless: Recipient[] = await db
-    .select({ userId: titleNotify.userId, showId: titleNotify.tmdbId, shelf: sql<string | null>`null`, addedAt: titleNotify.updatedAt, name: shows.name, posterPath: shows.posterPath })
+    .select({ userId: titleNotify.userId, showId: titleNotify.tmdbId, shelf: sql<string | null>`null`, addedAt: titleNotify.updatedAt })
     .from(titleNotify)
     .innerJoin(shows, eq(shows.tmdbId, titleNotify.tmdbId))
     .where(
@@ -172,7 +172,7 @@ export async function notifySeasonsAnnounced(db: SyncDb, now = new Date()): Prom
     if (!wants(r, "tv_season_announced")) continue;
     for (const s of seasonsBy.get(r.showId) ?? []) {
       if (s.datedSeenAt! < r.addedAt) continue; // announced before they started following the show
-      const payload: TvSeasonPayload = { showName: r.name, posterPath: r.posterPath, season: s.seasonNumber, date: s.airDate!, episodes: s.episodeCount && s.episodeCount > 0 ? s.episodeCount : null };
+      const payload: TvSeasonPayload = { season: s.seasonNumber, date: s.airDate!, episodes: s.episodeCount && s.episodeCount > 0 ? s.episodeCount : null };
       rows.push({ userId: r.userId, type: "tv_season_announced", mediaType: "tv", tmdbId: r.showId, dedupeKey: seasonKey(s.seasonNumber), payload, createdAt: now });
     }
   }
@@ -212,7 +212,7 @@ export async function notifyDrops(db: SyncDb, now = new Date()): Promise<number>
     for (const d of dropsBy.get(r.showId) ?? []) {
       if (d.date < addedDay) continue; // aired before they added the show
       if (d.episodes.every((e) => watched.has(`${r.userId}|${r.showId}|${epKey(d.season, e)}`))) continue;
-      const payload: TvDropPayload = { showName: r.name, posterPath: r.posterPath, season: d.season, kind: d.kind, first: d.first, last: d.last, count: d.count, total: d.total, part: d.part, parts: d.parts, date: d.date };
+      const payload: TvDropPayload = { season: d.season, kind: d.kind, first: d.first, last: d.last, count: d.count, total: d.total, part: d.part, parts: d.parts, date: d.date };
       // One alert per release day: users who get drops get the drop (a premiere is a drop too); the others get just the premiere.
       if (wants(r, "tv_new_episodes")) rows.push({ userId: r.userId, type: "tv_new_episodes", mediaType: "tv", tmdbId: r.showId, dedupeKey: dropKey(d), payload, createdAt: now });
       else if (d.premiere && wants(r, "tv_season_premiere")) rows.push({ userId: r.userId, type: "tv_season_premiere", mediaType: "tv", tmdbId: r.showId, dedupeKey: seasonKey(d.season), payload, createdAt: now });
@@ -224,7 +224,7 @@ export async function notifyDrops(db: SyncDb, now = new Date()): Promise<number>
 /** "tv_on_your_services": Want-to-watch shows that weren't available when saved and now are on one of the user's saved services. */
 export async function notifyOnYourServices(db: SyncDb, now = new Date()): Promise<number> {
   const waiting = await db
-    .select({ userId: userTitles.userId, showId: userTitles.tmdbId, name: shows.name, posterPath: shows.posterPath, mine: userSettings.services })
+    .select({ userId: userTitles.userId, showId: userTitles.tmdbId, mine: userSettings.services })
     .from(userTitles)
     .innerJoin(shows, eq(shows.tmdbId, userTitles.tmdbId))
     .innerJoin(userSettings, eq(userSettings.userId, userTitles.userId))
@@ -248,7 +248,7 @@ export async function notifyOnYourServices(db: SyncDb, now = new Date()): Promis
     if (!names.length) continue; // not on one of their services (yet)
     consume.push({ userId: w.userId, showId: w.showId });
     if (!wantsTvNotification({ type: "tv_on_your_services", shelf: "want_to_watch", mode: modes.get(`${w.userId}|${w.showId}`), globalEnabled: !off.get(w.userId)?.has("tv_on_your_services") })) continue;
-    const payload: TvServicesPayload = { showName: w.name, posterPath: w.posterPath, services: names.slice(0, 6) };
+    const payload: TvServicesPayload = { services: names.slice(0, 6) };
     rows.push({ userId: w.userId, type: "tv_on_your_services", mediaType: "tv", tmdbId: w.showId, dedupeKey: "services", payload, createdAt: now });
   }
   const created = await insertAll(db, rows);

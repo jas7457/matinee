@@ -70,6 +70,7 @@ jobs:
         if: ${{ always() && !cancelled() && steps.migrate.outcome == 'success' }}
         run: pnpm sync:tv-tracking --minutes=8
       # TMDB's terms don't allow keeping its data longer than 6 months: re-read (or delete, when nothing needs them) the rows older than 150 days, oldest first.
+      # Also deletes read notifications older than 90 days (unread ones stay until seen).
       - name: Refresh TMDB data older than 150 days
         if: ${{ always() && !cancelled() && steps.migrate.outcome == 'success' }}
         run: pnpm sync:retention --minutes=6

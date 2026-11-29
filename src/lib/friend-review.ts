@@ -35,9 +35,16 @@ export function starsText(quarters: number): string {
   return `${fmtStars(quarters)}★`;
 }
 
-export type NameableEntry = { kind: ReviewKindOf; title: string; label: string | null };
-/** How a review names its title: "Oppenheimer", "The Bear Season 3", "The Bear S3 E7". */
+export type NameableEntry = { kind: ReviewKindOf; /** null = the title is no longer in our table (and an old entry has no copy). */ title: string | null; label: string | null };
+/** The label a season / episode review adds to the title: "Season 3", "S3 E7" ("Special E2" for season 0); none for a movie or a whole show. Derived from the numbers, nothing stored. */
+export function entryLabel(e: { kind: ReviewKindOf; season?: number | null; episode?: number | null }): string | null {
+  if (e.kind === "season" && e.season != null) return `Season ${e.season}`;
+  if (e.kind === "episode" && e.season != null && e.episode != null) return `${e.season === 0 ? "Special" : `S${e.season}`} E${e.episode}`;
+  return null;
+}
+/** How a review names its title: "Oppenheimer", "The Bear Season 3", "The Bear S3 E7"; without a title: "a movie", "a show", "a season of a show", "an episode of a show". */
 export function entryName(e: NameableEntry): string {
+  if (e.title === null) return e.kind === "movie" ? "a movie" : e.kind === "tv" ? "a show" : e.kind === "season" ? "a season of a show" : "an episode of a show";
   if (e.kind === "season") return `${e.title}${e.label ? ` ${e.label}` : ""}`;
   if (e.kind === "episode") return `${e.title}${e.label ? ` ${e.label.split(" · ")[0]}` : ""}`;
   return e.title;

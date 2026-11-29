@@ -94,7 +94,7 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     const all = await db.select().from(notifications);
     expect(all.map((n) => n.userId).sort()).toEqual(["a", "b"]);
     expect(all[0]).toMatchObject({ type: "now_streaming", tmdbId: 10, readAt: null });
-    expect(all[0].payload).toEqual({ title: "Movie 10", posterPath: "/p.jpg", services: ["Netflix"] });
+    expect(all[0].payload).toEqual({ services: ["Netflix"] }); // no title / poster copy: the bell looks them up
     const wl = await db.select().from(userTitles).where(eq(userTitles.tmdbId, 10));
     expect(wl.find((w) => w.userId === "a")!.notifiedAt).not.toBeNull();
     expect(wl.find((w) => w.userId === "c")!.notifiedAt).toBeNull();

@@ -490,32 +490,55 @@ export type NotificationType =
   | "friend_review";
 /** How a release day reads: one episode, a double / range, a premiere batch, a part of a split season, a whole season at once. */
 export type TvDropKind = "episode" | "episodes" | "premiere" | "part" | "season";
+/**
+ * Notification payloads hold only what is NOT TMDB data (service names, season / episode numbers, counts, dates, ids). The title and poster are looked up by
+ * id (`notifications.media_type` + `tmdb_id`) from `movies` / `shows` when the bell or a push is rendered (TMDB's terms forbid keeping copies for long and
+ * they go stale). `showName` / `title` / `posterPath` below exist ONLY on rows written before that change: readers use them as a fallback when the title
+ * row is gone, and writers must not set them.
+ */
+export type LegacyTitleCopy = { /** @deprecated old rows only */ showName?: string; /** @deprecated old rows only */ posterPath?: string | null };
 /** Payload of tv_new_episodes and tv_season_premiere: one drop of one show (episodes that share an air date). `total` = episodes of the season we know; `part` / `parts` only for kind "part". */
-export type TvDropPayload = { showName: string; posterPath: string | null; season: number; kind: TvDropKind; first: number; last: number; count: number; total: number; part: number | null; parts: number | null; date: string };
+export type TvDropPayload = LegacyTitleCopy & { season: number; kind: TvDropKind; first: number; last: number; count: number; total: number; part: number | null; parts: number | null; date: string };
 /** Payload of tv_season_announced: the season and its premiere date (`episodes` when TMDB lists them). */
-export type TvSeasonPayload = { showName: string; posterPath: string | null; season: number; date: string; episodes: number | null };
+export type TvSeasonPayload = LegacyTitleCopy & { season: number; date: string; episodes: number | null };
 /** Payload of tv_on_your_services: the user's services that now carry the show. */
-export type TvServicesPayload = { showName: string; posterPath: string | null; services: string[] };
+export type TvServicesPayload = LegacyTitleCopy & { services: string[] };
 /**
  * Payload of friend_review: the day's bundle of friends' reviews for one recipient. Entries are the latest (≤ 30, oldest dropped); `userId` is the
  * author and is only used server-side (the page resolves their CURRENT name and handle, and drops authors who are no longer friends / were blocked / muted).
  * No review text is stored: only what to name (title, label, stars), so a later edit or delete can't leak through the bell.
  */
-export type FriendReviewEntry = { userId: string; kind: "movie" | "tv" | "season" | "episode"; tmdbId: number; season: number | null; episode: number | null; title: string; label: string | null; posterPath: string | null; rating: number | null; at: string };
+export type FriendReviewEntry = {
+  userId: string;
+  kind: "movie" | "tv" | "season" | "episode";
+  tmdbId: number;
+  season: number | null;
+  episode: number | null;
+  rating: number | null;
+  at: string;
+  /** @deprecated old entries only (a copy of TMDB's title / episode name / poster): the bell looks the current ones up by `kind` + `tmdbId`. */
+  title?: string;
+  /** @deprecated old entries only: the label is derived from `season` / `episode` now. */
+  label?: string | null;
+  /** @deprecated old entries only. */
+  posterPath?: string | null;
+};
 export type FriendReviewPayload = { entries: FriendReviewEntry[] };
 /** Payload of friend_request / friend_accepted: who did it (`userId` is only used server-side to resolve their current handle). */
 export type FriendPayload = { userId: string; name: string; image: string | null };
 /** Payload of list_joined / list_items_added: the list (by slug; its current name is looked up), who did it (`userId`, server-side only) and, for adds, how many movies since the notification started. */
 export type ListPayload = { slug: string; userId: string; count?: number };
 export type NowStreamingPayload = {
-  title: string;
-  posterPath: string | null;
   /** Names of the services it is on (stream/free first, then rent/buy). */
   services: string[];
+  /** @deprecated old rows only (see LegacyTitleCopy). */
+  title?: string;
+  /** @deprecated old rows only. */
+  posterPath?: string | null;
 };
 
-/** Payload of now_in_theaters: the movie as it was on opening day. */
-export type NowInTheatersPayload = { title: string; posterPath: string | null };
+/** Payload of now_in_theaters: nothing (the movie is `tmdb_id`); old rows also carry a copy of its title and poster. */
+export type NowInTheatersPayload = { /** @deprecated old rows only. */ title?: string; /** @deprecated old rows only. */ posterPath?: string | null };
 
 /**
  * In-app notifications, written by the daily sync. This table is also the outbox for future channels: a push / email sender

@@ -359,7 +359,7 @@ describe("'now in theaters' notifications", () => {
     expect(await types("a")).toEqual(["now_in_theaters:10"]);
     expect(await types("c")).toEqual([]);
     const [n] = await db.select().from(notifications).where(eq(notifications.userId, "a"));
-    expect(n.payload).toEqual({ title: "Movie 10", posterPath: "/p.jpg" });
+    expect(n.payload).toEqual({}); // no title / poster copy: the bell looks them up
   });
 
   it("not before the date; not for movies saved after they opened; not for ones that opened long ago", async () => {

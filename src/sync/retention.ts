@@ -16,10 +16,14 @@
  *   - otherwise  →  DELETE it (a page view fetches it again if somebody ever opens it).
  * A referenced row that TMDB no longer knows (404) can't be refreshed: its TMDB text and artwork are cleared instead (the title stays,
  * so the shelf still reads), and it is marked as read now. A user's own rows (shelves, ratings, reviews, lists, watches, notifications)
- * are never deleted here.
+ * are never deleted by the TMDB sweep. Notifications store no TMDB data (the bell looks the title up by id), so a title with a notification
+ * is "referenced": kept and refreshed; that includes the titles inside a friends' reviews bundle (`payload.entries`, no `tmdb_id` column).
+ *
+ * `pruneReadNotifications` (same step) is the other retention rule: READ notifications older than 90 days are deleted, unread ones stay until seen.
  */
-import { and, asc, eq, lt, sql } from "drizzle-orm";
-import { collections, movies, showEpisodes, shows, showSeasons } from "../db/schema";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { collections, movies, notifications, showEpisodes, shows, showSeasons } from "../db/schema";
+import { todayUS } from "../lib/format";
 import { SYNC_CONFIG } from "./config";
 import { fetchAndStoreCollection, type CollectionRow } from "./collections";
 import type { SyncDb } from "./run";
@@ -30,7 +34,7 @@ export const TMDB_MAX_AGE_DAYS = CFG.maxAgeDays;
 const DAY = 86_400_000;
 
 /** Rows last read from TMDB before this are due. */
-export const retentionCutoff = (now: Date, days = TMDB_MAX_AGE_DAYS) => new Date(now.getTime() - days * DAY);
+export const retentionCutoff = (now: Date, days: number = TMDB_MAX_AGE_DAYS) => new Date(now.getTime() - days * DAY);
 /** The cutoff as a SQL value: a bare Date parameter inside `sql` isn't serialised by the production driver (postgres.js), an ISO string with a cast is. */
 const cutoffSql = (now: Date) => sql`${retentionCutoff(now).toISOString()}::timestamptz`;
 
@@ -47,13 +51,15 @@ export interface Stale {
 const movieKept = sql`(${movies.isListed} or ${movies.inTheaters} or ${movies.upcomingTheatricalDate} is not null or ${movies.upcomingHomeDate} is not null
   or exists (select 1 from user_titles x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
   or exists (select 1 from list_items x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
-  or exists (select 1 from notifications x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId}))`;
+  or exists (select 1 from notifications x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
+  or exists (select 1 from notifications x where x.type = 'friend_review' and jsonb_path_exists(x.payload, '$.entries[*] ? (@.kind == "movie" && @.tmdbId == $id)', jsonb_build_object('id', ${movies.tmdbId}))))`;
 
 /** A show that must stay: listed, or on a shelf / list / notification, watched, rated, reviewed or given a notification choice. */
 const showKept = sql`(${shows.isListed}
   or exists (select 1 from user_titles x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
   or exists (select 1 from list_items x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
   or exists (select 1 from notifications x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
+  or exists (select 1 from notifications x where x.type = 'friend_review' and jsonb_path_exists(x.payload, '$.entries[*] ? (@.kind != "movie" && @.tmdbId == $id)', jsonb_build_object('id', ${shows.tmdbId})))
   or exists (select 1 from title_notify x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
   or exists (select 1 from user_episode_watches x where x.show_id = ${shows.tmdbId})
   or exists (select 1 from user_season_ratings x where x.show_id = ${shows.tmdbId})
@@ -137,6 +143,49 @@ export async function retentionBacklog(db: SyncDb, now: Date): Promise<Backlog> 
     staleSeasonCaches(db, now, 1_000_000),
   ]);
   return { movies: m, shows: s, collections: c, seasonCaches: split(q) };
+}
+
+// ── notifications: read ones go after 90 days ───────────────────────────────
+/** Read notifications older than this many days are deleted (unread ones stay until they are seen). */
+export const NOTIFICATION_READ_MAX_AGE_DAYS = 90;
+const NOTIFICATION_BATCH = 5000;
+
+/**
+ * Which rows `pruneReadNotifications` takes: READ (`read_at` set) and last changed more than 90 days ago. `created_at` is the row's last content
+ * change: a bundle (friends' reviews) that grows is moved to "now" and marked unread again; nothing else updates a row after it is made.
+ * One exception: a `tv_season_announced` row doubles as the "already told" marker while the premiere is still ahead (the step would announce the
+ * season again), so it stays until the season's date has passed.
+ */
+const prunable = (now: Date) => {
+  const cutoff = sql`${retentionCutoff(now, NOTIFICATION_READ_MAX_AGE_DAYS).toISOString()}::timestamptz`;
+  const today = todayUS(now);
+  const N = notifications;
+  return sql`${N.readAt} is not null and ${N.createdAt} < ${cutoff}
+    and not (${N.type} = 'tv_season_announced' and (
+      coalesce(${N.payload}->>'date', '') >= ${today}
+      or exists (select 1 from show_seasons s where s.show_id = ${N.tmdbId} and 'S' || s.season_number = ${N.dedupeKey} and s.air_date > ${today}::date)))`;
+};
+
+/** How many read notifications are over the limit right now (read-only). */
+export async function countPrunableNotifications(db: SyncDb, now = new Date()): Promise<number> {
+  const [r] = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(notifications).where(prunable(now));
+  return r?.n ?? 0;
+}
+
+/**
+ * Delete read notifications older than 90 days (GitHub-style retention): one statement per batch of 5,000 (at most `maxBatches` per run, the rest
+ * waits for the next run). Nothing references `notifications` (the push outbox columns are on the row itself; no foreign keys point at it), so there
+ * is nothing to cascade. Titles that were only referenced by them become deletable by the TMDB sweep. Returns how many were deleted. Never deletes unread rows.
+ */
+export async function pruneReadNotifications(db: SyncDb, now = new Date(), maxBatches = 20): Promise<number> {
+  let total = 0;
+  for (let i = 0; i < maxBatches; i++) {
+    const batch = db.select({ id: notifications.id }).from(notifications).where(prunable(now)).limit(NOTIFICATION_BATCH);
+    const gone = await db.delete(notifications).where(inArray(notifications.id, batch)).returning({ id: notifications.id });
+    total += gone.length;
+    if (gone.length < NOTIFICATION_BATCH) break;
+  }
+  return total;
 }
 
 // ── doing it ────────────────────────────────────────────────────────────────

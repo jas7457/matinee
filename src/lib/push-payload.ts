@@ -25,6 +25,7 @@ export const PUSH_ICON = "/icons/icon-192.png";
 export const PUSH_BADGE = "/icons/badge-96.png";
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`);
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const UNKNOWN_MOVIE = "A movie on your list";
 const dot = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 
 /** Title + body for one notification (`today` only matters for the year of an announced date). */
@@ -34,10 +35,10 @@ export function pushPayload(n: NotificationItem, today?: string): PushPayload {
     case "now_streaming": {
       const where = n.payload.services.slice(0, 3).join(", ");
       const more = n.payload.services.length - 3;
-      return make(n.payload.title, `Now streaming${where ? ` on ${where}${more > 0 ? ` +${more}` : ""}` : ""}.`, n.tmdbId ? `/movie/${n.tmdbId}` : "/");
+      return make(n.payload.title ?? UNKNOWN_MOVIE, `Now streaming${where ? ` on ${where}${more > 0 ? ` +${more}` : ""}` : ""}.`, n.tmdbId ? `/movie/${n.tmdbId}` : "/");
     }
     case "now_in_theaters":
-      return make(n.payload.title, "Now in theaters.", n.tmdbId ? `/movie/${n.tmdbId}` : "/theaters");
+      return make(n.payload.title ?? UNKNOWN_MOVIE, "Now in theaters.", n.tmdbId ? `/movie/${n.tmdbId}` : "/theaters");
     case "tv_new_episodes":
     case "tv_season_premiere":
     case "tv_season_announced":

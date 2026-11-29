@@ -3,9 +3,11 @@ import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "driz
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 
+import { entryLabel } from "./friend-review";
 import { canSee, safeImage, type Visibility } from "./social";
+import { UNKNOWN_SHOW_NAME, type TvResolved } from "./tv-tracking";
 
-const { notifications, user, userSettings, lists } = schema;
+const { notifications, user, userSettings, lists, movies, shows } = schema;
 
 /** Series alerts were removed: old rows stay in the table but are neither listed, counted nor pushed. */
 const REMOVED_TYPES = ["series_new_part", "series_part_arrived"] as const;
@@ -24,14 +26,16 @@ export async function unreadCount(db: Db, userId: string): Promise<number> {
 
 export type FriendActor = { handle: string; name: string; image: string | null };
 /** One review of a `friend_review` bundle, as the page shows it (newest first). `rating` only when its author lets friends see ratings. */
-export type FriendReviewLine = { kind: schema.FriendReviewEntry["kind"]; title: string; label: string | null; posterPath: string | null; rating: number | null; href: string; author: FriendActor };
+export type FriendReviewLine = { kind: schema.FriendReviewEntry["kind"]; /** The title's CURRENT name (an old entry's copy when the title is gone; null = unknown). */ title: string | null; /** "Season 3" / "S3 E7", from the numbers. */ label: string | null; posterPath: string | null; rating: number | null; href: string; author: FriendActor };
+/** A movie notification's payload with the movie's CURRENT title and poster filled in (`title` null = we no longer hold the movie and an old row has no copy). */
+export type MovieResolved = { services: string[]; title: string | null; posterPath: string | null };
 export type NotificationItem = { id: string; tmdbId: number | null; createdAt: Date; read: boolean } & (
-  | { type: "now_streaming"; payload: schema.NowStreamingPayload }
-  | { type: "now_in_theaters"; payload: schema.NowInTheatersPayload }
-  | { type: "tv_new_episodes"; payload: schema.TvDropPayload }
-  | { type: "tv_season_premiere"; payload: schema.TvDropPayload }
-  | { type: "tv_season_announced"; payload: schema.TvSeasonPayload }
-  | { type: "tv_on_your_services"; payload: schema.TvServicesPayload }
+  | { type: "now_streaming"; payload: MovieResolved }
+  | { type: "now_in_theaters"; payload: Omit<MovieResolved, "services"> }
+  | { type: "tv_new_episodes"; payload: TvResolved<schema.TvDropPayload> }
+  | { type: "tv_season_premiere"; payload: TvResolved<schema.TvDropPayload> }
+  | { type: "tv_season_announced"; payload: TvResolved<schema.TvSeasonPayload> }
+  | { type: "tv_on_your_services"; payload: TvResolved<schema.TvServicesPayload> }
   | { type: "friend_review"; /** Newest first; only authors who are still friends, not blocked, not muted. */ entries: FriendReviewLine[]; /** Distinct authors, the latest first. */ authors: FriendActor[] }
   | { type: "friend_request" | "friend_accepted"; /** Their CURRENT handle and name. */ actor: FriendActor }
   | { type: "list_joined" | "list_items_added"; actor: FriendActor; /** The list's CURRENT name. */ list: { slug: string; name: string }; /** Movies added (list_items_added). */ count: number }
@@ -80,19 +84,50 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
       );
     for (const a of found) reviewAuthors.set(a.id, { handle: a.handle!, name: a.name, image: safeImage(a.image), shelves: a.shelves });
   }
+  // Titles: the CURRENT name and poster, looked up by id (one batched query per media type). Notifications store no TMDB data; old rows still have a copy, used only when the title is gone.
+  const movieTypes = (t: string) => t === "now_streaming" || t === "now_in_theaters";
+  const tvTypes = (t: string) => t === "tv_new_episodes" || t === "tv_season_premiere" || t === "tv_season_announced" || t === "tv_on_your_services";
+  const reviewEntries = rows.flatMap((r) => (r.type === "friend_review" ? ((r.payload as schema.FriendReviewPayload).entries ?? []) : []));
+  const movieIds = new Set<number>(rows.filter((r) => movieTypes(r.type) && r.tmdbId).map((r) => r.tmdbId!));
+  const showIds = new Set<number>(rows.filter((r) => tvTypes(r.type) && r.tmdbId).map((r) => r.tmdbId!));
+  for (const e of reviewEntries) (e.kind === "movie" ? movieIds : showIds).add(e.tmdbId);
+  const movieNow = new Map((movieIds.size ? await db.select({ id: movies.tmdbId, name: movies.title, posterPath: movies.posterPath }).from(movies).where(inArray(movies.tmdbId, [...movieIds])) : []).map((m) => [m.id, m]));
+  const showNow = new Map((showIds.size ? await db.select({ id: shows.tmdbId, name: shows.name, posterPath: shows.posterPath }).from(shows).where(inArray(shows.tmdbId, [...showIds])) : []).map((m) => [m.id, m]));
+  const movieTitle = (id: number | null, old: { title?: string; posterPath?: string | null }) => {
+    const now = id ? movieNow.get(id) : undefined;
+    return now ? { title: now.name as string | null, posterPath: now.posterPath } : { title: old.title ?? null, posterPath: old.posterPath ?? null };
+  };
+  const showTitle = (id: number | null, old: { showName?: string; posterPath?: string | null }) => {
+    const now = id ? showNow.get(id) : undefined;
+    return now ? { showName: now.name, posterPath: now.posterPath } : { showName: old.showName ?? UNKNOWN_SHOW_NAME, posterPath: old.posterPath ?? null };
+  };
   return rows.flatMap((r): NotificationItem[] => {
     const base = { id: r.id, tmdbId: r.tmdbId, createdAt: r.createdAt, read: r.readAt !== null };
-    if (r.type === "now_streaming") return [{ ...base, type: "now_streaming", payload: r.payload as schema.NowStreamingPayload }];
-    if (r.type === "now_in_theaters") return [{ ...base, type: "now_in_theaters", payload: r.payload as schema.NowInTheatersPayload }];
-    if (r.type === "tv_new_episodes" || r.type === "tv_season_premiere") return [{ ...base, type: r.type, payload: r.payload as schema.TvDropPayload } as NotificationItem];
-    if (r.type === "tv_season_announced") return [{ ...base, type: "tv_season_announced", payload: r.payload as schema.TvSeasonPayload }];
-    if (r.type === "tv_on_your_services") return [{ ...base, type: "tv_on_your_services", payload: r.payload as schema.TvServicesPayload }];
+    if (r.type === "now_streaming") {
+      const p = r.payload as schema.NowStreamingPayload;
+      return [{ ...base, type: "now_streaming", payload: { services: p.services ?? [], ...movieTitle(r.tmdbId, p) } }];
+    }
+    if (r.type === "now_in_theaters") return [{ ...base, type: "now_in_theaters", payload: movieTitle(r.tmdbId, r.payload as schema.NowInTheatersPayload) }];
+    if (r.type === "tv_new_episodes" || r.type === "tv_season_premiere") {
+      const p = r.payload as schema.TvDropPayload;
+      return [{ ...base, type: r.type, payload: { ...p, ...showTitle(r.tmdbId, p) } } as NotificationItem];
+    }
+    if (r.type === "tv_season_announced") {
+      const p = r.payload as schema.TvSeasonPayload;
+      return [{ ...base, type: "tv_season_announced", payload: { ...p, ...showTitle(r.tmdbId, p) } }];
+    }
+    if (r.type === "tv_on_your_services") {
+      const p = r.payload as schema.TvServicesPayload;
+      return [{ ...base, type: "tv_on_your_services", payload: { ...p, services: p.services ?? [], ...showTitle(r.tmdbId, p) } }];
+    }
     if (r.type === "friend_review") {
       const entries = [...((r.payload as schema.FriendReviewPayload).entries ?? [])].sort((a, b) => b.at.localeCompare(a.at)).flatMap((e): FriendReviewLine[] => {
         const a = reviewAuthors.get(e.userId);
         if (!a) return [];
         const href = e.kind === "movie" ? `/movie/${e.tmdbId}` : e.kind === "tv" ? `/tv/${e.tmdbId}` : `/tv/${e.tmdbId}?season=${e.season ?? 1}#seasons`;
-        return [{ kind: e.kind, title: e.title, label: e.label, posterPath: e.posterPath, rating: canSee(a.shelves, "friend") ? e.rating : null, href, author: { handle: a.handle, name: a.name, image: a.image } }];
+        const now = (e.kind === "movie" ? movieNow : showNow).get(e.tmdbId);
+        const cur = now ? { title: now.name as string | null, posterPath: now.posterPath } : { title: e.title ?? null, posterPath: e.posterPath ?? null };
+        return [{ kind: e.kind, ...cur, label: entryLabel(e) ?? (e.kind === "season" || e.kind === "episode" ? (e.label ?? null) : null), rating: canSee(a.shelves, "friend") ? e.rating : null, href, author: { handle: a.handle, name: a.name, image: a.image } }];
       });
       if (entries.length === 0) return [];
       const authors: FriendActor[] = [];

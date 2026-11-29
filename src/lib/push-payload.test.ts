@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type * as schema from "../db/schema";
 import type { NotificationItem } from "./notifications";
+import type { TvResolved } from "./tv-tracking";
 import { PUSH_BADGE, PUSH_ICON, pushPayload, testPayload } from "./push-payload";
 
 const base = { id: "11111111-1111-1111-1111-111111111111", tmdbId: 42, createdAt: new Date("2026-03-01T12:00:00Z"), read: false };
 const actor = { handle: "sarah", name: "Sarah", image: null };
-const drop = (over: Partial<schema.TvDropPayload> = {}): schema.TvDropPayload => ({ showName: "Severance", posterPath: null, season: 2, kind: "episode", first: 5, last: 5, count: 1, total: 10, part: null, parts: null, date: "2026-03-01", ...over });
+const drop = (over: Partial<schema.TvDropPayload> = {}): TvResolved<schema.TvDropPayload> => ({ showName: "Severance", posterPath: null, season: 2, kind: "episode", first: 5, last: 5, count: 1, total: 10, part: null, parts: null, date: "2026-03-01", ...over });
 
 const items: Record<string, NotificationItem> = {
   now_streaming: { ...base, type: "now_streaming", payload: { title: "Dune", posterPath: null, services: ["Netflix", "Hulu", "Max", "Peacock"] } },
@@ -65,6 +66,13 @@ describe("pushPayload", () => {
   it("a single list item reads 'a movie'; a read-on-open test payload goes to settings", () => {
     expect(pushPayload({ ...items.list_items_added, count: 1 } as NotificationItem).body).toBe("Sarah added a movie.");
     expect(testPayload()).toMatchObject({ tag: "matinee-test", url: "/settings#notifications" });
+  });
+
+  it("a title we no longer hold reads generically, never crashes", () => {
+    expect(pushPayload({ ...items.now_streaming, payload: { title: null, posterPath: null, services: ["Netflix"] } } as NotificationItem)).toMatchObject({ title: "A movie on your list", body: "Now streaming on Netflix." });
+    expect(pushPayload({ ...items.now_in_theaters, payload: { title: null, posterPath: null } } as NotificationItem)).toMatchObject({ title: "A movie on your list", body: "Now in theaters." });
+    const bundle = { ...items.friend_review, entries: [{ kind: "episode", title: null, label: "S3 E7", posterPath: null, rating: null, href: "/tv/1?season=3#seasons", author: actor }] } as NotificationItem;
+    expect(pushPayload(bundle).body).toBe("Sarah reviewed an episode of a show");
   });
 
   it("long names are clipped", () => {

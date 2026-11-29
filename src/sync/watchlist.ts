@@ -67,7 +67,7 @@ export async function refreshWatchlistMovies(db: SyncDb, sync: (db: SyncDb, id: 
 /** Create the notifications. Returns how many were created. */
 export async function notifyNowStreaming(db: SyncDb): Promise<number> {
   const due = await db
-    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, title: movies.title, posterPath: movies.posterPath })
+    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId })
     .from(userTitles)
     .innerJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
     .where(and(WAITING, eq(movies.isAvailable, true)));
@@ -95,7 +95,7 @@ export async function notifyNowStreaming(db: SyncDb): Promise<number> {
     userId: d.userId,
     type: "now_streaming" as const,
     tmdbId: d.tmdbId,
-    payload: { title: d.title, posterPath: d.posterPath, services: (servicesBy.get(d.tmdbId) ?? []).slice(0, 6) } satisfies NowStreamingPayload,
+    payload: { services: (servicesBy.get(d.tmdbId) ?? []).slice(0, 6) } satisfies NowStreamingPayload,
     createdAt: now,
   }));
   await db.transaction(async (tx) => {
@@ -117,7 +117,7 @@ export const IN_THEATERS_NOTIFY_DAYS = 7;
 export async function notifyNowInTheaters(db: SyncDb, now = new Date()): Promise<number> {
   const today = todayUS(now);
   const due = await db
-    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, title: movies.title, posterPath: movies.posterPath })
+    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId })
     .from(userTitles)
     .innerJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
     .where(
@@ -142,7 +142,7 @@ export async function notifyNowInTheaters(db: SyncDb, now = new Date()): Promise
         userId: d.userId,
         type: "now_in_theaters" as const,
         tmdbId: d.tmdbId,
-        payload: { title: d.title, posterPath: d.posterPath } satisfies NowInTheatersPayload,
+        payload: {} satisfies NowInTheatersPayload,
         createdAt: now,
       })),
     )

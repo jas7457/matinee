@@ -156,5 +156,4 @@ Settings → Notifications:
 5. These are approved feature ideas, not completed implementations.
 
 ## Also pending (from the lead's chat, not in the list above)
-- Notifications stop snapshotting title / poster in `payload`; look up current data by id (owner asked why we store them; awaiting go).
 - List pages' filter bar (`ListToolbar`) is still a solid band; make it see-through like the browse pages? (awaiting owner)

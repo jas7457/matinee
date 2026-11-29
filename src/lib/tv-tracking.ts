@@ -112,8 +112,13 @@ export function onServicesText(p: { showName: string; services: string[] }): str
   return list ? `${p.showName} is now on ${list}` : `${p.showName} is now streaming`;
 }
 
+/** A stored TV payload with the show's CURRENT name and poster filled in (what `listNotifications` hands out; the stored payload has neither). */
+export type TvResolved<P> = Omit<P, "showName" | "posterPath"> & { showName: string; posterPath: string | null };
+/** The name a TV notification uses when the show is no longer in our table and an old row has no copy of it. */
+export const UNKNOWN_SHOW_NAME = "A show you follow";
+
 /** The line of any TV notification (the notifications page renders this; `today` only matters for the year of an announced date). */
-export function tvNotificationText(n: { type: "tv_new_episodes" | "tv_season_premiere"; payload: TvDropPayload } | { type: "tv_season_announced"; payload: TvSeasonPayload } | { type: "tv_on_your_services"; payload: TvServicesPayload }, today?: string): string {
+export function tvNotificationText(n: { type: "tv_new_episodes" | "tv_season_premiere"; payload: TvResolved<TvDropPayload> } | { type: "tv_season_announced"; payload: TvResolved<TvSeasonPayload> } | { type: "tv_on_your_services"; payload: TvResolved<TvServicesPayload> }, today?: string): string {
   if (n.type === "tv_season_announced") return announcedText(n.payload, today);
   if (n.type === "tv_on_your_services") return onServicesText(n.payload);
   return dropText(n.payload);

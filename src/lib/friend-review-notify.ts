@@ -3,7 +3,7 @@
  * response, so the save stays fast): ONE row per recipient per day (`dedupe_key` = the US date), updated as more reviews come in that day
  * ("Sarah and 2 others posted reviews: …") and marked unread again. Recipients are the author's accepted friends who may read the review (a
  * public or friends-only review; never a private one), who haven't muted the author, haven't blocked / been blocked by them and have the
- * "Friends' reviews" toggle on. No review text is stored in the payload. Pure copy: friend-review.ts. No `server-only`: tests and jobs use it.
+ * "Friends' reviews" toggle on. No review text and no TMDB data (title, episode name, poster) is stored in the payload: the bell looks the current title up by id. Pure copy: friend-review.ts. No `server-only`: tests and jobs use it.
  */
 import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
@@ -73,7 +73,7 @@ export async function notifyFriendsOfReview(db: Db, authorId: string, w: ReviewW
     const [me] = await db.select({ handle: userSettings.handle }).from(userSettings).where(eq(userSettings.userId, authorId));
     if (!me?.handle) return 0; // no handle: nobody could open them
     const recipients = await reviewRecipients(db, authorId);
-    const entry: schema.FriendReviewEntry = { userId: authorId, kind: item.kind, tmdbId: item.tmdbId, season: item.season, episode: item.episode, title: item.title, label: item.label, posterPath: item.posterPath, rating: item.rating, at: now.toISOString() };
+    const entry: schema.FriendReviewEntry = { userId: authorId, kind: item.kind, tmdbId: item.tmdbId, season: item.season, episode: item.episode, rating: item.rating, at: now.toISOString() };
     const day = todayUS(now);
     for (const r of recipients) await addToBundle(db, r, entry, day, now);
     // Runs in `after()` already: push the (throttled) bundles right here. Never throws; does nothing without VAPID keys.

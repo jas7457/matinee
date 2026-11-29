@@ -150,11 +150,11 @@ async function List() {
               <li key={n.id}>
                 <Link href={n.tmdbId ? `/movie/${n.tmdbId}` : "/theaters"} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
                   <span className="relative h-[72px] w-12 shrink-0 overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10">
-                    <Poster title={n.payload.title} posterPath={n.payload.posterPath} size="w185" />
+                    <Poster title={n.payload.title ?? "Movie"} posterPath={n.payload.posterPath} size="w185" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] leading-snug">
-                      <b className="font-semibold">{n.payload.title}</b> is now in theaters.
+                      {n.payload.title ? <b className="font-semibold">{n.payload.title}</b> : "A movie on your list"} is now in theaters.
                     </span>
                     <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                   </span>
@@ -169,11 +169,11 @@ async function List() {
             <li key={n.id}>
               <Link href={n.tmdbId ? `/movie/${n.tmdbId}` : "/"} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
                 <span className="relative h-[72px] w-12 shrink-0 overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10">
-                  <Poster title={n.payload.title} posterPath={n.payload.posterPath} size="w185" />
+                  <Poster title={n.payload.title ?? "Movie"} posterPath={n.payload.posterPath} size="w185" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] leading-snug">
-                    <b className="font-semibold">{n.payload.title}</b> is now streaming{where ? ` on ${where}${more > 0 ? ` +${more}` : ""}` : ""}.
+                    {n.payload.title ? <b className="font-semibold">{n.payload.title}</b> : "A movie on your list"} is now streaming{where ? ` on ${where}${more > 0 ? ` +${more}` : ""}` : ""}.
                   </span>
                   <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                 </span>
