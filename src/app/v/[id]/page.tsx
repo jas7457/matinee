@@ -16,18 +16,34 @@ import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
-import { getView } from "@/lib/saved-views";
+import { getViewForViewer } from "@/lib/shared-views";
 import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
-import { sinceDay } from "@/lib/smart-list";
+import { namesFor, loadSummaryNames } from "@/lib/smart-list-data";
+import { sinceDay, smartListHeading, summarizeView } from "@/lib/smart-list";
 import { loadSmartLists } from "@/lib/smart-list-page";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
-import { readSmartListUrl, viewId } from "@/lib/view-params";
+import { readSmartListUrl, resolveViewParams, viewId } from "@/lib/view-params";
+import { getSessionUser } from "@/lib/session";
+import { smartListMetadata } from "@/lib/page-title";
+import { SharedSmartList } from "./shared";
 
-// A smart list is private to its owner: never indexed, and its name never appears in the tab title (nothing about the list is known until it is read at request time).
-export const metadata: Metadata = { title: "Smart list · Matinee", robots: { index: false, follow: false } };
+// Never indexed. The name is in the tab title only for someone who may open the list; the link preview shows it only when anyone may (private, friends and invited lists give the generic card).
+export async function generateMetadata({ params }: PageProps<"/v/[id]">): Promise<Metadata> {
+  await connection();
+  const { id } = await params;
+  try {
+    const me = await getSessionUser();
+    const [mine, anon] = await Promise.all([getViewForViewer(db, me?.id ?? null, id), me ? getViewForViewer(db, null, id) : null]);
+    const crawler = me ? anon : mine;
+    const names = crawler ? await loadSummaryNames(db) : null;
+    return smartListMetadata(mine?.view.name ?? null, crawler && names ? { name: crawler.view.name, ownerName: crawler.owner.name, summary: summarizeView(resolveViewParams(crawler.view.params, crawler.ownerServices), crawler.view.scope, namesFor(names, crawler.view.scope)) } : null);
+  } catch {
+    return smartListMetadata(null, null);
+  }
+}
 
 export default function SmartListPage({ params, searchParams }: PageProps<"/v/[id]">) {
   return (
@@ -47,11 +63,16 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
   await connection();
   const { id } = await params;
   const { prefs: mine, user } = await getDefaults();
-  // Signed out: sign in and come back (the id is only echoed when it is a well-formed uuid).
-  if (!user) redirect(viewId.safeParse(id).success ? `/sign-in?next=${encodeURIComponent(`/v/${id}`)}` : "/sign-in");
-  // Someone else's list, a deleted one and a malformed id all look the same.
-  const view = await getView(db, user.id, id);
-  if (!view) notFound();
+  // What this viewer may open: their own smart list, or one shared with them (friends / invited), or one anyone may open (link / public: signed out too).
+  const found = await getViewForViewer(db, user?.id ?? null, id);
+  // Signed out and not something anyone may open: sign in and come back (the id is only echoed when it is a well-formed uuid), then decide.
+  if (!found && !user) redirect(viewId.safeParse(id).success ? `/sign-in?next=${encodeURIComponent(`/v/${id}`)}` : "/sign-in");
+  // Someone else's private list, a list not shared with this viewer, a blocked owner, a deleted one and a malformed id all look the same.
+  if (!found || !user || found.access.role !== "owner") {
+    if (!found) notFound();
+    return <SharedSmartList data={found} viewerId={user?.id ?? null} />;
+  }
+  const view = found.view;
 
   const tv = view.scope === "tv";
   // TV: "Released" is the first-air year, not the movie default you set in Settings.
@@ -71,13 +92,11 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
   let options: Parameters<typeof FiltersProvider>[0]["options"];
   let saved: Parameters<typeof TitlesProvider>[0]["initial"];
   let soon: boolean;
-  let newestFirst: boolean;
   let sort: string;
 
   if (tv) {
     const f = parseShowFilters(filterParams);
     soon = f.when === "soon";
-    newestFirst = f.sort === "newest";
     sort = f.sort;
     const scope = soon ? "soon" : "now";
     const [p, t, other, o, fr, st] = await Promise.all([
@@ -98,7 +117,6 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
     const scope = view.scope as "home" | "theaters";
     const f = parseFilters(filterParams, scope);
     soon = f.when === "soon";
-    newestFirst = f.sort === "newest";
     sort = f.sort;
     const [p, t, other, o, fr, st] = await Promise.all([
       queryMovies(db, f, { scope, userId: user.id }),
@@ -116,17 +134,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
     saved = st;
   }
 
-  const heading = tv
-    ? soon
-      ? newestFirst ? "Premiering soon" : sort === "popular" ? "Most anticipated" : "Coming soon"
-      : "All streaming"
-    : view.scope === "theaters"
-      ? soon
-        ? newestFirst ? "Opening soon" : sort === "popular" ? "Most anticipated" : "Coming soon"
-        : "In theaters"
-      : soon
-        ? newestFirst ? "Arriving soon" : sort === "popular" ? "Most anticipated" : "Coming soon"
-        : "All at home";
+  const heading = smartListHeading(view.scope, soon, sort);
 
   const content = (
     <FiltersProvider

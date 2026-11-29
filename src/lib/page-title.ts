@@ -54,5 +54,21 @@ export function titleMetadata(t: { name: string; date: string | null; overview: 
   };
 }
 
+/**
+ * A smart list's page: the tab title is for the person looking (the list's name when they may open it), the link preview is what a signed-out
+ * crawler may see (only a list anyone can open has a name there; everything else is the generic card). Never indexed.
+ */
+export function smartListMetadata(tabName: string | null, preview: { name: string; ownerName: string; summary: string } | null): Metadata {
+  const og = preview
+    ? { title: preview.name, description: `${preview.summary} · a smart list by ${preview.ownerName} on Matinee` }
+    : { title: "A smart list on Matinee", description: "Saved filters for movies and shows that keep count of what’s new." };
+  return {
+    title: tabName ? pageTitle(tabName, "Smart list") : pageTitle("Smart list"),
+    robots: { index: false, follow: false },
+    openGraph: { ...og, siteName: BRAND, type: "website" },
+    twitter: { card: "summary", ...og },
+  };
+}
+
 /** First value of a search param. */
 export const firstParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);

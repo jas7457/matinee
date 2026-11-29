@@ -38,6 +38,7 @@ export function MovieList({
   heading,
   count,
   scope = "home",
+  readOnly = false,
 }: {
   initialItems: Item[];
   initialHasMore: boolean;
@@ -45,6 +46,8 @@ export function MovieList({
   heading: string;
   count: number;
   scope?: FilterScope;
+  /** Somebody else's smart list: no filters to change, so the empty state has nothing to offer. */
+  readOnly?: boolean;
 }) {
   const { reset, otherLanguages, languages, set, when, anyActive } = useFilters();
   const since = useNewSince();
@@ -93,6 +96,15 @@ export function MovieList({
     return () => io.disconnect();
   }, [hasMore, failed, auto, loadMore, items.length]);
 
+  if (items.length === 0 && readOnly) {
+    return (
+      <div className="mx-auto max-w-[460px] px-5 pb-20 pt-[70px] text-center text-fg-2">
+        <Film className="mx-auto mb-[18px] size-14" strokeWidth={1.25} />
+        <h3 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Nothing matches right now</h3>
+        <p className="leading-normal">This smart list is empty at the moment. New titles show up here as they arrive.</p>
+      </div>
+    );
+  }
   if (items.length === 0) {
     const allLangs = languages.length > 0 && otherLanguages > 0;
     if (soon && !allLangs && !anyActive) {

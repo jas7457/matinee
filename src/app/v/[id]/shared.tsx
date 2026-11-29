@@ -1,0 +1,100 @@
+import Link from "next/link";
+import { db } from "@/db";
+import { Avatar } from "@/components/account/account-menu";
+import { FiltersProvider } from "@/components/filters-provider";
+import { VisibilityIcon, VISIBILITY_LABEL } from "@/components/lists/list-ui";
+import { MovieList } from "@/components/movie-list";
+import { PosterGlow } from "@/components/poster-glow";
+import { TitlesProvider } from "@/components/titles-provider";
+import { authEnabled } from "@/lib/auth-config";
+import { parseFilters } from "@/lib/movie-filters";
+import { countMovies, queryMovies } from "@/lib/movies-query";
+import { parseShowFilters } from "@/lib/show-filters";
+import { countShows, queryShows } from "@/lib/shows-query";
+import type { ViewForViewer } from "@/lib/shared-views";
+import { SCOPE_LABEL, smartListHeading, summarizeView } from "@/lib/smart-list";
+import { loadSummaryNames, namesFor } from "@/lib/smart-list-data";
+import { keyStates } from "@/lib/title-key";
+import { getTitleStates } from "@/lib/titles";
+import { resolveViewParams } from "@/lib/view-params";
+
+/**
+ * Somebody else's smart list, as a viewer sees it: the OWNER's results (the saved filters, with "Follow my services" meaning the owner's
+ * services at this moment), read only. No filter bar, no Edited bar, no "new since", no menu: a viewer can't edit, pin, rename, share or
+ * delete. The viewer's own "Not interested" titles are left out (their own taste, and it never reveals the owner's).
+ */
+export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer; viewerId: string | null }) {
+  const { view, owner, ownerServices } = data;
+  const params = resolveViewParams(view.params, ownerServices);
+  const tv = view.scope === "tv";
+  const soon = params.when === "soon";
+
+  let total: number;
+  let page: { items: Parameters<typeof MovieList>[0]["initialItems"]; hasMore: boolean };
+  let sort: string;
+  let saved: Parameters<typeof TitlesProvider>[0]["initial"] = {};
+  if (tv) {
+    const f = parseShowFilters(params);
+    sort = f.sort;
+    const scope = soon ? "soon" : "now";
+    const [p, t, st] = await Promise.all([queryShows(db, f, scope, 1, { userId: viewerId }), countShows(db, f, scope, viewerId), viewerId ? getTitleStates(db, viewerId, undefined, "tv").catch(() => ({})) : Promise.resolve({})]);
+    page = p;
+    total = t;
+    saved = keyStates(st, "tv");
+  } else {
+    const scope = view.scope as "home" | "theaters";
+    const f = parseFilters(params, scope);
+    sort = f.sort;
+    const [p, t, st] = await Promise.all([queryMovies(db, f, { scope, userId: viewerId }), countMovies(db, f, scope, viewerId), viewerId ? getTitleStates(db, viewerId).catch(() => ({})) : Promise.resolve({})]);
+    page = p;
+    total = t;
+    saved = st;
+  }
+  const names = await loadSummaryNames(db);
+  const summary = summarizeView(params, view.scope, namesFor(names, view.scope));
+  const unit = tv ? (total === 1 ? "show" : "shows") : total === 1 ? "movie" : "movies";
+
+  const content = (
+    // No filter bar here: the provider is only what the grid needs. The list's `when` is part of what it shows.
+    <FiltersProvider key={view.id} scope={view.scope} options={{ services: [], genres: [], languages: [] }} defaults={{}} url={soon ? { when: "soon" } : {}} total={total} otherLanguages={0} signedIn={!!viewerId}>
+      <PosterGlow />
+      <div className="wrap pb-1 pt-4 min-[701px]:pt-5">
+        <p className="text-[13px] text-fg-3">
+          Smart list · {SCOPE_LABEL[view.scope]}
+          {owner.handle ? (
+            <>
+              {" · by "}
+              <Link href={`/u/${owner.handle}`} className="inline-flex items-center gap-1.5 align-middle text-fg-2 transition-colors hover:text-fg">
+                <Avatar name={owner.name} image={owner.image} className="size-4 text-[8px]" />
+                @{owner.handle}
+              </Link>
+            </>
+          ) : (
+            ` · by ${owner.name}`
+          )}
+        </p>
+        <h1 className="mt-1 break-words text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[36px]">{view.name}</h1>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-fg-3">
+          <span>
+            <b className="num font-semibold text-fg-2">{total}</b> {unit}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-[13px]">
+            <VisibilityIcon v={view.visibility} />
+            {view.visibility === "link" || view.visibility === "public" ? VISIBILITY_LABEL[view.visibility] : "Shared with you"}
+          </span>
+        </p>
+        <p className="mt-2 max-w-[68ch] break-words text-[14px] leading-snug text-fg-3">{summary}</p>
+      </div>
+      <div className="wrap">
+        <MovieList scope={view.scope} initialItems={page.items} initialHasMore={page.hasMore} params={params} heading={smartListHeading(view.scope, soon, sort)} count={total} readOnly />
+      </div>
+    </FiltersProvider>
+  );
+  return authEnabled() ? (
+    <TitlesProvider initial={saved} signedIn={!!viewerId}>
+      {content}
+    </TitlesProvider>
+  ) : (
+    content
+  );
+}

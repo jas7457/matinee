@@ -11,10 +11,16 @@ describe("/v/[id] writes nothing", () => {
     expect(page).not.toMatch(/markSeen|markViewSeen|setPinned|createView|updateViewParams|deleteView|renameView|\.insert\(|\.update\(|\.delete\(|after\(/);
     expect(page).not.toContain("view-actions");
   });
-  it("only the owner's lists are read (by the session's user id), and a miss is a plain 404", () => {
-    expect(page).toContain("getView(db, user.id, id)");
+  it("what is opened is decided by the session's user id (owner, shared with them, or open to anyone), a miss is a plain 404, and it's never indexed", () => {
+    expect(page).toContain("getViewForViewer(db, user?.id ?? null, id)");
+    expect(page).toContain('found.access.role !== "owner"');
     expect(page).toContain("notFound()");
-    expect(page).toMatch(/robots: \{ index: false/);
+    expect(readFileSync("src/lib/page-title.ts", "utf8")).toMatch(/robots: \{ index: false/);
+  });
+  it("a viewer's page is read only: none of the owner's controls, no writes, no 'seen'", () => {
+    const shared = readFileSync("src/app/v/[id]/shared.tsx", "utf8");
+    expect(shared).not.toMatch(/Controls|EditedBar|SmartListHead|SmartListMenu|SmartListProvider|useSavedViews|view-actions|markSeen|\.insert\(|\.update\(|\.delete\(/);
+    expect(shared).toContain("readOnly");
   });
   it("the page reads its URL through readSmartListUrl (the edit marker), and each list gets its own client state", () => {
     expect(page).toContain("readSmartListUrl(");

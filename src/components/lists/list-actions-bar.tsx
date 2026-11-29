@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addToListAction,
   duplicateListAction,
@@ -17,7 +17,7 @@ import { addTitleHits, type AddHit } from "@/lib/search";
 import { Avatar } from "../account/account-menu";
 import { Check, Close, Copy, Pencil, Plus, PlusBare, Search, Share } from "../icons";
 import { useTypeahead } from "../search/use-typeahead";
-import { InvitedFriends } from "./invite-friends";
+import { InvitedFriends, listInviteApi } from "./invite-friends";
 import { BLANK_LIST, ListForm } from "./list-form";
 import { ListMenu } from "./list-menu";
 
@@ -175,6 +175,7 @@ function SharePanel(p: ListBarProps) {
   const [confirm, setConfirm] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const inviteApi = useMemo(() => listInviteApi(p.slug), [p.slug]);
   // The share URL needs the browser's origin; rendered after mount so server and client agree.
   const [origin, setOrigin] = useState("");
   useEffect(() => {
@@ -244,7 +245,7 @@ function SharePanel(p: ListBarProps) {
       )}
       {inviting && (
         <div className="mt-6 border-t border-line pt-5">
-          <InvitedFriends slug={p.slug} invited={p.invited} />
+          <InvitedFriends api={inviteApi} invited={p.invited} />
         </div>
       )}
     </div>

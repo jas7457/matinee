@@ -13,7 +13,9 @@ import { applyChanges, effectiveParams } from "./defaults";
 import { FILTER_KEYS, parseFilters, WATCH_TYPES, type Scope } from "./movie-filters";
 import { parseShowFilters, type ShowFilters } from "./show-filters";
 import type { Prefs } from "./prefs";
-import { cleanLine } from "./validation";
+import { LIST_LIMITS, listVisibility } from "./list-validation";
+import { LIMITS } from "./limits";
+import { cleanLine, handleRef } from "./validation";
 
 /** The pages smart lists live on: At Home and In Theaters (movies), and Streaming (TV). */
 export const VIEW_SCOPES = ["home", "theaters", "tv"] as const;
@@ -174,3 +176,14 @@ export const deleteViewInput = z.object({ id: viewId });
 export const moveViewInput = z.object({ id: viewId, direction: z.enum(["up", "down"]) });
 export const pinViewInput = z.object({ id: viewId, pinned: z.boolean() });
 export const seenViewInput = z.object({ id: viewId });
+/** Sharing: who can open a smart list (the five choices of a list's visibility). */
+export const visibilityViewInput = z.object({ id: viewId, visibility: listVisibility });
+/** The owner invites friends (by @handle) to a "Specific friends" smart list. */
+export const inviteViewInput = z.object({ id: viewId, handles: z.array(handleRef).min(1).max(LIST_LIMITS.inviteBatch).transform((a) => [...new Set(a)]) });
+export const uninviteViewInput = z.object({ id: viewId, handle: handleRef });
+/** The invite picker: a page of the owner's friends, optionally searched by part of a name or @handle. */
+export const inviteViewCandidatesInput = z.object({
+  id: viewId,
+  q: z.string().max(LIMITS.rawText).transform(cleanLine).pipe(z.string().max(60)).optional().transform((x) => x || undefined),
+  offset: z.number().int().min(0).max(5000).default(0),
+});

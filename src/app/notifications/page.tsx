@@ -70,6 +70,22 @@ async function List() {
       <NotificationsMarker unread={unread} />
       <ul className="max-w-[720px] divide-y divide-line border-y border-line">
         {items.map((n) => {
+          if (n.type === "view_invited") {
+            return (
+              <li key={n.id}>
+                <Link href={`/v/${n.view.id}`} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
+                  <Avatar name={n.actor.name} image={n.actor.image} className="size-12 text-base" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] leading-snug">
+                      <b className="font-semibold">{n.actor.name}</b> shared the smart list <b className="font-semibold">{n.view.name}</b> with you.
+                    </span>
+                    <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
+                  </span>
+                  {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
+                </Link>
+              </li>
+            );
+          }
           if (n.type === "list_joined" || n.type === "list_items_added" || n.type === "list_invited") {
             return (
               <li key={n.id}>

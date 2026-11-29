@@ -13,7 +13,7 @@ import { cachedViewStat, clearSmartListCaches, loadSummaryNames, viewPreview, vi
 
 const db = drizzle("memory://", { schema: s });
 
-const view = (scope: SavedView["scope"], params: Record<string, string>, seenAt = "2026-11-20T15:00:00Z", name = "L"): SavedView => ({ id: crypto.randomUUID(), scope, name, params: { lang: "all", critics: "0", audience: "0", votes: "0", ...params }, pinned: false, seenAt });
+const view = (scope: SavedView["scope"], params: Record<string, string>, seenAt = "2026-11-20T15:00:00Z", name = "L"): SavedView => ({ id: crypto.randomUUID(), scope, name, params: { lang: "all", critics: "0", audience: "0", votes: "0", ...params }, pinned: false, seenAt, visibility: "private" });
 
 async function movie(id: number, o: { home: string | null; theatrical?: string | null; listed?: boolean; genres?: number[]; providers?: number[]; runtime?: number; theaters?: boolean; rt?: number; firstSeen?: string; theatersSince?: string }) {
   await db.insert(s.movies).values({

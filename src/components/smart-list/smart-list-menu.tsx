@@ -4,12 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SavedView } from "@/lib/saved-views";
 import { ConfirmDialog } from "../dialog";
-import { ArrowDown, ArrowUp, Ellipsis, Pencil, Pin, PinOff, Trash } from "../icons";
+import { ArrowDown, ArrowUp, Ellipsis, Pencil, Pin, PinOff, Share, Trash } from "../icons";
 import { FloatingMenu, MENU_ROW } from "../lists/floating-menu";
 import type { SavedViewsApi } from "../use-saved-views";
+import { ShareSmartList } from "./share-smart-list";
 
 /**
- * The "…" of a smart list (its page and each row of Library → Smart lists): Rename, Pin to the filter bar, Move up / down (Library) and Delete (a confirm first). All the rules live on the
+ * The "…" of a smart list (its page and each row of Library → Smart lists): Rename, Share…, Pin to the filter bar, Move up / down (Library) and Delete (a confirm first). All the rules live on the
  * server (owner only, 3 pinned per page); this only decides what to offer and shows the server's answer through `onError`.
  */
 export function SmartListMenu({
@@ -37,6 +38,7 @@ export function SmartListMenu({
   const router = useRouter();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const close = () => setAnchor(null);
 
   async function pin() {
@@ -70,6 +72,18 @@ export function SmartListMenu({
           >
             <Pencil className="size-4 text-fg-3" />
             Rename
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={MENU_ROW}
+            onClick={() => {
+              close();
+              setSharing(true);
+            }}
+          >
+            <Share className="size-4 text-fg-3" />
+            Share…
           </button>
           <button type="button" role="menuitem" className={MENU_ROW} onClick={pin}>
             {view.pinned ? <PinOff className="size-4 text-fg-3" /> : <Pin className="size-4 text-fg-3" />}
@@ -117,6 +131,7 @@ export function SmartListMenu({
           </button>
         </FloatingMenu>
       )}
+      {sharing && <ShareSmartList view={view} saved={saved} onClose={() => setSharing(false)} />}
       {confirm && (
         <ConfirmDialog
           title="Delete this smart list?"

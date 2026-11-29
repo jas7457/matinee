@@ -225,6 +225,13 @@
       "when": 1795923042549,
       "tag": "0031_hot_human_robot",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795975823683,
+      "tag": "0032_early_zarda",
+      "breakpoints": true
     }
   ]
 }

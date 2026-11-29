@@ -71,6 +71,14 @@ export function summarizeView(params: Record<string, string>, scope: ViewScope, 
   return parts.length ? parts.join(" · ") : "Everything";
 }
 
+/** The grid's heading on a smart list's page (the browse page it belongs to, and its Coming soon / sort flavour). */
+export function smartListHeading(scope: ViewScope, soon: boolean, sort: string): string {
+  const newest = sort === "newest";
+  if (!soon) return scope === "tv" ? "All streaming" : scope === "theaters" ? "In theaters" : "All at home";
+  const first = scope === "tv" ? "Premiering soon" : scope === "theaters" ? "Opening soon" : "Arriving soon";
+  return newest ? first : sort === "popular" ? "Most anticipated" : "Coming soon";
+}
+
 /** The smart list's page. */
 export const smartListHref = (id: string) => `/v/${id}`;
 

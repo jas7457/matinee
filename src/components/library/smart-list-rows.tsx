@@ -7,6 +7,7 @@ import type { SavedView } from "@/lib/saved-views";
 import { SCOPE_LABEL, smartListHref } from "@/lib/smart-list";
 import { MAX_VIEW_NAME } from "@/lib/view-params";
 import { Pin } from "../icons";
+import { VISIBILITY_LABEL, VisibilityIcon } from "../lists/list-ui";
 import { ListCover } from "../lists/list-ui";
 import { SmartListMenu } from "../smart-list/smart-list-menu";
 import { useSavedViews } from "../use-saved-views";
@@ -83,6 +84,12 @@ export function SmartListRows({ rows }: { rows: SmartListRow[] }) {
                       {v.pinned && (
                         <span title="Pinned to the filter bar" className="text-fg-3">
                           <Pin className="size-3.5" />
+                        </span>
+                      )}
+                      {v.visibility !== "private" && (
+                        <span title={`Shared: ${VISIBILITY_LABEL[v.visibility]}`} className="inline-flex items-center gap-1 text-[12px] font-normal text-fg-3">
+                          <VisibilityIcon v={v.visibility} className="size-3.5" />
+                          <span className="max-[559px]:sr-only">{VISIBILITY_LABEL[v.visibility]}</span>
                         </span>
                       )}
                       <em className="rounded-md border border-line-2 px-1.5 py-[3px] text-[11px] font-medium not-italic leading-none text-fg-3">{SCOPE_LABEL[v.scope]}{v.params.when === "soon" ? " · soon" : ""}</em>

@@ -5,7 +5,8 @@ import { db } from "@/db";
 import { checkRate, RateLimitError } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/session";
 import { createView, deleteView, markSeen, moveView, renameView, setPinned, updateViewParams, type SavedView, type ViewError } from "@/lib/saved-views";
-import { ListError } from "@/lib/lists";
+import { ListError, type InviteCandidate, type ListPerson } from "@/lib/lists";
+import { inviteToView, setViewVisibility, uninviteFromView, viewInviteCandidates, viewInvitees } from "@/lib/shared-views";
 
 /**
  * Saved views. Same rules as account-actions.ts: the user is ALWAYS the session's (no action takes a user id), input is validated
@@ -55,4 +56,30 @@ export async function pinViewAction(input: unknown) {
 /** { id }: the owner looked at the list's page, so what arrives after today is new next time. Called by the page's client, never by a GET. */
 export async function markViewSeenAction(input: unknown) {
   return run((id) => markSeen(db, id, input), "viewSeen");
+}
+
+/* ───────── sharing (owner only; the rules are in src/lib/shared-views.ts and smart-list-access.ts) ───────── */
+
+/** { id, visibility }: who can open the smart list (private / invited / link / friends / public). → { view } */
+export async function setViewVisibilityAction(input: unknown) {
+  return run(async (userId) => ({ ok: true as const, view: await setViewVisibility(db, userId, input ?? {}) }));
+}
+/** { id }: the friends invited to this smart list (the share box). → { invited } */
+export async function viewInviteesAction(input: unknown): Promise<ViewActionResult<{ invited: ListPerson[] }>> {
+  return run(async (userId) => ({ ok: true as const, invited: await viewInvitees(db, userId, (input as { id?: unknown } | null)?.id) }));
+}
+/** { id, handles }: invite friends to view a "Specific friends" smart list. → { invited } */
+export async function inviteViewFriendsAction(input: unknown) {
+  return run(async (userId) => ({ ok: true as const, ...(await inviteToView(db, userId, input ?? {})) }));
+}
+/** { id, handle }: take a friend off the invites; they lose access at once. */
+export async function uninviteViewFriendAction(input: unknown) {
+  return run(async (userId) => {
+    await uninviteFromView(db, userId, input ?? {});
+    return { ok: true as const };
+  });
+}
+/** { id, q?, offset? }: a page of my friends with a flag for the ones already invited (the invite picker). */
+export async function viewInviteCandidatesAction(input: unknown): Promise<ViewActionResult<{ friends: InviteCandidate[]; hasMore: boolean }>> {
+  return run(async (userId) => ({ ok: true as const, ...(await viewInviteCandidates(db, userId, input ?? {})) }));
 }

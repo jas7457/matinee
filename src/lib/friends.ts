@@ -124,6 +124,20 @@ async function dropListInvitesBetween(db: Db, a: string, b: string) {
   }
 }
 
+/** The same for smart lists shared with "Specific friends": invites between the two (and the invitations in the bell) end with the friendship or a block. */
+async function dropViewInvitesBetween(db: Db, a: string, b: string) {
+  const { savedViews, savedViewInvites } = schema;
+  const rows = await db
+    .select({ viewId: savedViews.id, userId: savedViewInvites.userId })
+    .from(savedViewInvites)
+    .innerJoin(savedViews, eq(savedViews.id, savedViewInvites.viewId))
+    .where(or(and(eq(savedViews.userId, a), eq(savedViewInvites.userId, b)), and(eq(savedViews.userId, b), eq(savedViewInvites.userId, a))));
+  for (const r of rows) {
+    await db.delete(savedViewInvites).where(and(eq(savedViewInvites.viewId, r.viewId), eq(savedViewInvites.userId, r.userId)));
+    await db.delete(notifications).where(and(eq(notifications.userId, r.userId), eq(notifications.type, "view_invited"), sql`${notifications.payload}->>'viewId' = ${r.viewId}`));
+  }
+}
+
 /**
  * Blocking also ends collaboration between the two, both ways round, on each other's lists (a collaborator row is how the blocked person kept
  * edit rights; the list's owner can't see or remove a collaborator they blocked, and unblocking must not silently restore it). What they added
@@ -223,6 +237,7 @@ export async function removeFriend(db: Db, me: string, handleRaw: unknown): Prom
   await clearNotifications(db, me, other.id, ["friend_accepted"], "delete");
   await clearNotifications(db, other.id, me, ["friend_accepted"], "delete");
   await dropListInvitesBetween(db, me, other.id);
+  await dropViewInvitesBetween(db, me, other.id);
   // Their reviews are no longer for each other's eyes: out of the day's bundles.
   await dropAuthorFromBundles(db, me, other.id);
   await dropAuthorFromBundles(db, other.id, me);
@@ -241,6 +256,7 @@ export async function blockUser(db: Db, me: string, handleRaw: unknown): Promise
   await clearNotifications(db, me, other.id, ["friend_request", "friend_accepted"], "delete");
   await clearNotifications(db, other.id, me, ["friend_request", "friend_accepted"], "delete");
   await dropListInvitesBetween(db, me, other.id);
+  await dropViewInvitesBetween(db, me, other.id);
   await dropCollaborationBetween(db, me, other.id);
   await dropAuthorFromBundles(db, me, other.id);
   await dropAuthorFromBundles(db, other.id, me);

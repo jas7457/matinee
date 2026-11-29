@@ -8,7 +8,7 @@ import { entryLabel } from "./friend-review";
 import { canSee, safeImage, type Visibility } from "./social";
 import { UNKNOWN_SHOW_NAME, type TvResolved } from "./tv-tracking";
 
-const { notifications, user, userSettings, lists, listInvites, movies, shows, services } = schema;
+const { notifications, user, userSettings, lists, listInvites, savedViews, savedViewInvites, movies, shows, services } = schema;
 
 /** Series alerts were removed: old rows stay in the table but are neither listed, counted nor pushed. */
 const REMOVED_TYPES = ["series_new_part", "series_part_arrived"] as const;
@@ -34,11 +34,17 @@ const listRowVisible = sql`(${notifications.type} not in ('list_joined', 'list_i
       and ${friendsNoBlock(sql`${notifications.userId}`, sql`l.owner_id`)})
   )))`;
 
+/** The same for `view_invited` (a smart list shared with "Specific friends"): the invite stands, the smart list is still shared that way, we're still friends, nobody blocked anybody. */
+const viewRowVisible = sql`(${notifications.type} <> 'view_invited' or exists (
+  select 1 from saved_views v where v.id::text = ${notifications.payload}->>'viewId' and v.visibility = 'invited'
+    and exists (select 1 from saved_view_invites si where si.view_id = v.id and si.user_id = ${notifications.userId})
+    and ${friendsNoBlock(sql`${notifications.userId}`, sql`v.user_id`)}))`;
+
 export async function unreadCount(db: Db, userId: string): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), visible, listRowVisible));
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), visible, listRowVisible, viewRowVisible));
   return r?.n ?? 0;
 }
 
@@ -59,6 +65,7 @@ export type NotificationItem = { id: string; tmdbId: number | null; createdAt: D
   | { type: "departure_soon"; payload: DepartureResolved }
   | { type: "friend_review"; /** Newest first; only authors who are still friends, not blocked, not muted. */ entries: FriendReviewLine[]; /** Distinct authors, the latest first. */ authors: FriendActor[] }
   | { type: "friend_request" | "friend_accepted"; /** Their CURRENT handle and name. */ actor: FriendActor }
+  | { type: "view_invited"; actor: FriendActor; /** The smart list's CURRENT name (id: the page is /v/<id>). */ view: { id: string; name: string } }
   | { type: "list_joined" | "list_items_added" | "list_invited"; actor: FriendActor; /** The list's CURRENT name. */ list: { slug: string; name: string }; /** Movies added (list_items_added). */ count: number }
 );
 
@@ -68,12 +75,12 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
   const rows = await db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), visible, listRowVisible, ids ? inArray(notifications.id, ids) : undefined))
+    .where(and(eq(notifications.userId, userId), visible, listRowVisible, viewRowVisible, ids ? inArray(notifications.id, ids) : undefined))
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(limit);
   // Friend notifications show who did it with their current handle and name (resolved here; deleted users drop out).
   const isList = (t: string) => t === "list_joined" || t === "list_items_added" || t === "list_invited";
-  const actorIds = [...new Set(rows.filter((r) => r.type === "friend_request" || r.type === "friend_accepted" || isList(r.type)).map((r) => (r.payload as schema.FriendPayload).userId))];
+  const actorIds = [...new Set(rows.filter((r) => r.type === "friend_request" || r.type === "friend_accepted" || r.type === "view_invited" || isList(r.type)).map((r) => (r.payload as schema.FriendPayload).userId))];
   const actors = new Map<string, FriendActor>();
   if (actorIds.length) {
     const found = await db
@@ -98,6 +105,17 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
       .innerJoin(lists, eq(lists.id, listInvites.listId))
       .where(and(eq(listInvites.userId, userId), eq(lists.visibility, "invited"), inArray(lists.slug, inviteSlugs), friendsNoBlock(userId, sql`${lists.ownerId}`)));
     for (const l of found) invitedNames.set(l.slug, l.name);
+  }
+  // Smart-list invitations: the smart list's current name, only while the invite stands (same rules as a list's).
+  const viewIds = [...new Set(rows.filter((r) => r.type === "view_invited").map((r) => (r.payload as schema.ViewPayload).viewId))];
+  const viewNames = new Map<string, string>();
+  if (viewIds.length) {
+    const found = await db
+      .select({ id: savedViews.id, name: savedViews.name })
+      .from(savedViewInvites)
+      .innerJoin(savedViews, eq(savedViews.id, savedViewInvites.viewId))
+      .where(and(eq(savedViewInvites.userId, userId), eq(savedViews.visibility, "invited"), inArray(savedViews.id, viewIds), friendsNoBlock(userId, sql`${savedViews.userId}`)));
+    for (const v of found) viewNames.set(v.id, v.name);
   }
   // Friends' review bundles: who is still allowed to appear (friend, not blocked either way, not muted by me), with their current names.
   const reviewIds = [...new Set(rows.filter((r) => r.type === "friend_review").flatMap((r) => ((r.payload as schema.FriendReviewPayload).entries ?? []).map((e) => e.userId)))];
@@ -178,6 +196,11 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
       return [{ ...base, type: "friend_review", entries, authors }];
     }
     const actor = actors.get((r.payload as schema.FriendPayload).userId);
+    if (r.type === "view_invited") {
+      const id = (r.payload as schema.ViewPayload).viewId;
+      const name = viewNames.get(id);
+      return actor && name ? [{ ...base, type: "view_invited", actor, view: { id, name } }] : [];
+    }
     if (r.type === "list_joined" || r.type === "list_items_added" || r.type === "list_invited") {
       const p = r.payload as schema.ListPayload;
       const name = (r.type === "list_invited" ? invitedNames : listNames).get(p.slug);

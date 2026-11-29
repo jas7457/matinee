@@ -9,6 +9,7 @@ import { MAX_VIEW_NAME } from "@/lib/view-params";
 import { SaveSmartListForm, useSaveParams } from "../filters/save-smart-list";
 import { useFilters } from "../filters-provider";
 import { ChevronLeft } from "../icons";
+import { VisibilityBadge } from "../lists/list-ui";
 import { useSavedViews, type SavedViewsApi } from "../use-saved-views";
 import { NewSinceContext } from "./new-since";
 import { SmartListMenu } from "./smart-list-menu";
@@ -147,6 +148,7 @@ export function SmartListHead({ fresh }: { fresh: number }) {
             <span>
               <b className="num font-semibold text-fg-2">{f.total}</b> {unit(f.scope, f.total)}
             </span>
+            {view.visibility !== "private" && <span className="text-[13px]"><VisibilityBadge v={view.visibility} /></span>}
             {fresh > 0 && since && (
               <>
                 <span className="num rounded-full bg-accent-2/[0.16] px-2.5 py-[3px] text-[12px] font-bold leading-none text-accent-2">

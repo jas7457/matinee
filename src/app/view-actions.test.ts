@@ -11,7 +11,7 @@ vi.mock("@/db", () => ({ get db() { return h.db; } }));
 vi.mock("@/lib/session", () => ({ getSessionUser: async () => h.session }));
 vi.mock("@/lib/user-prefs", () => ({ getDefaults: async () => ({ prefs: {}, user: h.session }) }));
 
-import { deleteViewAction, markViewSeenAction, moveViewAction, pinViewAction, renameViewAction, saveViewAction, updateViewAction } from "./view-actions";
+import { deleteViewAction, markViewSeenAction, moveViewAction, inviteViewFriendsAction, pinViewAction, renameViewAction, saveViewAction, setViewVisibilityAction, uninviteViewFriendAction, updateViewAction, viewInviteCandidatesAction, viewInviteesAction } from "./view-actions";
 import { WRITE_LIMITS } from "@/lib/rate-limit";
 
 const { user, savedViews, writeLimits, lists, movies } = schema;
@@ -43,6 +43,11 @@ describe("saved view server actions (PGlite)", () => {
     expect(await moveViewAction({ id: crypto.randomUUID(), direction: "up" })).toMatchObject(refused);
     expect(await pinViewAction({ id: crypto.randomUUID(), pinned: true })).toMatchObject(refused);
     expect(await markViewSeenAction({ id: crypto.randomUUID() })).toMatchObject(refused);
+    expect(await setViewVisibilityAction({ id: crypto.randomUUID(), visibility: "public" })).toMatchObject(refused);
+    expect(await viewInviteesAction({ id: crypto.randomUUID() })).toMatchObject(refused);
+    expect(await inviteViewFriendsAction({ id: crypto.randomUUID(), handles: ["x"] })).toMatchObject(refused);
+    expect(await uninviteViewFriendAction({ id: crypto.randomUUID(), handle: "x" })).toMatchObject(refused);
+    expect(await viewInviteCandidatesAction({ id: crypto.randomUUID() })).toMatchObject(refused);
     expect(await db.select().from(savedViews)).toHaveLength(0);
     expect(await db.select().from(lists)).toHaveLength(0);
   });
@@ -88,6 +93,22 @@ describe("saved view server actions (PGlite)", () => {
     expect(await pinViewAction({ id: r.view.id, pinned: false })).toMatchObject({ ok: false, code: "notfound" });
     expect(await markViewSeenAction({ id: r.view.id })).toMatchObject({ ok: false, code: "notfound" });
     expect((await db.select().from(savedViews))[0].pinned).toBe(true);
+  });
+
+  it("sharing: only the owner changes who can open it (the session's user, a smuggled userId ignored); bad values are clean errors; it is rate limited", async () => {
+    as("a");
+    const v = await saveViewAction(input);
+    if (!v.ok) throw new Error("save failed");
+    as("b");
+    expect(await setViewVisibilityAction({ id: v.view.id, visibility: "public" })).toMatchObject({ ok: false, signedIn: true, error: expect.stringMatching(/doesn.t exist/) });
+    as("a");
+    for (const bad of [null, {}, { id: v.view.id, visibility: "everyone" }, { id: "x", visibility: "public" }]) expect(await setViewVisibilityAction(bad)).toMatchObject({ ok: false, signedIn: true });
+    expect(await setViewVisibilityAction({ id: v.view.id, visibility: "friends", userId: "b" })).toMatchObject({ ok: true, view: { visibility: "friends" } });
+    const [row] = await db.select().from(savedViews);
+    expect(row).toMatchObject({ userId: "a", visibility: "friends" });
+    let last;
+    for (let i = 0; i < WRITE_LIMITS.views + 1; i++) last = await setViewVisibilityAction({ id: v.view.id, visibility: "friends" });
+    expect(last).toMatchObject({ ok: false, error: expect.stringMatching(/too many/i) });
   });
 
   it("the page's 'I looked' call has its own rate limit: editing lists never uses it up, and looking never uses up editing", async () => {

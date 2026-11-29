@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace:
 vi.mock("@/app/account-actions", () => ({ saveDefaults: async () => {} }));
 vi.mock("@/app/view-actions", () => ({}));
 
-const view = (n: number, over: Partial<SavedView> = {}): SavedView => ({ id: `00000000-0000-4000-8000-00000000000${n}`, scope: "home", name: `List ${n}`, params: { rt: "80" }, pinned: false, seenAt: "2026-11-20T15:00:00Z", ...over });
+const view = (n: number, over: Partial<SavedView> = {}): SavedView => ({ id: `00000000-0000-4000-8000-00000000000${n}`, scope: "home", name: `List ${n}`, params: { rt: "80" }, pinned: false, seenAt: "2026-11-20T15:00:00Z", visibility: "private", ...over });
 const options = { services: [], genres: [], languages: [] };
 
 describe("Save changes keeps 'Follow my services'", () => {

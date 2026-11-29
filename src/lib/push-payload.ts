@@ -69,6 +69,8 @@ export function pushPayload(n: NotificationItem, today?: string): PushPayload {
       return make(n.list.name, `${n.actor.name} joined your list.`, `/l/${n.list.slug}`);
     case "list_invited":
       return make(n.list.name, `${n.actor.name} shared a list with you.`, `/l/${n.list.slug}`);
+    case "view_invited":
+      return make(n.view.name, `${n.actor.name} shared a smart list with you.`, `/v/${n.view.id}`);
     case "list_items_added":
       return make(n.list.name, `${n.actor.name} added ${n.count === 1 ? "a movie" : `${n.count} movies`}.`, `/l/${n.list.slug}`);
   }

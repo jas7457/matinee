@@ -89,7 +89,7 @@ async function findList(db: Db, slugRaw: unknown): Promise<ListRow | null> {
   return r ?? null;
 }
 
-async function areFriends(db: Db, a: string, b: string): Promise<boolean> {
+export async function areFriends(db: Db, a: string, b: string): Promise<boolean> {
   const [r] = await db
     .select({ n: sql<number>`1` })
     .from(friendships)
@@ -123,7 +123,7 @@ async function locked<T>(db: Db, key: string, fn: (tx: Db) => Promise<T>): Promi
   });
 }
 
-async function personsByIds(db: Db, ids: string[]): Promise<Map<string, ListPerson>> {
+export async function personsByIds(db: Db, ids: string[]): Promise<Map<string, ListPerson>> {
   const out = new Map<string, ListPerson>();
   if (!ids.length) return out;
   const rows = await db
@@ -296,7 +296,7 @@ export type InviteCandidate = ListPerson & { handle: string; invited: boolean };
 
 /** Friends per page of the invite picker. */
 export const INVITE_PAGE = 50;
-const likeEscape = (x: string) => x.replace(/[\\%_]/g, (c) => `\\${c}`);
+export const likeEscape = (x: string) => x.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /**
  * Owner only: my friends (not blocked) for the invite picker, with a flag for the ones already invited. Searched on the server (`q`: part of
@@ -729,7 +729,7 @@ async function decorate(db: Db, rows: ListRow[], roleOf: (r: ListRow) => ListCar
   }));
 }
 
-function blockedPair(db: Db, a: string, b: typeof lists.ownerId | typeof user.id) {
+export function blockedPair(db: Db, a: string, b: typeof lists.ownerId | typeof user.id) {
   return db
     .select({ x: sql`1` })
     .from(userBlocks)

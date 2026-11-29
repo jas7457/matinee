@@ -7,7 +7,7 @@ import { SmartListRows, type SmartListRow } from "./smart-list-rows";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }), usePathname: () => "/" }));
 vi.mock("@/app/view-actions", () => ({}));
 
-const view = (n: number, over: Partial<SavedView> = {}): SavedView => ({ id: `00000000-0000-4000-8000-00000000000${n}`, scope: "home", name: `List ${n}`, params: {}, pinned: false, seenAt: "2026-11-20T15:00:00Z", ...over });
+const view = (n: number, over: Partial<SavedView> = {}): SavedView => ({ id: `00000000-0000-4000-8000-00000000000${n}`, scope: "home", name: `List ${n}`, params: {}, pinned: false, seenAt: "2026-11-20T15:00:00Z", visibility: "private", ...over });
 const row = (v: SavedView, over: Partial<SmartListRow> = {}): SmartListRow => ({ view: v, summary: "Horror · Under 1h 40", n: 12, fresh: null, posters: ["/a.jpg"], ...over });
 const html = (rows: SmartListRow[]) => renderToStaticMarkup(createElement(SmartListRows, { rows }));
 

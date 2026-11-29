@@ -9,11 +9,28 @@ import { Avatar } from "../account/account-menu";
 import { Dialog } from "../dialog";
 import { Check, Search, UserCheck } from "../icons";
 
+type Failed = { ok: false; error: string };
+/** What the invite box talks to: a list's actions, or a smart list's (`noun` is used in the copy). */
+export type InviteApi = {
+  noun: "list" | "smart list";
+  candidates: (q: string, offset?: number) => Promise<{ ok: true; friends: InviteCandidate[]; hasMore: boolean } | Failed>;
+  invite: (handles: string[]) => Promise<{ ok: true } | Failed>;
+  uninvite: (handle: string) => Promise<{ ok: true } | Failed>;
+};
+
+/** The invite box's API for a normal list. */
+export const listInviteApi = (slug: string): InviteApi => ({
+  noun: "list",
+  candidates: (q, offset) => inviteCandidatesAction({ slug, q, ...(offset ? { offset } : {}) }),
+  invite: (handles) => inviteFriendsAction({ slug, handles }),
+  uninvite: (handle) => uninviteFriendAction({ slug, handle }),
+});
+
 /**
  * Owner's "Specific friends" box: who was invited (each with Remove, which revokes access at once) and "Invite friends", which opens the
  * friend picker. Invited friends can view the list, never edit it. Everything is checked again on the server.
  */
-export function InvitedFriends({ slug, invited }: { slug: string; invited: ListPerson[] }) {
+export function InvitedFriends({ api, invited, onChanged }: { api: InviteApi; invited: ListPerson[]; /** After an invite or a removal (the caller may hold the list of people itself). */ onChanged?: () => void }) {
   const router = useRouter();
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,10 +39,11 @@ export function InvitedFriends({ slug, invited }: { slug: string; invited: ListP
   const remove = async (handle: string) => {
     setRemoving(handle);
     setError(null);
-    const r = await uninviteFriendAction({ slug, handle });
+    const r = await api.uninvite(handle);
     setRemoving(null);
     if (!r.ok) return setError(r.error);
     router.refresh();
+    onChanged?.();
   };
 
   return (
@@ -39,7 +57,7 @@ export function InvitedFriends({ slug, invited }: { slug: string; invited: ListP
           Invite friends
         </button>
       </div>
-      <p className="mt-1 text-[14px] leading-snug text-fg-2">They can view this list but not change it. Remove someone to take their access away.</p>
+      <p className="mt-1 text-[14px] leading-snug text-fg-2">They can view this {api.noun} but not change it. Remove someone to take their access away.</p>
       {invited.length > 0 && (
         <ul className="mt-3 divide-y divide-line border-y border-line">
           {invited.map((p) => (
@@ -64,19 +82,19 @@ export function InvitedFriends({ slug, invited }: { slug: string; invited: ListP
           ))}
         </ul>
       )}
-      {invited.length === 0 && <p className="mt-3 text-[14px] text-fg-3">No one yet: until you invite friends, only you and collaborators can see this list.</p>}
+      {invited.length === 0 && <p className="mt-3 text-[14px] text-fg-3">No one yet: until you invite friends, only you{api.noun === "list" ? " and collaborators" : ""} can see this {api.noun}.</p>}
       {error && (
         <p role="alert" className="mt-2 text-sm text-[#ff8a8a]">
           {error}
         </p>
       )}
-      {picking && <FriendPicker slug={slug} onClose={() => setPicking(false)} />}
+      {picking && <FriendPicker api={api} onClose={() => setPicking(false)} onInvited={onChanged} />}
     </div>
   );
 }
 
 /** Pick friends to invite: search by name or @handle, tick several, one "Invite N" button. Already invited friends are marked and can't be ticked. */
-function FriendPicker({ slug, onClose }: { slug: string; onClose: () => void }) {
+function FriendPicker({ api, onClose, onInvited }: { api: InviteApi; onClose: () => void; onInvited?: () => void }) {
   const router = useRouter();
   const [friends, setFriends] = useState<InviteCandidate[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -94,7 +112,7 @@ function FriendPicker({ slug, onClose }: { slug: string; onClose: () => void }) 
   }, [q]);
   useEffect(() => {
     let live = true;
-    void inviteCandidatesAction({ slug, q: term }).then((r) => {
+    void api.candidates(term).then((r) => {
       if (!live) return;
       if (r.ok) {
         setFriends(r.friends);
@@ -108,11 +126,11 @@ function FriendPicker({ slug, onClose }: { slug: string; onClose: () => void }) 
     return () => {
       live = false;
     };
-  }, [slug, term]);
+  }, [api, term]);
 
   const more = async () => {
     setLoadingMore(true);
-    const r = await inviteCandidatesAction({ slug, q: term, offset: friends?.length ?? 0 });
+    const r = await api.candidates(term, friends?.length ?? 0);
     setLoadingMore(false);
     if (!r.ok) return setError(r.error);
     setFriends((f) => [...(f ?? []), ...r.friends.filter((x) => !(f ?? []).some((y) => y.handle === x.handle))]);
@@ -131,24 +149,25 @@ function FriendPicker({ slug, onClose }: { slug: string; onClose: () => void }) 
   const invite = async () => {
     setBusy(true);
     setError(null);
-    const r = await inviteFriendsAction({ slug, handles: [...picked] });
+    const r = await api.invite([...picked]);
     if (!r.ok) {
       setBusy(false);
       return setError(r.error);
     }
     router.refresh();
+    onInvited?.();
     onClose();
   };
 
   return (
     <Dialog
-      label="Invite friends to this list"
+      label={`Invite friends to this ${api.noun}`}
       title="Invite friends"
       onClose={onClose}
       width={460}
       footer={
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-[13px] text-fg-3">{picked.size === 0 ? "They’ll be able to view the list, not edit it." : `${picked.size} selected`}</p>
+          <p className="min-w-0 flex-1 text-[13px] text-fg-3">{picked.size === 0 ? "They’ll be able to view the {api.noun}, not edit it." : `${picked.size} selected`}</p>
           <button type="button" onClick={invite} disabled={busy || picked.size === 0} className="btn btn-primary disabled:opacity-50 max-[700px]:h-12">
             {busy ? "Inviting…" : picked.size > 0 ? `Invite ${picked.size}` : "Invite"}
           </button>

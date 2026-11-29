@@ -18,6 +18,8 @@ import type { Shelf } from "@/lib/shelves";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { ScrollFade } from "@/components/scroll-fade";
 import { profileListCount, profileLists } from "@/lib/lists";
+import { profileSmartLists } from "@/lib/shared-views";
+import { SharedViewRows } from "@/components/smart-list/shared-view-rows";
 import { mutedHandles, toRelation } from "@/lib/friends";
 import { activityCounts } from "@/lib/activity-view";
 import { profileActivityParams, profileBase, profileRatingsHref, profileShelfHref, profileTab, type ProfileTabId } from "@/lib/profile-activity";
@@ -208,14 +210,26 @@ function Empty({ icon, title, text }: { icon: "bookmark" | "film"; title: string
 
 /** Their lists that I may see: mine all; a friend's friends + public; anyone else's public. Link-only and private lists are never listed for others. */
 async function ProfileLists({ profile }: { profile: ProfileView }) {
-  const cards = await profileLists(db, profile.id, toRelation(profile.relation));
-  if (cards.length === 0) return <Empty icon="film" title="No lists to show" text={profile.relation === "self" ? "Make a list from the Lists page or the “Add to list” button on any movie." : `${profile.name} hasn’t shared any lists with you yet.`} />;
+  const rel = toRelation(profile.relation);
+  // Smart lists they shared (public, and friends-only for friends) sit under their lists. On my own profile they are in Library → Smart lists.
+  const [cards, smart] = await Promise.all([profileLists(db, profile.id, rel), rel === "self" ? Promise.resolve(null) : profileSmartLists(db, profile.id, rel)]);
+  if (cards.length === 0 && !smart?.views.length) return <Empty icon="film" title="No lists to show" text={profile.relation === "self" ? "Make a list from the Lists page or the “Add to list” button on any movie." : `${profile.name} hasn’t shared any lists with you yet.`} />;
   return (
-    <ul className="max-w-[760px] divide-y divide-line border-y border-line">
-      {cards.map((l) => (
-        <ListRow key={l.slug} l={l} manage={profile.relation === "self"} />
-      ))}
-    </ul>
+    <div className="max-w-[760px] space-y-8">
+      {cards.length > 0 && (
+        <ul className="divide-y divide-line border-y border-line">
+          {cards.map((l) => (
+            <ListRow key={l.slug} l={l} manage={profile.relation === "self"} />
+          ))}
+        </ul>
+      )}
+      {smart && smart.views.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-[15px] font-semibold text-[var(--heading)]">Smart lists</h3>
+          <SharedViewRows items={smart.views.map((view) => ({ view, owner: { handle: profile.handle, name: profile.name, image: null }, ownerServices: smart.ownerServices }))} />
+        </div>
+      )}
+    </div>
   );
 }
 

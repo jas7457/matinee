@@ -517,6 +517,8 @@ export type NotificationType =
   | "list_items_added"
   // A friend shared a list with you (visibility "Specific friends").
   | "list_invited"
+  // A friend shared a smart list with you (visibility "Specific friends"); payload: ViewPayload.
+  | "view_invited"
   // Removed (no longer created, listed or pushed): old rows stay in the table and are hidden by `listNotifications` / `unreadCount`.
   | "series_new_part"
   | "series_part_arrived"
@@ -569,6 +571,8 @@ export type FriendReviewPayload = { entries: FriendReviewEntry[] };
 export type FriendPayload = { userId: string; name: string; image: string | null };
 /** Payload of list_joined / list_items_added / list_invited: the list (by slug; its current name is looked up), who did it (`userId`, server-side only) and, for adds, how many movies since the notification started. */
 export type ListPayload = { slug: string; userId: string; count?: number };
+/** Payload of view_invited: the smart list (by id; its current name is looked up) and its owner (`userId`, server-side only). */
+export type ViewPayload = { viewId: string; userId: string };
 export type NowStreamingPayload = {
   /** Names of the services it is on (stream/free first, then rent/buy). */
   services: string[];
@@ -599,7 +603,7 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload | FriendReviewPayload | DeparturePayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | ViewPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload | FriendReviewPayload | DeparturePayload>().notNull(),
     /** Which occurrence of a repeating alert this is ("S2-2025-09-03" = a drop, "S3" = a season, "services"); NULL for the once-per-title types. */
     dedupeKey: text("dedupe_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -711,7 +715,7 @@ export const savedViews = pgTable(
     pinned: boolean("pinned").notNull().default(false),
     /** When the owner last looked at the smart list's page: "New" = arrived after this day (written by an explicit action, never by a page view). Existing rows start at the migration. */
     seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
-    /** Who may open it. Only 'private' (the owner) exists today; the column is here so sharing can be added without a rewrite. */
+    /** Who may open it, like a list's visibility (src/lib/list-access.ts): private (the owner), invited ("Specific friends", `saved_view_invites`), friends, link (anyone with the URL: the random id is the secret) or public. Rules: src/lib/smart-list-access.ts. */
     visibility: text("visibility").notNull().default("private"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -720,7 +724,7 @@ export const savedViews = pgTable(
     uniqueIndex("saved_views_name_unique").on(t.userId, t.scope, sql`lower(${t.name})`),
     index("saved_views_user_scope_idx").on(t.userId, t.scope, t.position),
     check("saved_views_scope_valid", sql`${t.scope} in ('home','theaters','tv')`),
-    check("saved_views_visibility_valid", sql`${t.visibility} in ('private','friends','link','public')`),
+    check("saved_views_visibility_valid", sql`${t.visibility} in ('private','invited','friends','link','public')`),
     check("saved_views_name_len", sql`char_length(${t.name}) between 1 and 40`),
   ],
 );
@@ -808,6 +812,21 @@ export const listInvites = pgTable(
     invitedAt: timestamp("invited_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.listId, t.userId] }), index("list_invites_user_idx").on(t.userId)],
+);
+
+/** The friends invited to view a smart list whose visibility is "Specific friends" (the pattern of `list_invites`). An invite only counts while the two are still friends. */
+export const savedViewInvites = pgTable(
+  "saved_view_invites",
+  {
+    viewId: uuid("view_id")
+      .notNull()
+      .references(() => savedViews.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    invitedAt: timestamp("invited_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.viewId, t.userId] }), index("saved_view_invites_user_idx").on(t.userId)],
 );
 
 /** People who joined a collaborative list through its share link (the owner is not listed here). */
