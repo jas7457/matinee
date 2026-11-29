@@ -168,7 +168,20 @@ describe("the sweep", () => {
     // no saved services anywhere: the main catalogs
     expect(api.calls[0].catalogs).toBe("apple.subscription,disney.subscription,hbo.subscription,hulu.subscription,netflix,paramount.subscription,peacock.subscription,prime.subscription");
     const st = await state();
-    expect(st).toMatchObject({ month: "2026-12", calls: 2, lastSweep: NOW.toISOString(), lastAttempt: NOW.toISOString() });
+    expect(st).toMatchObject({ month: "2026-12", calls: 2, lastAttempt: NOW.toISOString() });
+    // both paid passes read to the end of the window (the fake API has no more pages)
+    const end = new Date(NOW.getTime() + 12 * DAY + 1000).toISOString();
+    expect(st!.passes).toEqual({ "movie:paid": { at: NOW.toISOString(), to: end }, "tv:paid": { at: NOW.toISOString(), to: end } });
+  });
+
+  it("free services get their own pass (after the paid ones), so their churn can't crowd the others out", async () => {
+    await mkUser(db, "d", ["netflix", "tubi"]);
+    await shelve("d", "movie", 1214782);
+    const api = fakeApi();
+    const out = await runDeparturesSweep(db, { now: NOW, fetchPage: api.fetchPage });
+    expect(api.calls.map((c) => `${c.showType}:${c.catalogs}`)).toEqual(["movie:netflix", "series:netflix", "movie:tubi.free", "series:tubi.free"]);
+    expect(Object.keys((await state())!.passes as object).sort()).toEqual(["movie:free", "movie:paid", "tv:free", "tv:paid"].sort());
+    expect(out.complete).toBe(true);
   });
 
   it("asks only for the catalogs of the services people saved", async () => {
@@ -214,37 +227,47 @@ describe("the sweep", () => {
     expect((await runDeparturesSweep(db, { now: NOW })).skipped).toMatch(/KEY/);
   });
 
-  const endless = (changes: SaChange[] = []) => {
+  const endless = (changes: (call: number) => SaChange[] = () => []) => {
     const calls: string[] = [];
-    const fetchPage = async (_c: string, o: { showType: "movie" | "series"; cursor?: string | null }): Promise<SaChangesPage> => {
-      calls.push(`${o.showType}:${o.cursor ?? ""}`);
-      const n = calls.filter((c) => c.startsWith(o.showType)).length;
-      return { changes, shows: {}, hasMore: true, nextCursor: `${o.showType}${n}` };
+    const fetchPage = async (c: string, o: { showType: "movie" | "series"; cursor?: string | null }): Promise<SaChangesPage> => {
+      calls.push(`${o.showType}:${c}`);
+      return { changes: changes(calls.length), shows: {}, hasMore: true, nextCursor: `c${calls.length}` };
     };
     return { calls, fetchPage };
   };
 
-  it("reads at most 8 pages, movies first, and the series keep 2 of them", async () => {
-    await shelve("a", "movie", 1214782);
+  it("reads at most 8 pages; paid movies first, and every later pass keeps at least a page", async () => {
+    await mkUser(db, "d", ["netflix", "tubi"]);
+    await shelve("d", "movie", 1214782);
     const api = endless();
     const out = await runDeparturesSweep(db, { now: NOW, fetchPage: api.fetchPage });
-    expect(api.calls.filter((c) => c.startsWith("movie"))).toHaveLength(6);
-    expect(api.calls.filter((c) => c.startsWith("series"))).toHaveLength(2);
+    // 4 passes: the first may use 8 - 3 = 5, the next 8 - 5 - 2 = 1, then 1, 1
+    expect(api.calls).toEqual([...Array(5).fill("movie:netflix"), "series:netflix", "movie:tubi.free", "series:tubi.free"]);
     expect(out.calls).toBe(8);
-    expect(api.calls[1]).toBe("movie:movie1"); // the cursor is passed on
+    expect(out.complete).toBe(false);
   });
 
-  it("a cut-off sweep that never got past the alert point is incomplete (lastSweep stays); one that did is complete", async () => {
+  it("a pass stops reading once it is past day 10 (a title leaving in 7 days has been seen), leaving pages for the others", async () => {
     await shelve("a", "movie", 1214782);
-    const ch = (days: number): SaChange => ({ timestamp: (NOW.getTime() + days * DAY) / 1000 });
-    const a = await runDeparturesSweep(db, { now: NOW, fetchPage: endless([ch(2)]).fetchPage });
-    expect(a.complete).toBe(false); // only read as far as day 2 of the 8 days that matter
-    expect((await state())!.lastSweep).toBeUndefined();
-    expect((await state())!.lastAttempt).toBe(NOW.toISOString());
+    const at = (days: number) => (NOW.getTime() + days * DAY) / 1000;
+    // movie pages: day 3, day 7, day 10.5 -> stop; series: day 11 on the first page -> stop
+    const api = endless((n) => [{ timestamp: at([3, 7, 10.5, 11][n - 1] ?? 11) }]);
+    const out = await runDeparturesSweep(db, { now: NOW, fetchPage: api.fetchPage });
+    expect(api.calls.map((c) => c.split(":")[0])).toEqual(["movie", "movie", "movie", "series"]);
+    expect(out.complete).toBe(true);
+    expect((await state())!.passes).toMatchObject({ "movie:paid": { to: new Date(at(10.5) * 1000).toISOString() }, "tv:paid": { to: new Date(at(11) * 1000).toISOString() } });
+  });
+
+  it("a cut-off pass records how far it read; a later sweep that read nothing leaves the old coverage alone", async () => {
+    await shelve("a", "movie", 1214782);
+    const at = (days: number) => (NOW.getTime() + days * DAY) / 1000;
+    const a = await runDeparturesSweep(db, { now: NOW, fetchPage: endless(() => [{ timestamp: at(2) }]).fetchPage });
+    expect(a.complete).toBe(false); // 7 pages read only as far as day 2
+    expect((await state())!.passes).toMatchObject({ "movie:paid": { at: NOW.toISOString(), to: new Date(at(2) * 1000).toISOString() } });
     const later = new Date(NOW.getTime() + 3 * DAY);
-    const b = await runDeparturesSweep(db, { now: later, fetchPage: endless([{ timestamp: (later.getTime() + 9 * DAY) / 1000 }]).fetchPage });
-    expect(b.complete).toBe(true); // 8 pages ran out, but they reached past day 8
-    expect((await state())!.lastSweep).toBe(later.toISOString());
+    await runDeparturesSweep(db, { now: later, fetchPage: async () => { throw new SaRateLimitError("429", 429); } });
+    expect((await state())!.passes).toMatchObject({ "movie:paid": { at: NOW.toISOString() } }); // unchanged
+    expect((await state())!.lastAttempt).toBe(later.toISOString());
   });
 
   it("stops on a 429 (keeps what it stored, counts the pages, doesn't advance lastSweep) and a failing page doesn't stop the series", async () => {
@@ -261,7 +284,7 @@ describe("the sweep", () => {
     expect(await rowsOf()).toHaveLength(1);
     expect(n).toBe(2); // nothing after the 429
     expect(await departureCallsThisMonth(db, NOW)).toBe(1);
-    expect((await state())!.lastSweep).toBeUndefined();
+    expect((await state())!.passes).toMatchObject({ "movie:paid": { at: NOW.toISOString() } }); // what it read stays
 
     await db.delete(syncState);
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -277,6 +300,7 @@ describe("the sweep", () => {
     err.mockRestore();
     expect(seen).toEqual(["movie", "series"]);
     expect(out2.complete).toBe(false);
+    expect(Object.keys((await state())!.passes as object)).toEqual(["tv:paid"]); // the failed pass read nothing
   });
 
   it("spends at most 80 calls a month, and the counter starts over in a new month", async () => {
@@ -346,7 +370,12 @@ describe("the notifier", () => {
   const day = (n: number) => addDays(today, n);
   const dep = (tmdbId: number, serviceKey: string, leaving: string, over: Partial<typeof titleDepartures.$inferInsert> = {}) =>
     db.insert(titleDepartures).values({ mediaType: "movie", tmdbId, serviceKey, optionType: "flatrate", leavingOn: leaving, expiresAt: new Date(`${leaving}T08:00:00Z`), lastSeenAt: NOW, ...over });
-  const sweptAt = (iso = NOW.toISOString()) => db.insert(syncState).values({ key: "departures", value: { month: "2026-12", calls: 8, lastSweep: iso, lastAttempt: iso } }).onConflictDoUpdate({ target: syncState.key, set: { value: { month: "2026-12", calls: 8, lastSweep: iso, lastAttempt: iso } } });
+  /** Every pass read at `iso` as far as `to` (default: 12 days ahead). */
+  const sweptAt = (iso = NOW.toISOString(), to = new Date(new Date(iso).getTime() + 12 * DAY).toISOString()) => {
+    const cov = { at: iso, to };
+    const value = { month: "2026-12", calls: 8, lastAttempt: iso, passes: { "movie:paid": cov, "tv:paid": cov, "movie:free": cov, "tv:free": cov } };
+    return db.insert(syncState).values({ key: "departures", value }).onConflictDoUpdate({ target: syncState.key, set: { value } });
+  };
   const made = async () => (await db.select().from(notifications)).map((n) => `${n.userId}:${n.type}:${n.mediaType}/${n.tmdbId}:${n.dedupeKey}`).sort();
 
   beforeEach(async () => {
@@ -421,7 +450,7 @@ describe("the notifier", () => {
     expect(await notifyDepartures(db, NOW)).toBe(1);
   });
 
-  it("freshness: only rows the latest complete sweep still reported; no sweep, or a long-stale one, means silence", async () => {
+  it("freshness: only rows the latest sweep of their kind still reported; no sweep, or a long-stale one, means silence", async () => {
     const swept = new Date(NOW.getTime() - 3 * DAY);
     await sweptAt(swept.toISOString());
     await dep(1, "netflix", day(3), { lastSeenAt: new Date(swept.getTime() - DAY) }); // not reported by the latest sweep (renewed?)
@@ -435,6 +464,29 @@ describe("the notifier", () => {
     expect(await notifyDepartures(db, new Date(NOW.getTime()))).toBe(0); // the data is too old to trust
     await db.delete(syncState);
     expect(await notifyDepartures(db, NOW)).toBe(0); // never swept
+  });
+
+  it("a sweep that stopped short says nothing about later days: rows beyond how far it read wait for the next sweep", async () => {
+    const early = new Date(NOW.getTime() + 2 * DAY + 3600_000).toISOString(); // read to the middle of day 2
+    await sweptAt(NOW.toISOString(), early);
+    await dep(1, "netflix", day(1), { expiresAt: new Date(NOW.getTime() + DAY) }); // before it: trusted
+    await dep(2, "netflix", day(5), { expiresAt: new Date(NOW.getTime() + 5 * DAY) }); // beyond: unverified
+    await shelve("a", "movie", 1);
+    await shelve("a", "movie", 2);
+    expect(await notifyDepartures(db, NOW)).toBe(1);
+    expect(await made()).toEqual([`a:departure_soon:movie/1:netflix-${day(1)}`]);
+  });
+
+  it("each kind has its own coverage: free services and shows are judged by their own pass", async () => {
+    await sweptAt();
+    await db.update(syncState).set({ value: { month: "2026-12", calls: 8, lastAttempt: NOW.toISOString(), passes: { "movie:paid": { at: NOW.toISOString(), to: addDays(today, 12) + "T00:00:00Z" } } } });
+    await dep(1, "netflix", day(3)); // movie, paid: covered
+    await dep(2, "tubi", day(3)); // movie, free: no pass yet
+    await dep(3, "netflix", day(3), { mediaType: "tv" }); // show, paid: no pass yet
+    for (const id of [1, 2]) await shelve("a", "movie", id);
+    await shelve("a", "tv", 3, "watching");
+    expect(await notifyDepartures(db, NOW)).toBe(1);
+    expect(await made()).toEqual([`a:departure_soon:movie/1:netflix-${day(3)}`]);
   });
 
   it("whole titles only: a season row (v2) is not announced yet", async () => {

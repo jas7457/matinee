@@ -143,9 +143,8 @@ export const SYNC_CONFIG = {
     /** Sweep at most this often (days). A run slightly earlier than the schedule still counts (`slackHours`), so a drifting cron doesn't skip a whole interval. */
     everyDays: 3,
     slackHours: 12,
-    /** Max pages (25 changes each) per sweep, movies first; series always keep `seriesPages` of them. */
+    /** Max pages (25 changes each) per sweep, shared by the passes (paid movies, paid series, free movies, free series; each later pass keeps at least one). */
     maxPages: 8,
-    seriesPages: 2,
     /** The window read: from `fromDays` to `toDays` days ahead (the API caps the future at 31). Covers the notice point with margin. */
     fromDays: 1,
     toDays: 12,

@@ -3,8 +3,8 @@
  *
  * Source: Streaming Availability API v4 `GET /changes?change_type=expiring` (the only place with "leaving on" dates; TMDB / JustWatch have none).
  * It shares the links step's quota (1,000 calls per month on the free plan), so:
- *  - the sweep runs every 3 days, reads at most 8 pages (25 changes each; movies first, then series; show-level only in v1) over the window
- *    "now + 1 day to now + 12 days", and spends at most `SYNC_CONFIG.departures.monthlyCalls` (80) calls a month (counted in `sync_state` key `departures`);
+ *  - the sweep runs every 3 days, reads at most 8 pages (25 changes each, oldest departure first; paid services before free ones, movies before
+ *    series; show-level only in v1) over the window "now + 1 day to now + 12 days" (it stops reading once it is past day 10), and spends at most `SYNC_CONFIG.departures.monthlyCalls` (80) calls a month (counted in `sync_state` key `departures`);
  *  - the links step keeps that much of the quota for us (`departuresReserve`: its reserve grows by what is still unspent of the 80);
  *  - it asks only for the catalogs (services) the people waiting for titles actually saved: a `.subscription` suffix keeps Prime add-on channels out.
  * Only changes for titles that are on somebody's shelf are stored (`title_departures`): the `changes` page carries each show's TMDB id.
@@ -12,9 +12,12 @@
  * Dates: the API's `timestamp` is a local midnight of some zone (Netflix / Prime 08:00Z, Peacock about 10:00Z, the rest about 05:00Z), so `leaving_on` is
  * the New York date of the timestamp. A date more than a year ahead is a "never" sentinel (Tubi: 2100) and is ignored.
  *
- * Freshness: whether a renewal removes the row from the API we can't tell, so the notifier only trusts rows that the latest *complete* sweep still reported
- * (`last_seen_at >= state.lastSweep`). A sweep is complete when every page up to the alert point (+1 day) was read, with no error and no 429; a cut-off
- * sweep (quota, 429, error) only refreshes the rows it saw and the older state keeps standing.
+ * Coverage and freshness: we can't tell whether a renewal removes a row, so the notifier only trusts a row if the latest sweep of its kind (movies or
+ * shows, paid or free services: four "passes", each its own list of calls, paid ones first) both still reported it (`last_seen_at >= pass.at`) and
+ * read far enough to have seen it (`expires_at < pass.to`: the changes come oldest first, so a page that stops at day 5 says nothing about day 6). A pass
+ * reads until it is past `noticeDays + everyDays` (10 days: a title leaving in 7 days has always been seen by an earlier sweep) or runs out of pages;
+ * with a lot of churn (free services!) it may stop earlier and the notice is then shorter than 7 days instead of nothing. A pass with an error / 429 keeps
+ * what it read; a pass that read nothing leaves the older coverage as it was. Coverage older than 10 days is not trusted.
  *
  * Notifier (DB only, every sync run): a user on Want to watch / Watching with a fresh departure 0 to 7 days away on one of their saved services (no saved
  * services = every service, like the browse default) gets one `departure_soon` notification per (title, service, date), if the toggle is on:
@@ -35,13 +38,21 @@ const DAY = 24 * HOUR;
 export const DEPARTURES_STATE_KEY = "departures";
 /** The notifier trusts a sweep for this long (a few missed sweeps); older data stays silent. */
 const MAX_STALE_DAYS = CFG.everyDays * 3 + 1;
+/** A pass reads at least this far ahead (days). */
+const COVER_DAYS = CFG.noticeDays + CFG.everyDays;
 
 // ── state + quota split ─────────────────────────────────────────────────────
 
+/** What a pass last read: when (rows seen at or after `at` were reported by it) and how far ahead (rows leaving before `to` were all seen). */
+export interface Coverage {
+  at: string;
+  to: string;
+}
+
 export interface DeparturesState {
-  /** ISO time of the last COMPLETE sweep: rows seen at or after it are fresh. */
-  lastSweep?: string;
-  /** ISO time of the last attempt (complete or not): the schedule. */
+  /** Per pass ("movie:paid", "tv:free", …): the last coverage. */
+  passes?: Record<string, Coverage>;
+  /** ISO time of the last attempt: the schedule. */
   lastAttempt?: string;
   /** UTC month ("2026-12") `calls` counts. */
   month?: string;
@@ -108,6 +119,11 @@ export function catalogsFor(users: { services: string[] | null }[]): string[] {
   for (const u of users) for (const k of u.services?.length ? u.services : DEFAULT_DEPARTURE_SERVICES) keys.add(k);
   return [...new Set([...keys].flatMap((k) => (DEPARTURE_CATALOGS[k] ? [DEPARTURE_CATALOGS[k]] : [])))].sort();
 }
+
+/** "paid" = subscription catalogs, "free" = the ad-supported ones (lots of churn: they get their own pass so they can't crowd out the others). */
+export type Group = "paid" | "free";
+export const groupOf = (serviceKey: string): Group | null => (DEPARTURE_CATALOGS[serviceKey] ? (DEPARTURE_CATALOGS[serviceKey].endsWith(".free") ? "free" : "paid") : null);
+const passKey = (mediaType: MediaType, group: Group) => `${mediaType}:${group}`;
 
 const WAITING_SHELVES = ["want_to_watch", "watching"] as const;
 
@@ -211,6 +227,7 @@ export interface SweepSummary {
   calls: number;
   changes: number;
   kept: number;
+  /** Every pass read far enough ahead (10 days). */
   complete: boolean;
   rateLimited: boolean;
   catalogs: string[];
@@ -233,35 +250,50 @@ export async function runDeparturesSweep(db: SyncDb, opts: { now?: Date; fetchPa
   const catalogs = await sweepCatalogs(db);
   if (!catalogs.length) return { ...out, skipped: "nobody is waiting for a title on a service we can ask about" };
   out.catalogs = catalogs;
-  const catalogParam = catalogs.join(",");
+
+  // Paid before free, movies before series; every later pass keeps at least one page.
+  const byGroup = (g: Group) => catalogs.filter((c) => c.endsWith(".free") === (g === "free")).join(",");
+  const passes = (["paid", "free"] as const).flatMap((group) => (["movie", "series"] as const).map((showType) => ({ group, showType, catalogs: byGroup(group) }))).filter((p) => p.catalogs);
 
   const nowSec = Math.floor(now.getTime() / 1000);
   const from = nowSec + CFG.fromDays * 86_400;
   const to = nowSec + CFG.toDays * 86_400;
-  const alertPoint = nowSec + (CFG.noticeDays + 1) * 86_400;
+  const target = nowSec + COVER_DAYS * 86_400;
+  const coverage: Record<string, Coverage> = { ...(st.passes ?? {}) };
   let left = cap;
   let allCovered = true;
+  let ran = 0;
+  const save = async () => {
+    out.complete = allCovered && !out.rateLimited;
+    await setState(db, DEPARTURES_STATE_KEY, { ...st, month: monthOf(now), calls: (st.calls ?? 0) + out.calls, lastAttempt: now.toISOString(), passes: coverage } satisfies DeparturesState);
+    // The links step reads its quota from here: keep it current with our calls.
+    if (saState.quota) await setState(db, "sa_quota", saState.quota);
+  };
   try {
-    for (const showType of ["movie", "series"] as const) {
-      // Movies first, but the series keep their pages (a movie sweep can use them all otherwise).
-      const typeCap = showType === "movie" ? Math.min(left, Math.max(1, left - CFG.seriesPages)) : left;
+    for (let i = 0; i < passes.length && left > 0; i++, ran++) {
+      const { group, showType, catalogs: param } = passes[i];
+      const mediaType: MediaType = showType === "movie" ? "movie" : "tv";
+      const passCap = Math.min(left, Math.max(1, left - (passes.length - i - 1)));
       let cursor: string | null = null;
-      let covered = from;
-      let done = false;
-      for (let pages = 0; pages < typeCap; pages++) {
+      let readTo: number | null = null; // how far ahead this pass has read (unix seconds); null = no page yet
+      let stopped = false;
+      for (let pages = 0; pages < passCap && !stopped; pages++) {
         let page: SaChangesPage;
         try {
-          page = await fetchPage(catalogParam, { showType, from, to, cursor });
+          page = await fetchPage(param, { showType, from, to, cursor });
         } catch (err) {
           if (err instanceof SaRateLimitError) {
             console.warn("[departures] 429 from Streaming Availability: stopping");
             out.rateLimited = true;
-            allCovered = false;
-            return await finish();
+            stopped = true;
+            left = 0;
+          } else {
+            console.error(`[departures] ${showType} ${group} page failed:`, err instanceof Error ? err.message : err);
+            out.calls++;
+            left--;
+            stopped = true;
           }
-          console.error(`[departures] ${showType} page failed:`, err instanceof Error ? err.message : err);
-          out.calls++;
-          left--;
+          allCovered = false;
           break;
         }
         out.calls++;
@@ -271,37 +303,25 @@ export async function runDeparturesSweep(db: SyncDb, opts: { now?: Date; fetchPa
         if (kept.length) await upsertDepartures(db, kept, now);
         out.kept += kept.length;
         const last = page.changes.at(-1)?.timestamp;
-        if (typeof last === "number") covered = Math.max(covered, last);
         if (!page.hasMore || !page.nextCursor) {
-          done = true;
+          readTo = to + 1; // read to the end of the window
           break;
         }
+        if (typeof last === "number") readTo = Math.max(readTo ?? 0, last);
         cursor = page.nextCursor;
+        if (readTo !== null && readTo >= target) break; // far enough: a title leaving in 7 days has been seen
       }
-      // Complete = read to the end of the window, or at least past the alert point (+1 day); the changes come oldest first.
-      if (!done && covered < alertPoint) allCovered = false;
+      if (readTo !== null) coverage[passKey(mediaType, group)] = { at: now.toISOString(), to: new Date(readTo * 1000).toISOString() };
+      if (readTo === null || readTo < target) allCovered = false;
     }
+    if (ran < passes.length) allCovered = false; // out of pages (or a 429) before the last passes started
   } catch (err) {
     allCovered = false;
-    await finish();
+    await save();
     throw err;
   }
-  return await finish();
-
-  async function finish(): Promise<SweepSummary> {
-    out.complete = allCovered && !out.rateLimited;
-    const next: DeparturesState = {
-      ...st,
-      month: monthOf(now),
-      calls: (st.calls ?? 0) + out.calls,
-      lastAttempt: now.toISOString(),
-      lastSweep: out.complete ? now.toISOString() : st.lastSweep,
-    };
-    await setState(db, DEPARTURES_STATE_KEY, next);
-    // The links step reads its quota from here: keep it current with our calls.
-    if (saState.quota) await setState(db, "sa_quota", saState.quota);
-    return out;
-  }
+  await save();
+  return out;
 }
 
 // ── the notifier ────────────────────────────────────────────────────────────
@@ -312,7 +332,12 @@ export async function runDeparturesSweep(db: SyncDb, opts: { now?: Date; fetchPa
  */
 export async function notifyDepartures(db: SyncDb, now = new Date()): Promise<number> {
   const st = await readDeparturesState(db, now);
-  if (!st.lastSweep || now.getTime() - new Date(st.lastSweep).getTime() > MAX_STALE_DAYS * DAY) return 0;
+  const trusted = (r: { mediaType: MediaType; serviceKey: string; expiresAt: Date; lastSeenAt: Date }) => {
+    const group = groupOf(r.serviceKey);
+    const cov = group ? st.passes?.[passKey(r.mediaType, group)] : undefined;
+    return !!cov && now.getTime() - new Date(cov.at).getTime() <= MAX_STALE_DAYS * DAY && r.lastSeenAt >= new Date(cov.at) && r.expiresAt < new Date(cov.to);
+  };
+  if (!st.passes) return 0;
   const today = todayUS(now);
   const rows = await db
     .select({
@@ -321,6 +346,8 @@ export async function notifyDepartures(db: SyncDb, now = new Date()): Promise<nu
       tmdbId: titleDepartures.tmdbId,
       serviceKey: titleDepartures.serviceKey,
       date: titleDepartures.leavingOn,
+      expiresAt: titleDepartures.expiresAt,
+      lastSeenAt: titleDepartures.lastSeenAt,
       mine: userSettings.services,
     })
     .from(userTitles)
@@ -332,11 +359,10 @@ export async function notifyDepartures(db: SyncDb, now = new Date()): Promise<nu
         isNull(titleDepartures.season), // v1: whole titles only
         gte(titleDepartures.leavingOn, today),
         lte(titleDepartures.leavingOn, addDays(today, CFG.noticeDays)),
-        gte(titleDepartures.lastSeenAt, new Date(st.lastSweep)),
       ),
     );
-  // Saved services only; no saved services means all of them.
-  const mine = rows.filter((r) => !r.mine?.length || r.mine.includes(r.serviceKey));
+  // Fresh rows only; saved services only (no saved services means all of them).
+  const mine = rows.filter((r) => trusted(r) && (!r.mine?.length || r.mine.includes(r.serviceKey)));
   const wanted = await enabledRows(db, mine, "departure_soon");
   let created = 0;
   for (let i = 0; i < wanted.length; i += 500) {
