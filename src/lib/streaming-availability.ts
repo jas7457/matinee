@@ -97,6 +97,51 @@ export async function searchCatalog(
   return { shows: body.shows ?? [], hasMore: !!body.hasMore, nextCursor: body.nextCursor ?? null };
 }
 
+/** One row of the `changes` feed. `timestamp` is unix seconds. */
+export interface SaChange {
+  changeType?: string;
+  itemType?: string;
+  showId?: string;
+  showType?: string;
+  service?: { id: string; name?: string };
+  /** subscription | free | rent | buy | addon */
+  streamingOptionType?: string;
+  addon?: { id: string; name?: string } | null;
+  season?: number | null;
+  timestamp?: number;
+}
+
+export interface SaChangesPage {
+  changes: SaChange[];
+  /** The shows the changes are about, by `showId` (each has `tmdbId` like "movie/123" or "tv/456"). */
+  shows: Record<string, SaShow>;
+  hasMore: boolean;
+  nextCursor?: string | null;
+}
+
+/**
+ * One page (25 changes, oldest first) of titles LEAVING the given catalogs (e.g. "netflix,prime.subscription") between two unix times (the API
+ * caps the future at 31 days), whole movies or whole series (1 call).
+ */
+export async function getExpiringChanges(
+  catalogs: string,
+  opts: { showType: "movie" | "series"; from: number; to: number; cursor?: string | null },
+): Promise<SaChangesPage> {
+  const res = await get("/changes", {
+    country: "us",
+    change_type: "expiring",
+    item_type: "show",
+    show_type: opts.showType,
+    catalogs,
+    from: opts.from,
+    to: opts.to,
+    cursor: opts.cursor ?? undefined,
+  });
+  if (!res.ok) throw new SaError(`Streaming Availability ${res.status} for changes in ${catalogs}`, res.status);
+  const body = (await res.json()) as Partial<SaChangesPage>;
+  return { changes: body.changes ?? [], shows: body.shows ?? {}, hasMore: !!body.hasMore, nextCursor: body.nextCursor ?? null };
+}
+
 /** "movie/1595124" → 1595124 (null for series or junk). */
 export function showTmdbId(show: SaShow): number | null {
   const m = /^movie\/(\d+)$/.exec(show.tmdbId ?? "");

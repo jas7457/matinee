@@ -92,6 +92,7 @@ Make browsing watched titles and ratings consistent across personal and friends'
 - Avoid maintaining separate experiences that duplicate functionality.
 
 ### 7. Streaming Departure Alerts
+**DONE** (see PLAN.md → The daily job, step 6a "Streaming departures": Streaming Availability `changes` feed, 3-day sweep inside an 80-calls/month share of the quota, `title_departures`, `departure_soon` notification, Settings toggle). **v2 ideas:** season-level departures for shows (`item_type=season`, incl. Prime add-on seasons; the `season` column is ready), rent / buy departures, a one-call `/shows/{id}` verification before sending, free ad-supported services for people with no saved services.
 Notify users when a movie or show on their watchlist is leaving one of their streaming services.
 - Send the notification 7 days before departure.
 - Use a fixed seven-day advance-notice period.

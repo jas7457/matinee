@@ -514,7 +514,9 @@ export type NotificationType =
   | "tv_season_premiere"
   | "tv_on_your_services"
   // Friends' reviews, bundled: one row per recipient per day (dedupe_key = the US date).
-  | "friend_review";
+  | "friend_review"
+  // A Want-to-watch / Watching title leaves one of the user's streaming services within 7 days (src/sync/departures.ts; dedupe_key = "<service>-<date>").
+  | "departure_soon";
 /** How a release day reads: one episode, a double / range, a premiere batch, a part of a split season, a whole season at once. */
 export type TvDropKind = "episode" | "episodes" | "premiere" | "part" | "season";
 /**
@@ -565,6 +567,8 @@ export type NowStreamingPayload = {
 };
 
 /** Payload of now_in_theaters: nothing (the movie is `tmdb_id`); old rows also carry a copy of its title and poster. */
+/** Payload of departure_soon: our service key ("netflix") and the last day on it ("2026-12-12"). The service's name and the title are looked up when rendered. */
+export type DeparturePayload = { service: string; date: string };
 export type NowInTheatersPayload = { /** @deprecated old rows only. */ title?: string; /** @deprecated old rows only. */ posterPath?: string | null };
 
 /**
@@ -583,7 +587,7 @@ export const notifications = pgTable(
     type: text("type").$type<NotificationType>().notNull(),
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id"),
-    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload | FriendReviewPayload>().notNull(),
+    payload: jsonb("payload").$type<NowStreamingPayload | NowInTheatersPayload | FriendPayload | ListPayload | TvDropPayload | TvSeasonPayload | TvServicesPayload | FriendReviewPayload | DeparturePayload>().notNull(),
     /** Which occurrence of a repeating alert this is ("S2-2025-09-03" = a drop, "S3" = a season, "services"); NULL for the once-per-title types. */
     dedupeKey: text("dedupe_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1132,4 +1136,33 @@ export const titleNotify = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.mediaType, t.tmdbId] }), check("title_notify_mode_valid", sql`${t.mode} in ('all','seasons','off')`)],
+);
+
+/**
+ * "Leaving soon": when a title leaves a streaming service in the US (Streaming Availability API `changes`, `change_type=expiring`; see
+ * src/sync/departures.ts). Only titles somebody has on Want to watch / Watching are kept. `tmdb_id` is any TMDB id (no foreign key, like `user_titles`).
+ * `leaving_on` = the last day on the service, the New York date of the API's timestamp (`expires_at`); `last_seen_at` = the last sweep that still reported
+ * it (a renewed title stops being reported, and the notifier only trusts rows seen in the latest complete sweep). `season` is NULL for the whole title
+ * (v1: shows are show-level only). One row per (title, service, season), so the same title leaving Netflix twice keeps the latest date. Rows are deleted
+ * once `leaving_on` has passed (src/sync/retention.ts).
+ */
+export const titleDepartures = pgTable(
+  "title_departures",
+  {
+    mediaType: text("media_type").$type<MediaType>().notNull(),
+    tmdbId: integer("tmdb_id").notNull(),
+    /** OUR service key ("netflix", "prime-video"). */
+    serviceKey: text("service_key").notNull(),
+    /** flatrate | free */
+    optionType: text("option_type").notNull(),
+    season: integer("season"),
+    leavingOn: date("leaving_on", { mode: "string" }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("title_departures_unique").on(t.mediaType, t.tmdbId, t.serviceKey, sql`coalesce(${t.season}, 0)`),
+    index("title_departures_leaving_idx").on(t.leavingOn),
+  ],
 );

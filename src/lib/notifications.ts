@@ -3,11 +3,12 @@ import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "driz
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 
+import { serviceLabel } from "./departures";
 import { entryLabel } from "./friend-review";
 import { canSee, safeImage, type Visibility } from "./social";
 import { UNKNOWN_SHOW_NAME, type TvResolved } from "./tv-tracking";
 
-const { notifications, user, userSettings, lists, listInvites, movies, shows } = schema;
+const { notifications, user, userSettings, lists, listInvites, movies, shows, services } = schema;
 
 /** Series alerts were removed: old rows stay in the table but are neither listed, counted nor pushed. */
 const REMOVED_TYPES = ["series_new_part", "series_part_arrived"] as const;
@@ -29,6 +30,8 @@ export type FriendActor = { handle: string; name: string; image: string | null }
 export type FriendReviewLine = { kind: schema.FriendReviewEntry["kind"]; /** The title's CURRENT name (an old entry's copy when the title is gone; null = unknown). */ title: string | null; /** "Season 3" / "S3 E7", from the numbers. */ label: string | null; posterPath: string | null; rating: number | null; href: string; author: FriendActor };
 /** A movie notification's payload with the movie's CURRENT title and poster filled in (`title` null = we no longer hold the movie and an old row has no copy). */
 export type MovieResolved = { services: string[]; title: string | null; posterPath: string | null };
+/** A departure_soon payload with the title's CURRENT name and poster and the service's name (`title` null = we no longer hold the title). */
+export type DepartureResolved = { mediaType: schema.MediaType; service: string; serviceName: string; date: string; title: string | null; posterPath: string | null };
 export type NotificationItem = { id: string; tmdbId: number | null; createdAt: Date; read: boolean } & (
   | { type: "now_streaming"; payload: MovieResolved }
   | { type: "now_in_theaters"; payload: Omit<MovieResolved, "services"> }
@@ -36,6 +39,7 @@ export type NotificationItem = { id: string; tmdbId: number | null; createdAt: D
   | { type: "tv_season_premiere"; payload: TvResolved<schema.TvDropPayload> }
   | { type: "tv_season_announced"; payload: TvResolved<schema.TvSeasonPayload> }
   | { type: "tv_on_your_services"; payload: TvResolved<schema.TvServicesPayload> }
+  | { type: "departure_soon"; payload: DepartureResolved }
   | { type: "friend_review"; /** Newest first; only authors who are still friends, not blocked, not muted. */ entries: FriendReviewLine[]; /** Distinct authors, the latest first. */ authors: FriendActor[] }
   | { type: "friend_request" | "friend_accepted"; /** Their CURRENT handle and name. */ actor: FriendActor }
   | { type: "list_joined" | "list_items_added" | "list_invited"; actor: FriendActor; /** The list's CURRENT name. */ list: { slug: string; name: string }; /** Movies added (list_items_added). */ count: number }
@@ -101,8 +105,11 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
   const movieTypes = (t: string) => t === "now_streaming" || t === "now_in_theaters";
   const tvTypes = (t: string) => t === "tv_new_episodes" || t === "tv_season_premiere" || t === "tv_season_announced" || t === "tv_on_your_services";
   const reviewEntries = rows.flatMap((r) => (r.type === "friend_review" ? ((r.payload as schema.FriendReviewPayload).entries ?? []) : []));
-  const movieIds = new Set<number>(rows.filter((r) => movieTypes(r.type) && r.tmdbId).map((r) => r.tmdbId!));
-  const showIds = new Set<number>(rows.filter((r) => tvTypes(r.type) && r.tmdbId).map((r) => r.tmdbId!));
+  const departure = (r: { type: string; tmdbId: number | null; mediaType: string }, media: schema.MediaType) => r.type === "departure_soon" && r.mediaType === media && r.tmdbId;
+  const movieIds = new Set<number>(rows.filter((r) => (movieTypes(r.type) && r.tmdbId) || departure(r, "movie")).map((r) => r.tmdbId!));
+  const showIds = new Set<number>(rows.filter((r) => (tvTypes(r.type) && r.tmdbId) || departure(r, "tv")).map((r) => r.tmdbId!));
+  const serviceKeys = [...new Set(rows.filter((r) => r.type === "departure_soon").map((r) => (r.payload as schema.DeparturePayload).service))];
+  const serviceNames = new Map((serviceKeys.length ? await db.select({ key: services.key, name: services.name }).from(services).where(inArray(services.key, serviceKeys)) : []).map((s) => [s.key, s.name]));
   for (const e of reviewEntries) (e.kind === "movie" ? movieIds : showIds).add(e.tmdbId);
   const movieNow = new Map((movieIds.size ? await db.select({ id: movies.tmdbId, name: movies.title, posterPath: movies.posterPath }).from(movies).where(inArray(movies.tmdbId, [...movieIds])) : []).map((m) => [m.id, m]));
   const showNow = new Map((showIds.size ? await db.select({ id: shows.tmdbId, name: shows.name, posterPath: shows.posterPath }).from(shows).where(inArray(shows.tmdbId, [...showIds])) : []).map((m) => [m.id, m]));
@@ -132,6 +139,12 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
     if (r.type === "tv_on_your_services") {
       const p = r.payload as schema.TvServicesPayload;
       return [{ ...base, type: "tv_on_your_services", payload: { ...p, services: p.services ?? [], ...showTitle(r.tmdbId, p) } }];
+    }
+    if (r.type === "departure_soon") {
+      const p = r.payload as schema.DeparturePayload;
+      const now = r.tmdbId ? (r.mediaType === "tv" ? showNow : movieNow).get(r.tmdbId) : undefined;
+      const title = { title: (now?.name ?? null) as string | null, posterPath: now?.posterPath ?? null };
+      return [{ ...base, type: "departure_soon", payload: { mediaType: r.mediaType, service: p.service, serviceName: serviceLabel(p.service, serviceNames.get(p.service)), date: p.date, ...title } }];
     }
     if (r.type === "friend_review") {
       const entries = [...((r.payload as schema.FriendReviewPayload).entries ?? [])].sort((a, b) => b.at.localeCompare(a.at)).flatMap((e): FriendReviewLine[] => {

@@ -13,6 +13,7 @@
     "push:pending": "tsx scripts/push-pending.ts",
     "icons": "tsx scripts/make-icons.ts",
     "sync:links": "tsx scripts/sync-links.ts",
+    "sync:departures": "tsx scripts/sync-departures.ts",
     "sync:tv": "tsx scripts/sync-tv.ts",
     "sync:tv-tracking": "tsx scripts/sync-tv-tracking.ts",
     "sync:retention": "tsx scripts/sync-retention.ts",

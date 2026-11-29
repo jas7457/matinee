@@ -9,7 +9,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { createDb } from "../src/db/client";
-import { countPrunableNotifications, NOTIFICATION_READ_MAX_AGE_DAYS, pruneReadNotifications, retentionBacklog, runTmdbRetention, TMDB_MAX_AGE_DAYS } from "../src/sync/retention";
+import { countPrunableNotifications, NOTIFICATION_READ_MAX_AGE_DAYS, pruneDepartures, pruneReadNotifications, retentionBacklog, runTmdbRetention, TMDB_MAX_AGE_DAYS } from "../src/sync/retention";
 import { syncMovie, type SyncDb } from "../src/sync/run";
 import { syncShow } from "../src/sync/tv";
 
@@ -27,6 +27,11 @@ async function main() {
     console.log(`read notifications older than ${NOTIFICATION_READ_MAX_AGE_DAYS} days deleted:`, await pruneReadNotifications(db, new Date()));
   } catch (err) {
     console.error("notification retention failed:", err instanceof Error ? err.message : err);
+  }
+  try {
+    console.log("streaming departures past their day deleted:", await pruneDepartures(db, new Date()));
+  } catch (err) {
+    console.error("departures retention failed:", err instanceof Error ? err.message : err);
   }
   const s = await runTmdbRetention(db, { deadline: Date.now() + minutes * 60_000, syncMovie, syncShow });
   console.log("tmdb retention:", JSON.stringify(s));

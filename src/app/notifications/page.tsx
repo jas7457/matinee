@@ -10,6 +10,7 @@ import { Bell } from "@/components/icons";
 import { Poster } from "@/components/poster";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { departureHref, departureParts } from "@/lib/departures";
 import { agoLabel } from "@/lib/format";
 import { entryName, friendReviewText } from "@/lib/friend-review";
 import { listNotifications } from "@/lib/notifications";
@@ -124,6 +125,27 @@ async function List() {
                     <span className="block text-[15px] leading-snug">
                       {name && <b className="font-semibold">{name}</b>}
                       {rest}.
+                    </span>
+                    <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
+                  </span>
+                  {!n.read && <i aria-label="Unread" className="size-2 shrink-0 rounded-full bg-accent not-italic" />}
+                </Link>
+              </li>
+            );
+          }
+          // Leaving soon: poster, "Title leaves Netflix Fri, Dec 12.", a link to the title.
+          if (n.type === "departure_soon") {
+            const [name, rest] = departureParts(n.payload);
+            return (
+              <li key={n.id}>
+                <Link href={departureHref(n.payload.mediaType, n.tmdbId)} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-white/[0.03]">
+                  <span className="relative h-[72px] w-12 shrink-0 overflow-hidden rounded-lg bg-s2 ring-1 ring-white/10">
+                    <Poster title={n.payload.title ?? "Title"} posterPath={n.payload.posterPath} size="w185" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] leading-snug">
+                      {n.payload.title ? <b className="font-semibold">{name}</b> : name}
+                      {rest}
                     </span>
                     <span className="mt-1 block text-[13px] text-fg-3">{agoLabel(n.createdAt)}</span>
                   </span>

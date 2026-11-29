@@ -134,6 +134,28 @@ export const SYNC_CONFIG = {
   },
 
   /**
+   * Streaming departure alerts (src/sync/departures.ts): the Streaming Availability API's `changes` feed (expiring titles) shares the links
+   * quota (1,000 calls per month), so the sweep has its own small monthly budget and the links step leaves it alone (see `departuresReserve`).
+   */
+  departures: {
+    /** Calls per UTC month reserved for the sweep: links never plans to use them (its own reserve grows by what is still unspent of this). */
+    monthlyCalls: 80,
+    /** Sweep at most this often (days). A run slightly earlier than the schedule still counts (`slackHours`), so a drifting cron doesn't skip a whole interval. */
+    everyDays: 3,
+    slackHours: 12,
+    /** Max pages (25 changes each) per sweep, movies first; series always keep `seriesPages` of them. */
+    maxPages: 8,
+    seriesPages: 2,
+    /** The window read: from `fromDays` to `toDays` days ahead (the API caps the future at 31). Covers the notice point with margin. */
+    fromDays: 1,
+    toDays: 12,
+    /** A departure alert is sent this many days before (fixed, not configurable per user). Anything leaving sooner than this is announced at once. */
+    noticeDays: 7,
+    /** Ignore dates further out than this (Tubi uses a year-2100 "never" sentinel). */
+    maxFutureDays: 366,
+  },
+
+  /**
    * "In theaters" (src/sync/theaters.ts). A movie counts when TMDB lists it for the US this run (now playing, or a US
    * theatrical/limited release in the discover window) and passes the checks below.
    */

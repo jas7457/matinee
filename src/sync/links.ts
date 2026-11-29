@@ -27,6 +27,7 @@ import {
 } from "../lib/streaming-availability";
 import { COVERED_SERVICE_KEYS, toWatchLinkRows, type WatchLinkRow } from "../lib/watch-links";
 import { SYNC_CONFIG as CFG } from "./config";
+import { departureCallsThisMonth, departuresReserve } from "./departures";
 import type { SyncDb } from "./run";
 
 const DAY_MS = 86_400_000;
@@ -439,11 +440,13 @@ export async function runLinksSync(
   const storedQuota = await getState<SaQuota>(db, "sa_quota");
   const day = await getState<DayState>(db, "sa_day");
   const backlog = (await backlogByYear(db)).reduce((a, c) => a + c.n, 0);
+  // The departure alerts' sweep (src/sync/departures.ts) keeps what is still unspent of its monthly calls: never plan to use them.
+  const reserve = CFG.links.reserve + departuresReserve(await departureCallsThisMonth(db, now));
   const budget = new LinksBudget(
     day,
     now,
     opts.maxCalls ?? Infinity,
-    { ...CFG.links, backlog: backlog >= CFG.links.sweepMinBacklog },
+    { ...CFG.links, reserve, backlog: backlog >= CFG.links.sweepMinBacklog },
     storedQuota,
     !!opts.ignoreDailyAllowance,
   );

@@ -20,9 +20,10 @@
  * is "referenced": kept and refreshed; that includes the titles inside a friends' reviews bundle (`payload.entries`, no `tmdb_id` column).
  *
  * `pruneReadNotifications` (same step) is the other retention rule: READ notifications older than 90 days are deleted, unread ones stay until seen.
+ * `pruneDepartures` (same step) deletes the streaming-departure rows whose day has passed.
  */
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
-import { collections, movies, notifications, showEpisodes, shows, showSeasons } from "../db/schema";
+import { collections, movies, notifications, showEpisodes, shows, showSeasons, titleDepartures } from "../db/schema";
 import { todayUS } from "../lib/format";
 import { SYNC_CONFIG } from "./config";
 import { fetchAndStoreCollection, type CollectionRow } from "./collections";
@@ -188,6 +189,15 @@ export async function pruneReadNotifications(db: SyncDb, now = new Date(), maxBa
     if (gone.length < NOTIFICATION_BATCH) break;
   }
   return total;
+}
+
+/**
+ * Streaming departures (`title_departures`, from the Streaming Availability API, not TMDB): a row is only useful until its day has passed, so rows whose
+ * `leaving_on` is before today (New York) are deleted. Returns how many.
+ */
+export async function pruneDepartures(db: SyncDb, now = new Date()): Promise<number> {
+  const gone = await db.delete(titleDepartures).where(sql`${titleDepartures.leavingOn} < ${todayUS(now)}::date`).returning({ id: titleDepartures.tmdbId });
+  return gone.length;
 }
 
 // ── doing it ────────────────────────────────────────────────────────────────

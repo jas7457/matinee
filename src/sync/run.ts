@@ -18,6 +18,7 @@ import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import { runBackfillSync } from "./backfill";
 import { runCollectionsSync } from "./collections";
+import { runDeparturesSync } from "./departures";
 import { runLinksSync } from "./links";
 import { reflagTheaters, runTheatersSync, theatersPendingCond } from "./theaters";
 import { runUpcomingSync } from "./upcoming";
@@ -603,6 +604,13 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
     } catch (err) {
       console.error("back catalog ratings failed:", err instanceof Error ? err.message : err);
     }
+  }
+  // Streaming departure alerts: the sweep (every 3 days, a small monthly share of the Streaming Availability quota) goes BEFORE the links step,
+  // which keeps that share for it; the notifier is DB-only and runs every time. Never lets a failure here break the sync.
+  try {
+    await runDeparturesSync(db);
+  } catch (err) {
+    console.error("departures step failed:", err instanceof Error ? err.message : err);
   }
   // Direct watch links (own small daily allowance of an API quota); never lets a failure here break the sync.
   if (Date.now() < deadline) {

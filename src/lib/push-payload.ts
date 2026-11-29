@@ -3,6 +3,7 @@
  * the privacy filters applied). Nothing here that the notification itself doesn't show; no review text, no ids of other people.
  * Copy matches the Notifications page. No server imports (tested without a database).
  */
+import { departureHref, departureParts, departurePushBody } from "./departures";
 import { friendReviewText, entryName } from "./friend-review";
 import type { NotificationItem } from "./notifications";
 import { tvNotificationText } from "./tv-tracking";
@@ -54,6 +55,8 @@ export function pushPayload(n: NotificationItem, today?: string): PushPayload {
       rest = rest.startsWith(": ") ? rest.slice(2) : rest.startsWith(" is now ") ? `Now ${rest.slice(" is now ".length)}` : rest;
       return make(name, dot(cap(rest.trim())), tvNotificationHref(n));
     }
+    case "departure_soon":
+      return make(departureParts(n.payload, today)[0], departurePushBody(n.payload, today), departureHref(n.payload.mediaType, n.tmdbId));
     case "friend_review": {
       const { lead, rest } = friendReviewText(n.authors.map((a) => a.name), n.entries.map((e) => ({ name: entryName(e), rating: e.rating })));
       return make("Friends’ reviews", `${lead}${rest}`, n.entries.length === 1 ? n.entries[0].href : "/friends");
