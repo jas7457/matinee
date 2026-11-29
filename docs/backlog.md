@@ -61,12 +61,13 @@ Allow users to control which types of content appear on their main pages.
 - Let users enable or disable these sections.
 - Respect those preferences across relevant homepage areas.
 
-### 3. Not Interested Functionality
+### 3. Not Interested Functionality — **DONE** (see PLAN.md → "Not interested")
 Allow users to mark movies and shows as "Not Interested."
 - Exclude those titles from main-page recommendations and discovery sections by default.
 - Continue showing them in search results.
 - Provide a way to view all titles marked Not Interested.
 - Allow users to reverse the decision and bring titles back into normal discovery.
+- *Done (2026-11-28).* For feature 2: any new discovery section for a signed-in user must leave these out: pass `userId` to `queryMovies` / `queryShows` / counts / option counts, or add `notInterestedCond(userId, media, idColumn)` (`src/lib/not-interested.ts`) to your own query.
 
 ### 4. Improve Collaborative Lists
 **DONE** (see PLAN.md → Lists: collaborator avatars + people dialog, "Specific friends" sharing).

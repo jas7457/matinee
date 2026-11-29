@@ -12,6 +12,7 @@ import { isYoutubeKey } from "./trailer";
 import { pickSimilar } from "./similar";
 import { brandColorFor, FREE_SERVICE_KEYS } from "./services";
 import { pickWatchUrl } from "./watch-links";
+import { notInterestedCond } from "./not-interested";
 
 const { movies, ratings, availability, providers, services, genres, movieGenres, watchLinks } = schema;
 
@@ -166,8 +167,17 @@ export function releasedCond(f: Pick<MovieFilters, "releasedFrom" | "releasedTo"
   return parts.length ? and(...parts) : undefined;
 }
 
-/** WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). */
-function filterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; scope?: Scope } = {}): (SQL | undefined)[] {
+/**
+ * WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). `userId`: the signed-in user, whose
+ * "Not interested" titles are left out (one anti-join, see notInterestedCond); signed out adds nothing.
+ */
+function filterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; scope?: Scope; userId?: string | null } = {}): (SQL | undefined)[] {
+  const conds = baseFilterConds(db, f, opts);
+  if (opts.userId) conds.push(notInterestedCond(opts.userId, "movie", movies.tmdbId));
+  return conds;
+}
+
+function baseFilterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: boolean; scope?: Scope }): (SQL | undefined)[] {
   const theaters = opts.scope === "theaters";
   if (f.when === "soon") return soonConds(db, f, opts);
   const critic = effective(ratings.rtCritic, ratings.rtCriticCount, f.minCritics);
@@ -296,6 +306,8 @@ export async function queryMovies(
     limit?: number;
     /** Which page: "home" (default) or "theaters". */
     scope?: Scope;
+    /** The signed-in user: their "Not interested" movies are left out. */
+    userId?: string | null;
   } = {},
 ): Promise<MoviePage> {
   const limit = Math.min(Math.max(opts.limit ?? PAGE_SIZE, 1), 100);
@@ -308,7 +320,7 @@ export async function queryMovies(
   const scope = opts.scope ?? "home";
   const soon = f.when === "soon";
   const dateCol = scope === "theaters" ? movies.usTheatricalDate : movies.homeReleaseDate;
-  const conds = filterConds(db, f, { scope });
+  const conds = filterConds(db, f, { scope, userId: opts.userId });
 
   const byNewest = sql`${dateCol} desc nulls last`;
   const tie = desc(movies.tmdbId);
@@ -363,12 +375,12 @@ export async function queryMovies(
 }
 
 /** How many listed movies match the filters (sorting is irrelevant). */
-export async function countMovies(db: AnyDb, f: MovieFilters, scope: Scope = "home"): Promise<number> {
+export async function countMovies(db: AnyDb, f: MovieFilters, scope: Scope = "home", userId?: string | null): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-    .where(and(...filterConds(db, f, { scope })));
+    .where(and(...filterConds(db, f, { scope, userId })));
   return r?.n ?? 0;
 }
 
@@ -395,6 +407,7 @@ export async function getSimilarMovies(
   related: { recommended: number[]; similar: number[] },
   t: Thresholds,
   limit = 6,
+  userId?: string | null,
 ): Promise<MovieItem[]> {
   const wanted = [...new Set([...related.recommended, ...related.similar])];
   const sharesGenre = movie.genreIds.length
@@ -414,7 +427,7 @@ export async function getSimilarMovies(
     })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-    .where(and(eq(movies.isListed, true), sql`${movies.tmdbId} <> ${movie.tmdbId}`, pool));
+    .where(and(eq(movies.isListed, true), sql`${movies.tmdbId} <> ${movie.tmdbId}`, pool, userId ? notInterestedCond(userId, "movie", movies.tmdbId) : undefined));
 
   const ids = pickSimilar({
     id: movie.tmdbId,
@@ -523,15 +536,17 @@ export type FilterOptions = {
 };
 
 /** Services that have listed movies (featured first, then most movies) and genres, for the filter controls. */
-export async function getFilterOptions(db: AnyDb, f?: MovieFilters, scope: Scope = "home"): Promise<FilterOptions> {
+export async function getFilterOptions(db: AnyDb, f?: MovieFilters, scope: Scope = "home", userId?: string | null): Promise<FilterOptions> {
   const movieCount = sql<number>`count(distinct ${movies.tmdbId})::int`;
   const langCount = sql<number>`count(*)::int`;
   const theaters = scope === "theaters";
   const soon = f?.when === "soon";
   /** The movies this page lists. */
   const released = f && !soon && !theaters ? releasedCond(f) : undefined;
-  const inScope = soon ? soonCond(scope) : theaters ? eq(movies.inTheaters, true) : released ? and(eq(movies.isListed, true), released)! : eq(movies.isListed, true);
-  const otherConds = f ? filterConds(db, f, { skipServices: true, scope }) : [inScope];
+  const baseScope = soon ? soonCond(scope) : theaters ? eq(movies.inTheaters, true) : released ? and(eq(movies.isListed, true), released)! : eq(movies.isListed, true);
+  // The counts leave out the signed-in user's "Not interested" titles, like the list itself.
+  const inScope = userId ? and(baseScope, notInterestedCond(userId, "movie", movies.tmdbId))! : baseScope;
+  const otherConds = f ? filterConds(db, f, { skipServices: true, scope, userId }) : [inScope];
   const dbTypes = f ? dbTypesOf(f) : new Set<string>();
   const none = <T,>() => Promise.resolve([] as T[]);
   // Distinct (service, movie) pairs first, then counted: a hash aggregate instead of a sort for count(distinct) on ~200k offers.

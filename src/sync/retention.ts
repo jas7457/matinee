@@ -52,7 +52,8 @@ const movieKept = sql`(${movies.isListed} or ${movies.inTheaters} or ${movies.up
   or exists (select 1 from user_titles x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
   or exists (select 1 from list_items x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
   or exists (select 1 from notifications x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
-  or exists (select 1 from notifications x where x.type = 'friend_review' and jsonb_path_exists(x.payload, '$.entries[*] ? (@.kind == "movie" && @.tmdbId == $id)', jsonb_build_object('id', ${movies.tmdbId}))))`;
+  or exists (select 1 from notifications x where x.type = 'friend_review' and jsonb_path_exists(x.payload, '$.entries[*] ? (@.kind == "movie" && @.tmdbId == $id)', jsonb_build_object('id', ${movies.tmdbId})))
+  or exists (select 1 from user_not_interested x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId}))`;
 
 /** A show that must stay: listed, or on a shelf / list / notification, watched, rated, reviewed or given a notification choice. */
 const showKept = sql`(${shows.isListed}
@@ -61,6 +62,7 @@ const showKept = sql`(${shows.isListed}
   or exists (select 1 from notifications x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
   or exists (select 1 from notifications x where x.type = 'friend_review' and jsonb_path_exists(x.payload, '$.entries[*] ? (@.kind != "movie" && @.tmdbId == $id)', jsonb_build_object('id', ${shows.tmdbId})))
   or exists (select 1 from title_notify x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
+  or exists (select 1 from user_not_interested x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
   or exists (select 1 from user_episode_watches x where x.show_id = ${shows.tmdbId})
   or exists (select 1 from user_season_ratings x where x.show_id = ${shows.tmdbId})
   or exists (select 1 from user_episode_ratings x where x.show_id = ${shows.tmdbId})

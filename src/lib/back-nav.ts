@@ -15,6 +15,6 @@ export function showsBack(pathname: string): boolean {
 export function fallbackFor(pathname: string): string {
   if (/^\/tv\/\d+/.test(pathname)) return "/tv";
   if (/^\/(l|lists)\//.test(pathname)) return "/library#lists";
-  if (/^\/(notifications|settings|friends)(\/|$)/.test(pathname)) return "/library";
+  if (/^\/(notifications|settings|friends)(\/|$)/.test(pathname) || pathname.startsWith("/library/")) return "/library";
   return "/";
 }

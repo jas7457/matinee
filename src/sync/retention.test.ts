@@ -70,8 +70,9 @@ describe("selection: what is over the limit, and refresh or delete", () => {
     await listItem(6);
     await db.insert(notifications).values({ userId: "a", type: "now_streaming", mediaType: "movie", tmdbId: 7, payload: { title: "x", posterPath: null } });
     await shelve(8, "tv"); // a SHOW with the same id is not a reason to keep the MOVIE
+    await db.insert(schema.userNotInterested).values({ userId: "a", mediaType: "movie", tmdbId: 9 }); // "Not interested" is listed in Library: keep it
     const act = Object.fromEntries((await staleMovies(db, now)).map((r) => [r.id, r.action]));
-    expect(act).toEqual({ 1: "delete", 2: "refresh", 3: "refresh", 4: "refresh", 5: "refresh", 6: "refresh", 7: "refresh", 8: "delete", 9: "delete" });
+    expect(act).toEqual({ 1: "delete", 2: "refresh", 3: "refresh", 4: "refresh", 5: "refresh", 6: "refresh", 7: "refresh", 8: "delete", 9: "refresh" });
   });
 
   it("shows: listed, shelved, listed in a list, on a notification, watched, or with a notification choice are kept; the rest is deleted", async () => {
@@ -83,8 +84,10 @@ describe("selection: what is over the limit, and refresh or delete", () => {
     await db.insert(titleNotify).values({ userId: "a", mediaType: "tv", tmdbId: 4, mode: "all" });
     await db.insert(notifications).values({ userId: "a", type: "tv_season_announced", mediaType: "tv", tmdbId: 5, payload: { showName: "S", posterPath: null, season: 2, date: "2027-01-01", episodes: null } });
     await shelve(6); // a MOVIE shelf row doesn't keep show 6
+    await mkShow(db, 9, { detailsFetchedAt: OLD, createdAt: OLD, isListed: false });
+    await db.insert(schema.userNotInterested).values({ userId: "a", mediaType: "tv", tmdbId: 9 });
     const act = Object.fromEntries((await staleShows(db, now)).map((r) => [r.id, r.action]));
-    expect(act).toEqual({ 1: "delete", 2: "refresh", 3: "refresh", 4: "refresh", 5: "refresh", 6: "delete", 7: "refresh" });
+    expect(act).toEqual({ 1: "delete", 2: "refresh", 3: "refresh", 4: "refresh", 5: "refresh", 6: "delete", 7: "refresh", 9: "refresh" });
   });
 
   it("collections: refreshed while one of our movies belongs to it, deleted otherwise; fresh ones left alone", async () => {

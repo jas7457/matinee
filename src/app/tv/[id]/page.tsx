@@ -23,6 +23,7 @@ import { getFriendsOnTitle } from "@/lib/social-queries";
 import { parseShowFilters } from "@/lib/show-filters";
 import { getShowDetail, getSimilarShows } from "@/lib/shows-query";
 import { keyStates, titleKey } from "@/lib/title-key";
+import { isNotInterested } from "@/lib/not-interested";
 import { getTitle, getTitleStates } from "@/lib/titles";
 import { getShowExtras } from "@/lib/tmdb-show-extras";
 import { getDefaults } from "@/lib/user-prefs";
@@ -106,7 +107,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
   // First view of a show with no scores at all: they arrive in a few seconds, so look again once.
   const ratingsPending = !show.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
   // Shows you can watch now: TMDB's recommendations that we list, then the closest by genre.
-  const similar = await getSimilarShows(db, id, f, 8).catch(() => []);
+  const similar = await getSimilarShows(db, id, f, 8, user?.id).catch(() => []);
 
   const saved: Record<number, ClientTitle> = {};
   if (user) {
@@ -129,9 +130,9 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
     }
   }
   // Friends who have this show, and my default review visibility (signed in only).
-  const [social, privacy] = user
-    ? await Promise.all([getFriendsOnTitle(db, user.id, id, "tv").catch(() => null), getPrivacy(db, user.id).catch(() => null)])
-    : [null, null];
+  const [social, privacy, skipped] = user
+    ? await Promise.all([getFriendsOnTitle(db, user.id, id, "tv").catch(() => null), getPrivacy(db, user.id).catch(() => null), isNotInterested(db, user.id, "tv", id).catch(() => false)])
+    : [null, null, false];
   // Lists that hold this show and that I may see (mine, shared with me, friends', public).
   const withShow = await listsWithMovie(db, user?.id ?? null, id, 8, "tv").catch(() => []);
   // `?season=N` opens that season in the Seasons section (a link from a notification, a refresh).
@@ -162,7 +163,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
       <SiteHeader overlay accent={showThemeOf(show).vars["--accent"]} />
       <main>
         {authEnabled() ? (
-          <TitlesProvider initial={saved} signedIn={!!user}>
+          <TitlesProvider initial={saved} signedIn={!!user} notInterested={skipped ? [titleKey("tv", id)] : undefined}>
             {view}
           </TitlesProvider>
         ) : (

@@ -4,13 +4,21 @@ import { headers } from "next/headers";
 import { db } from "@/db";
 import { searchUsers, USER_SEARCH_MAX_OFFSET, USER_SEARCH_PAGE, type Person, type RelState } from "@/lib/friends";
 import { clientIp } from "@/lib/ip-rate-limit";
+import { searchNotInterested } from "@/lib/search-not-interested";
+import { getSessionUser } from "@/lib/session";
 import { normalizeQuery, mergeTv, MAX_PAGE, type SearchPerson, type SearchTv } from "@/lib/search";
 import { toCards, type SearchCard } from "@/lib/search-cards";
 import { searchLimiter, userSearchLimiter } from "@/lib/search-limit";
 import { getSessionUser } from "@/lib/session";
 import { searchMovies, searchPeople, searchTv } from "@/lib/tmdb-search";
 
-export type SearchMore = { movies: SearchCard[]; tv: SearchTv[]; people: SearchPerson[]; hasMore: boolean };
+export type SearchMore = { movies: SearchCard[]; tv: SearchTv[]; people: SearchPerson[]; hasMore: boolean; /** Title keys of these results the signed-in viewer marked "Not interested" (for the card marker). */ notInterested?: number[] };
+
+/** Which of these results the signed-in viewer (session) marked "Not interested"; never fails the search. */
+async function marked(movieIds: number[], showIds: number[]): Promise<number[]> {
+  const user = await getSessionUser();
+  return user ? searchNotInterested(user.id, movieIds, showIds) : [];
+}
 
 /** Search page "Load more": the next page of movies, TV shows or people (validated like /api/search, same per-IP limit). */
 export async function loadMoreSearch(rawQ: string, type: "movie" | "tv" | "person", rawPage: number): Promise<SearchMore> {
@@ -26,10 +34,12 @@ export async function loadMoreSearch(rawQ: string, type: "movie" | "tv" | "perso
     }
     if (type === "tv") {
       const r = await searchTv(q, page);
-      return { movies: [], tv: mergeTv(r.results), people: [], hasMore: r.page < Math.min(r.totalPages, MAX_PAGE) };
+      const tv = mergeTv(r.results);
+      return { movies: [], tv, people: [], hasMore: r.page < Math.min(r.totalPages, MAX_PAGE), notInterested: await marked([], tv.map((t) => t.id)) };
     }
     const r = await searchMovies(q, page);
-    return { movies: await toCards(r.results), tv: [], people: [], hasMore: r.page < Math.min(r.totalPages, MAX_PAGE) };
+    const movies = await toCards(r.results);
+    return { movies, tv: [], people: [], hasMore: r.page < Math.min(r.totalPages, MAX_PAGE), notInterested: await marked(movies.map((c) => c.item.tmdbId), []) };
   } catch (err) {
     console.error("search load-more failed:", err instanceof Error ? err.message : err);
     throw new Error("Search is unavailable right now."); // the page shows its "Couldn't load more" notice

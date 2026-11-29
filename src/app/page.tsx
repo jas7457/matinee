@@ -54,10 +54,10 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const newestFirst = filters.sort === "newest";
 
   const [page, total, withOtherLanguages, options] = await Promise.all([
-    queryMovies(db, filters),
-    countMovies(db, filters),
-    filters.languages.length ? countMovies(db, { ...filters, languages: [] }) : Promise.resolve(null),
-    getFilterOptions(db, filters),
+    queryMovies(db, filters, { userId: user?.id }),
+    countMovies(db, filters, "home", user?.id),
+    filters.languages.length ? countMovies(db, { ...filters, languages: [] }, "home", user?.id) : Promise.resolve(null),
+    getFilterOptions(db, filters, "home", user?.id),
   ]);
 
   const content = (

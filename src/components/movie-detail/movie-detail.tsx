@@ -8,6 +8,7 @@ import { ChevronRight, Play } from "../icons";
 import { MovieCard } from "../movie-card";
 import { MyRating, MyReview } from "../my-take";
 import { PageListButton } from "../lists/add-to-list";
+import { NotInterestedLine } from "../not-interested";
 import { PageShelfButton } from "../shelf-menu";
 import { TrailerButton } from "../trailer-modal";
 import { SideRest, WhereToWatch } from "./cards";
@@ -131,6 +132,7 @@ export function MovieDetailView({
         <>
           <HeroStatus status={status} where={movie.where} />
           {seriesLine}
+          <NotInterestedLine tmdbId={movie.tmdbId} />
         </>
       }
       actions={

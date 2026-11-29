@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { SearchTv } from "@/lib/search";
+import { NotInterestedMark } from "../not-interested";
 import { Poster } from "../poster";
 
 /** A TV show in the search results: TMDB's poster, "TV" chip, name and first-air year (opens `/tv/<id>`). Scores and services come with the show page. */
@@ -20,6 +21,7 @@ export function TvCard({ show, priority = false }: { show: SearchTv; priority?: 
           </Link>
         </h3>
         {show.year && <p className="mt-1 truncate text-xs text-fg-3">{show.year}</p>}
+        <NotInterestedMark tmdbId={show.id} media="tv" />
       </div>
     </article>
   );

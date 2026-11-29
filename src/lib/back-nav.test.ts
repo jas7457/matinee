@@ -11,6 +11,7 @@ describe("installed-app Back", () => {
     expect(fallbackFor("/tv/95396")).toBe("/tv");
     expect(fallbackFor("/l/abc")).toBe("/library#lists");
     expect(fallbackFor("/settings")).toBe("/library");
+    expect(fallbackFor("/library/not-interested")).toBe("/library");
     expect(fallbackFor("/person/5")).toBe("/");
   });
 });

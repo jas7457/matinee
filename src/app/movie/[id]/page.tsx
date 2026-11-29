@@ -19,6 +19,7 @@ import { getMovieDetail, getSimilarMovies } from "@/lib/movies-query";
 import { getMovieExtras } from "@/lib/tmdb-extras";
 import { getTmdbRelatedIds } from "@/lib/tmdb-similar";
 import { getDefaults } from "@/lib/user-prefs";
+import { isNotInterested } from "@/lib/not-interested";
 import { getTitle, getTitleStates } from "@/lib/titles";
 import { FriendsOnTitle } from "@/components/social/friends-on-title";
 import { ListsWithMovie } from "@/components/lists/lists-with-movie";
@@ -125,7 +126,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // First view of a movie with no scores at all: they arrive in a few seconds, so look again once.
   const ratingsPending = !movie.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
-  const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8).catch(() => []);
+  const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8, user?.id).catch(() => []);
 
   const saved: Record<number, ClientTitle> = {};
   if (user) {
@@ -143,9 +144,9 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     }
   }
   // Friends who have this movie, and my default review visibility (signed in only).
-  const [social, privacy] = user
-    ? await Promise.all([getFriendsOnTitle(db, user.id, id).catch(() => null), getPrivacy(db, user.id).catch(() => null)])
-    : [null, null];
+  const [social, privacy, skipped] = user
+    ? await Promise.all([getFriendsOnTitle(db, user.id, id).catch(() => null), getPrivacy(db, user.id).catch(() => null), isNotInterested(db, user.id, "movie", id).catch(() => false)])
+    : [null, null, false];
   // Lists that hold this movie and that I may see (mine, shared with me, friends', public).
   const withMovie = await listsWithMovie(db, user?.id ?? null, id).catch(() => []);
   // "My services" (my defaults) sort first in Where to watch.
@@ -169,7 +170,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       <SiteHeader overlay accent={movieThemeOf(movie).vars["--accent"]} />
       <main>
         {authEnabled() ? (
-          <TitlesProvider initial={saved} signedIn={!!user}>
+          <TitlesProvider initial={saved} signedIn={!!user} notInterested={skipped ? [id] : undefined}>
             {view}
           </TitlesProvider>
         ) : (

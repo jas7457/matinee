@@ -13,6 +13,7 @@ import { checkRate, RateLimitError, WRITE_LIMITS } from "@/lib/rate-limit";
 import { type Prefs } from "@/lib/prefs";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 import { tellFriendsAfter } from "@/lib/review-after";
+import { clearNotInterested, setNotInterested, type MarkResult } from "@/lib/not-interested";
 import { removeTitle, setRating, setReview, setStatus } from "@/lib/titles";
 import { syncMovie, type SyncDb } from "@/sync/run";
 import { syncShow } from "@/sync/tv";
@@ -62,6 +63,25 @@ export async function rateTitle(input: unknown): Promise<ActionResult> {
 /** { tmdbId, text, visibility }: empty text deletes the review. */
 export async function reviewTitle(input: unknown): Promise<ActionResult> {
   return run("review", (u) => setReview(db, u.id, input, fetchMovie, new Date(), tellFriendsAfter(db, u.id)));
+}
+
+/* ───────── not interested ───────── */
+
+/**
+ * "Not interested": { tmdbId, mediaType }. Keeps the title out of discovery; a title on Want to watch leaves that shelf (`removedFromWant`, so
+ * the client can put it back on Undo). Rate-limited like the other title actions.
+ */
+export async function markNotInterestedAction(input: unknown): Promise<ActionResult | (Extract<ActionResult, { ok: true }> & MarkResult)> {
+  let result: MarkResult = { removedFromWant: false };
+  const r = await run("write", async (u) => {
+    result = await setNotInterested(db, u.id, input);
+  });
+  return r.ok ? { ...r, ...result } : r;
+}
+
+/** Bring a Not interested title back into discovery: { tmdbId, mediaType }. */
+export async function unmarkNotInterestedAction(input: unknown): Promise<ActionResult> {
+  return run("write", (u) => clearNotInterested(db, u.id, input));
 }
 
 /* ───────── settings / defaults ───────── */

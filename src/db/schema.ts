@@ -417,6 +417,29 @@ export const userTitles = pgTable(
   ],
 );
 
+/**
+ * "Not interested" (src/lib/not-interested.ts): a title the user doesn't want in discovery. NOT a shelf: it never counts as Watched or Want to watch and
+ * has no rating or review. One row per (user, media type, TMDB id); no foreign key to `movies` / `shows` (any TMDB id, like `user_titles`). The browse
+ * queries (At Home, In Theaters, TV, More like this, ...) anti-join it for the signed-in user; search, lists, profiles and the Library ignore it.
+ * Marking a title that is on "Want to watch" takes it off that shelf; putting it on "Want to watch" clears this row.
+ */
+export const userNotInterested = pgTable(
+  "user_not_interested",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
+    tmdbId: integer("tmdb_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.mediaType, t.tmdbId] }),
+    index("user_not_interested_recent_idx").on(t.userId, t.createdAt),
+    check("user_not_interested_media_type_valid", sql`${t.mediaType} in ('movie','tv')`),
+  ],
+);
+
 /** Per-user write counters for our own rate limiting (src/lib/rate-limit.ts): one row per user, bucket and minute. */
 export const writeLimits = pgTable(
   "write_limits",

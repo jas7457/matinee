@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
 import { LibraryIntro } from "@/components/library/intro";
+import { NotInterestedSection } from "@/components/library/not-interested-section";
 import { ListsSection } from "@/components/library/lists-section";
 import { RatingsAndReviews } from "@/components/library/reviews";
 import { JumpNav, SectionSkeleton } from "@/components/library/section";
@@ -62,6 +63,9 @@ async function Library({ searchParams }: { searchParams: Promise<Record<string, 
       </Suspense>
       <Suspense fallback={<SectionSkeleton />}>
         <RatingsAndReviews userId={user.id} prefs={prefs} allRatings={params.allRatings} reviewKind={params.reviewKind} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <NotInterestedSection userId={user.id} />
       </Suspense>
     </>
   );

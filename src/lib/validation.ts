@@ -123,5 +123,7 @@ export type SettingsInput = z.input<typeof settingsInput>;
 
 export const setStatusInput = z.object({ tmdbId, mediaType, status: shelf }).refine((v) => isShelfFor(v.mediaType, v.status), { message: "Movies can’t be on that shelf.", path: ["status"] });
 export const removeInput = z.object({ tmdbId, mediaType });
+/** Mark / unmark "Not interested" (src/lib/not-interested.ts). */
+export const notInterestedInput = z.object({ tmdbId, mediaType });
 export const rateInput = z.object({ tmdbId, mediaType, rating: quarters.nullable() });
 export const reviewInput = z.object({ tmdbId, mediaType, text: reviewText, visibility: visibility.default("friends") });

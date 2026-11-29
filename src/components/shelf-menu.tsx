@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { SHELF_LABEL, shelvesFor, type Shelf } from "@/lib/shelves";
-import { Bookmark, BookmarkFilled, Check, ChevronDown, CircleCheck, CirclePause, Eye, Trash } from "./icons";
+import { Bookmark, BookmarkFilled, Check, ChevronDown, CircleCheck, CirclePause, Eye, EyeOff, Trash } from "./icons";
 import { titleKey } from "@/lib/title-key";
 import type { MediaType } from "@/lib/validation";
 import { FloatingMenu, MENU_ROW } from "./lists/floating-menu";
@@ -17,11 +17,15 @@ export function ShelfIcon({ status, className = "size-4" }: { status: Shelf | un
   return status ? <BookmarkFilled className={className} /> : <Bookmark className={className} />;
 }
 
-/** The little menu: Want to watch / Watching / Watched / Remove (a bottom sheet on phones). */
-export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void }) {
+/**
+ * The little menu: Want to watch / Watching / Watched / Not interested / Remove (a bottom sheet on phones).
+ * "Not interested" is only offered on the movie and show pages (`withNotInterested`), never from a grid card's bookmark.
+ */
+export function Menu({ id, anchor, align, onClose, withNotInterested = false }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void; withNotInterested?: boolean }) {
   const t = useTitles()!;
   const cur = t.get(id);
   const [confirm, setConfirm] = useState(false);
+  const notInterested = t.isNotInterested(id);
 
   const hasExtras = !!cur && (cur.rating !== null || !!cur.review);
   // A show with episode check-offs (or one we don't know about: cards): ask whether they go too. 0 = nothing to clear.
@@ -51,6 +55,25 @@ export function Menu({ id, anchor, align, onClose }: { id: number; anchor: HTMLE
           {cur?.status === s && <Check className="size-3.5" />}
         </button>
       ))}
+      {withNotInterested && (
+        <>
+          <div className="my-1 border-t border-line" />
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={notInterested}
+            onClick={() => {
+              t.setNotInterested(id, !notInterested);
+              onClose();
+            }}
+            className={`${MENU_ROW} ${notInterested ? "font-semibold text-fg" : ""}`}
+          >
+            <EyeOff className="size-4 text-fg-3" />
+            <span className="flex-1">Not interested</span>
+            {notInterested && <Check className="size-3.5" />}
+          </button>
+        </>
+      )}
       {cur && (
         <>
           <div className="my-1 border-t border-line" />
@@ -170,7 +193,7 @@ export function PageShelfButton({ tmdbId, media = "movie" }: { tmdbId: number; m
           </button>
         </>
       )}
-      {isClient && open && <Menu id={key} anchor={open} align="left" onClose={() => setOpen(null)} />}
+      {isClient && open && <Menu id={key} anchor={open} align="left" onClose={() => setOpen(null)} withNotInterested />}
     </span>
   );
 }

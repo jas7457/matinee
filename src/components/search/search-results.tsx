@@ -8,6 +8,7 @@ import type { SearchCard } from "@/lib/search-cards";
 import type { SearchPerson, SearchTv } from "@/lib/search";
 import { canLoadMore, loadMore, needsFetch, startPager, visible, type Pager } from "@/lib/search-pager";
 import { GRID, MovieCard } from "../movie-card";
+import { useTitles } from "../titles-provider";
 import { User } from "../icons";
 import { PersonActions } from "../social/person-actions";
 import { PersonLink } from "../social/person-row";
@@ -109,6 +110,7 @@ export function SearchResults({
   /** List the users first (the query starts with "@"). */
   usersFirst?: boolean;
 }) {
+  const ctx = useTitles();
   const [movies, setMovies] = useState<Pager<SearchCard>>(() => startPager(initialMovies, moviesMore));
   const [tv, setTv] = useState<Pager<SearchTv>>(() => startPager(initialTv, tvMore));
   const [people, setPeople] = useState<Pager<SearchPerson>>(() => startPager(initialPeople, peopleMore));
@@ -130,8 +132,8 @@ export function SearchResults({
     }
   };
 
-  const moreMovies = () => more("movie", movies, setMovies, async () => { const r = await loadMoreSearch(q, "movie", movies.page + 1); return { items: r.movies, hasMore: r.hasMore }; }, (c) => c.item.tmdbId);
-  const moreTv = () => more("tv", tv, setTv, async () => { const r = await loadMoreSearch(q, "tv", tv.page + 1); return { items: r.tv, hasMore: r.hasMore }; }, (t) => t.id);
+  const moreMovies = () => more("movie", movies, setMovies, async () => { const r = await loadMoreSearch(q, "movie", movies.page + 1); ctx?.knowNotInterested(r.notInterested ?? []); return { items: r.movies, hasMore: r.hasMore }; }, (c) => c.item.tmdbId);
+  const moreTv = () => more("tv", tv, setTv, async () => { const r = await loadMoreSearch(q, "tv", tv.page + 1); ctx?.knowNotInterested(r.notInterested ?? []); return { items: r.tv, hasMore: r.hasMore }; }, (t) => t.id);
   const morePeople = () => more("person", people, setPeople, async () => { const r = await loadMoreSearch(q, "person", people.page + 1); return { items: r.people, hasMore: r.hasMore }; }, (p) => p.id);
   const moreUsers = () => more("user", users, setUsers, async () => { const r = await loadMoreUsers(q, users.items.length); return { items: r.users, hasMore: r.hasMore }; }, (u) => u.handle);
 

@@ -7,7 +7,7 @@ import { getShowsByIds, type ShowItem } from "./shows-query";
 import type { ReviewWrite } from "./friend-review";
 import { rateInput, removeInput, reviewInput, setStatusInput, type MediaType } from "./validation";
 
-const { movies, shows, userTitles } = schema;
+const { movies, shows, userTitles, userNotInterested } = schema;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
@@ -46,6 +46,10 @@ async function existing(db: Db, userId: string, mediaType: MediaType, tmdbId: nu
 /** Put a title on a shelf (or move it). Idempotent; the first `added_at` is kept. */
 export async function setStatus(db: Db, userId: string, raw: unknown, fetchMovie: FetchMovie, now = new Date()): Promise<void> {
   const { tmdbId, mediaType, status } = setStatusInput.parse(raw);
+  // Wanting to watch it again means it is no longer "Not interested".
+  if (status === "want_to_watch") {
+    await db.delete(userNotInterested).where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, mediaType), eq(userNotInterested.tmdbId, tmdbId)));
+  }
   const row = await existing(db, userId, mediaType, tmdbId);
   const m = row && status !== "want_to_watch" ? { isAvailable: row.availableAtAdd } : await knownMovie(db, tmdbId, fetchMovie, mediaType);
   if (!row) {

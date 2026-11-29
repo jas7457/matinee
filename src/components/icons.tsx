@@ -3,7 +3,7 @@
  * Never accent-colored, except inside the primary button (Play) and on filled badges (a check on a brand tile).
  * Size with `className` (size-4 …). Brand logos and the score glyphs (tomato, popcorn, IMDb) are not icons; they live elsewhere.
  */
-import { ArrowDown as LArrowDown, ArrowUpDown as LArrowUpDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, BellOff as LBellOff, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, CirclePause as LCirclePause, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, UserCheck as LUserCheck, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
+import { ArrowDown as LArrowDown, ArrowUpDown as LArrowUpDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, BellOff as LBellOff, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, EyeOff as LEyeOff, CirclePause as LCirclePause, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, UserCheck as LUserCheck, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
 
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -52,6 +52,8 @@ export const Settings = make(LSettings);
 export const LogOut = make(LLogOut);
 /** Shelf icons: want to watch = bookmark, watching = eye, watched = check in a circle. */
 export const Eye = make(LEye, { color: null });
+/** "Not interested": an eye with a slash. */
+export const EyeOff = make(LEyeOff, { color: null });
 export const CircleCheck = make(LCircleCheck, { color: null });
 export const CirclePause = make(LCirclePause, { color: null });
 export const Trash = make(LTrash, { color: null });

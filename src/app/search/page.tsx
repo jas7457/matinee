@@ -15,6 +15,7 @@ import { searchUsers, USER_SEARCH_PAGE } from "@/lib/friends";
 import { toCards } from "@/lib/search-cards";
 import { MAX_PAGE, mergeTv, normalizeQuery, peopleOutrank, QUERY_MAX, tvOutranks, usersFirst } from "@/lib/search";
 import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-search";
+import { searchNotInterested } from "@/lib/search-not-interested";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
 
@@ -87,6 +88,8 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
   }
 
   const saved = user ? await getTitleStates(db, user.id, cards.map((c) => c.item.tmdbId)).catch(() => ({})) : {};
+  // Search keeps what the viewer marked "Not interested" (discovery doesn't) and says so on the card.
+  const skipped = user ? await searchNotInterested(user.id, cards.map((c) => c.item.tmdbId), tv.map((t) => t.id)) : [];
   const body = (
     <SearchResults
       // A new search starts the lists over.
@@ -115,7 +118,7 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
         Results for <span className="text-fg-2">“{q}”</span>
       </h1>
       {authEnabled() ? (
-        <TitlesProvider initial={saved} signedIn={!!user}>
+        <TitlesProvider initial={saved} signedIn={!!user} notInterested={skipped}>
           {body}
         </TitlesProvider>
       ) : (

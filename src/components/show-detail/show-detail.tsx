@@ -7,6 +7,7 @@ import { ChevronRight, Play } from "../icons";
 import { PageListButton } from "../lists/add-to-list";
 import { MyRating, MyReview } from "../my-take";
 import { uniqueServices } from "../movie-card";
+import { NotInterestedLine } from "../not-interested";
 import { PageShelfButton } from "../shelf-menu";
 import { ShowCard } from "../show-card";
 import { TrailerButton } from "../trailer-modal";
@@ -152,6 +153,7 @@ export function ShowDetailView({
         <>
           <HeroStatus show={show} />
           {/* Where the show is in its run: the TV counterpart of the movie page's "Part 2 of the X series" line. */}
+          <NotInterestedLine tmdbId={show.tmdbId} media="tv" />
           {run && <p data-run className="mt-2 text-[15px] font-medium leading-snug text-fg-2 [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]">{run}</p>}
         </>
       }

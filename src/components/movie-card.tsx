@@ -5,6 +5,7 @@ import type { Scope } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
 import { Poster } from "./poster";
 import { CardListButton } from "./lists/add-to-list";
+import { NotInterestedMark } from "./not-interested";
 import { CardShelfButton } from "./shelf-menu";
 import { PosterScores } from "./scores";
 import { ServiceLogo } from "./service-logo";
@@ -157,6 +158,7 @@ export function PosterCard({
           </Link>
         </h3>
         {sub && <p className="mt-1 truncate text-xs text-fg-3">{sub}</p>}
+        <NotInterestedMark tmdbId={id} media={media} />
         {children}
       </div>
     </article>

@@ -9,6 +9,7 @@ import { safeColor, safePalette, type PosterPalette } from "./poster-color";
 import { brandColorFor, isLiveTvService } from "./services";
 import { ENDED_STATUSES, RETURNING_STATUSES, type ShowFilters } from "./show-filters";
 import { seasonsLabel, showChip, showRunLine, showSoon, showYears, tmdbShowWatchUrl, type ShowSoon } from "./show-format";
+import { notInterestedCond } from "./not-interested";
 import { pickSimilar } from "./similar";
 import { isYoutubeKey } from "./trailer";
 import { SYNC_CONFIG as CFG } from "@/sync/config";
@@ -123,8 +124,17 @@ function onNetwork(serviceKeys: string[]): SQL {
   return or(...serviceKeys.map((k) => sql`${shows.networks} @> ${JSON.stringify([{ service: k }])}::jsonb`))!;
 }
 
-/** WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). */
-function filterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { skipServices?: boolean } = {}): (SQL | undefined)[] {
+/**
+ * WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). `userId`: the signed-in user, whose
+ * "Not interested" shows are left out (one anti-join, see notInterestedCond); signed out adds nothing.
+ */
+function filterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { skipServices?: boolean; userId?: string | null } = {}): (SQL | undefined)[] {
+  const conds = baseFilterConds(db, f, scope, opts);
+  if (opts.userId) conds.push(notInterestedCond(opts.userId, "tv", shows.tmdbId));
+  return conds;
+}
+
+function baseFilterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { skipServices?: boolean }): (SQL | undefined)[] {
   const soon = scope === "soon";
   const conds: (SQL | undefined)[] = [soon ? showSoonCond() : showNowCond(), soon ? undefined : showReleasedCond(f)];
   const dbTypes = dbTypesOf(f);
@@ -254,7 +264,7 @@ export async function queryShows(
   f: ShowFilters,
   scope: ShowScope = "now",
   page = 1,
-  opts: { limit?: number } = {},
+  opts: { limit?: number; /** The signed-in user: their "Not interested" shows are left out. */ userId?: string | null } = {},
 ): Promise<ShowPage> {
   const limit = Math.min(Math.max(opts.limit ?? SHOW_PAGE_SIZE, 1), 100);
   const pageNo = Math.max(Math.floor(page) || 1, 1);
@@ -265,7 +275,7 @@ export async function queryShows(
   const audience = effective(showRatings.rtAudience, showRatings.rtAudienceCount, f.minAudience);
   const imdb = effective(showRatings.imdbRating, showRatings.imdbVotes, f.minVotes);
 
-  const conds = filterConds(db, f, scope);
+  const conds = filterConds(db, f, scope, { userId: opts.userId });
 
   const tie = desc(shows.tmdbId);
   const byNewest = sql`${shows.latestSeasonAirDate} desc nulls last`;
@@ -306,12 +316,12 @@ export async function queryShows(
 }
 
 /** How many shows match the filters (sorting is irrelevant). */
-export async function countShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now"): Promise<number> {
+export async function countShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", userId?: string | null): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(shows)
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
-    .where(and(...filterConds(db, f, scope)));
+    .where(and(...filterConds(db, f, scope, { userId })));
   return r?.n ?? 0;
 }
 
@@ -332,7 +342,7 @@ export async function getShowsByIds(db: AnyDb, ids: number[], t: Thresholds, opt
  * "More like this": shows we list and can be watched now. TMDB's recommendations (stored on the show) first, then listed shows with the
  * most genres in common (same original language first on ties, better Tomatometer next). See `pickSimilar`.
  */
-export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, limit = 6): Promise<ShowItem[]> {
+export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, limit = 6, userId?: string | null): Promise<ShowItem[]> {
   const [me] = await db.select({ language: shows.originalLanguage, recommended: shows.recommendedIds }).from(shows).where(eq(shows.tmdbId, showId));
   if (!me) return [];
   const genreIds = (await db.select({ id: showGenres.genreId }).from(showGenres).where(eq(showGenres.showId, showId))).map((g) => g.id);
@@ -350,7 +360,7 @@ export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, 
     })
     .from(shows)
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
-    .where(and(showNowCond(), sql`${shows.tmdbId} <> ${showId}`, pool));
+    .where(and(showNowCond(), sql`${shows.tmdbId} <> ${showId}`, pool, userId ? notInterestedCond(userId, "tv", shows.tmdbId) : undefined));
   const ids = pickSimilar({
     id: showId,
     genreIds,
@@ -428,11 +438,13 @@ export type ShowFilterOptions = {
 };
 
 /** Services, genres and languages for the filter controls of a page (Now or Coming soon). */
-export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: ShowScope = "now"): Promise<ShowFilterOptions> {
+export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: ShowScope = "now", userId?: string | null): Promise<ShowFilterOptions> {
   const soon = scope === "soon";
   const filters = f ?? undefined;
-  const inScope = soon ? showSoonCond() : filters && showReleasedCond(filters) ? and(showNowCond(), showReleasedCond(filters))! : showNowCond();
-  const otherConds = filters ? filterConds(db, filters, scope, { skipServices: true }) : [inScope];
+  const baseScope = soon ? showSoonCond() : filters && showReleasedCond(filters) ? and(showNowCond(), showReleasedCond(filters))! : showNowCond();
+  // The counts leave out the signed-in user's "Not interested" shows, like the list itself.
+  const inScope = userId ? and(baseScope, notInterestedCond(userId, "tv", shows.tmdbId))! : baseScope;
+  const otherConds = filters ? filterConds(db, filters, scope, { skipServices: true, userId }) : [inScope];
   const dbTypes = filters ? dbTypesOf(filters) : new Set<string>();
   const showCount = sql<number>`count(distinct ${shows.tmdbId})::int`;
   const langCount = sql<number>`count(*)::int`;

@@ -60,10 +60,10 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const newestFirst = filters.sort === "newest";
 
   const [page, total, withOtherLanguages, options, upNext] = await Promise.all([
-    queryShows(db, filters, scope),
-    countShows(db, filters, scope),
-    filters.languages.length ? countShows(db, { ...filters, languages: [] }, scope) : Promise.resolve(null),
-    getShowFilterOptions(db, filters, scope),
+    queryShows(db, filters, scope, 1, { userId: user?.id }),
+    countShows(db, filters, scope, user?.id),
+    filters.languages.length ? countShows(db, { ...filters, languages: [] }, scope, user?.id) : Promise.resolve(null),
+    getShowFilterOptions(db, filters, scope, user?.id),
     // "Continue watching" (signed in, only when something waits); a failure just leaves it out.
     user ? getContinueWatching(db, user.id, 12).catch(() => []) : Promise.resolve([]),
   ]);
