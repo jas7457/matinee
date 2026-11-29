@@ -16,7 +16,7 @@ vi.mock("@/sync/run", () => ({ syncMovie: async () => {} }));
 vi.mock("@/sync/tv", () => ({ syncShow: async () => {} }));
 
 import { WRITE_LIMITS } from "@/lib/rate-limit";
-import { markNotInterestedAction, setTitleStatus, unmarkNotInterestedAction } from "./account-actions";
+import { markNotInterestedAction, setTitleStatus, undoNotInterestedAction, unmarkNotInterestedAction } from "./account-actions";
 
 const { user, userNotInterested, userTitles, movies, writeLimits } = schema;
 
@@ -59,6 +59,27 @@ describe("Not interested server actions (PGlite)", () => {
     as("a");
     expect(await unmarkNotInterestedAction({ tmdbId: 1 })).toEqual({ ok: true });
     expect(await rows()).toHaveLength(0);
+  });
+
+  it("undoNotInterestedAction: session user only, restores the Want to watch row exactly, validated, rate limited", async () => {
+    expect(await undoNotInterestedAction({ tmdbId: 1 })).toMatchObject({ ok: false, signedIn: false });
+    as("a");
+    const added = new Date("2026-01-02T03:04:05Z");
+    await db.insert(userTitles).values({ userId: "a", tmdbId: 1, status: "want_to_watch", addedAt: added, statusChangedAt: added, availableAtAdd: true });
+    await db.insert(userTitles).values({ userId: "b", tmdbId: 1, status: "watched" });
+    expect(await markNotInterestedAction({ tmdbId: 1 })).toEqual({ ok: true, removedFromWant: true });
+    as("b");
+    expect(await undoNotInterestedAction({ tmdbId: 1 })).toEqual({ ok: true }); // b has no mark: nothing happens to a's
+    expect(await rows()).toHaveLength(1);
+    as("a");
+    expect(await undoNotInterestedAction({ tmdbId: 1, userId: "b" })).toEqual({ ok: true }); // a smuggled userId is dropped
+    expect(await rows()).toHaveLength(0);
+    const back = (await db.select().from(userTitles)).filter((r: { userId: string }) => r.userId === "a");
+    expect(back).toMatchObject([{ status: "want_to_watch", addedAt: added, statusChangedAt: added, availableAtAdd: true }]);
+    expect(await undoNotInterestedAction({ tmdbId: "x" })).toMatchObject({ ok: false, signedIn: true });
+    expect(await undoNotInterestedAction(null)).toMatchObject({ ok: false, signedIn: true });
+    for (let i = 0; i < WRITE_LIMITS.write; i++) await undoNotInterestedAction({ tmdbId: 1 });
+    expect(await undoNotInterestedAction({ tmdbId: 1 })).toMatchObject({ ok: false, error: expect.stringMatching(/too many/i) });
   });
 
   it("bad input and unknown titles come back as an error result, not a throw", async () => {

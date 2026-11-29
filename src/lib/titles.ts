@@ -46,31 +46,33 @@ async function existing(db: Db, userId: string, mediaType: MediaType, tmdbId: nu
 /** Put a title on a shelf (or move it). Idempotent; the first `added_at` is kept. */
 export async function setStatus(db: Db, userId: string, raw: unknown, fetchMovie: FetchMovie, now = new Date()): Promise<void> {
   const { tmdbId, mediaType, status } = setStatusInput.parse(raw);
-  // Wanting to watch it again means it is no longer "Not interested".
-  if (status === "want_to_watch") {
-    await db.delete(userNotInterested).where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, mediaType), eq(userNotInterested.tmdbId, tmdbId)));
-  }
   const row = await existing(db, userId, mediaType, tmdbId);
+  // Validates the title (and fetches it) before anything is written, so an unknown title changes nothing.
   const m = row && status !== "want_to_watch" ? { isAvailable: row.availableAtAdd } : await knownMovie(db, tmdbId, fetchMovie, mediaType);
-  if (!row) {
-    await db
-      .insert(userTitles)
-      .values({ userId, mediaType, tmdbId, status, addedAt: now, statusChangedAt: now, watchedAt: status === "watched" ? now : null, availableAtAdd: m.isAvailable })
-      .onConflictDoNothing();
-    return;
-  }
-  if (row.status === status) return;
-  await db
-    .update(userTitles)
-    .set({
-      status,
-      statusChangedAt: now,
-      watchedAt: status === "watched" ? now : null,
-      // Back on "want to watch": it only counts as news if it isn't streamable now.
-      ...(status === "want_to_watch" ? { availableAtAdd: m.isAvailable, notifiedAt: null } : {}),
-      updatedAt: now,
-    })
-    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), eq(userTitles.tmdbId, tmdbId)));
+  await db.transaction(async (tx) => {
+    if (!row) {
+      await tx
+        .insert(userTitles)
+        .values({ userId, mediaType, tmdbId, status, addedAt: now, statusChangedAt: now, watchedAt: status === "watched" ? now : null, availableAtAdd: m.isAvailable })
+        .onConflictDoNothing();
+    } else if (row.status !== status) {
+      await tx
+        .update(userTitles)
+        .set({
+          status,
+          statusChangedAt: now,
+          watchedAt: status === "watched" ? now : null,
+          // Back on "want to watch": it only counts as news if it isn't streamable now.
+          ...(status === "want_to_watch" ? { availableAtAdd: m.isAvailable, notifiedAt: null } : {}),
+          updatedAt: now,
+        })
+        .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), eq(userTitles.tmdbId, tmdbId)));
+    }
+    // Wanting to watch it again means it is no longer "Not interested" (after the shelf write, in the same transaction).
+    if (status === "want_to_watch") {
+      await tx.delete(userNotInterested).where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, mediaType), eq(userNotInterested.tmdbId, tmdbId)));
+    }
+  });
 }
 
 /** Take a title off every shelf. Also deletes its rating and review. Idempotent. */

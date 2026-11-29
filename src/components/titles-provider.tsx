@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clearShowProgressAction } from "@/app/tv-actions";
-import { markNotInterestedAction, rateTitle, removeTitleAction, reviewTitle, setTitleStatus, unmarkNotInterestedAction, type ActionResult } from "@/app/account-actions";
+import { markNotInterestedAction, rateTitle, removeTitleAction, reviewTitle, setTitleStatus, undoNotInterestedAction, unmarkNotInterestedAction, type ActionResult } from "@/app/account-actions";
+import { mergeNiKeys, toggleNotInterested, wantToWatchClearsNi, type NiActions, type NiHost } from "@/lib/ni-flow";
+import { startPending, takePending } from "@/lib/pending-action";
 import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
 import { requestPushPrompt } from "@/lib/push-prompt";
 import { fromTitleKey } from "@/lib/title-key";
@@ -54,12 +56,19 @@ const NO_KEYS: number[] = [];
 const TitlesCtx = createContext<Ctx | null>(null);
 export const useTitles = () => useContext(TitlesCtx);
 
-/** Pending actions travel through sign-in as `?do=status.watched.123`, `rate.17.123`, `review.0.123`, `ni.on.123` (a TV show's key is negative: `…-123`). */
-const PENDING = /^(status|rate|review|ni)\.([a-z0-9_]{1,16})\.(-?\d{1,8})$/;
-
+/**
+ * Pending actions travel through sign-in as `?do=status.watched.123.<nonce>`, `rate.17.123.<nonce>`, `review.0.123.<nonce>`, `ni.on.123.<nonce>` (a TV show's
+ * key is negative: `…-123`). They are replayed only when this tab started the sign-in (the nonce, see `src/lib/pending-action.ts`).
+ */
 function signInUrl(action: string) {
   const url = new URL(window.location.href);
-  url.searchParams.set("do", action);
+  let store: Storage | null = null;
+  try {
+    store = window.sessionStorage;
+  } catch {
+    /* storage blocked */
+  }
+  url.searchParams.set("do", startPending(action, store));
   return `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`;
 }
 
@@ -80,7 +89,8 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
   const [ni, setNi] = useState({ base: notInterested, keys: new Set(notInterested) });
   let niKeys = ni.keys;
   if (ni.base !== notInterested) {
-    niKeys = new Set(notInterested);
+    // A new array from a fresh render: add to what we know (the markers "Load more" brought) instead of forgetting them.
+    niKeys = mergeNiKeys(ni.keys, notInterested);
     setNi({ base: notInterested, keys: niKeys });
   }
   const niLatest = useRef(niKeys);
@@ -139,62 +149,22 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
     });
   }, []);
 
-  /** Mark / unmark "Not interested", optimistically; flips back with a message when the server refuses. */
+  /** Mark / unmark "Not interested", optimistically; flips back with a message when the server refuses (the flow lives in `ni-flow.ts`, tested). */
+  const niHost = useMemo<NiHost>(() => ({ getTitle: (id) => latest.current[id], setNi: patchNi, setTitle: patch, toast: setToast, signInFor }), [patchNi, patch, signInFor]);
+  const niActions = useMemo<NiActions>(
+    () => ({
+      mark: (id) => markNotInterestedAction(fromTitleKey(id)),
+      unmark: (id) => unmarkNotInterestedAction(fromTitleKey(id)),
+      undo: (id) => undoNotInterestedAction(fromTitleKey(id)),
+    }),
+    [],
+  );
   const setNotInterested = useCallback(
     async (id: number, on: boolean): Promise<void> => {
-      const action = `ni.${on ? "on" : "off"}.${id}`;
-      if (!signedIn) return signInFor(action);
-      const prev = latest.current[id];
-      // The server takes a plain Want to watch entry (no rating, no review) off that shelf; do the same here so the page agrees.
-      const leavesWant = on && prev?.status === "want_to_watch" && prev.rating === null && !prev.review;
-      patchNi(id, on);
-      if (leavesWant) patch(id, undefined);
-      let res: Awaited<ReturnType<typeof markNotInterestedAction>>;
-      try {
-        res = await (on ? markNotInterestedAction(fromTitleKey(id)) : unmarkNotInterestedAction(fromTitleKey(id)));
-      } catch {
-        res = { ok: false, signedIn: true, error: "Couldn’t save. Please try again." };
-      }
-      if (!res.ok) {
-        patchNi(id, !on);
-        if (leavesWant) patch(id, prev);
-        if (!res.signedIn) signInFor(action);
-        else setToast({ text: res.error });
-        return;
-      }
-      if (!on) {
-        setToast(null);
-        return;
-      }
-      const removed = "removedFromWant" in res && res.removedFromWant;
-      setToast({
-        text: removed ? "Not interested. Removed from Want to watch." : "Not interested. We’ll hide it from discovery.",
-        undo: async () => {
-          if (removed) {
-            // Back on Want to watch: that also clears "Not interested" on the server.
-            patchNi(id, false);
-            patch(id, prev ?? { status: "want_to_watch", rating: null, review: null });
-            const r = await setTitleStatus({ ...fromTitleKey(id), status: "want_to_watch" }).catch(() => null);
-            if (!r?.ok) {
-              patchNi(id, true);
-              patch(id, undefined);
-              setToast({ text: "Couldn’t undo. Please try again." });
-              return;
-            }
-          } else {
-            patchNi(id, false);
-            const r = await unmarkNotInterestedAction(fromTitleKey(id)).catch(() => null);
-            if (!r?.ok) {
-              patchNi(id, true);
-              setToast({ text: "Couldn’t undo. Please try again." });
-              return;
-            }
-          }
-          setToast(null);
-        },
-      });
+      if (!signedIn) return signInFor(`ni.${on ? "on" : "off"}.${id}`);
+      await toggleNotInterested(niHost, niActions, id, on);
     },
-    [signedIn, signInFor, patch, patchNi],
+    [signedIn, signInFor, niHost, niActions],
   );
 
   const api = useMemo<Ctx>(() => {
@@ -203,9 +173,9 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
       signedIn,
       get: (id) => titles[id],
       setStatus: (id, status) => {
-        // Wanting to watch it again ends "Not interested" (the server does the same).
-        if (signedIn && status === "want_to_watch" && niLatest.current.has(id)) patchNi(id, false);
-        void mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ ...fromTitleKey(id), status })).then((saved) => {
+        // Wanting to watch it again ends "Not interested" (the server does the same); the mark comes back if the write fails.
+        const wasNi = signedIn && status === "want_to_watch" && niLatest.current.has(id);
+        void wantToWatchClearsNi({ setNi: patchNi }, id, wasNi, () => mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ ...fromTitleKey(id), status }))).then((saved) => {
           // Saved to Want to watch: a good moment to offer alerts (shown at most once per device, only when push is possible and not yet decided).
           if (saved && status === "want_to_watch") requestPushPrompt(id < 0 ? "want_to_watch_show" : "want_to_watch");
         });
@@ -262,23 +232,28 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
     return api;
   }, [signedIn, titles, niKeys, mutate, patch, patchNi, setNotInterested, reviewRequest, signInFor]);
 
-  // Back from sign-in: finish what the visitor clicked, then clean the URL.
+  // Back from sign-in: finish what the visitor clicked (only if this tab started the sign-in, see pending-action.ts), then clean the URL.
   const ran = useRef(false);
   useEffect(() => {
     if (ran.current || !signedIn) return;
     const url = new URL(window.location.href);
-    const m = PENDING.exec(url.searchParams.get("do") ?? "");
-    if (!m) return;
+    let store: Storage | null = null;
+    try {
+      store = window.sessionStorage;
+    } catch {
+      /* storage blocked */
+    }
+    const { ours, action } = takePending(url.searchParams.get("do"), store);
+    if (!ours) return;
     ran.current = true;
     url.searchParams.delete("do");
     window.history.replaceState(null, "", url.pathname + url.search);
-    const [, verb, arg, idStr] = m;
-    const id = Number(idStr);
+    if (!action) return;
+    const { verb, arg, id } = action;
     if (verb === "status" && (SHELVES as readonly string[]).includes(arg) && isShelfFor(id < 0 ? "tv" : "movie", arg as Shelf)) api.setStatus(id, arg as Shelf);
     else if (verb === "status" && arg === "remove") api.remove(id);
     else if (verb === "ni" && (arg === "on" || arg === "off")) api.setNotInterested(id, arg === "on");
     else if (verb === "rate" && /^\d+$/.test(arg)) api.rate(id, Number(arg) >= 1 && Number(arg) <= 20 ? Number(arg) : null);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to the URL (an external system), once
     else if (verb === "review") setReviewRequest({ id, n: 1 });
   }, [signedIn, api]);
 

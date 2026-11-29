@@ -21,7 +21,7 @@ import { parseFilters } from "@/lib/movie-filters";
 import { getMoviesByIds, type MovieItem } from "@/lib/movies-query";
 import { bioParagraphs, lifeText, parsePersonMedia, pickKnownFor, rankWeight, roleText, toRows, tracksDepartment } from "@/lib/person";
 import { getRowScores, getServiceCatalog, getShowRowInfo, getStreamingShowIds } from "@/lib/person-db";
-import { mergeTonight, pickTonight, pickTonightShows, resolveWatchScope, streamingItem, TONIGHT_FIRST, tonightShowIds, type WatchScope } from "@/lib/person-watch";
+import { dropHidden, mergeTonight, pickTonight, pickTonightShows, resolveWatchScope, streamingItem, TONIGHT_FIRST, tonightShowIds, type WatchScope } from "@/lib/person-watch";
 import { getShowsByIds, type ShowItem } from "@/lib/shows-query";
 import { keyStates } from "@/lib/title-key";
 import { getPerson, type Person } from "@/lib/tmdb-person";
@@ -74,18 +74,18 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
   const today = todayUS();
 
   // The rest of the page's data, in parallel: where they stream (best effort), the rows' scores, the service catalog.
+  // Signed in: "Watch tonight" leaves out what I marked Not interested (the filmography and Known for stay as they are). Looked up alongside the rest.
+  const hiddenP = user
+    ? Promise.all([getNotInterestedIds(db, user.id, "movie"), getNotInterestedIds(db, user.id, "tv")]).then(([m, t]) => ({ movies: m, shows: t })).catch(() => NONE_HIDDEN)
+    : Promise.resolve(NONE_HIDDEN);
   const catalog = await getServiceCatalog(db).catch((err) => {
     console.error("service catalog failed:", err instanceof Error ? err.message : err);
     return { providers: [], logos: new Map<string, { name: string; logoPath: string | null }>() };
   });
   const scope = resolveWatchScope(f.services, catalog.providers, all);
-  // Signed in: "Watch tonight" leaves out what I marked Not interested (the filmography and Known for stay as they are).
-  const hidden = user
-    ? await Promise.all([getNotInterestedIds(db, user.id, "movie"), getNotInterestedIds(db, user.id, "tv")]).then(([m, t]) => ({ movies: m, shows: t })).catch(() => NONE_HIDDEN)
-    : NONE_HIDDEN;
   const tvIds = person.filmography.filter((e) => e.media === "tv").map((e) => e.id);
   const [tonight, scores, showInfo] = await Promise.all([
-    loadTonight(person, scope, f, catalog.logos, hidden),
+    hiddenP.then((hidden) => loadTonight(person, scope, f, catalog.logos, hidden)),
     getRowScores(db, person.filmography.filter((e) => e.media === "movie").map((e) => e.id), f).catch(() => new Map()),
     getShowRowInfo(db, tvIds, f).catch(() => new Map()),
   ]);
@@ -249,7 +249,7 @@ async function loadTonightMovies(person: Person, scope: WatchScope, f: ReturnTyp
   try {
     const filmography = person.filmography.filter((e) => e.media === "movie");
     // Not interested movies drop out before the picks, so the list is still full.
-    const discover = async (providers: string) => (await getStreamingDiscover(person.id, providers)).filter((h) => !hidden.has(h.id));
+    const discover = async (providers: string) => dropHidden(await getStreamingDiscover(person.id, providers), hidden);
     const hits = pickTonight(await discover(scope.providerIds.join("|")), filmography, { strict });
     if (!hits.length) {
       const widerHasSome = scope.keys.length > 0 && pickTonight(await discover(""), filmography, { strict }).length > 0;
@@ -272,7 +272,7 @@ async function loadTonightMovies(person: Person, scope: WatchScope, f: ReturnTyp
 
 async function loadTonightShows(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, hidden: Set<number>): Promise<{ items: TonightCard[] } | null> {
   try {
-    const candidates = tonightShowIds(person.filmography).filter((id) => !hidden.has(id));
+    const candidates = tonightShowIds(person.filmography, hidden);
     if (!candidates.length) return null;
     let picked = pickTonightShows(person.filmography, await getStreamingShowIds(db, candidates, scope.providerIds));
     if (!picked.length) {

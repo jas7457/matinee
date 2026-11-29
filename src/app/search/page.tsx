@@ -87,9 +87,10 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
     return <Notice title={`No results for “${q}”`}>Check the spelling, or try fewer words, like just the title.</Notice>;
   }
 
-  const saved = user ? await getTitleStates(db, user.id, cards.map((c) => c.item.tmdbId)).catch(() => ({})) : {};
-  // Search keeps what the viewer marked "Not interested" (discovery doesn't) and says so on the card.
-  const skipped = user ? await searchNotInterested(user.id, cards.map((c) => c.item.tmdbId), tv.map((t) => t.id)) : [];
+  // Search keeps what the viewer marked "Not interested" (discovery doesn't) and says so on the card (looked up alongside the shelf states).
+  const [saved, skipped] = user
+    ? await Promise.all([getTitleStates(db, user.id, cards.map((c) => c.item.tmdbId)).catch(() => ({})), searchNotInterested(user.id, cards.map((c) => c.item.tmdbId), tv.map((t) => t.id))])
+    : [{}, []];
   const body = (
     <SearchResults
       // A new search starts the lists over.

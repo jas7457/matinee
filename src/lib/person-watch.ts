@@ -89,8 +89,11 @@ export function pickTonight(hits: DiscoverHit[], filmography: Pick<FilmographyEn
 /** Most shows Watch tonight adds (they come from our own database: no TMDB request per show). */
 export const TONIGHT_SHOWS_MAX = 12;
 
+/** Watch tonight, signed in: leave out the titles the viewer marked Not interested (before the picks, so the list is still full). */
+export const dropHidden = <T extends { id: number }>(items: T[], hidden: ReadonlySet<number>): T[] => (hidden.size ? items.filter((i) => !hidden.has(i.id)) : items);
+
 /** The shows in a filmography worth looking up in our database for Watch tonight: real credits (not appearances, not guest spots). */
-export const tonightShowIds = (filmography: FilmographyEntry[]): number[] => filmography.filter(isMeaningfulTv).map((e) => e.id);
+export const tonightShowIds = (filmography: FilmographyEntry[], hidden: ReadonlySet<number> = new Set()): number[] => dropHidden(filmography.filter(isMeaningfulTv), hidden).map((e) => e.id);
 
 /** The meaningful TV credits that stream (`streaming`: ids our database says are on a service), most notable first. */
 export function pickTonightShows(filmography: FilmographyEntry[], streaming: Set<number>, max = TONIGHT_SHOWS_MAX): FilmographyEntry[] {

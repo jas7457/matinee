@@ -139,3 +139,21 @@ describe("streamingItem", () => {
     expect(streamingItem({ ...m, releaseDate: null }, undefined, new Map()).homeLabel).toBe("TBA");
   });
 });
+
+import { dropHidden, tonightShowIds } from "./person-watch";
+import type { FilmographyEntry } from "./person";
+
+describe("Watch tonight leaves out Not interested titles", () => {
+  it("dropHidden removes the hidden ids (movies from TMDB's list), and is a no-op when nothing is hidden", () => {
+    const hits = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    expect(dropHidden(hits, new Set([2]))).toEqual([{ id: 1 }, { id: 3 }]);
+    expect(dropHidden(hits, new Set())).toBe(hits);
+    expect(dropHidden(hits, new Set([9]))).toEqual(hits);
+  });
+  it("tonightShowIds skips hidden shows (before the lookup)", () => {
+    const show = (id: number) => ({ id, media: "tv", appearance: false, episodes: 30, jobs: [] }) as unknown as FilmographyEntry;
+    const film = [show(10), show(11), { id: 12, media: "movie", appearance: false, episodes: null, jobs: [] } as unknown as FilmographyEntry];
+    expect(tonightShowIds(film)).toEqual([10, 11]);
+    expect(tonightShowIds(film, new Set([11]))).toEqual([10]);
+  });
+});

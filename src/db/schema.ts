@@ -434,10 +434,20 @@ export const userNotInterested = pgTable(
     mediaType: text("media_type").$type<MediaType>().notNull().default("movie"),
     tmdbId: integer("tmdb_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Marking took the title off "Want to watch": the removed row's own values, kept so Undo can put it back exactly (same position in the shelf, no
+     * "wants to watch" announcement to friends, arrival alerts as before). `had_shelf` false = nothing was removed (the prev_* columns are null).
+     */
+    hadShelf: boolean("had_shelf").notNull().default(false),
+    prevAddedAt: timestamp("prev_added_at", { withTimezone: true }),
+    prevStatusChangedAt: timestamp("prev_status_changed_at", { withTimezone: true }),
+    prevAvailableAtAdd: boolean("prev_available_at_add"),
+    prevNotifiedAt: timestamp("prev_notified_at", { withTimezone: true }),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.mediaType, t.tmdbId] }),
     index("user_not_interested_recent_idx").on(t.userId, t.createdAt),
+    index("user_not_interested_title_idx").on(t.mediaType, t.tmdbId),
     check("user_not_interested_media_type_valid", sql`${t.mediaType} in ('movie','tv')`),
   ],
 );

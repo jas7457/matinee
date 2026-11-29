@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { NOT_INTERESTED_PAGE } from "./not-interested-page";
 import { notInterestedInput, type MediaType } from "./validation";
 
 const { movies, shows, userNotInterested, userTitles } = schema;
@@ -10,8 +11,7 @@ type Db = PgDatabase<any, typeof schema>;
 
 /** At most this many titles per user (keeps the table and the Library list bounded). */
 export const NOT_INTERESTED_MAX = 5000;
-/** The Library's "Not interested" page shows this many at a time. */
-export const NOT_INTERESTED_PAGE = 30;
+export { NOT_INTERESTED_PAGE };
 
 /**
  * "Not interested": a title the user doesn't want in discovery. Everything here acts on `userId` ONLY (from the session, never the request).
@@ -46,7 +46,7 @@ export async function notInterestedAmong(db: Db, userId: string, media: MediaTyp
 }
 
 export type MarkResult = {
-  /** It was on "Want to watch" and has been taken off (the only shelf it leaves; see `setNotInterested`). */
+  /** It was on "Want to watch" and has been taken off (the only shelf it leaves; see `setNotInterested`). `undoNotInterested` puts it back exactly. */
   removedFromWant: boolean;
 };
 
@@ -56,6 +56,9 @@ export type MarkResult = {
  * Shelf interaction (decided, documented in PLAN.md): "Want to watch" and "Not interested" contradict each other, so a title on **Want to watch**
  * is taken off it (the row goes; the caller's Undo puts it back). A title on **Watching / Watched / Stopped** (you have engaged with it) or one
  * with a rating or review stays where it is: Not interested only keeps it out of discovery.
+ *
+ * The removed row's own values (added, status changed, available-at-add, notified) are kept on the Not interested row (`prev_*`) so
+ * `undoNotInterested` can re-insert it exactly. The insert and the delete are one transaction: both happen or neither.
  */
 export async function setNotInterested(db: Db, userId: string, raw: unknown, now = new Date()): Promise<MarkResult> {
   const { tmdbId, mediaType } = notInterestedInput.parse(raw);
@@ -65,36 +68,74 @@ export async function setNotInterested(db: Db, userId: string, raw: unknown, now
       : await db.select({ adult: movies.adult }).from(movies).where(eq(movies.tmdbId, tmdbId));
   if (!known || known.adult) throw new Error(mediaType === "tv" ? "Show not found" : "Movie not found");
 
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(userNotInterested).where(eq(userNotInterested.userId, userId));
-  if (n >= NOT_INTERESTED_MAX) {
-    const already = await db
-      .select({ id: userNotInterested.tmdbId })
-      .from(userNotInterested)
-      .where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, mediaType), eq(userNotInterested.tmdbId, tmdbId)));
-    if (!already.length) throw new Error("You have marked too many titles. Bring some back first.");
-  }
+  return db.transaction(async (tx) => {
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(userNotInterested).where(eq(userNotInterested.userId, userId));
+    if (n >= NOT_INTERESTED_MAX) {
+      const already = await tx
+        .select({ id: userNotInterested.tmdbId })
+        .from(userNotInterested)
+        .where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, mediaType), eq(userNotInterested.tmdbId, tmdbId)));
+      if (!already.length) throw new Error("You have marked too many titles. Bring some back first.");
+    }
 
-  await db.insert(userNotInterested).values({ userId, mediaType, tmdbId, createdAt: now }).onConflictDoNothing();
-  const gone = await db
-    .delete(userTitles)
-    .where(
-      and(
-        eq(userTitles.userId, userId),
-        eq(userTitles.mediaType, mediaType),
-        eq(userTitles.tmdbId, tmdbId),
-        eq(userTitles.status, "want_to_watch"),
-        isNull(userTitles.rating),
-        isNull(userTitles.review),
-      ),
-    )
-    .returning({ id: userTitles.tmdbId });
-  return { removedFromWant: gone.length > 0 };
+    const [gone] = await tx
+      .delete(userTitles)
+      .where(
+        and(
+          eq(userTitles.userId, userId),
+          eq(userTitles.mediaType, mediaType),
+          eq(userTitles.tmdbId, tmdbId),
+          eq(userTitles.status, "want_to_watch"),
+          isNull(userTitles.rating),
+          isNull(userTitles.review),
+        ),
+      )
+      .returning({ addedAt: userTitles.addedAt, statusChangedAt: userTitles.statusChangedAt, availableAtAdd: userTitles.availableAtAdd, notifiedAt: userTitles.notifiedAt });
+    const prev = gone ? { hadShelf: true, prevAddedAt: gone.addedAt, prevStatusChangedAt: gone.statusChangedAt, prevAvailableAtAdd: gone.availableAtAdd, prevNotifiedAt: gone.notifiedAt } : null;
+    const insert = tx.insert(userNotInterested).values({ userId, mediaType, tmdbId, createdAt: now, ...prev });
+    // Already marked: keep the first mark (and its saved shelf values) unless a Want to watch row has turned up since: then it is the one to restore.
+    await (prev ? insert.onConflictDoUpdate({ target: [userNotInterested.userId, userNotInterested.mediaType, userNotInterested.tmdbId], set: prev }) : insert.onConflictDoNothing());
+    return { removedFromWant: !!gone };
+  });
 }
 
-/** Bring a title back into discovery. Idempotent. */
+/** Bring a title back into discovery. Idempotent. (Doesn't touch shelves: the Library's Undo; the page's Undo is `undoNotInterested`.) */
 export async function clearNotInterested(db: Db, userId: string, raw: unknown): Promise<void> {
   const { tmdbId, mediaType } = notInterestedInput.parse(raw);
   await db.delete(userNotInterested).where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, mediaType), eq(userNotInterested.tmdbId, tmdbId)));
+}
+
+/**
+ * Undo of "Not interested" right after marking it: deletes the Not interested row and, when marking took the title off Want to watch, puts the
+ * shelf row back EXACTLY as it was (`added_at`, `status_changed_at`, `available_at_add`, `notified_at`: so it keeps its place, friends are not told
+ * again that you want to watch it, and arrival alerts behave as before). If the title has a shelf row again meanwhile (another tab), that one is kept.
+ * Idempotent: nothing to undo (already unmarked) changes nothing. One transaction.
+ */
+export async function undoNotInterested(db: Db, userId: string, raw: unknown, now = new Date()): Promise<{ restored: boolean }> {
+  const { tmdbId, mediaType } = notInterestedInput.parse(raw);
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .delete(userNotInterested)
+      .where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, mediaType), eq(userNotInterested.tmdbId, tmdbId)))
+      .returning();
+    if (!row?.hadShelf || !row.prevAddedAt || !row.prevStatusChangedAt) return { restored: false };
+    const back = await tx
+      .insert(userTitles)
+      .values({
+        userId,
+        mediaType,
+        tmdbId,
+        status: "want_to_watch",
+        addedAt: row.prevAddedAt,
+        statusChangedAt: row.prevStatusChangedAt,
+        availableAtAdd: row.prevAvailableAtAdd ?? false,
+        notifiedAt: row.prevNotifiedAt,
+        updatedAt: now,
+      })
+      .onConflictDoNothing()
+      .returning({ id: userTitles.tmdbId });
+    return { restored: back.length > 0 };
+  });
 }
 
 /** Is this one title Not interested for the user? (the detail pages) */

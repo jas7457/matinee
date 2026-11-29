@@ -13,7 +13,7 @@ import { checkRate, RateLimitError, WRITE_LIMITS } from "@/lib/rate-limit";
 import { type Prefs } from "@/lib/prefs";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 import { tellFriendsAfter } from "@/lib/review-after";
-import { clearNotInterested, setNotInterested, type MarkResult } from "@/lib/not-interested";
+import { clearNotInterested, setNotInterested, undoNotInterested, type MarkResult } from "@/lib/not-interested";
 import { removeTitle, setRating, setReview, setStatus } from "@/lib/titles";
 import { syncMovie, type SyncDb } from "@/sync/run";
 import { syncShow } from "@/sync/tv";
@@ -82,6 +82,16 @@ export async function markNotInterestedAction(input: unknown): Promise<ActionRes
 /** Bring a Not interested title back into discovery: { tmdbId, mediaType }. */
 export async function unmarkNotInterestedAction(input: unknown): Promise<ActionResult> {
   return run("write", (u) => clearNotInterested(db, u.id, input));
+}
+
+/**
+ * Undo of "Not interested" (the toast's Undo): { tmdbId, mediaType }. Deletes the mark and, if marking took the title off Want to watch, puts it back
+ * exactly as it was (see `undoNotInterested`). Session user only; same write bucket.
+ */
+export async function undoNotInterestedAction(input: unknown): Promise<ActionResult> {
+  return run("write", async (u) => {
+    await undoNotInterested(db, u.id, input);
+  });
 }
 
 /* ───────── settings / defaults ───────── */
