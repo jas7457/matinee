@@ -593,7 +593,6 @@ export type ShowDetail = {
   popcornmeter: ScoreView;
   imdb: ScoreView;
   metacritic: { value: number | null; count: number | null };
-  tmdb: { value: number | null; count: number | null };
   /** RT path, e.g. "/tv/severance" (prefix with https://www.rottentomatoes.com). */
   rtUrl: string | null;
   ratingsFetchedAt: Date | null;
@@ -665,7 +664,6 @@ export async function getShowDetail(db: AnyDb, id: number, t: Thresholds, opts: 
     popcornmeter: scoreView(rt?.rtAudience, rt?.rtAudienceCount, t.minAudience),
     imdb: scoreView(rt?.imdbRating, rt?.imdbVotes, t.minVotes),
     metacritic: { value: rt?.metacritic ?? null, count: rt?.metacriticCount ?? null },
-    tmdb: { value: rt?.tmdbScore ?? null, count: rt?.tmdbVotes ?? null },
     rtUrl: rt?.rtUrl ?? null,
     ratingsFetchedAt: rt?.fetchedAt ?? null,
     ratingsNextRefreshAt: rt?.nextRefreshAt ?? null,

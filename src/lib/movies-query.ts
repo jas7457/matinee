@@ -682,7 +682,6 @@ export type MovieDetail = {
   imdb: ScoreView;
   metacritic: { value: number | null; count: number | null };
   letterboxd: { value: number | null; count: number | null };
-  tmdb: { value: number | null; count: number | null };
   rtUrl: string | null;
   ratingsFetchedAt: Date | null;
   ratingsNextRefreshAt: Date | null;
@@ -737,7 +736,6 @@ export async function getMovieDetail(
     imdb: scoreView(rt?.imdbRating ?? null, rt?.imdbVotes ?? null, t.minVotes),
     metacritic: { value: rt?.metacritic ?? null, count: rt?.metacriticCount ?? null },
     letterboxd: { value: rt?.letterboxd ?? null, count: rt?.letterboxdVotes ?? null },
-    tmdb: { value: rt?.tmdbScore ?? null, count: rt?.tmdbVotes ?? null },
     rtUrl: rt?.rtUrl ?? null,
     ratingsFetchedAt: rt?.fetchedAt ?? null,
     ratingsNextRefreshAt: rt?.nextRefreshAt ?? null,

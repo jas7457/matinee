@@ -7,13 +7,13 @@ import { SETTINGS_ICONS } from "./settings-icons";
 import { sectionOfPath, SETTINGS_SECTIONS, settingsHref } from "@/lib/settings-sections";
 
 /**
- * Desktop (from 701px): the sticky sidebar of Settings pages, the current one highlighted. `/settings` itself shows Account there.
+ * Desktop (wider than 700px): the sticky sidebar of Settings pages, the current one highlighted. `/settings` itself shows Account there.
  * Phones don't get it: they have the list at `/settings` (settings-list.tsx) and a "‹ Settings" link on each page.
  */
 export function SettingsSidebar() {
   const current = sectionOfPath(usePathname());
   return (
-    <nav aria-label="Settings" className="sticky top-6 max-[700px]:hidden">
+    <nav aria-label="Settings" className="sticky top-6 phone:hidden">
       <p className="mb-2 px-3 text-[13px] font-medium uppercase tracking-[0.06em] text-fg-3">Settings</p>
       <ul className="grid gap-0.5">
         {SETTINGS_SECTIONS.map((s) => {
@@ -37,12 +37,16 @@ export function SettingsSidebar() {
   );
 }
 
-/** Phone: "‹ Settings" above a section page, back to the list. Not shown on the list itself, nor on desktop. */
+/**
+ * Phone: "‹ Settings" above a section page, back to the list. Not shown on the list itself, nor on desktop, nor in the installed app, where
+ * the header's ‹ Back already does this (it steps back through history, and a deep link falls back to `/settings`); having both made the list
+ * → page → "‹ Settings" → page loop grow the history.
+ */
 export function SettingsBackLink() {
   const path = usePathname().replace(/\/$/, "");
   if (path === "/settings") return null;
   return (
-    <Link href="/settings" className="-ml-1.5 mb-1 mt-3 inline-flex h-11 items-center gap-0.5 pr-3 text-[16px] text-accent min-[701px]:hidden">
+    <Link href="/settings" className="-ml-1.5 mb-1 mt-3 inline-flex h-11 items-center gap-0.5 pr-3 text-[16px] text-accent wide:hidden standalone:hidden">
       <ChevronLeft className="size-[22px]" strokeWidth={1.75} />
       Settings
     </Link>

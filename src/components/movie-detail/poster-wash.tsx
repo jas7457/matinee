@@ -6,13 +6,13 @@ const IMG = "https://image.tmdb.org/t/p";
  *
  * `fixed` (a title with a backdrop): the wash is part of the hero's fixed layer (`HeroBackdrop`), so image and wash can never move
  * against each other, not even in iOS's top rubber band. A fixed layer doesn't scroll, so `.hero-wash` is moved up by the scroll
- * position instead (the page-scroll amount, never negative: during the bounce it stays put like the image). Without `fixed` (no
+ * position instead (a scroll-driven animation, never negative: during the bounce it stays put like the image; without scroll-driven
+ * animation support it is `absolute` in the article and scrolls with the page, see globals.css). Without `fixed` (no
  * backdrop: a plain gradient hero that scrolls with the page) the wash is part of the page flow and scrolls like everything else.
  */
-export function PosterWash({ posterPath, fixed = false, ref }: { posterPath: string | null; fixed?: boolean; ref?: React.Ref<HTMLDivElement> }) {
+export function PosterWash({ posterPath, fixed = false }: { posterPath: string | null; fixed?: boolean }) {
   return (
     <div
-      ref={ref}
       aria-hidden
       className={
         (fixed ? "hero-wash " : "absolute inset-x-0 top-0 h-[min(1700px,100%)] ") +

@@ -1,5 +1,7 @@
 /** MDBList client: ratings (with counts) for TMDB movie ids. Server-side only. */
 
+import { isRtPath } from "./outbound-links";
+
 const BASE = "https://api.mdblist.com";
 
 export interface MdbRatingEntry {
@@ -42,14 +44,23 @@ const int = (v: unknown): number | null => {
   return n === null ? null : Math.round(n);
 };
 
-/** "https://www.rottentomatoes.com/m/jaws" → "/m/jaws" */
-function rtPath(url: string | null | undefined): string | null {
+/**
+ * "https://www.rottentomatoes.com/m/jaws" → "/m/jaws". Only an RT page path survives (`isRtPath`): a full URL must be on
+ * rottentomatoes.com, and a bare path must be a real "/m/…" / "/tv/…" one ("//evil.com", "mailto:", "/\\evil.com" → null).
+ */
+export function rtPath(url: string | null | undefined): string | null {
   if (!url) return null;
+  let path: string;
   try {
-    return new URL(url).pathname.replace(/\/$/, "") || null;
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (u.hostname !== "rottentomatoes.com" && !u.hostname.endsWith(".rottentomatoes.com")) return null;
+    path = u.pathname;
   } catch {
-    return url.startsWith("/") ? url : null;
+    path = url;
   }
+  path = path.replace(/\/$/, "");
+  return isRtPath(path) ? path : null;
 }
 
 export function parseRatings(entries: MdbRatingEntry[] | null | undefined): ParsedRatings {

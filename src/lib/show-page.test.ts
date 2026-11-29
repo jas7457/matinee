@@ -63,7 +63,6 @@ describe("show page wording", () => {
 describe("TMDB show extras", () => {
   it("cast from aggregate credits with episode counts and top roles", () => {
     const x = parseShowExtras({
-      homepage: "https://example.com",
       production_companies: [{ name: "FX Productions" }, { name: "A" }, { name: "B" }, { name: "C" }],
       aggregate_credits: {
         cast: [
@@ -75,9 +74,8 @@ describe("TMDB show extras", () => {
     });
     expect(x.cast.map((c) => [c.id, c.character, c.episodes, c.profilePath])).toEqual([[1, "Carmy", 46, "/p.jpg"], [2, "Major / Minor", 8, null]]);
     expect(x.studios).toEqual(["FX Productions", "A", "B"]);
-    expect(x.homepage).toBe("https://example.com");
     expect(x.trailerKey).toBe("abcdefghijk");
-    expect(parseShowExtras({})).toEqual({ cast: [], studios: [], homepage: null, trailerKey: null });
+    expect(parseShowExtras({})).toEqual({ cast: [], studios: [], trailerKey: null });
   });
 });
 

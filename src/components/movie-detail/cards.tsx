@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { letterboxdUrl } from "@/lib/outbound-links";
 import { fmtCount, fmtDate, releaseCells, releaseTimeline, todayUS } from "@/lib/format";
 import type { MovieDetail, WhereGroup } from "@/lib/movies-query";
 import { theatersLine } from "@/lib/movie-status";
@@ -103,8 +104,8 @@ function Release({ theatrical, home, first }: { theatrical: string | null; home:
  */
 export function Ratings({ movie }: { movie: Pick<MovieDetail, "metacritic"> & Partial<Pick<MovieDetail, "letterboxd" | "imdbId">> }) {
   const { metacritic: mc, letterboxd: lb = { value: null, count: null }, imdbId } = movie;
-  const items: { name: string; value: ReactNode; text: string; dot?: string; title: string; href?: string }[] = [];
-  if (mc.value !== null) items.push({ name: "Metacritic", value: mc.value, text: `${mc.value}`, dot: mc.value >= 61 ? "#5fc23a" : mc.value >= 40 ? "#f2b705" : "#e5392f", title: mc.count ? `Metascore · ${fmtCount(mc.count, "critic")}` : "Metascore" });
+  const items: { name: string; value: ReactNode; text: string; dot?: string; countText: string; href?: string }[] = [];
+  if (mc.value !== null) items.push({ name: "Metacritic", value: mc.value, text: `${mc.value}`, dot: mc.value >= 61 ? "#5fc23a" : mc.value >= 40 ? "#f2b705" : "#e5392f", countText: fmtCount(mc.count, "critic") });
   if (lb.value !== null)
     items.push({
       name: "Letterboxd",
@@ -115,8 +116,8 @@ export function Ratings({ movie }: { movie: Pick<MovieDetail, "metacritic"> & Pa
         </>
       ),
       text: `${lb.value.toFixed(1)} out of 5`,
-      title: lb.count ? `Average member rating · ${fmtCount(lb.count, "rating")}` : "Average member rating",
-      href: imdbId ? `https://letterboxd.com/imdb/${imdbId}/` : undefined,
+      countText: fmtCount(lb.count, "rating"),
+      href: letterboxdUrl(imdbId) ?? undefined,
     });
   if (!items.length) return null;
   return (
@@ -130,16 +131,17 @@ export function Ratings({ movie }: { movie: Pick<MovieDetail, "metacritic"> & Pa
                 {r.dot && <i aria-hidden className="size-1.5 rounded-full" style={{ background: r.dot }} />}
                 {r.name}
               </span>
+              {r.countText && <span className="sr-only">{r.countText}</span>}
             </>
           );
           return (
-            <li key={r.name} title={r.title} className="min-w-0">
+            <li key={r.name} className="min-w-0">
               {r.href ? (
                 <a
                   href={r.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`${r.name}: ${r.text}`}
+                  aria-label={`${r.name}: ${r.text}${r.countText ? `, ${r.countText}` : ""} (opens in a new tab)`}
                   className="-mx-1.5 -my-1 block rounded-lg px-1.5 py-1 outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-accent-hi"
                 >
                   {body}

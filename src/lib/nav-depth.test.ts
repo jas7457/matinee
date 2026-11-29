@@ -10,6 +10,9 @@ function fakeHistory() {
     get state() {
       return entries[i].state;
     },
+    get length() {
+      return entries.length;
+    },
     pushState(state: unknown, _u: string, url?: string) {
       entries.splice(i + 1);
       entries.push({ state, url: url ?? entries[i].url });
@@ -19,13 +22,23 @@ function fakeHistory() {
       entries[i] = { state, url: url ?? entries[i].url };
     },
   } as unknown as History;
-  const w = { addEventListener: (_: string, l: (e: { state: unknown }) => void) => listeners.push(l) } as unknown as Window;
+  const w = { addEventListener: (_: string, l: (e: { state: unknown }) => void) => listeners.push(l) } as unknown as Window & {
+    navigation?: { currentEntry: { index: number } };
+  };
   const go = (n: number) => {
     if (i + n < 0 || i + n >= entries.length) return; // nothing there: no entry change, no popstate
     i += n;
     for (const l of listeners) l({ state: entries[i].state });
   };
-  return { h, w, go, entries, at: () => entries[i] };
+  /** A plain `<a href="#x">`: the browser pushes an entry with state null and fires popstate, without calling pushState. */
+  const hashLink = (url: string) => {
+    entries.splice(i + 1);
+    entries.push({ state: null, url });
+    i++;
+    for (const l of listeners) l({ state: null });
+  };
+  const jump = (n: number) => void (i = n);
+  return { h, w, go, jump, hashLink, entries, at: () => entries[i], index: () => i };
 }
 
 describe("installed-app nav depth", () => {
@@ -112,6 +125,7 @@ describe("installed-app nav depth", () => {
   it("a Back that has no entry behind it can reset the stale stamp to 0", () => {
     const f = fakeHistory();
     f.entries[0].state = { next: "tree", __mtDepth: 3 }; // restored with a stale stamp
+    f.entries.push({ state: null, url: "/a" }, { state: null, url: "/b" }, { state: null, url: "/c" }); // (forward entries keep the clamp loose)
     installNavDepth(f.h, f.w);
     expect(navDepth()).toBe(3);
     f.go(-1); // nothing behind: history.back() does nothing
@@ -119,5 +133,91 @@ describe("installed-app nav depth", () => {
     resetNavDepth();
     expect(navDepth()).toBe(0);
     expect((f.at().state as { __mtDepth: number }).__mtDepth).toBe(0);
+  });
+
+  it("a #hash link (state null, popstate, no pushState) is a new page: depth + 1, never reset to 0", () => {
+    const f = fakeHistory();
+    installNavDepth(f.h, f.w);
+    f.h.pushState({}, "", "/library");
+    f.h.pushState({}, "", "/movie/2");
+    expect(navDepth()).toBe(2);
+    f.hashLink("/movie/2#series");
+    expect(navDepth()).toBe(3);
+    expect((f.at().state as { __mtDepth: number }).__mtDepth).toBe(3); // the entry got stamped
+    f.go(-1);
+    expect(navDepth()).toBe(2);
+    f.go(1);
+    expect(navDepth()).toBe(3);
+  });
+
+  it("a #hash link on the launch page: Back has something to go back to", () => {
+    const f = fakeHistory();
+    installNavDepth(f.h, f.w);
+    f.hashLink("/#lists");
+    expect(navDepth()).toBe(1);
+    f.go(-1);
+    expect(navDepth()).toBe(0);
+  });
+
+  it("a #hash link works when Next's popstate listener replaces the landed-on entry first", () => {
+    const f = fakeHistory();
+    const orig = f.w.addEventListener.bind(f.w) as (t: string, l: () => void) => void;
+    orig("popstate", () => f.h.replaceState(f.h.state, "", f.at().url)); // runs before ours
+    installNavDepth(f.h, f.w);
+    f.h.pushState({}, "", "/movie/1");
+    f.hashLink("/movie/1#cast");
+    expect(navDepth()).toBe(2);
+    f.go(-1);
+    expect(navDepth()).toBe(1);
+  });
+
+  it("hashchange and pageshow re-read the entry we are on", () => {
+    const f = fakeHistory();
+    const fired: Record<string, () => void> = {};
+    const w = { addEventListener: (t: string, l: () => void) => (fired[t] = l) } as unknown as Window;
+    installNavDepth(f.h, w);
+    f.h.pushState({}, "", "/library");
+    f.entries.push({ state: null, url: "/library#x" }); // an engine that moved to an unstamped entry without popstate
+    f.go(1);
+    fired.hashchange();
+    expect(navDepth()).toBe(2);
+    f.entries[f.index()].state = { __mtDepth: 1 }; // bfcache restore of an older page
+    (fired.pageshow as unknown as (e: object) => void)({ persisted: false }); // a normal load's pageshow: ignored
+    expect(navDepth()).toBe(2);
+    (fired.pageshow as unknown as (e: object) => void)({ persisted: true });
+    expect(navDepth()).toBe(1);
+  });
+
+  it("going BACK onto an unstamped entry (Navigation API index moved down) does not grow the depth", () => {
+    const f = fakeHistory();
+    f.entries.push({ state: null, url: "/old1" }, { state: { __mtDepth: 2 }, url: "/cur" }); // /old1 predates our stamping
+    f.jump(2);
+    Object.defineProperty(f.w, "navigation", { get: () => ({ currentEntry: { index: f.index() } }) });
+    installNavDepth(f.h, f.w);
+    expect(navDepth()).toBe(2);
+    f.go(-1); // onto the unstamped entry: one step back, not forward
+    expect(navDepth()).toBe(1);
+  });
+
+  it("clamps a restored stamp to what the browser can go back through", () => {
+    const f = fakeHistory();
+    f.entries[0].state = { next: "tree", __mtDepth: 5 }; // length 1: nothing behind
+    installNavDepth(f.h, f.w);
+    expect(navDepth()).toBe(0);
+    expect((f.at().state as { __mtDepth: number }).__mtDepth).toBe(0);
+    f.h.pushState({}, "", "/a");
+    f.h.pushState({}, "", "/b");
+    f.entries[1].state = { __mtDepth: 9 }; // a stale stamp on a middle entry
+    f.go(-1);
+    expect(navDepth()).toBe(2); // length 3 → at most 2
+  });
+
+  it("prefers the Navigation API's entry index over history.length", () => {
+    const f = fakeHistory();
+    f.entries.push({ state: null, url: "/x" }, { state: null, url: "/y" }); // a long history …
+    f.w.navigation = { currentEntry: { index: 0 } }; // … but the app's first entry
+    f.entries[0].state = { __mtDepth: 4 };
+    installNavDepth(f.h, f.w);
+    expect(navDepth()).toBe(0);
   });
 });

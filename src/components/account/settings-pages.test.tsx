@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { SETTINGS_SECTIONS } from "@/lib/settings-sections";
+import { readFileSync } from "node:fs";
+import { SETTINGS_SECTIONS, settingsStatus } from "@/lib/settings-sections";
 
 const save = vi.hoisted(() => vi.fn());
 vi.mock("@/app/account-actions", () => ({ saveSettings: save, deleteAccount: vi.fn(), checkHandleAction: vi.fn() }));
@@ -52,7 +53,7 @@ describe("navigation", () => {
     }
     expect(m).toContain("3 services");
     expect(m).toContain("Push on");
-    expect(m).toContain("min-[701px]:hidden");
+    expect(m).toContain("wide:hidden");
   });
 
   it("the sidebar lists the five pages, highlights the current one, and is hidden on phones", () => {
@@ -61,7 +62,7 @@ describe("navigation", () => {
     for (const s of SETTINGS_SECTIONS) expect(m).toContain(`href="/settings/${s.slug}"`);
     expect(m.match(/aria-current="page"/g)).toHaveLength(1);
     expect(m).toMatch(/aria-current="page"[^>]*>[\s\S]*?Notifications/);
-    expect(m).toContain("max-[700px]:hidden");
+    expect(m).toContain("phone:hidden");
     path = "/settings";
     expect(renderToStaticMarkup(<SettingsSidebar />)).toMatch(/href="\/settings\/account"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/settings\/account"/);
   });
@@ -71,8 +72,26 @@ describe("navigation", () => {
     const m = renderToStaticMarkup(<SettingsBackLink />);
     expect(m).toContain('href="/settings"');
     expect(m).toContain("Settings");
-    expect(m).toContain("min-[701px]:hidden");
+    expect(m).toContain("wide:hidden"); // phones only
+    expect(m).toContain("standalone:hidden"); // the installed app has the header's ‹ Back
     path = "/settings";
     expect(renderToStaticMarkup(<SettingsBackLink />)).toBe("");
+  });
+
+  it("phone / wide are exact complements at 700px (no pixel where both or neither show), standalone is display-mode", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toContain("@custom-variant phone (@media (width <= 700px));");
+    expect(css).toContain("@custom-variant wide (@media (width > 700px));");
+    expect(css).toContain("@custom-variant standalone (@media (display-mode: standalone));");
+    // Settings never mixes Tailwind's off-by-one max-[700px] / min-[701px] pair.
+    for (const f of ["src/app/settings/page.tsx", "src/app/settings/layout.tsx", "src/components/account/settings-nav.tsx", "src/components/account/settings-list.tsx"]) {
+      expect(readFileSync(f, "utf8"), f).not.toMatch(/max-\[700px\]:hidden|min-\[701px\]:hidden/);
+    }
+  });
+
+  it("a failing status lookup leaves a plain label, not a crash", () => {
+    const lines = settingsStatus({ ...status, handle: null, shelvesVisibility: null });
+    expect(lines.account).toBe("Name, @username, photo");
+    expect(lines.privacy).toBe("Shelves, friends, blocked");
   });
 });

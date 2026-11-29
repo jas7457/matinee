@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/*
+ * Variants that match the project's CSS breakpoint exactly. Tailwind's own `max-[700px]` is width < 700px and `min-[701px]` is >= 701px,
+ * so at exactly 700px a `max-[700px]` / `min-[701px]` pair shows both sides, and `@media (max-width: 700px)` (phone, see usePhone) disagrees
+ * with `max-[700px]` at 700px. `phone:` / `wide:` are exact complements: phone = width <= 700px, wide = width > 700px. `standalone:` = the
+ * installed home-screen app. (Settings uses them; older `max-[700px]` / `min-[701px]` uses are cosmetic and unchanged.)
+ */
+@custom-variant phone (@media (width <= 700px));
+@custom-variant wide (@media (width > 700px));
+@custom-variant standalone (@media (display-mode: standalone));
+
 /* Tailwind v4's preflight gives buttons the default arrow cursor; everything clickable gets the pointer. */
 @layer base {
   button:not(:disabled),
@@ -917,25 +927,35 @@ input[type="range"].range {
  * The poster wash of a page with a backdrop (PosterWash fixed, rendered by HeroBackdrop under .hero-bd): fixed like the artwork, so the
  * two never slide apart in iOS's top rubber band (the page moves, fixed layers don't). A fixed layer doesn't scroll, so it is moved up by
  * the scroll amount, 1:1, which looks exactly like scrolling with the page, except that at negative scroll offsets (the bounce) the
- * progress is clamped and it stays still with the image. Height = the in-flow wash's cap (1700px; WASH_H in hero-backdrop.tsx).
- * Scroll-driven where supported (compositor only, always on: not a motion effect, so reduced motion keeps it); else `--sy` (px, >= 0,
- * the same listener that writes --p).
+ * progress is clamped and it stays still with the image. Height = the in-flow wash's cap (1700px; the keyframes below use the same number).
+ * Scroll-driven (compositor only, always on: not a motion effect, so reduced motion keeps it). Browsers without scroll-driven animations
+ * get the old behaviour with no JS: the wash is `absolute` inside the page's `article` (which is `relative`), so it scrolls with the
+ * page; a JS-written offset would lag the compositor's scroll. (The fixed layer is a bounce-only refinement: the wash is at most 1700px
+ * tall and its bottom end is faded out, so a short article lets its faint tail run behind the footer; nothing cheap clips a fixed layer
+ * to the article, so that is accepted.)
  */
 .hero-wash {
-  --sy: 0;
   position: fixed;
   left: 0;
   right: 0;
   top: 0;
   height: 1700px;
   will-change: transform;
-  transform: translate3d(0, calc(var(--sy) * -1px), 0);
 }
 @supports (animation-timeline: scroll()) {
   .hero-wash {
     animation: hero-wash-up linear both;
     animation-timeline: scroll(root block);
     animation-range: 0px 1700px;
+  }
+}
+@supports not (animation-timeline: scroll()) {
+  .hero-wash {
+    position: absolute;
+    height: min(1700px, 100%);
+    transform: none;
+    animation: none;
+    will-change: auto;
   }
 }
 @keyframes hero-wash-up {

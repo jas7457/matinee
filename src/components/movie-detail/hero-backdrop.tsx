@@ -5,8 +5,6 @@ import { HERO_BACKDROP } from "@/lib/hero-backdrop";
 import { PosterWash } from "./poster-wash";
 
 const IMG = "https://image.tmdb.org/t/p";
-/** The fixed wash's height: `.hero-wash` in globals.css. */
-const WASH_H = 1700;
 
 /**
  * The hero backdrop of movie and TV pages. The hero's own image never scrolls: it is `position: fixed` from the start, framed exactly
@@ -16,8 +14,9 @@ const WASH_H = 1700;
  *
  * Everything that is layered under or over the artwork lives in this same fixed layer, so it never moves against the image (iOS's top
  * rubber band moves the page, not fixed layers): the hero's bottom / side shading is inside `.hero-bd-sharp`, and the page-wide poster wash
- * (`PosterWash fixed`, `.hero-wash`) is a fixed sibling under it that is moved up by the scroll amount (scroll-driven animation, never
- * negative; or `--sy` from the same listener below), which is the same thing as scrolling with the page, except at negative offsets.
+ * (`PosterWash fixed`, `.hero-wash`) is a fixed sibling under it that is moved up by the scroll amount (a scroll-driven animation, never
+ * negative), which is the same thing as scrolling with the page, except at negative offsets. Browsers without scroll-driven animations
+ * (`@supports not`, see globals.css) have it `absolute` in the article instead: it scrolls with the page, no JS.
  *
  * Performance: nothing is blurred per frame. A pre-blurred copy (blur applied once, a static layer) sits under the sharp copy; scrolling
  * only changes the opacity of three layers: the sharp copy fades out, the blurred copy comes in, and the whole thing dims to `strength`
@@ -29,7 +28,6 @@ const WASH_H = 1700;
  */
 export function HeroBackdrop({ backdropPath, posterPath = null }: { backdropPath: string | null; posterPath?: string | null }) {
   const root = useRef<HTMLDivElement>(null);
-  const wash = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = root.current;
@@ -44,18 +42,8 @@ export function HeroBackdrop({ backdropPath, posterPath = null }: { backdropPath
       let hero = parseFloat(getComputedStyle(el).getPropertyValue("--hero-h")) || 360;
       let frame = 0;
       let last = -1;
-      let lastY = -1;
       const apply = () => {
         frame = 0;
-        // The poster wash is fixed too (see PosterWash): without scroll-driven animations it is moved up by the scroll position. Never
-        // negative, so in iOS's top rubber band it stays put with the image. (Past its height it is gone: no more writes.)
-        if (!timeline && wash.current) {
-          const y = Math.min(WASH_H, Math.max(0, window.scrollY));
-          if (y !== lastY) {
-            lastY = y;
-            wash.current.style.setProperty("--sy", String(y));
-          }
-        }
         const t = Math.min(1, Math.max(0, window.scrollY / hero));
         const p = motion.matches ? (t >= 1 ? 1 : 0) : t;
         if (p === last) return;
@@ -77,7 +65,6 @@ export function HeroBackdrop({ backdropPath, posterPath = null }: { backdropPath
         window.removeEventListener("resize", onResize);
         if (frame) cancelAnimationFrame(frame);
         el.style.removeProperty("--p");
-        wash.current?.style.removeProperty("--sy");
       };
     };
     start();
@@ -94,7 +81,7 @@ export function HeroBackdrop({ backdropPath, posterPath = null }: { backdropPath
   return (
     <>
       {/* The poster wash under the artwork: in this fixed layer so it and the image never move against each other. */}
-      <PosterWash fixed ref={wash} posterPath={posterPath} />
+      <PosterWash fixed posterPath={posterPath} />
       <div ref={root} aria-hidden className="hero-bd" style={{ "--bd-strength": v.strength, "--bd-blur": `${v.blur}px`, "--bd-bright": v.bright, "--bd-tint": v.tint } as React.CSSProperties}>
         {/* The ambient copy: blurred once, darkened toward the navy with the poster's shadow tone in it (see `.hero-bd-soft`). */}
         <div className="hero-bd-soft">

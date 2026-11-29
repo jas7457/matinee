@@ -10,6 +10,11 @@
  * transitions started in popstate synchronously) calls replaceState for the entry we just landed on BEFORE our listener has run. A
  * replace that stamped the variable (still the depth of the page we left) wrote e.g. 1 onto the launch entry, so the launch page then
  * read depth 1: a ‹ Back that had nowhere to go. So push stamps `current entry's stamp + 1`, replace keeps `current entry's stamp`.
+ *
+ * An entry with NO stamp is one the browser made without going through pushState (a plain `<a href="#series">` pushes an entry with
+ * `state: null` and fires popstate): it is a new page on top of the one we left, so it is stamped `depth + 1` (never reset to 0). A
+ * restored stamp is clamped to what the browser can actually go back through (`navigation.currentEntry.index`, else `history.length - 1`).
+ * popstate, hashchange and pageshow (bfcache) all re-read the entry we are on.
  */
 const KEY = "__mtDepth";
 type Listener = () => void;
@@ -23,7 +28,15 @@ const stampOf = (state: unknown): number | null => {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
 };
 const withStamp = (state: unknown, d: number) => ({ ...(state && typeof state === "object" ? (state as object) : {}), [KEY]: d });
-const here = (h: History) => stampOf(h.state) ?? depth;
+/** An unstamped entry is a native one on top of the page we left (see the header). */
+const here = (h: History) => stampOf(h.state) ?? depth + 1;
+type NavApiWindow = Window & { navigation?: { currentEntry?: { index?: number } | null } };
+/** The deepest this entry can be: the browser's own entry index (Navigation API) or the history length. */
+const maxDepth = (h: History, w: Window): number => {
+  const idx = (w as NavApiWindow).navigation?.currentEntry?.index;
+  if (typeof idx === "number" && idx >= 0) return idx;
+  return typeof h.length === "number" && h.length >= 1 ? h.length - 1 : Infinity;
+};
 const set = (d: number) => {
   if (d === depth) return;
   depth = d;
@@ -34,14 +47,32 @@ const set = (d: number) => {
 export function installNavDepth(h: History = window.history, w: Window = window): void {
   if (installed) return;
   installed = true;
-  set(stampOf(h.state) ?? 0);
   const push = h.pushState.bind(h);
   const replace = h.replaceState.bind(h);
-  // Stamp the entry we started on (keeps whatever state is there).
-  replace(withStamp(h.state, depth), "");
+  /** Reads the entry we are on (history.state is already its state, whoever replaced it meanwhile), clamps it and re-stamps it if needed. */
+  const index = () => (w as NavApiWindow).navigation?.currentEntry?.index;
+  let lastIndex = index();
+  const sync = () => {
+    const stamp = stampOf(h.state);
+    // An unstamped entry is a new page on top (depth + 1) unless the Navigation API says we moved BACK onto it (an entry from before
+    // we were installed): then it is as far back as the index moved.
+    const idx = index();
+    const step = typeof idx === "number" && typeof lastIndex === "number" && idx < lastIndex ? idx - lastIndex : 1;
+    lastIndex = idx;
+    const d = Math.max(0, Math.min(stamp ?? depth + step, maxDepth(h, w)));
+    if (stamp !== d) replace(withStamp(h.state, d), ""); // keeps whatever state and URL are there
+    set(d);
+  };
+  // The entry we started on: nothing is behind it unless it was restored with a stamp.
+  depth = 0;
+  const first = stampOf(h.state);
+  const d0 = Math.max(0, Math.min(first ?? 0, maxDepth(h, w)));
+  if (first !== d0) replace(withStamp(h.state, d0), "");
+  set(d0);
   h.pushState = (state: unknown, unused: string, url?: string | URL | null) => {
     const d = here(h) + 1;
     push(withStamp(state, d), unused, url);
+    lastIndex = index();
     set(d);
   };
   h.replaceState = (state: unknown, unused: string, url?: string | URL | null) => {
@@ -49,8 +80,11 @@ export function installNavDepth(h: History = window.history, w: Window = window)
     replace(withStamp(state, d), unused, url);
     set(d);
   };
-  // The entry we landed on (history.state is already its state here, whoever replaced it meanwhile).
-  w.addEventListener("popstate", () => set(stampOf(h.state) ?? 0));
+  w.addEventListener("popstate", sync);
+  w.addEventListener("hashchange", sync); // engines that change entry on a #link without popstate
+  w.addEventListener("pageshow", (e) => {
+    if ((e as PageTransitionEvent).persisted) sync(); // bfcache restore only (every load fires pageshow)
+  });
   replaceStamp = (d: number) => {
     replace(withStamp(h.state, d), "");
     set(d);

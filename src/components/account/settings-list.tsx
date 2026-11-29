@@ -3,11 +3,11 @@ import { ChevronRight } from "../icons";
 import { SETTINGS_SECTIONS, settingsHref, settingsStatus, type SettingsStatusInput } from "@/lib/settings-sections";
 import { SETTINGS_ICONS } from "./settings-icons";
 
-/** Phones: `/settings` is this list (iOS Settings): icon, title, a one-line status, chevron. Hidden from 701px, where the sidebar replaces it. */
+/** Phones: `/settings` is this list (iOS Settings): icon, title, a one-line status, chevron. Hidden above 700px, where the sidebar replaces it. */
 export function SettingsList({ status }: { status: SettingsStatusInput }) {
   const lines = settingsStatus(status);
   return (
-    <div className="min-[701px]:hidden">
+    <div className="wide:hidden">
       <h1 className="mb-4 mt-4 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em]">Settings</h1>
       <ul className="divide-y divide-line border-y border-line">
         {SETTINGS_SECTIONS.map((s) => {

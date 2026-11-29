@@ -1,4 +1,5 @@
 import { audienceIsBucketed, fmtCompact, fmtCount } from "@/lib/format";
+import { imdbTitleUrl, rottenTomatoesUrl } from "@/lib/outbound-links";
 import type { ScoreView } from "@/lib/movies-query";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "./score-icons";
 
@@ -99,13 +100,18 @@ export type ScoreLinkSource = { rtUrl?: string | null; imdbId?: string | null };
  * MDBList, e.g. "/m/jaws"), IMDb → the title's IMDb page. Null when we don't know the page (the score is then plain text, never a guess).
  */
 export function scoreHref(key: ScoreKey, src: ScoreLinkSource): string | null {
-  if (key === "imdb") return src.imdbId ? `https://www.imdb.com/title/${src.imdbId}/` : null;
-  return src.rtUrl ? `https://www.rottentomatoes.com${src.rtUrl}` : null;
+  // Both ids come from outside (MDBList / TMDB): validated and built on the expected host (lib/outbound-links.ts), else plain.
+  return key === "imdb" ? imdbTitleUrl(src.imdbId) : rottenTomatoesUrl(src.rtUrl);
 }
 
-/** Accessible name of a headline score on the detail page: "Rotten Tomatoes: 92% Tomatometer", "IMDb: 8.3 rating". */
-export function scoreLinkLabel(s: Pick<ScoreSpec, "key" | "text">): string {
-  return s.key === "imdb" ? `IMDb: ${s.text} rating` : `Rotten Tomatoes: ${s.text} ${s.key === "tomatometer" ? "Tomatometer" : "Popcornmeter"}`;
+/**
+ * Accessible name of a headline score on the detail page: "Rotten Tomatoes: 92% Tomatometer, 516 reviews", "IMDb: 8.3 rating, 585K votes",
+ * plus "(too few reviews)" when it is dimmed and "(opens in a new tab)" when it is a link (`link`). The visible count is abbreviated
+ * ("25K+"), so the label carries the full one.
+ */
+export function scoreLinkLabel(s: Pick<ScoreSpec, "key" | "text"> & Partial<Pick<ScoreSpec, "fullCount" | "faded">>, link = false): string {
+  const name = s.key === "imdb" ? `IMDb: ${s.text} rating` : `Rotten Tomatoes: ${s.text} ${s.key === "tomatometer" ? "Tomatometer" : "Popcornmeter"}`;
+  return [name, s.fullCount ? `, ${s.fullCount}` : "", s.faded ? ` (too few ${NOUN[s.key]}s)` : "", link ? " (opens in a new tab)" : ""].join("");
 }
 
 /** Attributes the global tooltip (ScoreTips) reads (poster cards). */

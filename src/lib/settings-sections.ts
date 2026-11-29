@@ -28,23 +28,25 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** The one-line status under a row of the phone list. Inputs are small facts the list page already holds. */
 export type SettingsStatusInput = {
-  handle: string;
+  /** null when the lookup failed: the row shows a plain label instead of taking the list down. */
+  handle: string | null;
   services: number;
   homeOn: number;
   homeTotal: number;
   carousel: boolean;
+  /** Global push switch on and at least one registered device (any device, not necessarily this one). */
   pushOn: boolean;
-  shelvesVisibility: "private" | "friends" | "public";
+  shelvesVisibility: "private" | "friends" | "public" | null;
 };
 
 const VIS_LABEL = { private: "Only me", friends: "Friends", public: "Everyone" } as const;
 
 export function settingsStatus(s: SettingsStatusInput): Record<SettingsSlug, string> {
   return {
-    account: `@${s.handle}`,
+    account: s.handle ? `@${s.handle}` : "Name, @username, photo",
     browsing: s.services ? plural(s.services, "service") : "All services",
     home: !s.carousel ? "Carousel off" : s.homeOn === s.homeTotal ? "All sections on" : s.homeOn === 0 ? "All sections off" : `${s.homeOn} of ${s.homeTotal} sections on`,
     notifications: s.pushOn ? "Push on" : "Push off",
-    privacy: `Shelves · ${VIS_LABEL[s.shelvesVisibility]}`,
+    privacy: s.shelvesVisibility ? `Shelves · ${VIS_LABEL[s.shelvesVisibility]}` : "Shelves, friends, blocked",
   };
 }

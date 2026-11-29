@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -32,5 +33,18 @@ describe("HeroBackdrop", () => {
     expect(html).toContain(`--bd-strength:${HERO_BACKDROP.strength}`);
     expect(html).toContain(`--bd-blur:${HERO_BACKDROP.blur}px`);
     expect(html).not.toContain("<a ");
+  });
+  it("without scroll-driven animations the wash is absolute in the article (no JS offset): @supports not fallback, no --sy writer", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const fallback = css.match(/@supports not \(animation-timeline: scroll\(\)\) \{\s*\.hero-wash \{([^}]*)\}/);
+    expect(fallback, "the @supports not fallback exists").not.toBeNull();
+    expect(fallback![1]).toMatch(/position:\s*absolute/);
+    expect(fallback![1]).toMatch(/transform:\s*none/);
+    expect(fallback![1]).toMatch(/animation:\s*none/);
+    // the scroll-timeline path is kept
+    expect(css).toMatch(/@supports \(animation-timeline: scroll\(\)\) \{\s*\.hero-wash \{[^}]*animation-timeline: scroll\(root block\)/);
+    // the lagging JS path is gone
+    expect(css).not.toMatch(/\.hero-wash \{[^}]*--sy/);
+    expect(readFileSync("src/components/movie-detail/hero-backdrop.tsx", "utf8")).not.toContain("--sy");
   });
 });

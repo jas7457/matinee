@@ -2,17 +2,15 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { pickTrailerKey } from "./trailer";
 
-/** What the TV page shows that isn't stored in our DB: cast with episode counts, studios, official site. Fetched live from TMDB, cached a day. */
+/** What the TV page shows that isn't stored in our DB: cast with episode counts, studios. Fetched live from TMDB, cached a day. */
 export type ShowExtras = {
   cast: { id: number; name: string; character: string | null; profilePath: string | null; episodes: number | null }[];
   studios: string[];
-  homepage: string | null;
   /** A trailer for shows whose stored key is missing. */
   trailerKey: string | null;
 };
 
 type Raw = {
-  homepage?: string;
   production_companies?: { name: string }[];
   aggregate_credits?: {
     cast?: { id: number; name: string; profile_path?: string | null; order?: number; total_episode_count?: number; roles?: { character?: string; episode_count?: number }[] }[];
@@ -33,7 +31,6 @@ export function parseShowExtras(m: Raw): ShowExtras {
       .slice(0, 12)
       .map((c) => ({ id: c.id, name: c.name, character: character(c.roles), profilePath: c.profile_path ?? null, episodes: c.total_episode_count ?? null })),
     studios: (m.production_companies ?? []).slice(0, 3).map((c) => c.name),
-    homepage: m.homepage || null,
     trailerKey: pickTrailerKey(m.videos?.results),
   };
 }

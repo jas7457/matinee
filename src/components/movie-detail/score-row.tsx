@@ -4,7 +4,7 @@ import { ScoreIcon, scoreCountLabel, scoreHref, scoreLinkLabel, scoreSpecs, type
 /**
  * The headline scores: glyph + number, with the review count right under the number ("516 reviews"). Each score is the link to its
  * source (Tomatometer and Popcornmeter → the title's Rotten Tomatoes page, IMDb → its IMDb page; a new tab), named for screen readers
- * ("Rotten Tomatoes: 94% Tomatometer"); where we don't know the page the score is plain. No tooltip: the number, the count and the
+ * ("Rotten Tomatoes: 94% Tomatometer, 516 reviews (opens in a new tab)"); where we don't know the page the score is plain. No tooltip: the number, the count and the
  * label say it. Dimmed only when the score has too few reviews to count.
  */
 export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "popcornmeter" | "imdb"> & ScoreLinkSource }) {
@@ -15,7 +15,7 @@ export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "
       {specs.map((s) => {
         const count = scoreCountLabel(s);
         const href = scoreHref(s.key, movie);
-        const label = scoreLinkLabel(s);
+        const label = scoreLinkLabel(s, !!href);
         const cls = `flex items-start gap-2.5 rounded-lg max-[380px]:gap-1.5 ${s.faded ? "opacity-60" : ""}`;
         const body = (
           <>

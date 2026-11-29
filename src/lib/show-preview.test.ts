@@ -34,7 +34,7 @@ describe("show preview data (PGlite)", () => {
 
   beforeEach(async () => {
     for (const t of [friendships, userTitles, writeLimits, userSettings, user, showAvailability, showRatings, shows, providers, services]) await db.delete(t);
-    h.extras = { cast: [1, 2, 3, 4, 5].map((n) => ({ id: n, name: `Actor ${n}`, character: null, profilePath: null, episodes: 10 })), studios: [], homepage: null, trailerKey: "SUXWAEX2jlg" };
+    h.extras = { cast: [1, 2, 3, 4, 5].map((n) => ({ id: n, name: `Actor ${n}`, character: null, profilePath: null, episodes: 10 })), studios: [], trailerKey: "SUXWAEX2jlg" };
     h.defaults = { prefs: {}, user: null };
     await db.insert(services).values({ key: "hulu", name: "Hulu", sortOrder: 1 });
     await db.insert(providers).values({ id: 15, name: "Hulu", serviceKey: "hulu" });
