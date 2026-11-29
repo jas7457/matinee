@@ -25,8 +25,32 @@ describe("pinned phone header", () => {
   it("the overlay scrim is fixed to the screen on phones (iOS's top bounce moves the sticky header, never the scrim over the artwork)", () => {
     const phone = css.slice(css.indexOf("@media (max-width: 700px) {\n  :root {\n    --header-h"));
     expect(phone).toMatch(/\.site-scrim\s*{[^}]*position:\s*fixed/);
-    // Desktop: the header scrolls away, so the scrim is part of it (absolute).
+    expect(phone).toMatch(/\.site-header\[data-pinned\] > \.site-scrim\s*{[^}]*opacity:\s*0/);
+  });
+
+  it("desktop: the scrim is fixed too, slid up by the scroll (scroll timeline, clamped at the bounce), absolute inside the header without timelines", () => {
+    // Fallback (no scroll timelines, e.g. Firefox): part of the scrolling header, as before. No JS.
     expect(css).toMatch(/\.site-glass,\s*\.site-scrim\s*{[^}]*position:\s*absolute/);
+    const start = css.indexOf("@supports (animation-timeline: scroll()) {\n  @media (min-width: 701px) {\n    .site-scrim");
+    expect(start).toBeGreaterThan(-1);
+    const block = css.slice(start, css.indexOf("@keyframes site-scrim-away"));
+    expect(block).toMatch(/position:\s*fixed/);
+    // Same size as the old header-relative scrim: row 72px + safe area + 20px; the animation range is that same height.
+    expect(block).toMatch(/--scrim-h:\s*calc\(env\(safe-area-inset-top,\s*0px\)\s*\+\s*72px\s*\+\s*20px\)/);
+    expect(block).toMatch(/height:\s*var\(--scrim-h\)/);
+    expect(block).toMatch(/animation-timeline:\s*scroll\(root block\)/);
+    expect(block).toMatch(/animation-range:\s*0px var\(--scrim-h\)/);
+    expect(block).toMatch(/animation:\s*site-scrim-away linear both/); // `both`: clamped at negative scroll (the bounce)
+    // It leaves 1:1 with the scroll, like the header it used to ride with, and it is the desktop header's height (72px).
+    expect(css).toMatch(/@keyframes site-scrim-away\s*{\s*to\s*{\s*transform:\s*translate3d\(0,\s*-100%,\s*0\)/);
+    expect(readFileSync("src/components/site-header.tsx", "utf8")).toContain("wide:h-[72px]");
+    // Phones keep their own rule (no timeline there).
+    expect(block).toContain("min-width: 701px");
+  });
+
+  it("the scrim is one element for every width (rendered once in the overlay header; no per-width copies)", () => {
+    const html = renderToStaticMarkup(<PinnedHeader overlay>row</PinnedHeader>);
+    expect(html.match(/site-scrim/g)).toHaveLength(1);
   });
 
   it("the shell is sticky at the top on phones only, above the sticky bars and below sheets", () => {

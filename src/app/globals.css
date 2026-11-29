@@ -199,6 +199,28 @@ html {
   height: calc(100% + 20px);
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.3), transparent);
 }
+/* From 701px the header is not pinned: it scrolls away with the page. The scrim must not go with it while the page is overscrolled (macOS
+   elastic bounce at the top moves the page, not the fixed artwork), so where scroll-driven animations exist it is fixed to the screen and
+   slid up by the scroll amount (1:1, exactly what scrolling with the header looked like; progress is clamped at negative offsets, so
+   during the bounce it stays put with the artwork). Same size as before: the header row (72px) + the safe area + 20px.
+   Without them (Firefox) it stays absolute inside the header: no JS, only the bounce refinement is lost. */
+@supports (animation-timeline: scroll()) {
+  @media (min-width: 701px) {
+    .site-scrim {
+      --scrim-h: calc(env(safe-area-inset-top, 0px) + 72px + 20px);
+      position: fixed;
+      height: var(--scrim-h);
+      animation: site-scrim-away linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px var(--scrim-h);
+    }
+  }
+}
+@keyframes site-scrim-away {
+  to {
+    transform: translate3d(0, -100%, 0);
+  }
+}
 @media (max-width: 700px) {
   :root {
     --header-h: 60px;
