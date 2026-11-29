@@ -60,7 +60,7 @@ describe("navigation", () => {
     const m = renderToStaticMarkup(<SettingsSidebar />);
     for (const s of SETTINGS_SECTIONS) expect(m).toContain(`href="/settings/${s.slug}"`);
     expect(m.match(/aria-current="page"/g)).toHaveLength(1);
-    expect(m).toMatch(/aria-current="page"[^>]*>.*Notifications/s);
+    expect(m).toMatch(/aria-current="page"[^>]*>[\s\S]*?Notifications/);
     expect(m).toContain("max-[700px]:hidden");
     path = "/settings";
     expect(renderToStaticMarkup(<SettingsSidebar />)).toMatch(/href="\/settings\/account"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/settings\/account"/);

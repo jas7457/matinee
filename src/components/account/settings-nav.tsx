@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft } from "../icons";
 import { SETTINGS_ICONS } from "./settings-icons";
-import { sectionOfPath, SETTINGS_SECTIONS, settingsHref, type SettingsSlug } from "@/lib/settings-sections";
+import { sectionOfPath, SETTINGS_SECTIONS, settingsHref } from "@/lib/settings-sections";
 
 /**
  * Desktop (from 701px): the sticky sidebar of Settings pages, the current one highlighted. `/settings` itself shows Account there.
