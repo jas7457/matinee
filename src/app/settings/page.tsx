@@ -3,86 +3,62 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { db } from "@/db";
-import { HomeSectionsSettings } from "@/components/account/home-sections-settings";
+import { SettingsList } from "@/components/account/settings-list";
 import { getHomeSections } from "@/lib/home-sections-prefs";
-import { resolveSections } from "@/lib/home-sections";
-import { SavedViewsRedirect } from "@/components/account/saved-views-redirect";
-import { SettingsForm, type SettingsValues } from "@/components/account/settings-form";
-import { SiteFooter } from "@/components/site-footer";
-import { SiteHeader } from "@/components/site-header";
+import { resolveSections, SECTION_KEYS } from "@/lib/home-sections";
 import { parseFilters } from "@/lib/movie-filters";
-import { getFilterOptions } from "@/lib/movies-query";
-import { ensureHandle, getPrivacy } from "@/lib/profile";
-import { BlockedUsers } from "@/components/social/blocked-users";
-import { MutedFriends } from "@/components/social/muted-friends";
-import { listBlocked, listMuted } from "@/lib/friends";
-import { getDefaults } from "@/lib/user-prefs";
-import { NotificationsSettings } from "@/components/account/notification-settings";
 import { getNotificationSettings } from "@/lib/notification-prefs";
+import { settingsTitle } from "@/lib/page-title";
+import { ensureHandle, getPrivacy } from "@/lib/profile";
 import { listDevices } from "@/lib/push-subscriptions";
+import { getDefaults } from "@/lib/user-prefs";
+import { AccountSection } from "./account-section";
+import { SettingsPageBody } from "./_shared";
 
-export const metadata: Metadata = { title: "Settings · Matinee" };
+export const metadata: Metadata = { title: settingsTitle() };
 
+/**
+ * `/settings`: on phones the list of the five pages (iOS Settings); from 701px the sidebar is next to it and this URL shows Account (no redirect:
+ * the same URL must be the list on a phone). Each half is shown with CSS only and streams on its own; the list reads just the small facts its
+ * status lines need.
+ */
 export default function SettingsPage() {
   return (
     <>
-      <SiteHeader />
-      <main className="wrap flex-1 pb-4">
-        {/* One centred column: titles on the left, controls on the right from 901px up; stacked below. */}
-        <div className="mx-auto w-full max-w-[1040px]">
-          <h1 className="mb-6 mt-4 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:mt-6 min-[701px]:text-[30px]">Settings</h1>
-          <Suspense fallback={<div className="skeleton h-64 rounded-2xl" />}>
-            <Form />
-          </Suspense>
-        </div>
-      </main>
-      <SiteFooter />
+      <Suspense fallback={<div className="skeleton mt-4 h-64 rounded-2xl min-[701px]:hidden" />}>
+        <List />
+      </Suspense>
+      <div className="max-[700px]:hidden">
+        <SettingsPageBody>
+          <AccountSection path="/settings" />
+        </SettingsPageBody>
+      </div>
     </>
   );
 }
 
-async function Form() {
+async function List() {
   await connection();
   const { prefs, user } = await getDefaults();
   if (!user) redirect("/sign-in?next=/settings");
-  const f = parseFilters(prefs);
-  const options = await getFilterOptions(db);
-  const initial: SettingsValues = {
-    name: user.name,
-    handle: await ensureHandle(db, user.id, user.name),
-    services: f.services,
-    languages: f.languages,
-    released: f.released,
-    minCritics: f.minCritics,
-    minAudience: f.minAudience,
-    minVotes: f.minVotes,
-    ...(await getPrivacy(db, user.id)),
-  };
-  const [blocked, muted, homeSections, notifications, devices] = await Promise.all([
-    listBlocked(db, user.id).catch(() => []),
-    listMuted(db, user.id).catch(() => []),
+  const [handle, home, notifications, devices, privacy] = await Promise.all([
+    ensureHandle(db, user.id, user.name),
     getHomeSections(db, user.id).catch(() => resolveSections(null)),
     getNotificationSettings(db, user.id).catch(() => null),
     listDevices(db, user.id).catch(() => []),
+    getPrivacy(db, user.id),
   ]);
   return (
-    <SettingsForm
-      initial={initial}
-      options={options}
-      email={user.email}
-      extra={
-        <>
-          <HomeSectionsSettings initial={homeSections} />
-          {notifications && <NotificationsSettings settings={notifications} devices={devices} />}
-          <SavedViewsRedirect />
-        </>
-      }
-      blocked={
-        <>
-          <MutedFriends people={muted} />
-          <BlockedUsers people={blocked} />
-        </>
-      }
+    <SettingsList
+      status={{
+        handle,
+        services: parseFilters(prefs).services.length,
+        carousel: home.carousel,
+        homeOn: SECTION_KEYS.filter((k) => home[k]).length,
+        homeTotal: SECTION_KEYS.length,
+        pushOn: !!notifications?.pushEnabled && devices.length > 0,
+        shelvesVisibility: privacy.shelvesVisibility,
+      }}
     />
   );
 }

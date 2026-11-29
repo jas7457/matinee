@@ -29,7 +29,7 @@ export default function PrivacyPage() {
             <strong className="text-fg">Push notifications (only if you turn them on):</strong> for each device you enable, a push subscription: an address
             at your browser&apos;s push service (Google, Apple, Mozilla or Microsoft) plus encryption keys, and a short device label such as &ldquo;iPhone &middot; Safari&rdquo;.
             It is used only to send you the notifications you chose, and it is never shown to anyone else. Turn it off for a device, or remove a device, in{" "}
-            <Link href="/settings#notifications" className="text-fg underline underline-offset-[3px]">
+            <Link href="/settings/notifications" className="text-fg underline underline-offset-[3px]">
               Settings &rarr; Notifications
             </Link>
             ; subscriptions are also deleted when a device stops accepting them, and with your account. The push service sees that a message was sent to the
@@ -61,7 +61,7 @@ export default function PrivacyPage() {
         <h2>Deleting your data</h2>
         <p>
           You can delete your account at any time in{" "}
-          <Link href="/settings" className="text-fg underline underline-offset-[3px]">
+          <Link href="/settings/account" className="text-fg underline underline-offset-[3px]">
             Settings
           </Link>
           (Delete account, at the bottom of the page; you confirm once and it happens immediately). That permanently removes your account and

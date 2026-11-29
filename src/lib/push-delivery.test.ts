@@ -391,6 +391,6 @@ describe("send test notification", () => {
     const r = await sendTestPush(db, "a", { send: f.send, now: T0 });
     expect(r).toMatchObject({ sent: 2, configured: true });
     expect(f.sent.map((x) => x.endpoint).sort()).toEqual([EP("a1"), EP("a2")]);
-    expect(f.sent[0].payload).toMatchObject({ tag: "matinee-test", url: "/settings#notifications" });
+    expect(f.sent[0].payload).toMatchObject({ tag: "matinee-test", url: "/settings/notifications" });
   });
 });

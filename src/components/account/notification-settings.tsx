@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { setGlobalPushAction, setNotificationPrefAction, setPushPrefAction, setTitleNotifyAction } from "@/app/tv-actions";
 import type { NotificationSettings } from "@/lib/notification-prefs";
 import { NOTIFY_MODES } from "@/lib/tv-ui";
@@ -29,11 +29,6 @@ export function NotificationsSettings({ settings, devices }: { settings: Notific
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [titles, setTitles] = useState(settings.titles);
-
-  // `/settings#notifications` (from a show's bell): the page streams in, so the browser's own jump may come too early.
-  useEffect(() => {
-    if (window.location.hash === "#notifications") document.getElementById("notifications")?.scrollIntoView({ block: "start" });
-  }, []);
 
   const toggle = async (item: Item, enabled: boolean) => {
     setError(null);
@@ -78,7 +73,7 @@ export function NotificationsSettings({ settings, devices }: { settings: Notific
   };
 
   return (
-    <Section id="notifications" title="Notifications" hint="What we tell you about. Each switch saves as you flip it.">
+    <Section title="Alerts" hint="What we tell you about. Each switch saves as you flip it.">
       <div className="max-w-[640px]">
         <PushSettings devices={devices}>
           <div className="flex items-center gap-4 border-t border-line py-3">

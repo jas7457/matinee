@@ -137,7 +137,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         </div>
         <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-2 min-[701px]:col-span-1">
           {self ? (
-            <Link href="/settings" className="rounded-full border border-line-3 px-5 py-2.5 text-sm font-medium text-fg transition-colors hover:border-fg-3">
+            <Link href="/settings/account" className="rounded-full border border-line-3 px-5 py-2.5 text-sm font-medium text-fg transition-colors hover:border-fg-3">
               Edit profile
             </Link>
           ) : (

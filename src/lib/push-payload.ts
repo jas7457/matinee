@@ -76,5 +76,5 @@ export function pushPayload(n: NotificationItem, today?: string): PushPayload {
 
 /** The payload of "Send test notification". */
 export function testPayload(): PushPayload {
-  return { title: "Matinee", body: "Notifications are working on this device.", url: "/settings#notifications", tag: "matinee-test", icon: PUSH_ICON, badge: PUSH_BADGE };
+  return { title: "Matinee", body: "Notifications are working on this device.", url: "/settings/notifications", tag: "matinee-test", icon: PUSH_ICON, badge: PUSH_BADGE };
 }

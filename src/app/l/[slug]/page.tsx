@@ -203,7 +203,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
               {params2.mine && f.services.length === 0 && (
                 <>
                   {" "}
-                  You haven’t picked your streaming services yet: do it in <Link href="/settings" className="text-fg underline">Settings</Link>.
+                  You haven’t picked your streaming services yet: do it in <Link href="/settings/browsing" className="text-fg underline">Settings</Link>.
                 </>
               )}
             </p>

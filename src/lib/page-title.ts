@@ -3,12 +3,18 @@
  * Pure helpers here; pages call them from `generateMetadata`.
  */
 import type { Metadata } from "next";
+import { SETTINGS_SECTIONS, type SettingsSlug } from "./settings-sections";
 
 export const BRAND = "Matinee";
 
 /** "<part> · <part> · Matinee", skipping empty parts. */
 export function pageTitle(...parts: (string | null | undefined)[]): string {
   return [...parts.map((p) => p?.trim()).filter((p): p is string => !!p), BRAND].join(" · ");
+}
+
+/** A Settings page: "Notifications · Settings · Matinee"; the phone list at `/settings` is just "Settings · Matinee". */
+export function settingsTitle(slug?: SettingsSlug): string {
+  return slug ? pageTitle(SETTINGS_SECTIONS.find((s) => s.slug === slug)?.title, "Settings") : pageTitle("Settings");
 }
 
 export type ListScope = "home" | "theaters" | "tv";

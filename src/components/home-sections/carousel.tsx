@@ -178,7 +178,7 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
               </button>
             </div>
             {signedIn && (
-              <Link href="/settings#home-sections" aria-label="Home sections settings" className={`${btn} text-fg-3 hover:bg-white/[0.07] hover:text-fg max-[700px]:hidden`}>
+              <Link href="/settings/home" aria-label="Home sections settings" className={`${btn} text-fg-3 hover:bg-white/[0.07] hover:text-fg max-[700px]:hidden`}>
                 <Settings className="size-4" />
               </Link>
             )}

@@ -104,14 +104,15 @@ export const settingsInput = z.object({
   name: displayName.optional(),
   /** Reserved words are refused in src/lib/profile.ts (unless it's already the user's own handle). */
   handle: handleShape.optional(),
-  services: z.array(z.string().regex(SERVICE_KEY)).max(100).transform((a) => [...new Set(a)]),
+  /** Every field is optional: each Settings page saves only its own, and an omitted one is left as it is. */
+  services: z.array(z.string().regex(SERVICE_KEY)).max(100).transform((a) => [...new Set(a)]).optional(),
   /** [] = any language. */
-  languages: z.array(z.string().regex(LANG)).max(40).transform((a) => [...new Set(a)]),
+  languages: z.array(z.string().regex(LANG)).max(40).transform((a) => [...new Set(a)]).optional(),
   /** Default "Released": "all", "this-year", "last-5" or a range "2000-2010" / "2015" / "2018-" (parseReleased in movie-filters.ts). Omitted = unchanged. */
   released: z.string().regex(/^(all|this-year|last-5|\d{4}|\d{4}-\d{0,4}|-\d{4})$/, "Pick a range of years").optional(),
-  minCritics: z.number().int().min(0).max(100_000),
-  minAudience: z.number().int().min(0).max(10_000_000),
-  minVotes: z.number().int().min(0).max(10_000_000),
+  minCritics: z.number().int().min(0).max(100_000).optional(),
+  minAudience: z.number().int().min(0).max(10_000_000).optional(),
+  minVotes: z.number().int().min(0).max(10_000_000).optional(),
   /** Who may see my shelves and ratings. Omitted = unchanged. */
   shelvesVisibility: visibility.optional(),
   /** Who may see my friends list. Omitted = unchanged. */

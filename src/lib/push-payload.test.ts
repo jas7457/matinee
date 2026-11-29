@@ -69,7 +69,7 @@ describe("pushPayload", () => {
 
   it("a single list item reads 'a movie'; a read-on-open test payload goes to settings", () => {
     expect(pushPayload({ ...items.list_items_added, count: 1 } as NotificationItem).body).toBe("Sarah added a movie.");
-    expect(testPayload()).toMatchObject({ tag: "matinee-test", url: "/settings#notifications" });
+    expect(testPayload()).toMatchObject({ tag: "matinee-test", url: "/settings/notifications" });
     expect(testPayload().id).toBeUndefined();
   });
 

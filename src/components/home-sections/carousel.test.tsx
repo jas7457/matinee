@@ -57,8 +57,8 @@ describe("the For you carousel", () => {
   it("hide ✕ is there (named for the tab); the Settings gear only for a signed-in visitor", () => {
     const m = html([sec("trending", "Trending this week"), sec("popular", "Popular right now")]);
     expect(m).toContain('aria-label="Hide Trending this week"');
-    expect(m).toContain('href="/settings#home-sections"');
-    expect(html([sec("trending", "Trending this week")], ALL_ON, false)).not.toContain("/settings#home-sections");
+    expect(m).toContain('href="/settings/home"');
+    expect(html([sec("trending", "Trending this week")], ALL_ON, false)).not.toContain("/settings/home");
   });
 
   it("the skeleton has the same tile geometry as the tiles (so the page doesn't jump)", () => {

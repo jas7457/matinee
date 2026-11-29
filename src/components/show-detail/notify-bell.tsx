@@ -122,7 +122,7 @@ export function NotifyBell({ showId, initialMode }: { showId: number; initialMod
             </p>
           )}
           <div className="my-1 border-t border-line" />
-          <Link role="menuitem" href="/settings#notifications" onClick={() => setAnchor(null)} className={`${MENU_ROW} text-[14px]`}>
+          <Link role="menuitem" href="/settings/notifications" onClick={() => setAnchor(null)} className={`${MENU_ROW} text-[14px]`}>
             <Settings className="size-4" />
             Notification settings
           </Link>

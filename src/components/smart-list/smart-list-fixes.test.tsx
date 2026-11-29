@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { SavedView } from "@/lib/saved-views";
 import { summarizeView } from "@/lib/smart-list";
 import { SERVICES_MINE } from "@/lib/view-params";
-import { savedViewsRedirectTarget } from "../account/saved-views-redirect";
 import { saveAndPin, useSaveParams } from "../filters/save-smart-list";
 import { FiltersProvider } from "../filters-provider";
 import { useSavedViews, viewsKey } from "../use-saved-views";
@@ -82,14 +81,6 @@ describe("useSavedViews compares what the lists are, not the array", () => {
       return createElement("b", null, saved.views.length);
     }
     expect(renderToStaticMarkup(createElement(Probe))).toBe("<b>2</b>");
-  });
-});
-
-describe("Settings → Saved views", () => {
-  it("an old #saved-views link goes to Library → Smart lists; other hashes stay put", () => {
-    expect(savedViewsRedirectTarget("#saved-views")).toBe("/library#smart-lists");
-    expect(savedViewsRedirectTarget("")).toBeNull();
-    expect(savedViewsRedirectTarget("#profile")).toBeNull();
   });
 });
 

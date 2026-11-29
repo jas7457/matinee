@@ -27,7 +27,7 @@ export default function NotificationsPage() {
       <main className="wrap flex-1 pb-10">
         <div className="mb-6 mt-4 flex max-w-[720px] items-end justify-between gap-4 min-[701px]:mt-6">
           <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[30px]">Notifications</h1>
-          <Link href="/settings#notifications" className="pb-1 text-sm text-fg-3 transition-colors hover:text-fg">
+          <Link href="/settings/notifications" className="pb-1 text-sm text-fg-3 transition-colors hover:text-fg">
             Notification settings
           </Link>
         </div>
