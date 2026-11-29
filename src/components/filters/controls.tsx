@@ -11,7 +11,7 @@ import { pickedLabel, scoresPillLabel, servicesPill } from "@/lib/filter-labels"
 import { ChevronDown, Plus, Check, SortIcon } from "../icons";
 import { useSavedViews } from "../use-saved-views";
 import { matchesView } from "@/lib/view-params";
-import { isStuck } from "@/lib/sticky-state";
+import { STUCK_BAR, useStuck } from "../use-stuck";
 import type { SavedView } from "@/lib/saved-views";
 import { ServiceLogo } from "../service-logo";
 import { useFilters } from "../filters-provider";
@@ -322,33 +322,15 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
   const sortLabel = sortKey === "newest" ? (soon ? "Soonest" : "Newest") : (sortList.find((s) => s.key === sortKey)?.label ?? "Newest");
   const typeLabels = types.map((t) => WATCH_TYPES.find((w) => w.key === t)?.label ?? t);
 
-  // Transparent in its normal place (part of the page); a light frosted glass only while stuck to the top. The state is a data attribute
-  // set by an IntersectionObserver on the sentinel above the bar (no scroll listener, no re-render).
-  const sentinel = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const s = sentinel.current;
-    const b = bar.current;
-    if (!s || !b || typeof IntersectionObserver === "undefined") return;
-    // The bar sticks at `top: env(safe-area-inset-top)`: read it back as pixels so the observed area starts there.
-    const top = Math.round(parseFloat(getComputedStyle(b).top) || 0);
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (isStuck({ isIntersecting: e.isIntersecting, top: e.boundingClientRect.top, rootTop: e.rootBounds?.top ?? top })) b.setAttribute("data-stuck", "");
-        else b.removeAttribute("data-stuck");
-      },
-      { rootMargin: `-${top}px 0px 0px 0px` },
-    );
-    io.observe(s);
-    return () => io.disconnect();
-  }, []);
+  // Transparent in its normal place (part of the page); a light frosted glass only while stuck to the top (see use-stuck.ts).
+  const { sentinel, bar } = useStuck();
 
   return (
     <>
     <div ref={sentinel} aria-hidden className="pointer-events-none -mb-px h-px" />
     <div
       ref={bar}
-      className="sticky top-[env(safe-area-inset-top)] z-40 border-b border-transparent bg-[rgb(9_13_32/0)] backdrop-blur-0 backdrop-saturate-100 transition-[background-color,border-color,backdrop-filter] duration-[180ms] ease-out motion-reduce:transition-none data-[stuck]:border-line data-[stuck]:bg-[rgb(9_13_32/0.55)] data-[stuck]:backdrop-blur-[20px] data-[stuck]:backdrop-saturate-[1.8]"
+      className={STUCK_BAR}
     >
       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
         {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned as a compact icon button (the pills get the room). */}

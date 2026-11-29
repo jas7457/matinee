@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTran
 import { createPortal } from "react-dom";
 import { SheetHandle, useKeyboardInset, useSheetDrag } from "../sheet";
 import { ScrollFade } from "../scroll-fade";
+import { STUCK_BAR, useStuck } from "../use-stuck";
 import { pickedLabel } from "@/lib/filter-labels";
 import { LIST_SORTS, LIST_PAGE, filtersActive, lenText, listQuery, releasedText, unitLabel, type ListViewParams, type WatchedFilter } from "@/lib/list-view";
 import { LENGTH_PRESETS, lengthLabel, parseReleased, releasedPresets } from "@/lib/movie-filters";
@@ -113,6 +114,9 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
     );
   };
 
+  // Same as the browse pages: transparent in place, frosted only while stuck.
+  const { sentinel, bar } = useStuck();
+
   const left = (() => {
     if (!open || typeof window === "undefined") return 10;
     const w = Math.min(WIDTH[open.name], window.innerWidth - 20);
@@ -123,7 +127,8 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
   return (
     <>
       {pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
-      <div className="sticky top-[env(safe-area-inset-top)] z-40 border-b border-line bg-[rgb(9_13_32/0.72)] backdrop-blur-[20px] backdrop-saturate-[1.8]">
+      <div ref={sentinel} aria-hidden className="pointer-events-none -mb-px h-px" />
+      <div ref={bar} className={STUCK_BAR}>
         <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
           <div role="toolbar" aria-label={`Filter ${slug}`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:py-1 max-[700px]:pr-7 fade-x">
             <ScrollFade />
