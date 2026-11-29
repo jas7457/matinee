@@ -23,6 +23,8 @@ notification architecture and should be designed together.
 
 ## Round 3 (owner collecting a list, NOT started)
 1. Settings "Save changes" button: disabled until something on the page changed (dirty state; back to disabled after saving or when edits are undone); moved to the top, right-aligned on the same row as the page title (Account / Browsing / Privacy & safety: pages with a form; Home and Notifications save per switch). Consider phone layout (title row with "‹ Settings" link) and unsaved-changes behaviour.
+2. Phone bottom tab bar sits too high: too much space between the tab buttons and the bottom of the screen (installed app / Face ID iPhones). Today: 58px row + the full `env(safe-area-inset-bottom)` (~34px) under it (`src/components/nav/bottom-bar.tsx`). Proposal: tighter row (~50–52px) and only part of the inset under it (e.g. `max(env(safe-area-inset-bottom) - 14px, 6px)`), close to native iOS; one CSS variable for the bar height used by body padding, `.above-bottom-bar`, toasts (`70px + inset` in several files). Verify in the iOS Simulator installed app.
+3. (Waiting on owner) Movie page bounce still shows something sliding over the artwork. Suspect: the overlay header's dark top scrim (`.site-scrim`, part of the sticky header) moves with the bounce. Owner to confirm what slides.
 
 ## Lead's intake notes (what exists today)
 
