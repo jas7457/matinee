@@ -4,11 +4,8 @@ import { ZodError } from "zod";
 import { db } from "@/db";
 import { checkRate, RateLimitError } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/session";
-import { createView, deleteView, listViews, markSeen, moveView, renameView, setPinned, updateViewParams, type SavedView, type ViewError } from "@/lib/saved-views";
+import { createView, deleteView, markSeen, moveView, renameView, setPinned, updateViewParams, type SavedView, type ViewError } from "@/lib/saved-views";
 import { ListError } from "@/lib/lists";
-import { viewStats, type ViewStat } from "@/lib/smart-list-data";
-import { getDefaults } from "@/lib/user-prefs";
-import { viewCountsInput } from "@/lib/view-params";
 
 /**
  * Saved views. Same rules as account-actions.ts: the user is ALWAYS the session's (no action takes a user id), input is validated
@@ -16,7 +13,7 @@ import { viewCountsInput } from "@/lib/view-params";
  */
 export type ViewActionResult<T = object> = ({ ok: true } & T) | { ok: false; signedIn: boolean; code: ViewError["code"] | "error"; error: string; existing?: SavedView };
 
-async function run<T extends object>(fn: (userId: string) => Promise<({ ok: true } & T) | ViewError>, bucket: "views" | "viewStats" | "viewSeen" = "views"): Promise<ViewActionResult<T>> {
+async function run<T extends object>(fn: (userId: string) => Promise<({ ok: true } & T) | ViewError>, bucket: "views" | "viewSeen" = "views"): Promise<ViewActionResult<T>> {
   const u = await getSessionUser();
   if (!u) return { ok: false, signedIn: false, code: "error", error: "Sign in to use smart lists." };
   try {
@@ -58,14 +55,4 @@ export async function pinViewAction(input: unknown) {
 /** { id }: the owner looked at the list's page, so what arrives after today is new next time. Called by the page's client, never by a GET. */
 export async function markViewSeenAction(input: unknown) {
   return run((id) => markSeen(db, id, input), "viewSeen");
-}
-/** { ids }: how many titles match each of my smart lists and how many are new (a few at a time; only my own ids count). */
-export async function viewStatsAction(input: unknown): Promise<ViewActionResult<{ stats: Record<string, ViewStat> }>> {
-  return run<{ stats: Record<string, ViewStat> }>(async (userId) => {
-    const { ids } = viewCountsInput.parse(input);
-    const want = new Set(ids);
-    const mine = (await listViews(db, userId)).filter((v) => want.has(v.id));
-    const { prefs } = await getDefaults();
-    return { ok: true as const, stats: await viewStats(db, userId, mine, prefs.services ?? "") };
-  }, "viewStats");
 }

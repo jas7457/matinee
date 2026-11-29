@@ -11,7 +11,7 @@ vi.mock("@/db", () => ({ get db() { return h.db; } }));
 vi.mock("@/lib/session", () => ({ getSessionUser: async () => h.session }));
 vi.mock("@/lib/user-prefs", () => ({ getDefaults: async () => ({ prefs: {}, user: h.session }) }));
 
-import { deleteViewAction, markViewSeenAction, moveViewAction, pinViewAction, renameViewAction, saveViewAction, updateViewAction, viewStatsAction } from "./view-actions";
+import { deleteViewAction, markViewSeenAction, moveViewAction, pinViewAction, renameViewAction, saveViewAction, updateViewAction } from "./view-actions";
 import { WRITE_LIMITS } from "@/lib/rate-limit";
 
 const { user, savedViews, writeLimits, lists, movies } = schema;
@@ -43,7 +43,6 @@ describe("saved view server actions (PGlite)", () => {
     expect(await moveViewAction({ id: crypto.randomUUID(), direction: "up" })).toMatchObject(refused);
     expect(await pinViewAction({ id: crypto.randomUUID(), pinned: true })).toMatchObject(refused);
     expect(await markViewSeenAction({ id: crypto.randomUUID() })).toMatchObject(refused);
-    expect(await viewStatsAction({ ids: [] })).toMatchObject(refused);
     expect(await db.select().from(savedViews)).toHaveLength(0);
     expect(await db.select().from(lists)).toHaveLength(0);
   });
@@ -89,22 +88,6 @@ describe("saved view server actions (PGlite)", () => {
     expect(await pinViewAction({ id: r.view.id, pinned: false })).toMatchObject({ ok: false, code: "notfound" });
     expect(await markViewSeenAction({ id: r.view.id })).toMatchObject({ ok: false, code: "notfound" });
     expect((await db.select().from(savedViews))[0].pinned).toBe(true);
-  });
-
-  it("counts: only my own lists are counted, whatever ids are sent; at most 20 a minute", async () => {
-    as("a");
-    const mine = await saveViewAction(input);
-    if (!mine.ok) throw new Error("save failed");
-    as("b");
-    const theirs = await saveViewAction({ ...input, name: "B's" });
-    if (!theirs.ok) throw new Error("save failed");
-    as("a");
-    const r = await viewStatsAction({ ids: [mine.view.id, theirs.view.id, crypto.randomUUID()] });
-    expect(r.ok && Object.keys(r.stats)).toEqual([mine.view.id]);
-    expect(await viewStatsAction({ ids: ["nope"] })).toMatchObject({ ok: false, signedIn: true });
-    let last;
-    for (let i = 0; i < WRITE_LIMITS.viewStats + 1; i++) last = await viewStatsAction({ ids: [] });
-    expect(last).toMatchObject({ ok: false, error: expect.stringMatching(/too many/i) });
   });
 
   it("the page's 'I looked' call has its own rate limit: editing lists never uses it up, and looking never uses up editing", async () => {

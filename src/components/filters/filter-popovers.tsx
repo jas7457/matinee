@@ -11,7 +11,7 @@ import { type ThresholdKey, useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { CheckRow, MinSlider, PopBody, PopHead, Segmented } from "./popover-parts";
 
-export type MenuName = "services" | "status" | "more" | "genre" | "language" | "released" | "length" | "scores" | "how" | "sort" | "views";
+export type MenuName = "services" | "status" | "more" | "genre" | "language" | "released" | "length" | "scores" | "how" | "sort" | "save";
 
 export function MoreServices() {
   const { options, csv, toggle, set } = useFilters();

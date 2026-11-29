@@ -9,7 +9,7 @@ export type SmartListsForPage = { views: SavedView[]; summaries: Record<string, 
 
 /**
  * All of a user's smart lists, a one-line summary of each, and "N new" for the ones pinned on this page (the pills' badges: at most 3 small
- * counts per page view). The menu's counts for every list are loaded when it opens (`viewStatsAction`). A failure just leaves things out.
+ * counts per page view). A failure just leaves things out.
  */
 export async function loadSmartLists(userId: string, scope: ViewScope, mineServices: string): Promise<SmartListsForPage> {
   try {

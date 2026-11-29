@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyChanges, effectiveParams } from "./defaults";
 import type { Prefs } from "./prefs";
-import { canonicalParams, matchesView, pinViewInput, readSmartListUrl, renameViewInput, resolveViewParams, saveViewInput, seenViewInput, smartListQuery, viewCountsInput, viewName, viewToUrlParams } from "./view-params";
+import { canonicalParams, matchesView, pinViewInput, readSmartListUrl, renameViewInput, resolveViewParams, saveViewInput, seenViewInput, smartListQuery, viewName, viewToUrlParams } from "./view-params";
 
 describe("canonicalParams", () => {
   it("keeps only valid keys for the page and drops unknown ones", () => {
@@ -201,15 +201,12 @@ describe("services follow my settings (services=mine)", () => {
 
 describe("smart list input schemas", () => {
   const id = "5a6a3f0e-8d2b-4b64-9d6c-0f3a8f4b1c11";
-  it("pin, seen and counts take uuids (and a boolean)", () => {
+  it("pin and seen take uuids (and a boolean)", () => {
     expect(pinViewInput.safeParse({ id, pinned: true }).success).toBe(true);
     expect(pinViewInput.safeParse({ id, pinned: "yes" }).success).toBe(false);
     expect(pinViewInput.safeParse({ id: "1", pinned: true }).success).toBe(false);
     expect(seenViewInput.safeParse({ id }).success).toBe(true);
     expect(seenViewInput.safeParse({ id: "x" }).success).toBe(false);
-    expect(viewCountsInput.safeParse({ ids: [id] }).success).toBe(true);
-    expect(viewCountsInput.safeParse({ ids: ["nope"] }).success).toBe(false);
-    expect(viewCountsInput.safeParse({ ids: Array(61).fill(id) }).success).toBe(false);
   });
 });
 

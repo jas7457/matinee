@@ -174,4 +174,3 @@ export const deleteViewInput = z.object({ id: viewId });
 export const moveViewInput = z.object({ id: viewId, direction: z.enum(["up", "down"]) });
 export const pinViewInput = z.object({ id: viewId, pinned: z.boolean() });
 export const seenViewInput = z.object({ id: viewId });
-export const viewCountsInput = z.object({ ids: z.array(viewId).max(MAX_VIEWS_PER_SCOPE * VIEW_SCOPES.length) });

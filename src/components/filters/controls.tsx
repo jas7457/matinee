@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { SheetHandle, useKeyboardInset, useSheetDrag } from "../sheet";
 import { ScrollFade } from "../scroll-fade";
@@ -19,11 +20,11 @@ import type { SavedView } from "@/lib/saved-views";
 import { ServiceLogo } from "../service-logo";
 import { useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
-import { ViewsPop } from "./views-pop";
+import { SaveSmartListForm, signInToSaveView } from "./save-smart-list";
 import { GenrePop, HowPop, LanguagePop, LengthPop, MoreServices, ReleasedPop, ScoresPop, ServicesPop, SortPop, StatusPop, type MenuName } from "./filter-popovers";
 
-const WIDTH: Record<MenuName, number> = { services: 440, status: 300, more: 500, genre: 420, language: 330, released: 360, length: 320, scores: 420, how: 320, sort: 250, views: 400 };
-const LABEL: Record<MenuName, string> = { services: "Services", status: "Status", more: "More services", genre: "Genre", language: "Original language", released: "Released", length: "Length", scores: "Minimum scores", how: "How you watch", sort: "Sort by", views: "Smart lists" };
+const WIDTH: Record<MenuName, number> = { services: 440, status: 300, more: 500, genre: 420, language: 330, released: 360, length: 320, scores: 420, how: 320, sort: 250, save: 400 };
+const LABEL: Record<MenuName, string> = { services: "Services", status: "Status", more: "More services", genre: "Genre", language: "Original language", released: "Released", length: "Length", scores: "Minimum scores", how: "How you watch", sort: "Sort by", save: "New smart list" };
 /**
  * Left edge of a popover: under its trigger's left edge, unless that would run off the right of the screen (the "More"
  * tile and the sort pill sit at the right), then its right edge lines up with the trigger's right edge.
@@ -36,7 +37,7 @@ function popoverLeft(rect: DOMRect | null, width: number) {
 }
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 
-type Open = { name: MenuName; anchor: HTMLElement; /** Views: open with the name field ready. */ save?: boolean } | null;
+type Open = { name: MenuName; anchor: HTMLElement } | null;
 
 /** "movie" / "movies" / "show" / "shows" for the page's titles. */
 const unitOf = (scope: string, n: number) => (scope === "tv" ? (n === 1 ? "show" : "shows") : n === 1 ? "movie" : "movies");
@@ -66,7 +67,7 @@ export function Controls({ between }: { /** Rendered between the services strip 
   );
   const close = useCallback(() => setOpen(null), []);
 
-  // Back from sign-in after "Save current filters as a view…": open Views with the name field ready, and clean the URL.
+  // Back from sign-in after "Save as smart list": open the save form, and clean the URL.
   const returned = useRef(false);
   useEffect(() => {
     if (returned.current || !f.signedIn) return;
@@ -74,10 +75,10 @@ export function Controls({ between }: { /** Rendered between the services strip 
     if (!ours) return;
     returned.current = true;
     if (!action) return;
-    const pill = document.querySelector<HTMLElement>("[data-views-pill]");
+    const pill = document.querySelector<HTMLElement>("[data-save-smart-list]");
     if (!pill) return;
     /* eslint-disable react-hooks/set-state-in-effect -- reacting to the URL (an external system), once */
-    setOpen({ name: "views", anchor: pill, save: true });
+    setOpen({ name: "save", anchor: pill });
     measure(pill);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [f.signedIn, measure]);
@@ -154,24 +155,33 @@ export function Controls({ between }: { /** Rendered between the services strip 
               {open.name === "scores" && <ScoresPop />}
               {open.name === "how" && <HowPop />}
               {open.name === "sort" && <SortPop onPick={close} />}
-              {open.name === "views" && (
-                <ViewsPop
-                  saved={saved}
-                  startSaving={!!open.save}
-                  onPick={close}
-                  onSaved={(v: SavedView) => {
-                    close();
-                    setToast({ text: `Saved “${v.name}”`, href: smartListHref(v.id), linkLabel: "Open" });
-                  }}
-                />
+              {open.name === "save" && (
+                <>
+                  <div className="flex flex-none items-center justify-between px-[18px] pb-2 pt-4">
+                    <b className="text-[17px] font-semibold">New smart list</b>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                    <SaveSmartListForm
+                      saved={saved}
+                      scope={f.viewScope}
+                      onCancel={close}
+                      onSaved={(v: SavedView) => {
+                        close();
+                        setToast({ text: `Saved “${v.name}”`, href: smartListHref(v.id), linkLabel: "Open" });
+                      }}
+                    />
+                  </div>
+                </>
               )}
-              <button
-                type="button"
-                onClick={close}
-                className="btn btn-primary mx-4 mb-[calc(14px+env(safe-area-inset-bottom))] mt-1.5 h-[50px] text-base min-[701px]:hidden"
-              >
-                Show {f.total} {unitOf(f.scope, f.total)}
-              </button>
+              {open.name !== "save" && (
+                <button
+                  type="button"
+                  onClick={close}
+                  className="btn btn-primary mx-4 mb-[calc(14px+env(safe-area-inset-bottom))] mt-1.5 h-[50px] text-base min-[701px]:hidden"
+                >
+                  Show {f.total} {unitOf(f.scope, f.total)}
+                </button>
+              )}
             </div>
           </>,
           document.body,
@@ -310,7 +320,6 @@ function Pill({ name, open, onOpen, active, children, label, className = "", tru
       aria-haspopup="dialog"
       aria-expanded={isOpen}
       aria-label={`${prefix}: ${label ?? children}`}
-      data-views-pill={name === "views" ? "" : undefined}
       onClick={(e) => onOpen(name, e.currentTarget)}
       className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${
         active ? "bg-fg text-bg hover:bg-fg-2" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"
@@ -323,7 +332,8 @@ function Pill({ name, open, onOpen, active, children, label, className = "", tru
 }
 
 function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; activeView: SavedView | null; pinned: SavedView[] }) {
-  const { viewFresh, smartList, scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed, compactServices } = useFilters();
+  const router = useRouter();
+  const { viewFresh, signedIn, smartList, scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed, compactServices } = useFilters();
   const servicesLabel = servicesPill(csv("services"), options.services);
   const soon = when === "soon";
   const tv = scope === "tv";
@@ -354,7 +364,7 @@ function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; 
     >
       <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">
         {/* Phone: the pills scroll sideways under a fade at the right edge; sort stays pinned as a compact icon button (the pills get the room). */}
-        <div role="toolbar" aria-label="Filters" className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto max-[700px]:flex-1 max-[700px]:py-1 max-[700px]:pr-7 fade-x">
+        <div role="toolbar" aria-label="Filters" className="no-scrollbar -mx-1 -my-1.5 flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden px-1 py-1.5 max-[700px]:flex-1 max-[700px]:pr-7 fade-x">
           <ScrollFade />
           {compactServices && scope !== "theaters" && (
             <Pill name="services" open={open} onOpen={onOpen} active={changed("services")} label={servicesLabel.text}>
@@ -375,40 +385,51 @@ function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; 
           {pinned.map((v) => (
             <PinnedPill key={v.id} view={v} fresh={viewFresh[v.id] ?? 0} active={activeView?.id === v.id} />
           ))}
-          <Pill name="views" open={open} onOpen={onOpen} active={!!activeView && !activeView.pinned} truncate>
-            {activeView && !activeView.pinned ? activeView.name : "Smart lists"}
+          {/* Pill order: Services · Score · Genres · Released · Length · (Status on TV) · Way · Language last. */}
+          <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
+            {scoresPillLabel(params, customTrust)}
           </Pill>
           <Pill name="genre" open={open} onOpen={onOpen} active={genres.length > 0}>
             {pickedLabel(genreNames, "All genres")}
-          </Pill>
-          <Pill name="language" open={open} onOpen={onOpen} active={!langIsDefault}>
-            {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
           </Pill>
           {scope !== "theaters" && !soon && (
             <Pill name="released" open={open} onOpen={onOpen} active={changed("released")}>
               {releasedLabel(parseReleased(params.released))}
             </Pill>
           )}
+          <Pill name="length" open={open} onOpen={onOpen} active={maxLen !== null}>
+            {maxLen === null ? "Any length" : lengthLabel(maxLen)}
+          </Pill>
           {tv && (
             <Pill name="status" open={open} onOpen={onOpen} active={status.length === 1}>
               {status.length === 1 ? (SHOW_STATUSES.find((x) => x.key === status[0])?.label ?? "Status") : "Any status"}
             </Pill>
           )}
-          <Pill name="length" open={open} onOpen={onOpen} active={maxLen !== null}>
-            {maxLen === null ? "Any length" : lengthLabel(maxLen)}
-          </Pill>
-          <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
-            {scoresPillLabel(params, customTrust)}
-          </Pill>
           {scope !== "theaters" && !(tv && soon) && (
             <Pill name="how" open={open} onOpen={onOpen} active={types.length > 0}>
               {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
             </Pill>
           )}
+          <Pill name="language" open={open} onOpen={onOpen} active={!langIsDefault}>
+            {languages.length === 0 ? "Any language" : languages.length > 2 ? `${langNames[0]} +${languages.length - 1}` : langNames.join(", ")}
+          </Pill>
           {/* On a smart list's page, "Revert" in the Edited bar does this. */}
           {anyActive && !smartList && (
             <button type="button" onClick={reset} className="hit press h-9 max-[700px]:h-10 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
               Reset
+            </button>
+          )}
+          {/* Only once the filters differ from the defaults. On a smart list's page, "Save as new…" in the Edited bar does this. */}
+          {anyActive && !smartList && (
+            <button
+              type="button"
+              data-save-smart-list=""
+              aria-haspopup="dialog"
+              aria-expanded={open === "save"}
+              onClick={(e) => (signedIn ? onOpen("save", e.currentTarget) : router.push(signInToSaveView()))}
+              className="hit press h-9 max-[700px]:h-10 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg"
+            >
+              Save as smart list
             </button>
           )}
           {canSaveDefaults && (
