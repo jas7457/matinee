@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { db } from "@/db";
 import { Controls } from "@/components/filters/controls";
 import { FiltersProvider } from "@/components/filters-provider";
@@ -19,27 +19,28 @@ import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { getViewForViewer } from "@/lib/shared-views";
 import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
-import { namesFor, loadSummaryNames } from "@/lib/smart-list-data";
-import { sinceDay, smartListHeading, summarizeView } from "@/lib/smart-list";
+import { loadSummaryNames } from "@/lib/smart-list-data";
+import { sinceDay, smartListHeading } from "@/lib/smart-list";
 import { loadSmartLists } from "@/lib/smart-list-page";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
-import { readSmartListUrl, resolveViewParams, viewId } from "@/lib/view-params";
+import { readSmartListUrl, viewId } from "@/lib/view-params";
 import { getSessionUser } from "@/lib/session";
 import { smartListMetadata } from "@/lib/page-title";
+import { smartListMetadataFor } from "@/lib/smart-list-meta";
 import { SharedSmartList } from "./shared";
 
-// Never indexed. The name is in the tab title only for someone who may open the list; the link preview shows it only when anyone may (private, friends and invited lists give the generic card).
+// One lookup per request and viewer, shared by the metadata and the page.
+const viewFor = cache((viewerId: string | null, id: string) => getViewForViewer(db, viewerId, id));
+
+// Never indexed. The name is in the tab title only for someone who may open the list; the link preview shows it only when anyone may (private, friends and invited lists give the generic card). Both come from THIS visitor's own lookup: a blocked viewer gets the generic card.
 export async function generateMetadata({ params }: PageProps<"/v/[id]">): Promise<Metadata> {
   await connection();
   const { id } = await params;
   try {
     const me = await getSessionUser();
-    const [mine, anon] = await Promise.all([getViewForViewer(db, me?.id ?? null, id), me ? getViewForViewer(db, null, id) : null]);
-    const crawler = me ? anon : mine;
-    const names = crawler ? await loadSummaryNames(db) : null;
-    return smartListMetadata(mine?.view.name ?? null, crawler && names ? { name: crawler.view.name, ownerName: crawler.owner.name, summary: summarizeView(resolveViewParams(crawler.view.params, crawler.ownerServices), crawler.view.scope, namesFor(names, crawler.view.scope)) } : null);
+    return await smartListMetadataFor(await viewFor(me?.id ?? null, id), () => loadSummaryNames(db));
   } catch {
     return smartListMetadata(null, null);
   }
@@ -64,14 +65,12 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
   const { id } = await params;
   const { prefs: mine, user } = await getDefaults();
   // What this viewer may open: their own smart list, or one shared with them (friends / invited), or one anyone may open (link / public: signed out too).
-  const found = await getViewForViewer(db, user?.id ?? null, id);
+  const found = await viewFor(user?.id ?? null, id);
   // Signed out and not something anyone may open: sign in and come back (the id is only echoed when it is a well-formed uuid), then decide.
   if (!found && !user) redirect(viewId.safeParse(id).success ? `/sign-in?next=${encodeURIComponent(`/v/${id}`)}` : "/sign-in");
   // Someone else's private list, a list not shared with this viewer, a blocked owner, a deleted one and a malformed id all look the same.
-  if (!found || !user || found.access.role !== "owner") {
-    if (!found) notFound();
-    return <SharedSmartList data={found} viewerId={user?.id ?? null} />;
-  }
+  if (!found) notFound();
+  if (!user || found.access.role !== "owner") return <SharedSmartList data={found} viewerId={user?.id ?? null} />;
   const view = found.view;
 
   const tv = view.scope === "tv";

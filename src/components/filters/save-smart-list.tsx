@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { SAVE_VIEW, signInHref } from "@/lib/pending-action";
 import { SERVICES_MINE, MAX_VIEW_NAME, type ViewScope } from "@/lib/view-params";
 import { summarizeView, type SummaryNames } from "@/lib/smart-list";
 import type { SavedView } from "@/lib/saved-views";
@@ -11,11 +10,6 @@ import type { SavedViewsApi } from "../use-saved-views";
 
 const INPUT = "h-11 w-full rounded-[11px] border border-line-2 bg-bg px-3 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none";
 const ERROR = "mt-2 text-[13px] leading-snug text-[#ff8a8a]";
-
-/** "Save as smart list" for a signed-out visitor: sign in, come back here and the save form is open. */
-export function signInToSaveView() {
-  return signInHref(SAVE_VIEW);
-}
 
 /** Genre and service names of the page that is open (its options), for the summary line. */
 export function usePageNames(): SummaryNames {

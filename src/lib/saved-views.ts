@@ -1,10 +1,10 @@
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import type { ViewVisibility } from "./smart-list-access";
 import { canonicalParams, deleteViewInput, MAX_PINNED_PER_SCOPE, MAX_VIEWS_PER_SCOPE, moveViewInput, pinViewInput, renameViewInput, saveViewInput, seenViewInput, updateViewInput, viewId, type ViewScope } from "./view-params";
 
-const { savedViews } = schema;
+const { savedViews, savedViewInvites } = schema;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
@@ -124,11 +124,20 @@ export async function updateViewParams(db: Db, userId: string, input: unknown, n
 
 export async function deleteView(db: Db, userId: string, input: unknown): Promise<ViewOk | ViewError> {
   const { id } = deleteViewInput.parse(input);
+  // The invitees are read first: deleting the list takes its invites with it (cascade).
+  const invitees = (await db.select({ id: savedViewInvites.userId }).from(savedViewInvites).innerJoin(savedViews, eq(savedViews.id, savedViewInvites.viewId)).where(and(eq(savedViewInvites.viewId, id), eq(savedViews.userId, userId)))).map((r) => r.id);
   const gone = await db.delete(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId))).returning({ id: savedViews.id });
   if (!gone.length) return notFound;
   // The invitations to it ("X shared a smart list with you") point at nothing now.
-  await db.delete(schema.notifications).where(and(eq(schema.notifications.type, "view_invited"), sql`${schema.notifications.payload}->>'viewId' = ${id}`));
+  await dropViewNotifications(db, id, invitees);
   return { ok: true };
+}
+
+/** Takes a smart list's `view_invited` notifications out of the invitees' bells. Only those people's rows are looked at (a list nobody was invited to touches nothing). */
+export async function dropViewNotifications(db: Db, id: string, inviteeIds: string[]) {
+  if (!inviteeIds.length) return;
+  const { notifications } = schema;
+  await db.delete(notifications).where(and(inArray(notifications.userId, inviteeIds), eq(notifications.type, "view_invited"), sql`${notifications.payload}->>'viewId' = ${id}`));
 }
 
 /** Move a view one step up or down within its page. Positions are renumbered 0..n-1 as part of the move. */

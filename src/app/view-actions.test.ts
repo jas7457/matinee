@@ -125,4 +125,16 @@ describe("saved view server actions (PGlite)", () => {
     const rows = await db.select().from(writeLimits);
     expect(rows.map((x: { bucket: string }) => x.bucket).sort()).toEqual(["viewSeen", "views"]);
   });
+
+  it("the share box's reads (invitees, friend picker) have their own, roomier bucket: searching per keystroke never uses up editing", async () => {
+    as("a");
+    const r = await saveViewAction(input);
+    if (!r.ok) throw new Error("save failed");
+    for (let i = 0; i < WRITE_LIMITS.viewReads; i++) expect(await viewInviteCandidatesAction({ id: r.view.id, q: "x" })).toMatchObject({ ok: true });
+    expect(await viewInviteCandidatesAction({ id: r.view.id, q: "x" })).toMatchObject({ ok: false, error: expect.stringMatching(/too many/i) });
+    expect(await viewInviteesAction({ id: r.view.id })).toMatchObject({ ok: false, error: expect.stringMatching(/too many/i) });
+    expect(WRITE_LIMITS.viewReads).toBeGreaterThan(WRITE_LIMITS.views);
+    // editing is untouched
+    expect(await pinViewAction({ id: r.view.id, pinned: false })).toMatchObject({ ok: true });
+  });
 });

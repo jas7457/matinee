@@ -12,7 +12,9 @@ describe("/v/[id] writes nothing", () => {
     expect(page).not.toContain("view-actions");
   });
   it("what is opened is decided by the session's user id (owner, shared with them, or open to anyone), a miss is a plain 404, and it's never indexed", () => {
-    expect(page).toContain("getViewForViewer(db, user?.id ?? null, id)");
+    expect(page).toContain("viewFor(user?.id ?? null, id)");
+    expect(page).toContain("getViewForViewer(db, viewerId, id)");
+    expect(page.match(/getViewForViewer\(/g)).toHaveLength(1); // one lookup per request, shared by the metadata and the page
     expect(page).toContain('found.access.role !== "owner"');
     expect(page).toContain("notFound()");
     expect(readFileSync("src/lib/page-title.ts", "utf8")).toMatch(/robots: \{ index: false/);

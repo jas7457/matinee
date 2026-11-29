@@ -13,10 +13,13 @@ import { parseFilters } from "./movie-filters";
 import { setNotificationPref } from "./notification-prefs";
 import { listNotifications, unreadCount } from "./notifications";
 import { createView, deleteView, getView } from "./saved-views";
-import { getViewForViewer, inviteToView, profileSmartLists, setViewVisibility, sharedWithMe, uninviteFromView, viewInviteCandidates, viewInvitees } from "./shared-views";
+import { getViewForViewer, inviteToView, profileSmartListCount, profileSmartLists, setViewVisibility, sharedWithMe, uninviteFromView, viewInviteCandidates, viewInvitees } from "./shared-views";
 import { resolveViewParams } from "./view-params";
+import { smartListMetadata } from "./page-title";
+import { smartListMetadataFor, smartListPreviewOf } from "./smart-list-meta";
+import { loadSummaryNames } from "./smart-list-data";
 
-const { user, userSettings, friendships, userBlocks, notifications, savedViews, savedViewInvites, movies, availability, providers, services } = schema;
+const { user, userSettings, friendships, userBlocks, notifications, savedViews, savedViewInvites, movies, availability, providers, services, userNotInterested } = schema;
 
 describe("shared smart lists (PGlite)", () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -172,6 +175,31 @@ describe("shared smart lists (PGlite)", () => {
       await deleteView(db, "o", { id });
       expect(await db.select().from(savedViewInvites)).toHaveLength(0);
     });
+    it("deleting a list drops the invitees' notifications only: other lists' invitations and unrelated rows stay, a malformed payload never throws", async () => {
+      const a = await mk("invited");
+      const b = await createView(db, "o", { scope: "tv", name: "Dramas", params: {} });
+      if (!b.ok) throw new Error();
+      await setViewVisibility(db, "o", { id: b.view.id, visibility: "invited" });
+      await inviteToView(db, "o", { id: a, handles: ["f_user"] });
+      await inviteToView(db, "o", { id: b.view.id, handles: ["f_user", "g_user"] });
+      // a row nobody would write, and one for an unrelated person that names the same list (it is not an invitee's)
+      await db.insert(notifications).values({ userId: "s", type: "view_invited", mediaType: "movie", tmdbId: null, payload: { viewId: "not-a-uuid" } });
+      await db.insert(notifications).values({ userId: "s", type: "view_invited", mediaType: "movie", tmdbId: null, payload: { viewId: a } });
+      expect(await unreadCount(db, "s")).toBe(0); // hidden and harmless
+      expect(await listNotifications(db, "s")).toEqual([]);
+      await deleteView(db, "o", { id: a });
+      const left = await db.select().from(notifications);
+      expect(left.filter((n: { userId: string }) => n.userId === "f")).toHaveLength(1); // the other list's invitation
+      expect(left.filter((n: { userId: string }) => n.userId === "g")).toHaveLength(1);
+      expect(left.filter((n: { userId: string }) => n.userId === "s")).toHaveLength(2); // not an invitee: not looked at
+      expect(await unreadCount(db, "f")).toBe(1);
+    });
+    it("deleting a list nobody was invited to touches no notification at all", async () => {
+      const id = await mk("friends");
+      await db.insert(notifications).values({ userId: "f", type: "view_invited", mediaType: "movie", tmdbId: null, payload: { viewId: id } });
+      await deleteView(db, "o", { id });
+      expect(await db.select().from(notifications)).toHaveLength(1);
+    });
     it("blocking the invitee ends the invite and the notification", async () => {
       const id = await mk("invited");
       await inviteToView(db, "o", { id, handles: ["f_user"] });
@@ -204,10 +232,56 @@ describe("shared smart lists (PGlite)", () => {
       expect(await names("none")).toEqual(["N-public"]);
       expect(await names("friend")).toEqual(["N-friends", "N-public"]);
       expect(await names("self")).toHaveLength(5);
+      // the Lists tab's count is what the group shows
+      expect(await profileSmartListCount(db, "o", "none")).toBe(1);
+      expect(await profileSmartListCount(db, "o", "friend")).toBe(2);
+      expect(await profileSmartListCount(db, "o", "self")).toBe(5);
+    });
+  });
+
+  describe("link preview / tab title (from the visitor's own lookup)", () => {
+    const meta = async (viewer: string | null, id: string) => smartListMetadataFor(await open(viewer, id), () => loadSummaryNames(db));
+    it("a blocked viewer of a public list gets the generic card and no name anywhere, like a signed-out visitor sees a public one", async () => {
+      const id = await mk("public");
+      const blocked = await meta("x", id);
+      expect(blocked).toEqual(smartListMetadata(null, null));
+      expect(JSON.stringify(blocked)).not.toContain("Short horror");
+      expect(JSON.stringify(blocked)).not.toContain("User O");
+      expect(blocked.openGraph).toMatchObject({ title: "A smart list on Matinee" });
+      for (const v of [null, "s", "f", "o"]) expect(await meta(v, id), String(v)).toMatchObject({ openGraph: { title: "Short horror", description: expect.stringContaining("by User O") }, title: "Short horror · Smart list · Matinee" });
+    });
+    it("only link / public lists get a preview; friends, invited and private ones give the viewer the tab title but the generic card", async () => {
+      for (const v of ["private", "invited", "friends"]) {
+        const r = await createView(db, "o", { scope: "tv", name: `N ${v}`, params: {} });
+        if (!r.ok) throw new Error();
+        await setViewVisibility(db, "o", { id: r.view.id, visibility: v });
+        if (v === "invited") await inviteToView(db, "o", { id: r.view.id, handles: ["f_user"] });
+        const m = await meta("f", r.view.id);
+        if (v === "private") expect(m.title).toBe("Smart list · Matinee");
+        else expect(m.title).toBe(`N ${v} · Smart list · Matinee`);
+        expect(m.openGraph).toMatchObject({ title: "A smart list on Matinee" });
+        expect(smartListPreviewOf(await open("f", r.view.id))).toBeNull();
+      }
     });
   });
 
   describe("a viewer sees the OWNER's results", () => {
+    it("the viewer's own Not interested applies, never the owner's", async () => {
+      for (const id of [1, 2, 3]) await db.insert(movies).values({ tmdbId: id, title: `M${id}`, sortTitle: `m${id}`, homeReleaseDate: "2026-11-01", firstUsReleaseDate: "2026-01-01", isListed: true, isAvailable: true, originalLanguage: "en", tmdbPopularity: 1 }).onConflictDoNothing();
+      await db.delete(userNotInterested);
+      await db.insert(userNotInterested).values([{ userId: "o", mediaType: "movie", tmdbId: 1 }, { userId: "f", mediaType: "movie", tmdbId: 2 }]);
+      const r = await createView(db, "o", { scope: "home", name: "All", params: { lang: "all", released: "all" } });
+      if (!r.ok) throw new Error();
+      await setViewVisibility(db, "o", { id: r.view.id, visibility: "friends" });
+      const v = await open("f", r.view.id);
+      const f = parseFilters(resolveViewParams(v!.view.params, v!.ownerServices), "home");
+      const ids = async (u: string | null) => (await queryMovies(db, f, { scope: "home", userId: u })).items.map((m: { tmdbId: number }) => m.tmdbId).sort();
+      expect(await ids("f")).toEqual([1, 3]); // the viewer's 2 is gone; the owner's 1 is still there for them
+      expect(await ids("o")).toEqual([2, 3]);
+      expect(await ids(null)).toEqual([1, 2, 3]);
+      expect(await countMovies(db, f, "home", "f")).toBe(2);
+      await db.delete(userNotInterested);
+    });
     it("'Follow my services' resolves to the owner's services, not the viewer's", async () => {
       await db.insert(services).values([{ key: "netflix", name: "Netflix", sortOrder: 1 }, { key: "hulu", name: "Hulu", sortOrder: 2 }]).onConflictDoNothing();
       await db.insert(providers).values([{ id: 8, name: "Netflix", serviceKey: "netflix" }, { id: 15, name: "Hulu", serviceKey: "hulu" }]).onConflictDoNothing();

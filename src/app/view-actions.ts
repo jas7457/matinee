@@ -14,7 +14,7 @@ import { inviteToView, setViewVisibility, uninviteFromView, viewInviteCandidates
  */
 export type ViewActionResult<T = object> = ({ ok: true } & T) | { ok: false; signedIn: boolean; code: ViewError["code"] | "error"; error: string; existing?: SavedView };
 
-async function run<T extends object>(fn: (userId: string) => Promise<({ ok: true } & T) | ViewError>, bucket: "views" | "viewSeen" = "views"): Promise<ViewActionResult<T>> {
+async function run<T extends object>(fn: (userId: string) => Promise<({ ok: true } & T) | ViewError>, bucket: "views" | "viewSeen" | "viewReads" = "views"): Promise<ViewActionResult<T>> {
   const u = await getSessionUser();
   if (!u) return { ok: false, signedIn: false, code: "error", error: "Sign in to use smart lists." };
   try {
@@ -66,7 +66,7 @@ export async function setViewVisibilityAction(input: unknown) {
 }
 /** { id }: the friends invited to this smart list (the share box). → { invited } */
 export async function viewInviteesAction(input: unknown): Promise<ViewActionResult<{ invited: ListPerson[] }>> {
-  return run(async (userId) => ({ ok: true as const, invited: await viewInvitees(db, userId, (input as { id?: unknown } | null)?.id) }));
+  return run(async (userId) => ({ ok: true as const, invited: await viewInvitees(db, userId, (input as { id?: unknown } | null)?.id) }), "viewReads");
 }
 /** { id, handles }: invite friends to view a "Specific friends" smart list. → { invited } */
 export async function inviteViewFriendsAction(input: unknown) {
@@ -81,5 +81,5 @@ export async function uninviteViewFriendAction(input: unknown) {
 }
 /** { id, q?, offset? }: a page of my friends with a flag for the ones already invited (the invite picker). */
 export async function viewInviteCandidatesAction(input: unknown): Promise<ViewActionResult<{ friends: InviteCandidate[]; hasMore: boolean }>> {
-  return run(async (userId) => ({ ok: true as const, ...(await viewInviteCandidates(db, userId, input ?? {})) }));
+  return run(async (userId) => ({ ok: true as const, ...(await viewInviteCandidates(db, userId, input ?? {})) }), "viewReads");
 }

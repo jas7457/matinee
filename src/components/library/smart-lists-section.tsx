@@ -22,7 +22,7 @@ export async function SmartListsSection({ userId, prefs }: { userId: string; pre
     posters: previews[v.id]?.posters ?? [],
   }));
   return (
-    <Section id="smart-lists" title="Smart lists" count={views.length}>
+    <Section id="smart-lists" title="Smart lists" count={views.length + shared.length}>
       {views.length === 0 && shared.length === 0 ? (
         <div className="mx-auto max-w-[480px] px-5 pb-6 pt-4 text-center text-fg-2">
           <h3 className="mb-2 text-[22px] font-semibold leading-[1.2] tracking-[-0.015em] text-fg">Filters that keep count for you</h3>

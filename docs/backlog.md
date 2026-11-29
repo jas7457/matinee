@@ -51,7 +51,7 @@ Owner (2026-11-28): work through the whole list; keep starting sub-agents as ear
 - Done: review fixes (Tuck c597cfc/8d76c32, Fleur 9451971), do= replay guard everywhere (Grace, 5faab16).
 - Owner picked all three (2026-11-29). All three built, reviewed and fixed: #2 (Flora; fixes Sully 4bb8a78), #6 (Theo; fixes Kasimir 5bde766/4fae1ff), #1 Smart lists (Ned; fixes Kamal 2be5b91). **Every item on the approved list is shipped.**
 - Done: #1 smart lists (Ned): saved views became smart lists (own page `/v/<id>`, New since you last looked, Edited bar, Library → Smart lists, pinned pills, TV, Make a list from these). Design lab archive: `/design-lab/smart-views`.
-- Later ideas (owner: not yet): smart-list **alerts** for new matches (`view_new_matches`: bundled like friends' reviews, In-app / Push switches, per-list opt-in default off, max 5 per user, ids only; the `notify` / `notified_at` columns were deliberately not added); **sharing** smart lists (the `saved_views.visibility` column and random ids are ready; friends would see the list under their own services, so it returns different titles); "hide watched" on smart lists; mixed Movies + TV lists; `availability.first_seen_at` for a true "new on Netflix".
+- Later ideas (owner: not yet): smart-list **alerts** for new matches (`view_new_matches`: bundled like friends' reviews, In-app / Push switches, per-list opt-in default off, max 5 per user, ids only; the `notify` / `notified_at` columns were deliberately not added); "hide watched" on smart lists; mixed Movies + TV lists; `availability.first_seen_at` for a true "new on Netflix".
 
 ## Proposed order
 

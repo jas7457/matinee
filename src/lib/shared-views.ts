@@ -6,7 +6,7 @@ import { LIST_LIMITS } from "./list-validation";
 import { areFriends, blockedPair, INVITE_PAGE, likeEscape, ListError, personsByIds, type InviteCandidate, type ListPerson } from "./lists";
 import { isEnabled } from "./notification-prefs";
 import { pushSoon } from "./push-after";
-import { toView, type SavedView } from "./saved-views";
+import { dropViewNotifications, toView, type SavedView } from "./saved-views";
 import { listedViewVisibilities, viewAccess, type ViewAccess } from "./smart-list-access";
 import { safeImage, type Relation } from "./social";
 import { inviteViewCandidatesInput, inviteViewInput, uninviteViewInput, viewId, visibilityViewInput } from "./view-params";
@@ -64,12 +64,11 @@ export async function setViewVisibility(db: Db, userId: string, raw: unknown, no
   const [before] = await db.select().from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
   if (!before) throw new ListError(NOT_FOUND);
   const [r] = await db.update(savedViews).set({ visibility, updatedAt: now }).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId))).returning();
-  if (before.visibility === "invited" && visibility !== "invited") await dropViewNotifications(db, id);
+  if (before.visibility === "invited" && visibility !== "invited") {
+    const invitees = await db.select({ id: savedViewInvites.userId }).from(savedViewInvites).where(eq(savedViewInvites.viewId, id));
+    await dropViewNotifications(db, id, invitees.map((r) => r.id));
+  }
   return toView(r);
-}
-
-async function dropViewNotifications(db: Db, id: string) {
-  await db.delete(notifications).where(and(eq(notifications.type, "view_invited"), sql`${notifications.payload}->>'viewId' = ${id}`));
 }
 
 /** The friends invited to one of MY smart lists (owner only; empty for anyone else). */
@@ -190,6 +189,15 @@ export async function sharedWithMe(db: Db, userId: string): Promise<SharedView[]
 }
 
 /** The smart lists on someone's profile for this viewer (the caller has already refused blocked pairs): public, plus friends-only ones for friends. */
+/** The most smart lists a profile's Lists tab shows. */
+export const PROFILE_SMART_LISTS_MAX = 50;
+
+/** How many smart lists `profileSmartLists` shows (the Lists tab's count adds them to the lists). */
+export async function profileSmartListCount(db: Db, ownerId: string, rel: Relation): Promise<number> {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(savedViews).where(and(eq(savedViews.userId, ownerId), inArray(savedViews.visibility, listedViewVisibilities(rel))));
+  return Math.min(r?.n ?? 0, PROFILE_SMART_LISTS_MAX);
+}
+
 export async function profileSmartLists(db: Db, ownerId: string, rel: Relation): Promise<{ views: SavedView[]; ownerServices: string }> {
   const [[s], rows] = await Promise.all([
     db.select({ services: userSettings.services }).from(userSettings).where(eq(userSettings.userId, ownerId)),
@@ -198,7 +206,7 @@ export async function profileSmartLists(db: Db, ownerId: string, rel: Relation):
     .from(savedViews)
     .where(and(eq(savedViews.userId, ownerId), inArray(savedViews.visibility, listedViewVisibilities(rel))))
     .orderBy(desc(savedViews.updatedAt))
-    .limit(50),
+    .limit(PROFILE_SMART_LISTS_MAX),
   ]);
   return { views: rows.map(toView), ownerServices: (s?.services ?? []).join(",") };
 }

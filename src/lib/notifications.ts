@@ -36,7 +36,7 @@ const listRowVisible = sql`(${notifications.type} not in ('list_joined', 'list_i
 
 /** The same for `view_invited` (a smart list shared with "Specific friends"): the invite stands, the smart list is still shared that way, we're still friends, nobody blocked anybody. */
 const viewRowVisible = sql`(${notifications.type} <> 'view_invited' or exists (
-  select 1 from saved_views v where v.id::text = ${notifications.payload}->>'viewId' and v.visibility = 'invited'
+  select 1 from saved_views v where v.id = (case when ${notifications.payload}->>'viewId' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (${notifications.payload}->>'viewId')::uuid end) and v.visibility = 'invited'
     and exists (select 1 from saved_view_invites si where si.view_id = v.id and si.user_id = ${notifications.userId})
     and ${friendsNoBlock(sql`${notifications.userId}`, sql`v.user_id`)}))`;
 

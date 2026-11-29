@@ -39,6 +39,20 @@ describe("browse filter bar", () => {
     expect(h).toContain("Short horror");
     expect(h).not.toContain("Not pinned");
   });
+  it("pinned smart lists sit right after the Services pill and before Score (the bar's order is Services · pinned · Score · …)", () => {
+    const h = provider(
+      { defaults: { services: "netflix" }, views: [view(1, { name: "Short horror", pinned: true }), view(2, { name: "Dramas", pinned: true })] },
+      createElement(Controls),
+    );
+    const services = h.indexOf('aria-label="Services: ');
+    const first = h.indexOf('href="/v/00000000-0000-4000-8000-000000000001"');
+    const second = h.indexOf('href="/v/00000000-0000-4000-8000-000000000002"');
+    const score = h.indexOf('aria-label="Minimum scores: ');
+    expect(services).toBeGreaterThan(-1);
+    expect(services).toBeLessThan(first);
+    expect(first).toBeLessThan(second);
+    expect(second).toBeLessThan(score);
+  });
   it("'Save as smart list' appears only when the filters differ from the defaults (signed in or out)", () => {
     expect(bar()).not.toContain("Save as smart list");
     expect(bar({ url: { genres: "27" } })).toContain("Save as smart list");

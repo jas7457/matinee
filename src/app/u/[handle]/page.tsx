@@ -18,7 +18,7 @@ import type { Shelf } from "@/lib/shelves";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { ScrollFade } from "@/components/scroll-fade";
 import { profileListCount, profileLists } from "@/lib/lists";
-import { profileSmartLists } from "@/lib/shared-views";
+import { profileSmartListCount, profileSmartLists } from "@/lib/shared-views";
 import { SharedViewRows } from "@/components/smart-list/shared-view-rows";
 import { mutedHandles, toRelation } from "@/lib/friends";
 import { activityCounts } from "@/lib/activity-view";
@@ -99,7 +99,8 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
     onShelves ? loadShelves({ viewerId: user.id, ownerId: profile.id, prefs, params: activity }) : null,
     !onShelves && profile.shelvesVisible ? getProfileCounts(db, profile) : null,
     getProfileFriends(db, user.id, profile, shown),
-    profileListCount(db, profile.id, toRelation(profile.relation)),
+    // The Lists tab holds the lists and (for somebody else's profile; mine are in Library) their shared smart lists: the count is both.
+    Promise.all([profileListCount(db, profile.id, toRelation(profile.relation)), self ? 0 : profileSmartListCount(db, profile.id, toRelation(profile.relation))]).then(([a, b]) => a + b),
     countVisibleReviews(db, user.id, profile.id),
   ]);
   const counts: ProfileCounts = rows ? (({ shelves, rated }) => ({ shelves, ratings: rated }))(activityCounts(rows, "all")) : (headCounts ?? { shelves: { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 }, ratings: 0 });

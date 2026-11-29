@@ -12,7 +12,7 @@ import { langName } from "@/lib/format";
 import { pickedLabel, scoresPillLabel, servicesPill } from "@/lib/filter-labels";
 import { ChevronDown, Plus, Check, Pin, SortIcon } from "../icons";
 import { useSavedViews } from "../use-saved-views";
-import { consumePendingFromUrl, parseSaveView } from "@/lib/pending-action";
+import { consumePendingFromUrl, parseSaveView, SAVE_VIEW, signInHref } from "@/lib/pending-action";
 import { matchesView } from "@/lib/view-params";
 import { smartListHref } from "@/lib/smart-list";
 import { STUCK_BAR, useStuck } from "../use-stuck";
@@ -20,7 +20,8 @@ import type { SavedView } from "@/lib/saved-views";
 import { ServiceLogo } from "../service-logo";
 import { useFilters } from "../filters-provider";
 import { BRAND_ON, brandStyle, tickColor } from "./brand";
-import { SaveSmartListForm, signInToSaveView } from "./save-smart-list";
+import { saveViewReplay } from "./save-replay";
+import { SaveSmartListForm } from "./save-smart-list";
 import { GenrePop, HowPop, LanguagePop, LengthPop, MoreServices, ReleasedPop, ScoresPop, ServicesPop, SortPop, StatusPop, type MenuName } from "./filter-popovers";
 
 const WIDTH: Record<MenuName, number> = { services: 440, status: 300, more: 500, genre: 420, language: 330, released: 360, length: 320, scores: 420, how: 320, sort: 250, save: 400 };
@@ -71,15 +72,13 @@ export function Controls({ between }: { /** Rendered between the services strip 
   const returned = useRef(false);
   useEffect(() => {
     if (returned.current || !f.signedIn) return;
-    const { ours, action } = consumePendingFromUrl(parseSaveView);
-    if (!ours) return;
+    const { handled, anchor } = saveViewReplay(() => consumePendingFromUrl(parseSaveView), (sel) => document.querySelector<HTMLElement>(sel));
+    if (!handled) return;
     returned.current = true;
-    if (!action) return;
-    const pill = document.querySelector<HTMLElement>("[data-save-smart-list]");
-    if (!pill) return;
+    if (!anchor) return;
     /* eslint-disable react-hooks/set-state-in-effect -- reacting to the URL (an external system), once */
-    setOpen({ name: "save", anchor: pill });
-    measure(pill);
+    setOpen({ name: "save", anchor });
+    measure(anchor);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [f.signedIn, measure]);
 
@@ -426,7 +425,7 @@ function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; 
               data-save-smart-list=""
               aria-haspopup="dialog"
               aria-expanded={open === "save"}
-              onClick={(e) => (signedIn ? onOpen("save", e.currentTarget) : router.push(signInToSaveView()))}
+              onClick={(e) => (signedIn ? onOpen("save", e.currentTarget) : router.push(signInHref(SAVE_VIEW)))}
               className="hit press h-9 max-[700px]:h-10 shrink-0 whitespace-nowrap rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg"
             >
               Save as smart list

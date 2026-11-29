@@ -18,6 +18,9 @@ export type InviteApi = {
   uninvite: (handle: string) => Promise<{ ok: true } | Failed>;
 };
 
+/** The picker's footer line: what invitees can do, or how many are selected. */
+export const inviteFooter = (noun: InviteApi["noun"], selected: number) => (selected === 0 ? `They’ll be able to view the ${noun}, not edit it.` : `${selected} selected`);
+
 /** The invite box's API for a normal list. */
 export const listInviteApi = (slug: string): InviteApi => ({
   noun: "list",
@@ -167,7 +170,7 @@ function FriendPicker({ api, onClose, onInvited }: { api: InviteApi; onClose: ()
       width={460}
       footer={
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-[13px] text-fg-3">{picked.size === 0 ? "They’ll be able to view the {api.noun}, not edit it." : `${picked.size} selected`}</p>
+          <p className="min-w-0 flex-1 text-[13px] text-fg-3">{inviteFooter(api.noun, picked.size)}</p>
           <button type="button" onClick={invite} disabled={busy || picked.size === 0} className="btn btn-primary disabled:opacity-50 max-[700px]:h-12">
             {busy ? "Inviting…" : picked.size > 0 ? `Invite ${picked.size}` : "Invite"}
           </button>
