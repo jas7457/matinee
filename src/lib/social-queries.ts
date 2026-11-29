@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, notExists, or, sql } from "drizzle-orm";
 import type { PgColumn, PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { activityTotals } from "./activity";
 import { findVisiblePerson, relationState, relationStates, toRelation, type Person, type RelState } from "./friends";
 import type { Shelf } from "./shelves";
 import type { MediaType } from "./validation";
-import { canSee, canSeeFriends, canSeeMutual, safeImage, visibleEntry, visibleTo, type Relation, type Visibility } from "./social";
-import { shelfCounts } from "./titles";
+import { canSee, canSeeFriends, canSeeMutual, safeImage, visibleEntry, type Relation, type Visibility } from "./social";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
@@ -93,27 +93,17 @@ export async function getProfileFriends(db: Db, viewerId: string, profile: Profi
   return { total, mutual: profile.relation === "self" ? null : mutual, people, hasMore: total > rows.length };
 }
 
-export type ProfileCounts = { shelves: Record<Shelf, number>; ratings: number; reviews: number };
+export type ProfileCounts = { shelves: Record<Shelf, number>; ratings: number };
 
 /**
- * Counts of what the viewer may see, movies and shows together: shelves and ratings only when the shelves are visible; title reviews by each
- * review's visibility. (The browser itself, `loadActivity` in activity.ts, is what lists the titles.)
+ * Header counts of what the viewer may see, movies and shows together, counted with the same rules as the browser's rows (`activityTotals`:
+ * titles we hold a row for): zeros unless the shelves are visible. The Shelves tab doesn't use this (it counts from the rows it loads);
+ * review counts are `countVisibleReviews`.
  */
-export async function getProfileCounts(db: Db, viewerId: string, profile: ProfileView): Promise<ProfileCounts> {
-  const rel = toRelation(profile.relation);
-  const [reviews] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(ut)
-    .where(and(eq(ut.userId, profile.id), isNotNull(ut.review), inArray(ut.reviewVisibility, visibleTo(rel))));
-  if (!profile.shelvesVisible) return { shelves: { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 }, ratings: 0, reviews: reviews?.n ?? 0 };
-  const [movieShelves, showShelves, [rated]] = await Promise.all([
-    shelfCounts(db, profile.id, "movie"),
-    shelfCounts(db, profile.id, "tv"),
-    db.select({ n: sql<number>`count(*)::int` }).from(ut).where(and(eq(ut.userId, profile.id), isNotNull(ut.rating))),
-  ]);
-  const shelves: Record<Shelf, number> = { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 };
-  for (const s of Object.keys(shelves) as Shelf[]) shelves[s] = movieShelves[s] + showShelves[s];
-  return { shelves, ratings: rated?.n ?? 0, reviews: reviews?.n ?? 0 };
+export async function getProfileCounts(db: Db, profile: ProfileView): Promise<ProfileCounts> {
+  if (!profile.shelvesVisible) return { shelves: { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 }, ratings: 0 };
+  const { shelves, rated } = await activityTotals(db, profile.id);
+  return { shelves, ratings: rated };
 }
 
 /* ───────── activity feed ───────── */

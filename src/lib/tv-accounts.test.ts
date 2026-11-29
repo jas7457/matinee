@@ -9,7 +9,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 import { addItems, getListEntries, getListView, listsWithMovie, moveItem, myLists, pickerLists, removeItem, setNote, createList, updateList, watchedAmong, type EnsureMovie } from "./lists";
 import { listUnit, unitLabel } from "./list-view";
-import { loadActivity, selfOwner } from "./activity";
+import { hydrateActivity, loadActivity } from "./activity";
 import { getTitle, getTitleStates, removeTitle, setRating, setReview, setStatus, shelfCounts } from "./titles";
 import { rateInput, removeInput, reviewInput, setStatusInput } from "./validation";
 import { dueWatchlistMovies, notifyNowStreaming } from "../sync/watchlist";
@@ -108,7 +108,7 @@ describe("TV accounts: shelves, ratings, reviews, lists (PGlite)", () => {
       await setStatus(db, "a", { tmdbId: 5, mediaType: "tv", status: "stopped" }, fetchTitle, new Date("2026-01-01"));
       await setStatus(db, "a", { tmdbId: 6, mediaType: "tv", status: "stopped" }, fetchTitle, new Date("2026-02-01"));
       await setStatus(db, "a", { tmdbId: 900, mediaType: "tv", status: "watching" }, fetchTitle);
-      const shelf = async (u: string, s: string) => (await loadActivity(db, selfOwner(u), T)).filter((e) => e.mediaType === "tv" && e.status === s);
+      const shelf = async (u: string, s: string) => await hydrateActivity(db, (await loadActivity(db, u, u, T)).filter((e) => e.mediaType === "tv" && e.status === s), T);
       expect((await shelf("a", "stopped")).map((e) => [e.show!.tmdbId, e.show!.name])).toEqual([[6, "Show 6"], [5, "Show 5"]]);
       expect((await shelf("a", "watching")).map((e) => e.show!.tmdbId)).toEqual([900]);
       expect(await shelf("b", "stopped")).toEqual([]);

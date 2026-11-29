@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { db } from "@/db";
@@ -13,7 +14,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { ContinueWatching } from "@/components/tv/continue-watching";
 import { ThisWeek } from "@/components/tv/this-week";
-import { parseLibraryParams } from "@/lib/library";
+import { legacyLibraryRedirect, parseLibraryParams } from "@/lib/library";
 import { getContinueWatching } from "@/lib/tv-ui-queries";
 import { getDefaults } from "@/lib/user-prefs";
 
@@ -42,6 +43,9 @@ async function Library({ searchParams }: { searchParams: Promise<Record<string, 
   const { prefs, user } = await getDefaults();
   if (!user) return <LibraryIntro />;
   const sp = await searchParams;
+  // The old "Your ratings → see all" link is the Ratings shortcut of the shelves now.
+  const moved = legacyLibraryRedirect(sp);
+  if (moved) redirect(moved);
   const params = parseLibraryParams(sp);
   const openNew = (Array.isArray(sp.new) ? sp.new[0] : sp.new) === "1";
   return (

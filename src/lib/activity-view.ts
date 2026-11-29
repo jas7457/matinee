@@ -1,7 +1,8 @@
 /**
  * The activity browser's model (pure, no server imports: the pages, the toolbar and the tests all use it): ONE set of filters, sorts and
- * URLs for anybody's titles, mine in the Library and a friend's on their profile. `loadActivity` (activity.ts) reads the rows already shaped
- * for the viewer's privacy; everything here only narrows and orders them, in memory, like `applyListView` does for a list.
+ * URLs for anybody's titles, mine in the Library and a friend's on their profile. `loadActivity` (activity.ts) reads LIGHT rows (just what
+ * filtering and sorting need) already shaped for the viewer's privacy; everything here only narrows and orders them, in memory, like
+ * `applyListView` does for a list. Only the page that is shown gets full card data (`hydrateActivity`).
  *
  * URL params (defaults left out, so a link keeps exactly the view): `type` (`movies` | `tv`; absent = all), `shelf` (`want` | `watching` |
  * `watched` | `stopped` | `all`; absent = the page's default shelf), `sort`, `q`, `rating` (`rated` | `unrated` | `4` | `3`), `review=1`,
@@ -12,7 +13,6 @@ import { fold, formatSpec } from "./list-view";
 import { fmtShort, usDay } from "./format";
 import { fmtStars } from "./limits";
 import { lengthLabel, parseLen, parseReleased, releasedLabel, resolveReleased } from "./movie-filters";
-import type { MovieItem } from "./movies-query";
 import { SHELF_SLUG, SHELVES, shelvesFor, type Shelf } from "./shelves";
 import { cleanLine, type MediaType } from "./validation";
 
@@ -29,7 +29,8 @@ export type RatingFilter = "any" | "rated" | "unrated" | "4" | "3";
 export type SeenFilter = "any" | "unseen" | "seen";
 
 const ANY_SHELF = ["want_to_watch", "watching", "watched", "stopped", "all"] as const satisfies readonly ActivityShelf[];
-const RATED_SHELVES = ["watched", "stopped", "all"] as const satisfies readonly ActivityShelf[];
+// A rating can sit on any shelf but Want to watch (where the Rating filter is hidden unless it is on), so the rating sorts follow the filter.
+const RATED_SHELVES = ["watching", "watched", "stopped", "all"] as const satisfies readonly ActivityShelf[];
 export const ACTIVITY_SORTS = [
   { key: "recent", label: "Recently updated", shelves: ANY_SHELF },
   { key: "watched", label: "Date watched", shelves: ["watched", "all"] },
@@ -37,13 +38,15 @@ export const ACTIVITY_SORTS = [
   { key: "rating", label: "Rating, high to low", shelves: RATED_SHELVES },
   { key: "added", label: "Date added", shelves: ANY_SHELF },
   { key: "release", label: "Release date", shelves: ANY_SHELF },
-  { key: "streaming", label: "Streaming date", shelves: ["want_to_watch", "watching", "all"] },
+  { key: "streaming", label: "Streaming date", shelves: ANY_SHELF },
   { key: "rt", label: "Tomatometer", shelves: ANY_SHELF },
   { key: "pop", label: "Popcornmeter", shelves: ANY_SHELF },
   { key: "imdb", label: "IMDb rating", shelves: ANY_SHELF },
   { key: "title", label: "Title A–Z", shelves: ANY_SHELF },
 ] as const;
 export type ActivitySort = (typeof ACTIVITY_SORTS)[number]["key"];
+/** What every shelf sorts by when nothing is chosen (left out of URLs; the phone's sort pill shows a dot when it is something else). */
+export const DEFAULT_SORT: ActivitySort = "recent";
 
 /** The sorts that make sense on a shelf (a want-to-watch title has no watched date or rating). */
 export const sortsFor = (shelf: ActivityShelf) => ACTIVITY_SORTS.filter((s) => (s.shelves as readonly string[]).includes(shelf));
@@ -97,7 +100,7 @@ export function parseActivityParams(raw: Raw, defaultShelf: Shelf): ActivityPara
   const slug = one(raw.shelf);
   const shelf: ActivityShelf = slug === "all" ? "all" : (shelvesOf(media).find((s) => SHELF_SLUG[s] === slug) ?? defaultShelf);
   const sortKey = one(raw.sort);
-  const sort = sortsFor(shelf).find((s) => s.key === sortKey)?.key ?? "recent";
+  const sort = sortsFor(shelf).find((s) => s.key === sortKey)?.key ?? DEFAULT_SORT;
   const rating = RATING_FILTERS.find((r) => r.key === one(raw.rating))?.key ?? "any";
   const seen = SEEN_FILTERS.find((s) => s.key === one(raw.seen))?.key ?? "any";
   const rel = one(raw.released);
@@ -125,7 +128,7 @@ export function activityQuery(p: ActivityParams, defaultShelf: Shelf, fixed: Rec
   if (p.media === "tv") u.set("type", "tv");
   else if (p.media === "movie") u.set("type", "movies");
   if (p.shelf !== defaultShelf) u.set("shelf", shelfSlug(p.shelf));
-  if (p.sort !== "recent") u.set("sort", p.sort);
+  if (p.sort !== DEFAULT_SORT) u.set("sort", p.sort);
   if (p.q) u.set("q", p.q);
   if (p.rating !== "any") u.set("rating", p.rating);
   if (p.review) u.set("review", "1");
@@ -146,7 +149,7 @@ export function activityHref(base: ActivityBase, p: ActivityParams, patch: Parti
   const next: ActivityParams = { ...p, ...patch, n: patch.n ?? ACTIVITY_PAGE };
   // A shelf the media doesn't have (Stopped for movies) or a sort the shelf doesn't have goes back to the default.
   if (next.shelf !== "all" && !shelvesOf(next.media).includes(next.shelf)) next.shelf = base.defaultShelf;
-  if (!sortsFor(next.shelf).some((s) => s.key === next.sort)) next.sort = "recent";
+  if (!sortsFor(next.shelf).some((s) => s.key === next.sort)) next.sort = DEFAULT_SORT;
   const qs = activityQuery(next, base.defaultShelf, base.fixed);
   return `${base.path}${qs ? `?${qs}` : ""}${base.hash ? `#${base.hash}` : ""}`;
 }
@@ -163,7 +166,10 @@ export const RESET_FILTERS: Partial<ActivityParams> = { q: "", rating: "any", re
 export const releasedText = (p: Pick<ActivityParams, "released">) => releasedLabel(parseReleased(p.released));
 export const lenText = (p: Pick<ActivityParams, "len">) => (p.len === null ? "Any length" : lengthLabel(p.len));
 
-/** One title as the browser sees it: privacy already applied (`rating` / `hasReview` hold only what the viewer may see). */
+/**
+ * One title as the browser filters and sorts it: privacy already applied (`rating` / `hasReview` hold only what the viewer may see). A
+ * light row: no card data (poster, overview, where to watch…); `hydrateActivity` adds that for the titles that are shown.
+ */
 export type ActivityTitle = {
   /** The browser's key (title-key.ts). */
   key: number;
@@ -176,14 +182,23 @@ export type ActivityTitle = {
   rating: number | null;
   ratedAt: Date | null;
   hasReview: boolean;
+  /** The name (search). */
+  title: string;
+  genres: string[];
+  /** Minutes (a show: episode length). */
+  runtime: number | null;
+  /** Scores that count (reaching the viewer's review-count minimum); null = none / too few reviews. */
+  tomatometer: number | null;
+  popcornmeter: number | null;
+  imdb: number | null;
+  /** Keys of the services it is on (any offer type); only read when "On my services" is on, otherwise null. */
+  serviceKeys: string[] | null;
   firstReleaseDate: string | null;
   sortTitle: string;
   /** When it became (or becomes) available to stream (movies: first home date, else announced; shows: latest season's premiere). */
   streamDate: string | null;
   /** A title on Want to watch that started streaming after it was added (mine only). */
   nowStreaming: boolean;
-  /** Card data: a show in movie shape (see show-as-movie.ts) for filtering and sorting. */
-  movie: MovieItem;
 };
 
 export type ActivityCtx = {
@@ -200,24 +215,22 @@ const onShelf = (e: ActivityTitle, shelf: ActivityShelf) => shelf === "all" || e
 
 /** Whether one title passes the filters (not shelf / media). */
 export function matches(e: ActivityTitle, p: ActivityParams, ctx: ActivityCtx): boolean {
-  if (p.q && !fold(p.q).split(" ").every((t) => fold(e.movie.title).includes(t))) return false;
+  if (p.q && !fold(p.q).split(" ").every((t) => fold(e.title).includes(t))) return false;
   if (p.rating === "rated" && e.rating === null) return false;
   if (p.rating === "unrated" && e.rating !== null) return false;
   if ((p.rating === "4" || p.rating === "3") && !(e.rating !== null && e.rating >= Number(p.rating) * 4)) return false;
   if (p.review && !e.hasReview) return false;
-  if (p.genres.length && !e.movie.genres.some((g) => p.genres.includes(g))) return false;
+  if (p.genres.length && !e.genres.some((g) => p.genres.includes(g))) return false;
   if (p.released !== "all") {
     const r = resolveReleased(parseReleased(p.released), ctx.thisYear);
     const y = e.firstReleaseDate ? Number(e.firstReleaseDate.slice(0, 4)) : null;
     if (y === null || (r.from !== null && y < r.from) || (r.to !== null && y > r.to)) return false;
   }
-  if (p.len !== null && !(e.movie.runtime !== null && e.movie.runtime <= p.len)) return false;
-  if (p.mine && !(ctx.myServices.length > 0 && e.movie.where.some((g) => g.services.some((s) => ctx.myServices.includes(s.key))))) return false;
+  if (p.len !== null && !(e.runtime !== null && e.runtime <= p.len)) return false;
+  if (p.mine && !(ctx.myServices.length > 0 && !!e.serviceKeys?.some((k) => ctx.myServices.includes(k)))) return false;
   if (p.seen !== "any" && ctx.seen.has(e.key) !== (p.seen === "seen")) return false;
   return true;
 }
-
-const score = (s: { value: number | null; faded: boolean }) => (s.value !== null && !s.faded ? s.value : null);
 
 /** The comparator of a sort. Descending by a nullable value: missing values last; ties: most recently moved, then id. */
 function compare(sort: ActivitySort): (a: ActivityTitle, b: ActivityTitle) => number {
@@ -249,13 +262,13 @@ function compare(sort: ActivitySort): (a: ActivityTitle, b: ActivityTitle) => nu
     case "streaming":
       return desc((e) => e.streamDate);
     case "rt":
-      return desc((e) => score(e.movie.tomatometer));
+      return desc((e) => e.tomatometer);
     case "pop":
-      return desc((e) => score(e.movie.popcornmeter));
+      return desc((e) => e.popcornmeter);
     case "imdb":
-      return desc((e) => score(e.movie.imdb));
+      return desc((e) => e.imdb);
     case "title":
-      return (a, b) => (a.sortTitle || a.movie.title.toLowerCase()).localeCompare(b.sortTitle || b.movie.title.toLowerCase()) || moved(a, b);
+      return (a, b) => (a.sortTitle || a.title.toLowerCase()).localeCompare(b.sortTitle || b.title.toLowerCase()) || moved(a, b);
     default:
       return moved;
   }
@@ -284,7 +297,7 @@ export function activityCounts(entries: readonly ActivityTitle[], media: Activit
 /** Genres of the titles on the shelf (and media), with how many have each (most first), for the Genre filter. */
 export function activityGenres(entries: readonly ActivityTitle[], p: Pick<ActivityParams, "media" | "shelf">): { name: string; count: number }[] {
   const m = new Map<string, number>();
-  for (const e of entries) if (inMedia(e, p.media) && onShelf(e, p.shelf)) for (const g of e.movie.genres) m.set(g, (m.get(g) ?? 0) + 1);
+  for (const e of entries) if (inMedia(e, p.media) && onShelf(e, p.shelf)) for (const g of e.genres) m.set(g, (m.get(g) ?? 0) + 1);
   return [...m].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 

@@ -16,14 +16,12 @@ import {
   type ActivityParams,
   type ActivityTitle,
 } from "./activity-view";
-import type { MovieItem } from "./movies-query";
 
-const score = (value: number | null, faded = false) => ({ value, count: 100, faded });
 let n = 0;
 /** A title with just what the view reads. Dates are days in Jan 2026. */
-function title(over: Partial<Omit<ActivityTitle, "movie">> & { movie?: Partial<MovieItem> } = {}): ActivityTitle {
+function title(over: Partial<ActivityTitle> = {}): ActivityTitle {
   const id = over.tmdbId ?? ++n;
-  const { movie, ...rest } = over;
+  const rest = over;
   const mediaType = rest.mediaType ?? "movie";
   return {
     key: mediaType === "tv" ? -id : id,
@@ -40,14 +38,19 @@ function title(over: Partial<Omit<ActivityTitle, "movie">> & { movie?: Partial<M
     sortTitle: `title ${id}`,
     streamDate: null,
     nowStreaming: false,
+    title: `Title ${id}`,
+    genres: [],
+    runtime: 100,
+    tomatometer: null,
+    popcornmeter: null,
+    imdb: null,
+    serviceKeys: [],
     ...rest,
-    movie: { tmdbId: id, title: `Title ${id}`, genres: [], runtime: 100, where: [], tomatometer: score(null), popcornmeter: score(null), imdb: score(null), ...movie } as MovieItem,
   };
 }
 const params = (q: Record<string, string> = {}, shelf: "watched" | "want_to_watch" = "watched"): ActivityParams => parseActivityParams(q, shelf);
 const ctx: ActivityCtx = { myServices: ["netflix"], seen: new Set(), thisYear: 2026 };
 const ids = (xs: ActivityTitle[]) => xs.map((x) => x.tmdbId);
-const on = (key: string) => ({ key, name: key, logoPath: null, url: null }) as never;
 
 describe("parseActivityParams", () => {
   it("defaults: all media, the page's default shelf, recent, 60 per page", () => {
@@ -66,7 +69,9 @@ describe("parseActivityParams", () => {
   it("Stopped is for shows; a sort the shelf doesn't have falls back to recent", () => {
     expect(params({ type: "movies", shelf: "stopped" }).shelf).toBe("watched");
     expect(params({ shelf: "want", sort: "rating" }, "watched").sort).toBe("recent");
-    expect(params({ shelf: "watched", sort: "streaming" }).sort).toBe("recent");
+    // An old ?sort=streaming link works on every shelf (a watched title has a streaming date too).
+    expect(params({ shelf: "watched", sort: "streaming" }).sort).toBe("streaming");
+    expect(params({ shelf: "stopped", sort: "streaming" }).sort).toBe("streaming");
     expect(params({ shelf: "watched", sort: "watched" }).sort).toBe("watched");
   });
   it("arrays take the first value; the old ?all=1 means everything", () => {
@@ -82,7 +87,9 @@ describe("hidden sorts", () => {
     expect(keys("want_to_watch")).not.toContain("watched");
     expect(keys("want_to_watch")).toContain("streaming");
     expect(keys("watched")).toEqual(expect.arrayContaining(["watched", "rated", "rating", "release", "rt", "pop", "imdb", "title", "added", "recent"]));
-    expect(keys("watched")).not.toContain("streaming");
+    expect(keys("watched")).toContain("streaming");
+    // The Rating filter shows on Watching, so the rating sorts do too; not on Want to watch.
+    expect(keys("watching")).toEqual(expect.arrayContaining(["rated", "rating"]));
     expect(keys("all")).toHaveLength(ACTIVITY_SORTS.length);
   });
 });
@@ -118,10 +125,10 @@ describe("URLs", () => {
 });
 
 describe("applyActivityView: filters", () => {
-  const a = title({ tmdbId: 1, rating: 20, hasReview: true, movie: { genres: ["Drama"], title: "Amélie", runtime: 122, where: [{ services: [on("netflix")] }] as never } });
-  const b = title({ tmdbId: 2, rating: 14, firstReleaseDate: "2026-02-02", movie: { genres: ["Comedy"], title: "Big Fish", runtime: 90, where: [{ services: [on("hulu")] }] as never } });
-  const c = title({ tmdbId: 3, rating: null, firstReleaseDate: "2005-01-01", movie: { genres: ["Drama", "Comedy"], runtime: null } });
-  const d = title({ tmdbId: 4, status: "want_to_watch", mediaType: "tv", movie: { genres: ["Drama"], title: "Show" } });
+  const a = title({ tmdbId: 1, rating: 20, hasReview: true, genres: ["Drama"], title: "Amélie", runtime: 122, serviceKeys: ["netflix"] });
+  const b = title({ tmdbId: 2, rating: 14, firstReleaseDate: "2026-02-02", genres: ["Comedy"], title: "Big Fish", runtime: 90, serviceKeys: ["hulu"] });
+  const c = title({ tmdbId: 3, rating: null, firstReleaseDate: "2005-01-01", genres: ["Drama", "Comedy"], runtime: null });
+  const d = title({ tmdbId: 4, status: "want_to_watch", mediaType: "tv", genres: ["Drama"], title: "Show" });
   const all = [a, b, c, d];
   const run = (q: Record<string, string>, extra: Partial<ActivityCtx> = {}) => ids(applyActivityView(all, params({ shelf: "all", sort: "title", ...q }), { ...ctx, ...extra }));
 
@@ -172,10 +179,10 @@ describe("applyActivityView: filters", () => {
 describe("applyActivityView: sorts", () => {
   const d = (day: number) => new Date(2026, 0, day);
   const rows = [
-    title({ tmdbId: 1, statusChangedAt: d(3), watchedAt: d(1), ratedAt: d(9), rating: 12, addedAt: d(5), firstReleaseDate: "2001-01-01", streamDate: "2026-03-01", sortTitle: "c", movie: { tomatometer: score(40), popcornmeter: score(90, true), imdb: score(7.1) } }),
-    title({ tmdbId: 2, statusChangedAt: d(2), watchedAt: d(8), ratedAt: d(2), rating: 20, addedAt: d(1), firstReleaseDate: "2022-01-01", streamDate: "2025-01-01", sortTitle: "a", movie: { tomatometer: score(90), popcornmeter: score(50), imdb: score(8.8) } }),
-    title({ tmdbId: 3, statusChangedAt: d(4), watchedAt: null, ratedAt: null, rating: null, addedAt: d(9), firstReleaseDate: null, streamDate: null, sortTitle: "b", movie: { tomatometer: score(null), popcornmeter: score(null), imdb: score(null) } }),
-    title({ tmdbId: 4, statusChangedAt: d(1), watchedAt: d(7), ratedAt: d(7), rating: 20, addedAt: d(2), firstReleaseDate: "2010-01-01", streamDate: "2026-03-01", sortTitle: "d", movie: { tomatometer: score(90), popcornmeter: score(null), imdb: score(8.8) } }),
+    title({ tmdbId: 1, statusChangedAt: d(3), watchedAt: d(1), ratedAt: d(9), rating: 12, addedAt: d(5), firstReleaseDate: "2001-01-01", streamDate: "2026-03-01", sortTitle: "c", tomatometer: 40, popcornmeter: null, imdb: 7.1 }),
+    title({ tmdbId: 2, statusChangedAt: d(2), watchedAt: d(8), ratedAt: d(2), rating: 20, addedAt: d(1), firstReleaseDate: "2022-01-01", streamDate: "2025-01-01", sortTitle: "a", tomatometer: 90, popcornmeter: 50, imdb: 8.8 }),
+    title({ tmdbId: 3, statusChangedAt: d(4), watchedAt: null, ratedAt: null, rating: null, addedAt: d(9), firstReleaseDate: null, streamDate: null, sortTitle: "b", tomatometer: null, popcornmeter: null, imdb: null }),
+    title({ tmdbId: 4, statusChangedAt: d(1), watchedAt: d(7), ratedAt: d(7), rating: 20, addedAt: d(2), firstReleaseDate: "2010-01-01", streamDate: "2026-03-01", sortTitle: "d", tomatometer: 90, popcornmeter: null, imdb: 8.8 }),
   ];
   const sorted = (sort: string) => ids(applyActivityView(rows, params({ shelf: "all", sort }), ctx));
   it("recently updated: last moved first", () => expect(sorted("recent")).toEqual([3, 1, 2, 4]));
@@ -201,9 +208,9 @@ describe("applyActivityView: sorts", () => {
 
 describe("counts, genres and the note", () => {
   const rows = [
-    title({ tmdbId: 1, rating: 8, movie: { genres: ["Drama"] } }),
-    title({ tmdbId: 2, status: "want_to_watch", movie: { genres: ["Drama", "Comedy"] } }),
-    title({ tmdbId: 3, mediaType: "tv", status: "stopped", rating: 12, movie: { genres: ["Comedy"] } }),
+    title({ tmdbId: 1, rating: 8, genres: ["Drama"] }),
+    title({ tmdbId: 2, status: "want_to_watch", genres: ["Drama", "Comedy"] }),
+    title({ tmdbId: 3, mediaType: "tv", status: "stopped", rating: 12, genres: ["Comedy"] }),
   ];
   it("shelf counts follow Media; rated counts titles on any shelf", () => {
     expect(activityCounts(rows, "all")).toEqual({ shelves: { want_to_watch: 1, watching: 0, watched: 1, stopped: 1 }, all: 3, rated: 2 });

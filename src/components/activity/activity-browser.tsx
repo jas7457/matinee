@@ -6,7 +6,7 @@ import { ScrollFade } from "@/components/scroll-fade";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { ShowCard } from "@/components/show-card";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
-import { loadActivity, type ActivityEntry, type ActivityOwner } from "@/lib/activity";
+import { hydrateActivity, loadActivity } from "@/lib/activity";
 import {
   ACTIVITY_MEDIA,
   ACTIVITY_PAGE,
@@ -21,6 +21,7 @@ import {
   type ActivityBase,
   type ActivityParams,
   type ActivityShelf,
+  type ActivityTitle,
 } from "@/lib/activity-view";
 import { usDay } from "@/lib/format";
 import { watchedAmong } from "@/lib/lists";
@@ -30,7 +31,7 @@ import { SHELF_LABEL, type Shelf } from "@/lib/shelves";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
 import { seasonProgressLine } from "@/lib/tv-ui";
-import { getProgressLines } from "@/lib/tv-ui-queries";
+import { getProgressLines, type ShowProgressLine } from "@/lib/tv-ui-queries";
 import { ActivityToolbar } from "./activity-toolbar";
 
 const pill = (on: boolean) =>
@@ -47,38 +48,51 @@ const EMPTY: Record<Shelf, Copy> = {
 
 const unitOf = (media: ActivityParams["media"]) => (media === "movie" ? "movies" : media === "tv" ? "shows" : "titles");
 
+/** The light rows of a person's titles for the browser (what `params` needs: service keys only for "On my services"). */
+export function loadShelves({ viewerId, ownerId, prefs, params }: { viewerId: string; ownerId: string; prefs: Prefs; params: ActivityParams }): Promise<ActivityTitle[]> {
+  return loadActivity(db, viewerId, ownerId, parseFilters(prefs), { services: params.mine });
+}
+
 /**
  * Shelves of titles, the same for my Library and for a friend's profile: shelf pills with counts, the Media switch, the toolbar (search,
  * Rating, Genre, Released, Length, On my services, and on a friend Seen by me, Sort), the poster grid and "Show more". Server component:
- * `loadActivity` returns only what the viewer may see, `applyActivityView` filters and orders it, the URL holds the view.
+ * `rows` are the light rows `loadShelves` read (only what the viewer may see), `applyActivityView` filters and orders them, and only the
+ * titles on screen get card data (`hydrateActivity`). The URL holds the view.
  */
-export async function ActivityBrowser({ owner, ownerName, viewerId, prefs, params, base }: { owner: ActivityOwner; ownerName: string; viewerId: string; prefs: Prefs; params: ActivityParams; base: ActivityBase }) {
-  const self = owner.relation === "self";
+export async function ActivityBrowser({ rows: all, ownerId, ownerName, viewerId, prefs, params: raw, base }: { rows: ActivityTitle[]; ownerId: string; ownerName: string; viewerId: string; prefs: Prefs; params: ActivityParams; base: ActivityBase }) {
+  const self = ownerId === viewerId;
+  // "Seen by me" says nothing on my own shelves: whatever the URL says, it is off there.
+  const params: ActivityParams = self ? { ...raw, seen: "any" } : raw;
   const t = parseFilters(prefs);
-  const entries = await loadActivity(db, owner, t);
-  const seen = !self && params.seen !== "any" ? await watchedAmong(db, viewerId, entries) : new Set<number>();
+  const seen = !self && params.seen !== "any" ? await watchedAmong(db, viewerId, all) : new Set<number>();
   const ctx = { myServices: t.services, seen, thisYear: new Date().getFullYear() };
-  const counts = activityCounts(entries, params.media);
-  const filtered = applyActivityView(entries, params, ctx) as ActivityEntry[];
+  const counts = activityCounts(all, params.media);
+  const filtered = applyActivityView(all, params, ctx);
   const shelfSize = params.shelf === "all" ? counts.all : counts.shelves[params.shelf];
-  const rows = filtered.slice(0, params.n);
-  const genres = activityGenres(entries, params);
+  const genres = activityGenres(all, params);
   const today = usDay(new Date());
   const href = (patch: Partial<ActivityParams>) => activityHref(base, params, patch);
 
-  // The bookmark on each card shows MY shelf for that title (the viewer's, also on a friend's profile).
-  const movieIds = rows.filter((r) => r.mediaType === "movie").map((r) => r.tmdbId);
+  // Card data for the page that is shown only.
+  const rows = await hydrateActivity(db, filtered.slice(0, params.n), t);
   const showIds = rows.filter((r) => r.mediaType === "tv").map((r) => r.tmdbId);
-  const [lines, ms, ss] = await Promise.all([
-    self ? getProgressLines(db, viewerId, showIds).catch(() => new Map()) : Promise.resolve(new Map()),
-    getTitleStates(db, viewerId, movieIds).catch(() => ({})),
-    getTitleStates(db, viewerId, showIds, "tv").catch(() => ({})),
-  ]);
-  const initial: Record<number, ClientTitle> = { ...ms, ...keyStates(ss, "tv") };
+  // The bookmark on each card shows MY shelf for that title (the viewer's, also on a friend's profile): on my own shelves that is the row itself.
+  const initial: Record<number, ClientTitle> = {};
+  let lines = new Map<number, ShowProgressLine>();
+  if (self) {
+    for (const r of rows) initial[r.key] = { status: r.status, rating: r.rating };
+    lines = await getProgressLines(db, viewerId, showIds).catch(() => new Map());
+  } else {
+    const [ms, ss] = await Promise.all([
+      getTitleStates(db, viewerId, rows.filter((r) => r.mediaType === "movie").map((r) => r.tmdbId)).catch(() => ({})),
+      getTitleStates(db, viewerId, showIds, "tv").catch(() => ({})),
+    ]);
+    Object.assign(initial, ms, keyStates(ss, "tv"));
+  }
   for (const r of rows) if (r.mediaType === "tv" && lines.get(r.tmdbId)) initial[-r.tmdbId] = { ...initial[-r.tmdbId], episodes: lines.get(r.tmdbId)!.totalWatched };
 
   const mixed = params.media === "all";
-  const streaming = params.shelf === "want_to_watch" ? filtered.filter((e) => e.nowStreaming).length : 0;
+  const streaming = self && params.shelf === "want_to_watch" ? filtered.filter((e) => e.nowStreaming).length : 0;
   const media = (
     <nav aria-label="Movies or TV" className="flex shrink-0 gap-1.5">
       {ACTIVITY_MEDIA.map((m) => (
@@ -103,7 +117,7 @@ export async function ActivityBrowser({ owner, ownerName, viewerId, prefs, param
           <ScrollFade />
           {params.shelf === "all" && shelfPill("all", "All shelves", counts.all)}
           {shelvesOf(params.media).map((s) => shelfPill(s, SHELF_LABEL[s], counts.shelves[s]))}
-          {self && streaming > 0 && (
+          {streaming > 0 && (
             <span className="ml-auto flex shrink-0 items-center whitespace-nowrap pl-3 text-sm text-fg-3 max-[700px]:hidden">
               <b className="num mr-1 font-medium text-fg-2">{streaming}</b> now streaming
             </span>
@@ -111,7 +125,7 @@ export async function ActivityBrowser({ owner, ownerName, viewerId, prefs, param
         </nav>
         <div className="max-[700px]:hidden">{media}</div>
       </div>
-      {entries.length > 0 && <ActivityToolbar base={base} params={params} genres={genres} total={filtered.length} size={shelfSize} unit={unitOf(params.media)} isSelf={self} lead={media} />}
+      {all.length > 0 && <ActivityToolbar base={base} params={params} genres={genres} total={filtered.length} size={shelfSize} unit={unitOf(params.media)} isSelf={self} lead={media} />}
 
       {filtered.length === 0 ? (
         filtersActive(params) ? (
@@ -141,15 +155,15 @@ export async function ActivityBrowser({ owner, ownerName, viewerId, prefs, param
                   movie={r.movie}
                   priority={i < 6}
                   note={note}
-                  chip={r.nowStreaming ? { label: "Now streaming", highlight: true } : self && r.status === "want_to_watch" && r.movie.where.length === 0 ? { label: "Not streaming yet" } : undefined}
+                  chip={self && r.nowStreaming ? { label: "Now streaming", highlight: true } : self && r.status === "want_to_watch" && r.movie.where.length === 0 ? { label: "Not streaming yet" } : undefined}
                 />
               );
             })}
           </div>
-          {filtered.length > rows.length && (
+          {filtered.length > params.n && (
             <div className="mt-6">
               <Link href={href({ n: params.n + ACTIVITY_PAGE })} scroll={false} className="btn btn-text">
-                Show more <span className="num text-fg-3">{filtered.length - rows.length} left</span>
+                Show more <span className="num text-fg-3">{filtered.length - params.n} left</span>
               </Link>
             </div>
           )}

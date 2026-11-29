@@ -6,7 +6,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
-import { loadActivity, selfOwner } from "../lib/activity";
+import { loadActivity } from "../lib/activity";
 import { getTitleStates, removeTitle, setStatus } from "../lib/titles";
 import { loadOrMigrateProfile } from "../lib/profile";
 import { listNotifications, markAllRead, unreadCount } from "../lib/notifications";
@@ -148,15 +148,15 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     await addToWatchlist(db, "a", 40, noFetch);
     await new Promise((r) => setTimeout(r, 10));
     await addToWatchlist(db, "a", 41, noFetch);
-    expect((await loadActivity(db, selfOwner("a"), { minCritics: 0, minAudience: 0, minVotes: 0 })).filter((e) => e.status === "want_to_watch").map((e) => e.movie.tmdbId)).toEqual([41, 40]);
+    expect((await loadActivity(db, "a", "a", { minCritics: 0, minAudience: 0, minVotes: 0 })).filter((e) => e.status === "want_to_watch").map((e) => e.tmdbId)).toEqual([41, 40]);
 
     await becomesAvailable(40);
     await notifyNowStreaming(db);
     expect(await unreadCount(db, "a")).toBe(1);
     expect((await listNotifications(db, "a"))[0]).toMatchObject({ tmdbId: 40, read: false });
-    const wl = (await loadActivity(db, selfOwner("a"), { minCritics: 0, minAudience: 0, minVotes: 0 })).filter((e) => e.status === "want_to_watch");
-    expect(wl.find((e) => e.movie.tmdbId === 40)!.nowStreaming).toBe(true);
-    expect(wl.find((e) => e.movie.tmdbId === 41)!.nowStreaming).toBe(false);
+    const wl = (await loadActivity(db, "a", "a", { minCritics: 0, minAudience: 0, minVotes: 0 })).filter((e) => e.status === "want_to_watch");
+    expect(wl.find((e) => e.tmdbId === 40)!.nowStreaming).toBe(true);
+    expect(wl.find((e) => e.tmdbId === 41)!.nowStreaming).toBe(false);
     await markAllRead(db, "a");
     await markAllRead(db, "a");
     expect(await unreadCount(db, "a")).toBe(0);

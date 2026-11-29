@@ -8,10 +8,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
-import { loadActivity, type ActivityOwner } from "./activity";
+import { hydrateActivity, loadActivity } from "./activity";
 import { getActivity, getProfile, getProfileCounts } from "./social-queries";
-import { toRelation } from "./friends";
-import { getVisibleReviewsForUser } from "./tv-reviews";
+import { countVisibleReviews, getVisibleReviewsForUser } from "./tv-reviews";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }), usePathname: () => "/" }));
 
@@ -49,7 +48,6 @@ describe("TV on profiles and in the activity feed (PGlite)", () => {
   const profileOf = async (viewer: string, owner: string) => (await getProfile(db, viewer, `${owner}_user`))!;
   const now = () => new Date();
 
-  const ownerOf = (p: Awaited<ReturnType<typeof profileOf>>): ActivityOwner => ({ id: p.id, relation: toRelation(p.relation), shelvesVisible: p.shelvesVisible });
   const reviewsOf = async (viewer: string, author: string, kind: "tv" | "movie") => (await getVisibleReviewsForUser(db, viewer, author, { kind })).items;
 
   it("counts add movies and shows; the browser tells them apart (same id, no mix-up) and carries ratings", async () => {
@@ -57,12 +55,12 @@ describe("TV on profiles and in the activity feed (PGlite)", () => {
     await put("b", "tv", 5, { status: "stopped", rating: 12, ratedAt: now() });
     await put("b", "tv", 6, { status: "watching" });
     const p = await profileOf("a", "b");
-    expect((await getProfileCounts(db, "a", p)).shelves).toMatchObject({ watched: 1, watching: 1, stopped: 1 });
-    expect((await getProfileCounts(db, "a", p)).ratings).toBe(2);
-    const all = await loadActivity(db, ownerOf(p), T);
-    expect(all.filter((e) => e.status === "stopped").map((e) => e.show?.name)).toEqual(["Show Five"]);
-    expect(all.filter((e) => e.status === "watched").map((e) => e.movie.title)).toEqual(["Movie Five"]);
-    expect(all.filter((e) => e.rating !== null).map((e) => [e.mediaType, e.movie.title, e.rating]).sort()).toEqual([["movie", "Movie Five", 20], ["tv", "Show Five", 12]]);
+    expect((await getProfileCounts(db, p)).shelves).toMatchObject({ watched: 1, watching: 1, stopped: 1 });
+    expect((await getProfileCounts(db, p)).ratings).toBe(2);
+    const all = await loadActivity(db, "a", p.id, T);
+    expect((await hydrateActivity(db, all.filter((e) => e.status === "stopped"), T)).map((e) => e.show?.name)).toEqual(["Show Five"]);
+    expect(all.filter((e) => e.status === "watched").map((e) => e.title)).toEqual(["Movie Five"]);
+    expect(all.filter((e) => e.rating !== null).map((e) => [e.mediaType, e.title, e.rating]).sort()).toEqual([["movie", "Movie Five", 20], ["tv", "Show Five", 12]]);
     expect(new Set(all.map((e) => e.key)).size).toBe(3); // movie 5 and show 5 have different keys
   });
 
@@ -73,10 +71,10 @@ describe("TV on profiles and in the activity feed (PGlite)", () => {
     const p = await profileOf("a", "b");
     expect((await reviewsOf("a", "b", "tv")).map((r) => [r.kind, r.title, r.review, r.rating])).toEqual([["tv", "Show Five", "friends-tv", 16]]);
     expect((await reviewsOf("a", "b", "movie")).map((r) => [r.kind, r.title])).toEqual([["movie", "Movie Five"]]);
-    expect((await getProfileCounts(db, "a", p)).reviews).toBe(2);
+    expect((await countVisibleReviews(db, "a", p.id)).all).toBe(2);
     // The browser's "has review" only ever says yes for a review the viewer may read: the private one is invisible, not even a flag.
-    const viewed = await loadActivity(db, ownerOf(p), T);
-    expect(viewed.filter((e) => e.hasReview).map((e) => e.movie.title).sort()).toEqual(["Movie Five", "Show Five"]);
+    const viewed = await loadActivity(db, "a", p.id, T);
+    expect(viewed.filter((e) => e.hasReview).map((e) => e.title).sort()).toEqual(["Movie Five", "Show Five"]);
     expect(viewed.find((e) => e.tmdbId === 6)!.hasReview).toBe(false);
     // A stranger (not a friend) sees only public reviews: none for TV.
     expect(await reviewsOf("c", "b", "tv")).toEqual([]);

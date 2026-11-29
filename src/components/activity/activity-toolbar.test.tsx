@@ -37,6 +37,19 @@ describe("ActivityToolbar (the same pills on my Library and a friend's profile)"
     expect(h).toContain('value="dune"');
     expect(h).toContain("Reset");
   });
+  it("a rating filter that is on stays visible on Want to watch (so it can be cleared), also from a link made on another shelf", () => {
+    expect(html({ shelf: "want", rating: "4" })).toContain("Rating: 4★ &amp; up");
+    expect(html({ shelf: "want", review: "1" })).toContain("Rating: Has review");
+    expect(html({ shelf: "watching" })).toContain("Rating: Rating");
+  });
+  it("the phone's sort pill carries a coral dot when the sort is not the default, and no chevron on a phone", () => {
+    const dot = "bg-accent ring-2 ring-bg min-[701px]:hidden";
+    expect(html({})).not.toContain(dot);
+    expect(html({ sort: "title" })).toContain(dot);
+    expect(html({ shelf: "want" })).not.toContain(dot);
+    expect(html({ shelf: "want", sort: "added" })).toContain(dot);
+    expect(html({}).match(/max-\[700px\]:hidden/g)!.length).toBeGreaterThan(0);
+  });
   it("a one-title count is singular, and with no filters the count is just the number", () => {
     expect(html({}, { total: 1, size: 1 })).toContain("1</b> title<");
   });

@@ -13,20 +13,20 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { PersonLink } from "@/components/social/person-row";
 import { BlockButton, PersonActions } from "@/components/social/person-actions";
-import { ActivityBrowser } from "@/components/activity/activity-browser";
+import { ActivityBrowser, loadShelves } from "@/components/activity/activity-browser";
+import type { Shelf } from "@/lib/shelves";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { ScrollFade } from "@/components/scroll-fade";
 import { profileListCount, profileLists } from "@/lib/lists";
 import { mutedHandles, toRelation } from "@/lib/friends";
-import { RATED_PATCH, activityHref, parseActivityParams, type ActivityBase } from "@/lib/activity-view";
-import type { ActivityOwner } from "@/lib/activity";
-import type { Shelf } from "@/lib/shelves";
+import { activityCounts } from "@/lib/activity-view";
+import { profileActivityParams, profileBase, profileRatingsHref, profileShelfHref, profileTab, type ProfileTabId } from "@/lib/profile-activity";
 import { KindFilter } from "@/components/reviews/kind-filter";
 import { ReviewsList } from "@/components/reviews/reviews-list";
 import { getPrivacy } from "@/lib/profile";
 import { parseReviewKind, toRow, type ReviewKind } from "@/lib/review-rows";
 import { countVisibleReviews, getVisibleReviewsForUser } from "@/lib/tv-reviews";
-import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
+import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, type ProfileCounts, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
 import { getDefaults } from "@/lib/user-prefs";
 import { HANDLE_RE } from "@/lib/validation";
 
@@ -61,18 +61,13 @@ export default function ProfilePage({ params, searchParams }: PageProps<"/u/[han
   );
 }
 
-const TABS = [
+const TABS: { id: ProfileTabId; label: string }[] = [
   { id: "shelves", label: "Shelves" },
   { id: "reviews", label: "Reviews" },
   { id: "friends", label: "Friends" },
   { id: "lists", label: "Lists" },
-] as const;
-type TabId = (typeof TABS)[number]["id"];
-
-/** A profile opens on what they watched (my Library opens on what I still want to watch). */
-const PROFILE_SHELF = "watched" as const;
-/** The old tabs (`?tab=watched|want|watching|stopped|ratings`) are shelves now: the same links keep working. */
-const LEGACY_SHELF: Record<string, string> = { watching: "watching", want: "want", watched: "watched", stopped: "stopped" };
+];
+type TabId = ProfileTabId;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
@@ -89,24 +84,29 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   if (!profile) notFound();
 
   const sp = await searchParams;
-  const legacy = one(sp.tab);
-  const shown = Math.min(FRIENDS_MAX, Math.max(FRIENDS_PAGE, Math.floor(Number(one(sp.n))) || FRIENDS_PAGE));
-  const [counts, friends, listCount, reviewCounts] = await Promise.all([getProfileCounts(db, user.id, profile), getProfileFriends(db, user.id, profile, shown), profileListCount(db, profile.id, toRelation(profile.relation)), countVisibleReviews(db, user.id, profile.id)]);
-  const muted = await mutedHandles(db, user.id);
+  const self = profile.relation === "self";
   const visibleTabs = TABS.filter((t) => (t.id === "shelves" ? profile.shelvesVisible : t.id === "friends" ? profile.friendsVisible : true));
   // Old links: `?tab=watched` is Shelves on the Watched shelf, `?tab=ratings` the Ratings shortcut (Watched + Rated).
-  const wanted = legacy && (legacy in LEGACY_SHELF || legacy === "ratings") ? "shelves" : legacy;
-  const tab: TabId = visibleTabs.find((t) => t.id === wanted)?.id ?? (profile.shelvesVisible ? "shelves" : "reviews");
-  const rawActivity = legacy === "ratings" && !sp.shelf ? { ...sp, shelf: "all", rating: "rated", sort: "rated" } : legacy && legacy in LEGACY_SHELF && !sp.shelf ? { ...sp, shelf: LEGACY_SHELF[legacy] } : sp;
-  const activity = parseActivityParams(rawActivity, PROFILE_SHELF);
-  const base: ActivityBase = { path: `/u/${profile.handle}`, defaultShelf: PROFILE_SHELF };
-  const self = profile.relation === "self";
+  const tab = profileTab(sp, visibleTabs.map((t) => t.id), profile.shelvesVisible);
+  const activity = profileActivityParams(sp, self);
+  // `n` is the friends list's page size only on the Friends tab (on Shelves it is the activity browser's own `n`).
+  const shown = tab === "friends" ? Math.min(FRIENDS_MAX, Math.max(FRIENDS_PAGE, Math.floor(Number(one(sp.n))) || FRIENDS_PAGE)) : FRIENDS_PAGE;
+  const onShelves = tab === "shelves" && profile.shelvesVisible;
+  // Shelves tab: ONE read of their titles feeds the header counts, the pills and the grid; other tabs count with the same rules in SQL.
+  const [rows, headCounts, friends, listCount, reviewCounts] = await Promise.all([
+    onShelves ? loadShelves({ viewerId: user.id, ownerId: profile.id, prefs, params: activity }) : null,
+    !onShelves && profile.shelvesVisible ? getProfileCounts(db, profile) : null,
+    getProfileFriends(db, user.id, profile, shown),
+    profileListCount(db, profile.id, toRelation(profile.relation)),
+    countVisibleReviews(db, user.id, profile.id),
+  ]);
+  const counts: ProfileCounts = rows ? (({ shelves, rated }) => ({ shelves, ratings: rated }))(activityCounts(rows, "all")) : (headCounts ?? { shelves: { want_to_watch: 0, watching: 0, watched: 0, stopped: 0 }, ratings: 0 });
+  const muted = await mutedHandles(db, user.id);
   const tabHref = (id: TabId) => (id === "shelves" ? `/u/${profile.handle}` : `/u/${profile.handle}?tab=${id}`);
   const reviewKind = parseReviewKind(sp.kind);
   const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "reviews" ? reviewCounts.all : null);
-  const owner: ActivityOwner = { id: profile.id, relation: toRelation(profile.relation), shelvesVisible: profile.shelvesVisible };
-  const ratingsHref = activityHref(base, activity, RATED_PATCH);
-  const shelfHref = (shelf: Shelf) => activityHref(base, parseActivityParams({}, PROFILE_SHELF), { shelf });
+  const ratingsHref = profileRatingsHref(profile.handle);
+  const shelfHref = (shelf: Shelf) => profileShelfHref(profile.handle, shelf);
 
   return (
     <>
@@ -179,8 +179,8 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
       ) : tab === "reviews" ? (
         <Reviews profile={profile} viewerId={user.id} kind={reviewKind} counts={reviewCounts} />
       ) : (
-        // Authorization lives in getProfile (shelvesVisible), and again in loadActivity: nothing is read unless it is true.
-        <ActivityBrowser owner={owner} ownerName={profile.name} viewerId={user.id} prefs={prefs} params={activity} base={base} />
+        // Authorization lives in getProfile (shelvesVisible), and again in loadActivity (it derives the relation itself): nothing is read unless allowed.
+        <ActivityBrowser rows={rows ?? []} ownerId={profile.id} ownerName={profile.name} viewerId={user.id} prefs={prefs} params={activity} base={profileBase(profile.handle)} />
       )}
     </>
   );

@@ -8,6 +8,7 @@ import { CheckRow, PopBody, PopHead } from "../filters/popover-parts";
 import { LengthMenu, Radio, ReleasedMenu, ToolbarDialog, TogglePill, ToolPill, useToolbarMenus } from "../filters/toolbar-parts";
 import { pickedLabel } from "@/lib/filter-labels";
 import {
+  DEFAULT_SORT,
   RATING_FILTERS,
   RESET_FILTERS,
   SEEN_FILTERS,
@@ -94,7 +95,8 @@ export function ActivityToolbar({ base, params, genres, total, size, unit, isSel
               className="h-9 w-[132px] rounded-full bg-white/[0.07] pl-9 pr-3 text-sm text-fg placeholder:text-fg-3 hover:bg-white/[0.11] focus:w-[200px] focus:bg-white/[0.14] focus:outline-none max-[700px]:h-10 [transition:width_0.2s,background-color_0.15s] [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
-          {params.shelf !== "want_to_watch" && pill("rating", ratingOn, ratingLabel)}
+          {/* Not on Want to watch (nothing is rated there yet), unless a rating filter is on: it has to stay visible to be cleared. */}
+          {(params.shelf !== "want_to_watch" || ratingOn) && pill("rating", ratingOn, ratingLabel)}
           {genres.length > 0 && pill("genre", params.genres.length > 0, pickedLabel(params.genres, "Genre"))}
           {pill("released", params.released !== "all", params.released === "all" ? "Released" : releasedText(params))}
           {pill("length", params.len !== null, params.len === null ? "Length" : lenText(params))}
@@ -120,7 +122,7 @@ export function ActivityToolbar({ base, params, genres, total, size, unit, isSel
             <b className="num font-semibold text-fg-2">{total}</b>
             {total !== size ? ` of ${size}` : ""} {unitLabel(size, unit)}
           </span>
-          <ToolPill aria={`${LABEL.sort}: ${sortLabel}`} on={false} isOpen={open?.name === "sort"} onOpen={(el) => openMenu("sort", el)}>
+          <ToolPill aria={`${LABEL.sort}: ${sortLabel}`} on={false} isOpen={open?.name === "sort"} onOpen={(el) => openMenu("sort", el)} dot={params.sort !== DEFAULT_SORT} phoneIconOnly>
             <SortIcon className="size-4 text-fg-3" />
             <span className="max-[700px]:sr-only">{sortLabel}</span>
           </ToolPill>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activityHref } from "./activity-view";
-import { LIBRARY_BASE, LIBRARY_MEDIA, parseLibraryParams, ratingsHref } from "./library";
+import { LIBRARY_BASE, LIBRARY_MEDIA, legacyLibraryRedirect, parseLibraryParams, ratingsHref } from "./library";
 
 describe("parseLibraryParams (the shelves browser's params live in activity-view.ts)", () => {
   it("a bare /library is All media on Want to watch", () => {
@@ -42,5 +42,15 @@ describe("Library URLs", () => {
   it("the Ratings jump link is Watched-or-any shelf + Rated, by date rated", () => {
     expect(ratingsHref()).toBe("/library?shelf=all&sort=rated&rating=rated#shelves");
     expect(p(Object.fromEntries(new URLSearchParams(ratingsHref().replace(/^\/library\?/, "").replace(/#.*/, ""))))).toMatchObject({ shelf: "all", rating: "rated", sort: "rated" });
+  });
+  it("old ?ratings=all goes to the Ratings shortcut; nothing else is redirected", () => {
+    expect(legacyLibraryRedirect({ ratings: "all" })).toBe(ratingsHref());
+    expect(legacyLibraryRedirect({ ratings: ["all", "x"] })).toBe(ratingsHref());
+    expect(legacyLibraryRedirect({ ratings: "x" })).toBeNull();
+    expect(legacyLibraryRedirect({})).toBeNull();
+  });
+  it("'Seen by me' is dropped on my own shelves, the old streaming sort works on every shelf", () => {
+    expect(p({ seen: "unseen" }).seen).toBe("any");
+    expect(p({ shelf: "watched", sort: "streaming" })).toMatchObject({ shelf: "watched", sort: "streaming" });
   });
 });

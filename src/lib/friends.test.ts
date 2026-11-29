@@ -232,12 +232,12 @@ describe("friends (PGlite)", () => {
       const asStranger = (await getProfile(db, "c", "b_user"))!;
       expect(asStranger).toMatchObject({ relation: "none", shelvesVisible: false });
       expect((await reviewsOf("c", "b")).map((r) => r.review)).toEqual(["public-review"]);
-      expect(await getProfileCounts(db, "c", asStranger)).toMatchObject({ shelves: { watched: 0, want_to_watch: 0 }, ratings: 0, reviews: 1 });
+      expect(await getProfileCounts(db, asStranger)).toMatchObject({ shelves: { watched: 0, want_to_watch: 0 }, ratings: 0 });
 
       const asFriend = (await getProfile(db, "a", "b_user"))!;
       expect(asFriend).toMatchObject({ relation: "friends", shelvesVisible: true });
       expect((await reviewsOf("a", "b")).map((r) => r.review).sort()).toEqual(["friends-review", "public-review"]);
-      expect(await getProfileCounts(db, "a", asFriend)).toMatchObject({ shelves: { watched: 2, want_to_watch: 1 }, ratings: 1, reviews: 2 });
+      expect(await getProfileCounts(db, asFriend)).toMatchObject({ shelves: { watched: 2, want_to_watch: 1 }, ratings: 1 });
 
       const own = (await getProfile(db, "b", "b_user"))!;
       expect(own.relation).toBe("self");

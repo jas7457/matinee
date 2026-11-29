@@ -31,7 +31,8 @@ export type LibraryParams = {
 
 export function parseLibraryParams(sp: Raw): LibraryParams {
   return {
-    activity: parseActivityParams(sp, LIBRARY_BASE.defaultShelf),
+    // My own shelves: "Seen by me" is meaningless (every title is mine), whatever the URL says.
+    activity: { ...parseActivityParams(sp, LIBRARY_BASE.defaultShelf), seen: "any" },
     allLists: first(sp.lists) === "all",
     reviewKind: parseReviewKind(first(sp.rk)),
   };
@@ -41,3 +42,6 @@ export function parseLibraryParams(sp: Raw): LibraryParams {
 export const ratingsHref = (): string => activityHref(LIBRARY_BASE, parseActivityParams({}, LIBRARY_BASE.defaultShelf), RATED_PATCH);
 
 export const LISTS_CAP = 4;
+
+/** Old Library URLs that now live elsewhere: "Your ratings → see all" (`?ratings=all`) is the Ratings shortcut. Null = nothing to redirect. */
+export const legacyLibraryRedirect = (sp: Raw): string | null => (first(sp.ratings) === "all" ? ratingsHref() : null);

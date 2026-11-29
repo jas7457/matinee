@@ -50,9 +50,10 @@ export function JumpNav() {
           <a href={`#${s.id}`} className={JUMP}>
             {s.label}
           </a>
-          {/* Ratings: the shelves with the Rating filter on (every title I rated, by date rated), not a section of its own. */}
+          {/* Ratings: the shelves with the Rating filter on (every title I rated, by date rated), not a section of its own. A real navigation
+              (no scroll={false}, which would also stop the scroll to #shelves); the pills inside the browser keep their place instead. */}
           {s.id === "shelves" && (
-            <Link href={ratingsHref()} scroll={false} className={JUMP}>
+            <Link href={ratingsHref()} className={JUMP}>
               Ratings
             </Link>
           )}

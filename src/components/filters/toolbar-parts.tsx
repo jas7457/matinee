@@ -66,8 +66,11 @@ export function useToolbarMenus<N extends string>(widths: Record<N, number>) {
 }
 export type ToolbarMenus<N extends string> = ReturnType<typeof useToolbarMenus<N>>;
 
-/** A filter / sort pill that opens a menu. `on`: a value is set (filled pill). */
-export function ToolPill({ aria, on, isOpen, onOpen, children }: { aria: string; on: boolean; isOpen: boolean; onOpen: (anchor: HTMLElement) => void; children: ReactNode }) {
+/**
+ * A filter / sort pill that opens a menu. `on`: a value is set (filled pill). `dot`: a small coral dot on a phone (the pill is just an
+ * icon there, so the dot says "not the default"); `phoneIconOnly` also hides the chevron on a phone.
+ */
+export function ToolPill({ aria, on, isOpen, onOpen, children, dot = false, phoneIconOnly = false }: { aria: string; on: boolean; isOpen: boolean; onOpen: (anchor: HTMLElement) => void; children: ReactNode; dot?: boolean; phoneIconOnly?: boolean }) {
   return (
     <button
       type="button"
@@ -75,10 +78,11 @@ export function ToolPill({ aria, on, isOpen, onOpen, children }: { aria: string;
       aria-expanded={isOpen}
       aria-label={aria}
       onClick={(e) => onOpen(e.currentTarget)}
-      className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${on ? "bg-fg text-bg hover:bg-fg-2" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+      className={`hit press relative flex h-9 max-[700px]:h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3.5 pr-3 text-sm font-medium transition-colors duration-150 ${on ? "bg-fg text-bg hover:bg-fg-2" : isOpen ? "bg-white/[0.14] text-fg" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
     >
       {children}
-      <ChevronDown className={`size-3 transition-transform duration-200 ${on ? "opacity-70" : "text-fg-3"} ${isOpen ? "rotate-180" : ""}`} />
+      <ChevronDown className={`size-3 transition-transform duration-200 ${on ? "opacity-70" : "text-fg-3"} ${isOpen ? "rotate-180" : ""} ${phoneIconOnly ? "max-[700px]:hidden" : ""}`} />
+      {dot && <i aria-hidden className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-2 ring-bg min-[701px]:hidden" />}
     </button>
   );
 }
