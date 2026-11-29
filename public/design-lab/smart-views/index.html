@@ -69,12 +69,23 @@ figure{margin:0}
 <body>
 <main>
 <p style="margin:0 0 14px;font-size:14px"><a href="/design-lab">← Design lab</a></p>
-<h1>Smart lists <span class="tag">Backlog #1 · phase 1: review + proposal</span></h1>
+<h1>Smart lists <span class="tag rec">Shipped · archive of the proposal</span></h1>
 <p class="lead">Saved views today are a <b class="k">name for a set of filters</b>: useful, but you can only reach them by going to a browse page and tapping through a menu, they say nothing about what is in them, and nothing tells you when the catalog changes under them. This page reviews what exists and proposes the smallest change that turns them into a <b class="k">smart-list system</b> without duplicating Lists. Nothing is built yet: every screen below is a static mock in the app's own style (real posters and counts from our database). Each mock is tagged <b>Today</b> or <b>Proposed</b>.</p>
 <nav class="toc"><a href="#today">1 · What exists</a><a href="#pain">2 · Pain points</a><a href="#model">3 · The model</a><a href="#create">4 · Create</a><a href="#menu">5 · Views menu</a><a href="#page">6 · Smart-list page</a><a href="#library">7 · Manage: Option A / B</a><a href="#notify">8 · Notifications</a><a href="#pin">9 · Pinning, TV</a><a href="#build">10 · Build plan</a><a href="#rec">11 · Recommendation &amp; questions</a></nav>
 
+<div class="box" style="border-color:rgb(63 224 197/.5);margin-top:0">
+  <h3 style="color:#3fe0c5">Shipped (2026-11-29): Option A</h3>
+  <p style="margin:0 0 8px">This page is now an archive of the proposal. The owner picked <b>Option A</b> and it is live: <a href="/library#smart-lists">Library → Smart lists</a>, the <b>Smart lists</b> pill in the filter bar on At Home, In Theaters and TV, and <code>/v/&lt;id&gt;</code>. What changed from the mocks below:</p>
+  <ul style="margin:0">
+    <li><b>No alerts</b> (§8) and no <code>notify</code> / <code>notified_at</code> columns: a later idea (<code>docs/backlog.md</code>). So no alert pill on a list's page and no Settings rows.</li>
+    <li><b>No separate “New” group:</b> new titles carry a filled <b>New</b> chip in the list (a group above the full list would show the same posters twice). The header says “2 new since Nov 15 · Mark as seen”.</li>
+    <li><b>Library rows</b> have a 2×2 poster cover, and one “…” menu (Rename, Pin, Move up / down, Make a list from these…, Delete) instead of a separate Edit mode.</li>
+    <li><b>Sharing:</b> not built; <code>saved_views.visibility</code> (always private) and the random ids are in place. <b>Hide watched:</b> not built.</li>
+    <li>Pinned pills (≤ 3 per page), TV lists, <b>Make a list from these…</b>, “Follow my services” (<code>services=mine</code>), the Edited bar and the quick-switcher menu are as mocked. Details: PLAN.md → “Smart lists (saved views)”.</li>
+  </ul>
+</div>
 <div class="box">
-  <h3>The short version</h3>
+  <h3>The short version (as proposed)</h3>
   <ol>
     <li><b class="k">A view becomes a page.</b> Every saved view gets its own private page <code>/v/&lt;id&gt;</code>: the same filter bar and grid as the browse page, loaded with the view's filters, with a count and a <b>New</b> group for titles that arrived since you last looked. No settings in the URL: the page <i>is</i> the view.</li>
     <li><b class="k">One management place, one menu.</b> The filter bar's <b>Views</b> menu becomes a quick switcher that shows counts and “2 new” per list; <b>Library → Smart lists</b> is where you reorder, pin, rename, turn alerts on and delete. <i>Settings → Saved views</i> goes away (its job moves to Library). Editing happens on the page: change a filter and a bar offers <b>Save changes · Save as new · Revert</b>.</li>

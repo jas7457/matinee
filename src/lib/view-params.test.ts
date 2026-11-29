@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyChanges, effectiveParams } from "./defaults";
 import type { Prefs } from "./prefs";
-import { canonicalParams, matchesView, renameViewInput, saveViewInput, viewName, viewToUrlParams } from "./view-params";
+import { canonicalParams, makeListInput, matchesView, pinViewInput, renameViewInput, resolveViewParams, saveViewInput, seenViewInput, viewCountsInput, viewName, viewToUrlParams } from "./view-params";
 
 describe("canonicalParams", () => {
   it("keeps only valid keys for the page and drops unknown ones", () => {
@@ -137,12 +137,79 @@ describe("input schemas", () => {
     expect(viewName.safeParse("").success).toBe(false);
     expect(viewName.safeParse(5).success).toBe(false);
   });
-  it("scope must be home or theaters; params must be a string map; ids must be uuids", () => {
+  it("scope must be home, theaters or tv; params must be a string map; ids must be uuids", () => {
     const ok = { scope: "home", name: "A", params: { rt: "80" } };
     expect(saveViewInput.safeParse(ok).success).toBe(true);
+    expect(saveViewInput.safeParse({ ...ok, scope: "tv" }).success).toBe(true);
     expect(saveViewInput.safeParse({ ...ok, scope: "movies" }).success).toBe(false);
     expect(saveViewInput.safeParse({ ...ok, params: { rt: 80 } }).success).toBe(false);
     expect(saveViewInput.safeParse({ ...ok, params: "rt=80" }).success).toBe(false);
     expect(renameViewInput.safeParse({ id: "1; drop table saved_views", name: "A" }).success).toBe(false);
+  });
+});
+
+describe("TV smart lists", () => {
+  it("TV keys: services, types, first-air year, status, length; its own sorts", () => {
+    const c = canonicalParams({ services: "netflix", types: "free", released: "2020-", status: "returning", len: "45", genres: "18", sort: "tomatometer", bogus: "1" }, "tv");
+    expect(c).toEqual({ services: "netflix", types: "free", released: "2020-", status: "returning", len: "45", genres: "18", lang: "en", critics: "20", audience: "500", votes: "1000", sort: "tomatometer" });
+    // Both statuses = any status; a junk status is dropped; `theatrical` is a movie sort
+    expect(canonicalParams({ status: "returning,ended" }, "tv").status).toBeUndefined();
+    expect(canonicalParams({ status: "nope" }, "tv").status).toBeUndefined();
+    expect(canonicalParams({ sort: "theatrical" }, "tv").sort).toBeUndefined();
+  });
+  it("Coming soon on TV has no Released and no How you watch; status is TV only", () => {
+    const c = canonicalParams({ when: "soon", released: "2020-", types: "free", status: "returning" }, "tv");
+    expect(c.when).toBe("soon");
+    expect(c.released).toBeUndefined();
+    expect(c.types).toBeUndefined();
+    expect(canonicalParams({ status: "returning" }, "home").status).toBeUndefined();
+    expect(canonicalParams({ status: "returning" }, "theaters").status).toBeUndefined();
+  });
+  it("is idempotent for TV", () => {
+    const once = canonicalParams({ services: "hulu,netflix", status: "ended", released: "2015-2020", len: "30" }, "tv");
+    expect(canonicalParams(once, "tv")).toEqual(once);
+  });
+});
+
+describe("services follow my settings (services=mine)", () => {
+  const defaults: Prefs = { services: "hulu,netflix" };
+  it("is kept as `mine` (never treated as a service called mine), on every page that has services", () => {
+    expect(canonicalParams({ services: "mine", rt: "80" }, "home").services).toBe("mine");
+    expect(canonicalParams({ services: "mine" }, "tv").services).toBe("mine");
+    expect(canonicalParams({ services: "mine" }, "theaters").services).toBeUndefined();
+  });
+  it("resolves to my saved services for a query, or to no service filter when I have none", () => {
+    expect(resolveViewParams({ services: "mine", rt: "80" }, "hulu,netflix")).toEqual({ services: "hulu,netflix", rt: "80" });
+    expect(resolveViewParams({ services: "mine", rt: "80" }, "")).toEqual({ rt: "80" });
+    const pinned = { services: "max", rt: "80" };
+    expect(resolveViewParams(pinned, "hulu")).toBe(pinned);
+  });
+  it("matches the page when it shows my services, and stops matching when my services change", () => {
+    const view = { services: "mine", rt: "80", lang: "en" };
+    const page = { services: "hulu,netflix", rt: "80", lang: "en" };
+    expect(matchesView(page, view, "home", "hulu,netflix")).toBe(true);
+    expect(matchesView(page, view, "home", "hulu,netflix,max")).toBe(false);
+    expect(matchesView({ rt: "80", lang: "en" }, view, "home", "")).toBe(true);
+  });
+  it("the URL for it never writes services (my defaults already say it)", () => {
+    expect(viewToUrlParams({ services: "mine", rt: "80" }, defaults, "home")).toEqual({ rt: "80" });
+    expect(viewToUrlParams({ services: "mine", rt: "80" }, {}, "home")).toEqual({ rt: "80" });
+    // a pinned set different from my defaults is written
+    expect(viewToUrlParams({ services: "max", rt: "80" }, defaults, "home")).toEqual({ services: "max", rt: "80" });
+  });
+});
+
+describe("smart list input schemas", () => {
+  const id = "5a6a3f0e-8d2b-4b64-9d6c-0f3a8f4b1c11";
+  it("pin, seen, make-a-list and counts take uuids (and a boolean)", () => {
+    expect(pinViewInput.safeParse({ id, pinned: true }).success).toBe(true);
+    expect(pinViewInput.safeParse({ id, pinned: "yes" }).success).toBe(false);
+    expect(pinViewInput.safeParse({ id: "1", pinned: true }).success).toBe(false);
+    expect(seenViewInput.safeParse({ id }).success).toBe(true);
+    expect(seenViewInput.safeParse({ id: "x" }).success).toBe(false);
+    expect(makeListInput.safeParse({ id }).success).toBe(true);
+    expect(viewCountsInput.safeParse({ ids: [id] }).success).toBe(true);
+    expect(viewCountsInput.safeParse({ ids: ["nope"] }).success).toBe(false);
+    expect(viewCountsInput.safeParse({ ids: Array(61).fill(id) }).success).toBe(false);
   });
 });

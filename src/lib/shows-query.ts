@@ -46,6 +46,8 @@ export type ShowItem = {
   /** "2022–present", "2019–2024", "2019". */
   years: string | null;
   firstAirDate: string | null;
+  /** When the latest season premiered (what "Newest" sorts by; a smart list flags it "New" when it is after the last look). */
+  latestAirDate?: string | null;
   /** Poster chip on Now, computed on the server: "S5 · Jun 25", "New ep Dec 2", "S5 · 2019", "Ended". */
   chip: string;
   /** The latest season premiered in the last 7 days ("New this week"). */
@@ -242,6 +244,7 @@ export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opt
       contentRating: r.contentRating,
       years: showYears(r, today),
       firstAirDate: r.firstAirDate,
+      latestAirDate: r.latestSeasonAirDate,
       chip: chip.label,
       recent: chip.recent,
       sub: [seasonsLabel(r.numberOfSeasons), genreNames[0]].filter(Boolean).join(" · "),
@@ -317,12 +320,13 @@ export async function queryShows(
 }
 
 /** How many shows match the filters (sorting is irrelevant). */
-export async function countShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", userId?: string | null): Promise<number> {
+export async function countShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", userId?: string | null, since?: string | null): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(shows)
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
-    .where(and(...filterConds(db, f, scope, { userId })));
+    // `since` ("YYYY-MM-DD"): shows whose latest season premiered after that day (the "N new" of a smart list; Now only).
+    .where(and(...filterConds(db, f, scope, { userId }), since ? sql`${shows.latestSeasonAirDate} > ${since}` : undefined));
   return r?.n ?? 0;
 }
 

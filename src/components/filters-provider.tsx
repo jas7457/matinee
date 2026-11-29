@@ -8,7 +8,7 @@ import { applyChanges, BUILTIN_PREFS, effectiveParams, explicitParams, prefsFrom
 import { DEFAULT_THRESHOLDS, type Scope, type When } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
 import type { SavedView } from "@/lib/saved-views";
-import { viewToUrlParams } from "@/lib/view-params";
+import { matchesView, viewToUrlParams, type ViewScope } from "@/lib/view-params";
 import { PREF_KEYS, writePrefs, type PrefKey, type Prefs } from "@/lib/prefs";
 
 /** The pages that use the filter bar. */
@@ -23,8 +23,8 @@ export const THRESHOLD_DEFAULTS: Record<ThresholdKey, number> = {
 type Ctx = {
   /** Which page: At Home (default), In Theaters (no services, no "how you watch", its own sorts) or TV ("Streaming": shows, its own sorts, a Status filter). */
   scope: FilterScope;
-  /** The saved-views scope of the page (TV has no saved views; "home" there is never used). */
-  viewScope: Scope;
+  /** The smart-lists scope of the page: the same as `scope` (movies at home, in theaters, TV). */
+  viewScope: ViewScope;
   /** The page's view: what's out now, or coming soon (`?when=soon`). */
   when: When;
   options: FilterOptions;
@@ -53,20 +53,28 @@ type Ctx = {
   anyActive: boolean;
   /** Services / language / minimums on the page differ from my defaults (shows "Save as default"). */
   canSaveDefaults: boolean;
-  /** The signed-in user's saved views for this page (empty when signed out). */
+  /** The signed-in user's smart lists on every page (empty when signed out); the menu groups them by page. */
   views: SavedView[];
+  /** One-line summaries of the lists' filters by id (built on the server with the right genre and service names). */
+  viewSummaries: Record<string, string>;
+  /** How many titles are new in each pinned list of this page (by id), for the pill's badge. */
+  viewFresh: Record<string, number>;
+  /** On a smart list's own page (`/v/<id>`): the list being shown. `edited` = the filters on screen differ from the saved ones. */
+  smartList: { view: SavedView; edited: boolean } | null;
   signedIn: boolean;
   /** My saved services (profile defaults; empty when signed out, where only the browser's cookie can hold them). */
   savedServices: string[];
   /** Signed in with saved services: the big "My services" tile row gives way to the compact Services pill in the filter bar. */
   compactServices: boolean;
-  /** Show exactly this saved view's filters (on top of my defaults; defaults never go into the URL). */
-  applyView: (params: Record<string, string>) => void;
   /** Make the page's services / language / minimums my defaults (profile when signed in, else this browser's cookie). */
   saveAsDefault: () => void;
 };
 
+/** The URL params that show a smart list on top of my defaults (what the page renders when the URL has no filters of its own). */
+const viewToUrl = (v: SavedView, mine: Prefs, scope: FilterScope) => viewToUrlParams(v.params, mine, scope);
+
 const NO_VIEWS: SavedView[] = [];
+const NO_MAP = {};
 const FiltersCtx = createContext<Ctx | null>(null);
 export function useFilters() {
   const c = useContext(FiltersCtx);
@@ -89,6 +97,9 @@ export function FiltersProvider({
   otherLanguages,
   signedIn,
   views = NO_VIEWS,
+  viewSummaries = NO_MAP,
+  viewFresh = NO_MAP,
+  smartList: smartListView = null,
   keepReleased,
   children,
 }: {
@@ -100,6 +111,10 @@ export function FiltersProvider({
   otherLanguages: number;
   signedIn: boolean;
   views?: SavedView[];
+  viewSummaries?: Record<string, string>;
+  viewFresh?: Record<string, number>;
+  /** The smart list this page shows (`/v/<id>`): its filters are the page's starting point, any change in the URL is an edit of them. */
+  smartList?: SavedView | null;
   /** TV: "Released" there is the first-air year, not a default you set for movies. The movie default (kept as is when saving defaults from this page). */
   keepReleased?: string;
   children: ReactNode;
@@ -139,17 +154,20 @@ export function FiltersProvider({
       const n = Number(mine[k as PrefKey] ?? BUILTIN_PREFS[k as PrefKey]);
       return Number.isFinite(n) ? n : THRESHOLD_DEFAULTS[k];
     };
-    const anyActive = Object.keys(explicit).length > 0;
     const tv = scope === "tv";
+    const savedCsv = savedServices.join(",");
+    const edited = !!smartListView && !matchesView(params, smartListView.params, scope, savedCsv);
+    // On a smart list's page the list's own filters are not "changes": Reset (back to the list) appears only once it is edited.
+    const anyActive = smartListView ? edited : Object.keys(explicit).length > 0;
     const prefKeys = (PREF_KEYS as readonly string[]).filter((k) => !(tv && k === "released"));
     const { released: _released, ...prefsNoReleased } = prefsFromParams(params);
     void _released;
     const effectivePrefs: Prefs = tv ? { ...prefsNoReleased, ...(keepReleased ? { released: keepReleased } : {}) } : prefsFromParams(params);
-    const canSaveDefaults = prefKeys.some((k) => k in explicit);
+    const canSaveDefaults = !smartListView && prefKeys.some((k) => k in explicit);
 
     return {
       scope,
-      viewScope: scope === "tv" ? "home" : scope,
+      viewScope: scope,
       when,
       options,
       params,
@@ -168,15 +186,23 @@ export function FiltersProvider({
         navigate(applyChanges(view, mine, { lang: next.length === 0 ? "all" : next.join(",") }));
       },
       clear: (keys) => navigate(applyChanges(view, mine, Object.fromEntries(keys.map((k) => [k, null])))),
-      // Reset clears the filters, not the view: Coming soon stays Coming soon.
-      reset: () => navigate(when === "soon" ? { when: "soon" } : {}),
+      // Reset clears the filters, not the view: Coming soon stays Coming soon. On a smart list's page it goes back to the saved list.
+      reset: () =>
+        smartListView
+          ? startTransition(() => {
+              setState({ url: viewToUrl(smartListView, mine, scope), defaults: mine });
+              router.replace(pathname, { scroll: false });
+            })
+          : navigate(when === "soon" ? { when: "soon" } : {}),
       anyActive,
       canSaveDefaults,
       views,
+      viewSummaries,
+      viewFresh,
+      smartList: smartListView ? { view: smartListView, edited } : null,
       signedIn,
       savedServices,
       compactServices: usesCompactServices(signedIn, savedServices),
-      applyView: (viewParams) => navigate(viewToUrlParams(viewParams, mine, scope === "tv" ? "home" : scope)),
       saveAsDefault: () => {
         // The page's pref filters become my defaults, so they leave the URL.
         const rest = Object.fromEntries(Object.entries(view).filter(([k]) => !prefKeys.includes(k)));
@@ -187,7 +213,7 @@ export function FiltersProvider({
         }
       },
     };
-  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, views, keepReleased]);
+  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, views, viewSummaries, viewFresh, smartListView, keepReleased]);
 
   return <FiltersCtx.Provider value={value}>{children}</FiltersCtx.Provider>;
 }

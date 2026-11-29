@@ -1,8 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
-import type { Scope } from "./movie-filters";
-import { canonicalParams, deleteViewInput, MAX_VIEWS_PER_SCOPE, moveViewInput, renameViewInput, saveViewInput, updateViewInput } from "./view-params";
+import { canonicalParams, deleteViewInput, MAX_PINNED_PER_SCOPE, MAX_VIEWS_PER_SCOPE, moveViewInput, pinViewInput, renameViewInput, saveViewInput, seenViewInput, updateViewInput, viewId, type ViewScope } from "./view-params";
 
 const { savedViews } = schema;
 
@@ -15,16 +14,19 @@ type Db = PgDatabase<any, typeof schema>;
  * another's views. All input goes through the zod schemas in view-params.ts first; all SQL is parameterized.
  */
 
-/** A view as the browser gets it (plain data, no user id). */
-export type SavedView = { id: string; scope: Scope; name: string; params: Record<string, string> };
+/**
+ * A smart list (a saved view) as the browser gets it (plain data, no user id). `seenAt` = ISO time of the owner's last look at its page
+ * ("new" = arrived after that day). `pinned` = a pill in its page's filter bar.
+ */
+export type SavedView = { id: string; scope: ViewScope; name: string; params: Record<string, string>; pinned: boolean; seenAt: string };
 
 export type ViewError = { ok: false; code: "duplicate" | "limit" | "notfound"; error: string; existing?: SavedView };
 export type ViewOk<T = object> = { ok: true } & T;
 
 const dto = (r: typeof savedViews.$inferSelect): SavedView => {
-  const scope = r.scope as Scope;
+  const scope = r.scope as ViewScope;
   // Re-canonicalized on the way out: whatever is in the row, the page only ever sees valid keys for its scope.
-  return { id: r.id, scope, name: r.name, params: canonicalParams(r.params ?? {}, scope) };
+  return { id: r.id, scope, name: r.name, params: canonicalParams(r.params ?? {}, scope), pinned: r.pinned, seenAt: r.seenAt.toISOString() };
 };
 
 const isUnique = (e: unknown) => {
@@ -32,7 +34,7 @@ const isUnique = (e: unknown) => {
   return err?.code === "23505" || err?.cause?.code === "23505";
 };
 
-export async function listViews(db: Db, userId: string, scope?: Scope): Promise<SavedView[]> {
+export async function listViews(db: Db, userId: string, scope?: ViewScope): Promise<SavedView[]> {
   const rows = await db
     .select()
     .from(savedViews)
@@ -41,7 +43,7 @@ export async function listViews(db: Db, userId: string, scope?: Scope): Promise<
   return rows.map(dto);
 }
 
-async function findByName(db: Db, userId: string, scope: Scope, name: string) {
+async function findByName(db: Db, userId: string, scope: ViewScope, name: string) {
   const [r] = await db
     .select()
     .from(savedViews)
@@ -49,8 +51,8 @@ async function findByName(db: Db, userId: string, scope: Scope, name: string) {
   return r;
 }
 
-const duplicate = (r: typeof savedViews.$inferSelect): ViewError => ({ ok: false, code: "duplicate", error: `You already have a view called “${r.name}”.`, existing: dto(r) });
-const notFound: ViewError = { ok: false, code: "notfound", error: "That view no longer exists." };
+const duplicate = (r: typeof savedViews.$inferSelect): ViewError => ({ ok: false, code: "duplicate", error: `You already have a smart list called “${r.name}”.`, existing: dto(r) });
+const notFound: ViewError = { ok: false, code: "notfound", error: "That smart list no longer exists." };
 
 /** Serialize writes of one user's one page (the 20-view limit and positions), across serverless instances. */
 async function locked<T>(db: Db, userId: string, scope: string, fn: (tx: Db) => Promise<T>): Promise<T> {
@@ -76,7 +78,7 @@ export async function createView(db: Db, userId: string, input: unknown, now = n
         .select({ n: sql<number>`count(*)::int`, top: sql<number>`coalesce(max(${savedViews.position}), -1)::int` })
         .from(savedViews)
         .where(and(eq(savedViews.userId, userId), eq(savedViews.scope, scope)));
-      if (n >= MAX_VIEWS_PER_SCOPE) return { ok: false as const, code: "limit" as const, error: `You can keep up to ${MAX_VIEWS_PER_SCOPE} saved views per page. Delete one first.` };
+      if (n >= MAX_VIEWS_PER_SCOPE) return { ok: false as const, code: "limit" as const, error: `You can keep up to ${MAX_VIEWS_PER_SCOPE} smart lists per page. Delete one first.` };
       const [r] = await tx.insert(savedViews).values({ userId, scope, name, params: canon, position: top + 1, createdAt: now, updatedAt: now }).returning();
       return { ok: true as const, view: dto(r) };
     });
@@ -91,7 +93,7 @@ export async function renameView(db: Db, userId: string, input: unknown, now = n
   const { id, name } = renameViewInput.parse(input);
   const [row] = await db.select().from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
   if (!row) return notFound;
-  const same = await findByName(db, userId, row.scope as Scope, name);
+  const same = await findByName(db, userId, row.scope as ViewScope, name);
   // Changing only the capitalization of its own name is fine.
   if (same && same.id !== row.id) return duplicate(same);
   try {
@@ -99,7 +101,7 @@ export async function renameView(db: Db, userId: string, input: unknown, now = n
     return r ? { ok: true, view: dto(r) } : notFound;
   } catch (e) {
     if (!isUnique(e)) throw e;
-    const other = await findByName(db, userId, row.scope as Scope, name);
+    const other = await findByName(db, userId, row.scope as ViewScope, name);
     return other ? duplicate(other) : notFound;
   }
 }
@@ -111,7 +113,7 @@ export async function updateViewParams(db: Db, userId: string, input: unknown, n
   if (!row) return notFound;
   const [r] = await db
     .update(savedViews)
-    .set({ params: canonicalParams(params, row.scope as Scope), updatedAt: now })
+    .set({ params: canonicalParams(params, row.scope as ViewScope), updatedAt: now })
     .where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)))
     .returning();
   return r ? { ok: true, view: dto(r) } : notFound;
@@ -140,6 +142,36 @@ export async function moveView(db: Db, userId: string, input: unknown): Promise<
     const j = direction === "up" ? i - 1 : i + 1;
     if (j >= 0 && j < ids.length) [ids[i], ids[j]] = [ids[j], ids[i]];
     for (const [pos, vid] of ids.entries()) await tx.update(savedViews).set({ position: pos }).where(and(eq(savedViews.id, vid), eq(savedViews.userId, userId)));
-    return { ok: true as const, views: await listViews(tx, userId, row.scope as Scope) };
+    return { ok: true as const, views: await listViews(tx, userId, row.scope as ViewScope) };
   });
+}
+
+/** One of the owner's smart lists by id (a malformed, foreign or deleted id is just null: the same answer for all three). */
+export async function getView(db: Db, userId: string, id: unknown): Promise<SavedView | null> {
+  const ok = viewId.safeParse(id);
+  if (!ok.success) return null;
+  const [r] = await db.select().from(savedViews).where(and(eq(savedViews.id, ok.data), eq(savedViews.userId, userId)));
+  return r ? dto(r) : null;
+}
+
+/** Pin a smart list to its page's filter bar (at most MAX_PINNED_PER_SCOPE per page) or unpin it. */
+export async function setPinned(db: Db, userId: string, input: unknown, now = new Date()): Promise<ViewOk<{ view: SavedView }> | ViewError> {
+  const { id, pinned } = pinViewInput.parse(input);
+  const [row] = await db.select().from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
+  if (!row) return notFound;
+  return locked(db, userId, row.scope, async (tx) => {
+    if (pinned && !row.pinned) {
+      const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(savedViews).where(and(eq(savedViews.userId, userId), eq(savedViews.scope, row.scope), eq(savedViews.pinned, true)));
+      if (n >= MAX_PINNED_PER_SCOPE) return { ok: false as const, code: "limit" as const, error: `You can pin up to ${MAX_PINNED_PER_SCOPE} smart lists per page. Unpin one first.` };
+    }
+    const [r] = await tx.update(savedViews).set({ pinned, updatedAt: now }).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId))).returning();
+    return r ? { ok: true as const, view: dto(r) } : notFound;
+  });
+}
+
+/** "I looked": what arrives after today counts as new next time. Only ever called by an explicit action, never by rendering a page. */
+export async function markSeen(db: Db, userId: string, input: unknown, now = new Date()): Promise<ViewOk<{ view: SavedView }> | ViewError> {
+  const { id } = seenViewInput.parse(input);
+  const [r] = await db.update(savedViews).set({ seenAt: now }).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId))).returning();
+  return r ? { ok: true, view: dto(r) } : notFound;
 }

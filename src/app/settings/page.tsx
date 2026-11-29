@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { HomeSectionsSettings } from "@/components/account/home-sections-settings";
 import { getHomeSections } from "@/lib/home-sections-prefs";
 import { resolveSections } from "@/lib/home-sections";
-import { SavedViewsSettings } from "@/components/account/saved-views-settings";
+import { SavedViewsRedirect } from "@/components/account/saved-views-redirect";
 import { SettingsForm, type SettingsValues } from "@/components/account/settings-form";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -16,7 +16,6 @@ import { ensureHandle, getPrivacy } from "@/lib/profile";
 import { BlockedUsers } from "@/components/social/blocked-users";
 import { MutedFriends } from "@/components/social/muted-friends";
 import { listBlocked, listMuted } from "@/lib/friends";
-import { listViews } from "@/lib/saved-views";
 import { getDefaults } from "@/lib/user-prefs";
 import { NotificationsSettings } from "@/components/account/notification-settings";
 import { getNotificationSettings } from "@/lib/notification-prefs";
@@ -61,7 +60,6 @@ async function Form() {
   };
   const blocked = await listBlocked(db, user.id).catch(() => []);
   const muted = await listMuted(db, user.id).catch(() => []);
-  const views = await listViews(db, user.id).catch(() => []);
   const homeSections = await getHomeSections(db, user.id).catch(() => resolveSections(null));
   const notifications = await getNotificationSettings(db, user.id).catch(() => null);
   const devices = await listDevices(db, user.id).catch(() => []);
@@ -74,7 +72,7 @@ async function Form() {
         <>
           <HomeSectionsSettings initial={homeSections} />
           {notifications && <NotificationsSettings settings={notifications} devices={devices} />}
-          <SavedViewsSettings initial={views} />
+          <SavedViewsRedirect />
         </>
       }
       blocked={

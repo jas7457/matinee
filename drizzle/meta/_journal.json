@@ -218,6 +218,13 @@
       "when": 1795921746655,
       "tag": "0030_dusty_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795923042549,
+      "tag": "0031_hot_human_robot",
+      "breakpoints": true
     }
   ]
 }

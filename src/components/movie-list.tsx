@@ -8,16 +8,21 @@ import type { ShowItem } from "@/lib/shows-query";
 import { Film } from "./icons";
 import { useFilters, type FilterScope } from "./filters-provider";
 import { CardSkeleton, GRID, MovieCard } from "./movie-card";
+import { useNewSince } from "./smart-list/new-since";
+import { isNewArrival } from "@/lib/smart-list";
 import { ShowCard } from "./show-card";
 
 type Item = MovieItem | ShowItem;
 
 /** One card, by what it is: the TV pages list shows, the movie pages movies. */
-function Card({ item, scope, sort, selected, priority }: { item: Item; scope: FilterScope; sort?: string; selected: string[]; priority: boolean }) {
+function Card({ item, scope, sort, selected, priority, since }: { item: Item; scope: FilterScope; sort?: string; selected: string[]; priority: boolean; since: string | null }) {
+  // On a smart list's page, what arrived after the owner's last look says "New" instead of its date.
+  const arrival = scope === "tv" ? (item as ShowItem).latestAirDate : scope === "theaters" ? (item as MovieItem).usTheatricalDate : (item as MovieItem).homeReleaseDate;
+  const chip = isNewArrival(arrival, since) ? { label: "New", highlight: true } : undefined;
   return scope === "tv" ? (
-    <ShowCard show={item as ShowItem} sort={sort} selectedServices={selected} priority={priority} glow />
+    <ShowCard show={item as ShowItem} sort={sort} selectedServices={selected} priority={priority} glow chip={chip} />
   ) : (
-    <MovieCard movie={item as MovieItem} sort={sort} selectedServices={selected} priority={priority} scope={scope} glow />
+    <MovieCard movie={item as MovieItem} sort={sort} selectedServices={selected} priority={priority} scope={scope} glow chip={chip} />
   );
 }
 
@@ -42,6 +47,7 @@ export function MovieList({
   scope?: FilterScope;
 }) {
   const { reset, otherLanguages, languages, set, when, anyActive } = useFilters();
+  const since = useNewSince();
   const soon = when === "soon";
   const tv = scope === "tv";
   const unit = (n: number) => (tv ? (n === 1 ? "show" : "shows") : n === 1 ? "movie" : "movies");
@@ -150,7 +156,7 @@ export function MovieList({
       </div>
       <div className={GRID}>
         {items.map((m, i) => (
-          <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={i < 6} />
+          <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={i < 6} since={soon ? null : since} />
         ))}
         {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
       </div>

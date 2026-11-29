@@ -9,11 +9,12 @@ import * as schema from "../db/schema";
 const h = vi.hoisted(() => ({ db: null as unknown, session: null as null | { id: string; name: string; email: string; image: null } }));
 vi.mock("@/db", () => ({ get db() { return h.db; } }));
 vi.mock("@/lib/session", () => ({ getSessionUser: async () => h.session }));
+vi.mock("@/lib/user-prefs", () => ({ getDefaults: async () => ({ prefs: {}, user: h.session }) }));
 
-import { deleteViewAction, moveViewAction, renameViewAction, saveViewAction, updateViewAction } from "./view-actions";
+import { deleteViewAction, makeListFromViewAction, markViewSeenAction, moveViewAction, pinViewAction, renameViewAction, saveViewAction, updateViewAction, viewStatsAction } from "./view-actions";
 import { WRITE_LIMITS } from "@/lib/rate-limit";
 
-const { user, savedViews, writeLimits } = schema;
+const { user, savedViews, writeLimits, lists, listItems, movies } = schema;
 
 describe("saved view server actions (PGlite)", () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -26,6 +27,7 @@ describe("saved view server actions (PGlite)", () => {
   const as = (id: string | null) => (h.session = id ? { id, name: id, email: `${id}@x.example`, image: null } : null);
   beforeEach(async () => {
     await db.delete(writeLimits);
+    await db.delete(movies);
     await db.delete(user);
     for (const id of ["a", "b"]) await db.insert(user).values({ id, name: id, email: `${id}@x.example` });
     as(null);
@@ -39,7 +41,12 @@ describe("saved view server actions (PGlite)", () => {
     expect(await updateViewAction({ id: crypto.randomUUID(), params: {} })).toMatchObject(refused);
     expect(await deleteViewAction({ id: crypto.randomUUID() })).toMatchObject(refused);
     expect(await moveViewAction({ id: crypto.randomUUID(), direction: "up" })).toMatchObject(refused);
+    expect(await pinViewAction({ id: crypto.randomUUID(), pinned: true })).toMatchObject(refused);
+    expect(await markViewSeenAction({ id: crypto.randomUUID() })).toMatchObject(refused);
+    expect(await viewStatsAction({ ids: [] })).toMatchObject(refused);
+    expect(await makeListFromViewAction({ id: crypto.randomUUID() })).toMatchObject(refused);
     expect(await db.select().from(savedViews)).toHaveLength(0);
+    expect(await db.select().from(lists)).toHaveLength(0);
   });
 
   it("the owner comes from the session; a smuggled userId is ignored; bad input is a clean error", async () => {
@@ -70,5 +77,56 @@ describe("saved view server actions (PGlite)", () => {
     let last;
     for (let i = 0; i <= WRITE_LIMITS.views; i++) last = await saveViewAction({ ...input, name: `V${i % 15}`, replace: true });
     expect(last).toMatchObject({ ok: false, signedIn: true, error: expect.stringMatching(/too many/i) });
+  });
+
+  it("pin and mark-seen act on my own lists only; bad ids are clean errors", async () => {
+    as("a");
+    const r = await saveViewAction(input);
+    if (!r.ok) throw new Error("save failed");
+    expect(await pinViewAction({ id: r.view.id, pinned: true, userId: "b" })).toMatchObject({ ok: true, view: { pinned: true } });
+    expect(await markViewSeenAction({ id: r.view.id })).toMatchObject({ ok: true });
+    for (const bad of [null, {}, { id: "x", pinned: true }, { id: r.view.id, pinned: "yes" }]) expect(await pinViewAction(bad)).toMatchObject({ ok: false, signedIn: true });
+    as("b");
+    expect(await pinViewAction({ id: r.view.id, pinned: false })).toMatchObject({ ok: false, code: "notfound" });
+    expect(await markViewSeenAction({ id: r.view.id })).toMatchObject({ ok: false, code: "notfound" });
+    expect((await db.select().from(savedViews))[0].pinned).toBe(true);
+  });
+
+  it("counts: only my own lists are counted, whatever ids are sent; at most 20 a minute", async () => {
+    as("a");
+    const mine = await saveViewAction(input);
+    if (!mine.ok) throw new Error("save failed");
+    as("b");
+    const theirs = await saveViewAction({ ...input, name: "B's" });
+    if (!theirs.ok) throw new Error("save failed");
+    as("a");
+    const r = await viewStatsAction({ ids: [mine.view.id, theirs.view.id, crypto.randomUUID()] });
+    expect(r.ok && Object.keys(r.stats)).toEqual([mine.view.id]);
+    expect(await viewStatsAction({ ids: ["nope"] })).toMatchObject({ ok: false, signedIn: true });
+    let last;
+    for (let i = 0; i < WRITE_LIMITS.viewStats + 1; i++) last = await viewStatsAction({ ids: [] });
+    expect(last).toMatchObject({ ok: false, error: expect.stringMatching(/too many/i) });
+  });
+
+  it("Make a list from these…: a private list of the first titles, owned by me, in the list's order", async () => {
+    for (const id of [1, 2, 3]) await db.insert(movies).values({ tmdbId: id, title: `M${id}`, sortTitle: `m${id}`, homeReleaseDate: `2026-11-0${id}`, firstUsReleaseDate: "2026-01-01", isListed: true, isAvailable: true, originalLanguage: "en", tmdbPopularity: 1 });
+    as("a");
+    const v = await saveViewAction({ scope: "home", name: "All of them", params: { lang: "all", released: "all" } });
+    if (!v.ok) throw new Error("save failed");
+    const r = await makeListFromViewAction({ id: v.view.id, userId: "b" });
+    expect(r).toMatchObject({ ok: true, count: 3 });
+    if (!r.ok) throw new Error("no list");
+    const [list] = await db.select().from(lists);
+    expect(list).toMatchObject({ slug: r.slug, ownerId: "a", name: "All of them", visibility: "private" });
+    const items = await db.select().from(listItems).orderBy(listItems.position);
+    expect(items.map((i: { tmdbId: number }) => i.tmdbId)).toEqual([3, 2, 1]);
+    // not somebody else's list, and nothing to snapshot is a message, not a list
+    as("b");
+    expect(await makeListFromViewAction({ id: v.view.id })).toMatchObject({ ok: false, code: "notfound" });
+    as("a");
+    const none = await saveViewAction({ scope: "home", name: "Nothing", params: { lang: "all", rt: "100", released: "all" } });
+    if (!none.ok) throw new Error("save failed");
+    expect(await makeListFromViewAction({ id: none.view.id })).toMatchObject({ ok: false, error: expect.stringMatching(/nothing matches/i) });
+    expect(await db.select().from(lists)).toHaveLength(1);
   });
 });

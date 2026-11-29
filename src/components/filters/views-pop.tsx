@@ -1,229 +1,145 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { viewStatsAction } from "@/app/view-actions";
 import { SAVE_VIEW, signInHref } from "@/lib/pending-action";
 import type { SavedView } from "@/lib/saved-views";
-import { matchesView, MAX_VIEW_NAME, MAX_VIEWS_PER_SCOPE } from "@/lib/view-params";
-import { Check, Ellipsis, Plus } from "../icons";
+import type { ViewStat } from "@/lib/smart-list-data";
+import { SCOPE_LABEL, smartListHref, summarizeView } from "@/lib/smart-list";
+import { matchesView, MAX_VIEWS_PER_SCOPE } from "@/lib/view-params";
+import { Check, Pin, Plus } from "../icons";
 import { useFilters } from "../filters-provider";
 import type { SavedViewsApi } from "../use-saved-views";
-import { PopBody, PopHead } from "./popover-parts";
+import { SaveSmartListForm, usePageNames } from "./save-smart-list";
 
-const INPUT = "h-10 min-w-0 flex-1 rounded-[11px] border border-line-2 bg-bg px-3 text-[15px] text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none";
-const LINK = "rounded-md py-0.5 text-[13px] text-fg-2 transition-colors hover:text-fg disabled:opacity-50";
-const ERROR = "mt-2 text-[13px] leading-snug text-[#ff8a8a]";
-
-/** "Save current filters as a view…" for a signed-out visitor: sign in, come back here and the name field is open. */
+/** "Save current filters as a smart list…" for a signed-out visitor: sign in, come back here and the save form is open. */
 export function signInToSaveView() {
   return signInHref(SAVE_VIEW);
 }
 
 /**
- * The Views popover / sheet: saved filter combinations for this page. Click one to show exactly those filters; the one that
- * matches the page right now has a check. Each row has a "⋯" with Rename, Update to current filters and Delete.
+ * The Smart lists popover / sheet: a quick switcher. This page's lists first, then the ones on other pages; each row says what the list
+ * filters, how many titles match and how many are new, and opens the list's page. The one that matches the page right now has a check.
+ * "Save these filters as a smart list…" opens the save form; managing (rename, pin, reorder, delete) lives in Library.
  */
-export function ViewsPop({ saved, startSaving, onPick, onDeleted }: { saved: SavedViewsApi; startSaving: boolean; onPick: () => void; onDeleted: (v: SavedView) => void }) {
+export function ViewsPop({ saved, startSaving, onPick, onSaved }: { saved: SavedViewsApi; startSaving: boolean; onPick: () => void; onSaved: (v: SavedView) => void }) {
   const f = useFilters();
   const router = useRouter();
+  const names = usePageNames();
   const [saving, setSaving] = useState(startSaving);
-  const [name, setName] = useState("");
-  const [error, setError] = useState<{ text: string; replace?: SavedView } | null>(null);
-  const [row, setRow] = useState<{ id: string; mode: "menu" | "rename"; draft: string; error?: string } | null>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const [stats, setStats] = useState<Record<string, ViewStat>>({});
   const views = saved.views;
+  const here = views.filter((v) => v.scope === f.viewScope);
+  const other = views.filter((v) => v.scope !== f.viewScope);
+  const ids = views.map((v) => v.id).join(",");
+  const mineCsv = [...f.savedServices].sort().join(",");
 
-  async function submitSave(replace = false) {
-    const r = await saved.save(f.viewScope, name, f.params, replace);
-    if (r.ok) {
-      setSaving(false);
-      setName("");
-      setError(null);
-    } else if (!r.signedIn) router.push(signInToSaveView());
-    else setError({ text: r.error, replace: r.code === "duplicate" ? r.existing : undefined });
+  // The counts load when the menu opens (one cached-free count per list, a few at a time on the server).
+  useEffect(() => {
+    if (!f.signedIn || !ids) return;
+    let live = true;
+    void viewStatsAction({ ids: ids.split(",") }).then((r) => {
+      if (live && r.ok) setStats(r.stats);
+    });
+    return () => {
+      live = false;
+    };
+  }, [f.signedIn, ids]);
+
+  const full = here.length >= MAX_VIEWS_PER_SCOPE;
+  const summary = (v: SavedView) => f.viewSummaries[v.id] ?? summarizeView(v.params, v.scope, names);
+
+  const row = (v: SavedView, showScope: boolean) => {
+    const st = stats[v.id];
+    const on = v.scope === f.viewScope && matchesView(f.params, v.params, v.scope, mineCsv);
+    return (
+      <li key={v.id}>
+        <Link
+          href={smartListHref(v.id)}
+          onClick={onPick}
+          aria-current={on ? "page" : undefined}
+          className={`flex items-center gap-2.5 rounded-[11px] py-2.5 pl-2.5 pr-3 text-left transition-colors hover:bg-s3 ${on ? "bg-s3" : ""}`}
+        >
+          <span className="grid size-4 shrink-0 place-items-center text-fg">{on && <Check className="size-3.5" />}</span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2 text-[15px] font-medium">
+              <span className="truncate">{v.name}</span>
+              {v.pinned && <span title="Pinned" className="shrink-0 text-fg-3"><Pin className="size-3" /></span>}
+              {showScope && <em className="shrink-0 rounded-md border border-line-2 px-1.5 py-1 text-[11px] font-medium not-italic leading-none text-fg-3">{SCOPE_LABEL[v.scope]}</em>}
+              {v.params.when === "soon" && <em className="shrink-0 rounded-md border border-line-2 px-1.5 py-1 text-[11px] font-medium not-italic leading-none text-fg-3">Coming soon</em>}
+            </span>
+            <span className="mt-0.5 block truncate text-[12.5px] text-fg-3">{summary(v)}</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-2 text-[13px] text-fg-3">
+            {st?.fresh ? <span className="num rounded-full bg-accent-2/[0.16] px-2 py-[3px] text-[11.5px] font-bold leading-none text-accent-2">{st.fresh} new</span> : null}
+            <span className="num min-w-[2ch] text-right">{st ? st.n : ""}</span>
+          </span>
+        </Link>
+      </li>
+    );
+  };
+
+  if (saving && f.signedIn) {
+    return (
+      <>
+        <div className="flex flex-none items-center justify-between px-[18px] pb-2 pt-4">
+          <b className="text-[17px] font-semibold">New smart list</b>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <SaveSmartListForm
+            saved={saved}
+            scope={f.viewScope}
+            onCancel={() => setSaving(false)}
+            onSaved={(v) => {
+              setSaving(false);
+              onSaved(v);
+            }}
+          />
+        </div>
+      </>
+    );
   }
-
-  async function submitRename(v: SavedView, draft: string) {
-    const r = await saved.rename(v.id, draft);
-    if (r.ok) setRow(null);
-    else setRow((cur) => (cur ? { ...cur, error: r.error } : cur));
-  }
-
-  const full = views.length >= MAX_VIEWS_PER_SCOPE;
 
   return (
     <>
-      <PopHead title="Views" />
-      <PopBody className="pt-1">
-        {!f.signedIn ? (
-          <p className="pb-1 text-[13px] leading-snug text-fg-3">Sign in to save views: a name for the filters you have set now, one tap to bring them back.</p>
-        ) : views.length === 0 ? (
-          <p className="pb-1 text-[13px] leading-snug text-fg-3">Nothing saved yet. Set the filters you like, then save them as a view.</p>
-        ) : (
-          <ul ref={list} className="grid gap-0.5">
-            {views.map((v) => {
-              const on = matchesView(f.params, v.params, f.viewScope);
-              const r = row?.id === v.id ? row : null;
-              return (
-                <li key={v.id} className="group/view">
-                  {r?.mode === "rename" ? (
-                    <form
-                      className="py-1"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void submitRename(v, r.draft);
-                      }}
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          autoFocus
-                          value={r.draft}
-                          maxLength={MAX_VIEW_NAME + 10}
-                          aria-label={`Rename ${v.name}`}
-                          onChange={(e) => setRow({ ...r, draft: e.target.value, error: undefined })}
-                          onKeyDown={(e) => {
-                            if (e.key === "Escape") {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setRow({ id: v.id, mode: "menu", draft: "" });
-                            }
-                          }}
-                          className={INPUT}
-                        />
-                        <button type="submit" disabled={saved.busy} className="h-10 shrink-0 rounded-full bg-fg px-4 text-sm font-semibold text-bg transition-colors hover:bg-fg-2 disabled:opacity-60">
-                          Save
-                        </button>
-                      </div>
-                      {r.error && <p role="alert" className={ERROR}>{r.error}</p>}
-                    </form>
-                  ) : (
-                    <>
-                      <div className={`flex items-center rounded-[11px] transition-colors hover:bg-s3 ${r ? "bg-s3" : ""}`}>
-                        <button
-                          type="button"
-                          aria-current={on ? "true" : undefined}
-                          onClick={() => {
-                            f.applyView(v.params);
-                            onPick();
-                          }}
-                          className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pl-2.5 pr-1 text-left text-[15px]"
-                        >
-                          <span className="grid size-4 shrink-0 place-items-center text-fg">{on && <Check className="size-3.5" />}</span>
-                          <span className="truncate">{v.name}</span>
-                          {v.params.when === "soon" && <em className="shrink-0 rounded-md border border-line-2 px-1.5 py-1 text-xs font-medium not-italic leading-none text-fg-3">Coming soon</em>}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Options for ${v.name}`}
-                          aria-expanded={!!r}
-                          onClick={() => setRow(r ? null : { id: v.id, mode: "menu", draft: "" })}
-                          className={`mr-1 grid size-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-[opacity,color,background-color] hover:bg-white/[0.08] hover:text-fg focus-visible:opacity-100 max-[700px]:opacity-100 [@media(hover:none)]:opacity-100 ${r ? "opacity-100 text-fg" : "opacity-0 group-hover/view:opacity-100"}`}
-                        >
-                          <Ellipsis className="size-4" />
-                        </button>
-                      </div>
-                      {r && (
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 pb-1.5 pl-[36px] pt-1">
-                          <button type="button" className={LINK} onClick={() => setRow({ id: v.id, mode: "rename", draft: v.name })}>
-                            Rename
-                          </button>
-                          {!on && (
-                            <button
-                              type="button"
-                              className={LINK}
-                              disabled={saved.busy}
-                              onClick={async () => {
-                                const res = await saved.update(v.id, f.params);
-                                setRow(res.ok ? null : { ...r, error: res.error });
-                              }}
-                            >
-                              Update to current filters
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className={`${LINK} hover:text-[#ff8a8a]`}
-                            disabled={saved.busy}
-                            onClick={async () => {
-                              const res = await saved.remove(v.id);
-                              if (res.ok) {
-                                setRow(null);
-                                onDeleted(v);
-                              } else setRow({ ...r, error: res.error });
-                            }}
-                          >
-                            Delete
-                          </button>
-                          {r.error && <p role="alert" className={`${ERROR} basis-full`}>{r.error}</p>}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+      <div className="flex flex-none items-center justify-between px-[18px] pb-1.5 pt-4">
+        <b className="text-[15px] font-semibold">Smart lists</b>
+        {f.signedIn && (
+          <Link href="/library#smart-lists" onClick={onPick} className="-mr-2 rounded-lg px-2 py-[3px] text-[13px] text-fg-2 transition-colors hover:bg-s3 hover:text-fg">
+            Manage in Library ›
+          </Link>
         )}
-      </PopBody>
-      <div className="flex-none border-t border-line px-[18px] py-2.5">
-        {saving && f.signedIn ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitSave();
-            }}
-          >
-            <div className="flex items-center gap-2">
-              <input
-                autoFocus
-                value={name}
-                maxLength={MAX_VIEW_NAME + 10}
-                placeholder="Name, e.g. Netflix 80%+"
-                aria-label="View name"
-                autoComplete="off"
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setSaving(false);
-                    setError(null);
-                  }
-                }}
-                className={INPUT}
-              />
-              <button type="submit" disabled={saved.busy || !name.trim()} className="h-10 shrink-0 rounded-full bg-fg px-4 text-sm font-semibold text-bg transition-colors hover:bg-fg-2 disabled:opacity-50">
-                Save
-              </button>
-            </div>
-            {error && (
-              <p role="alert" className={ERROR}>
-                {error.text}{" "}
-                {error.replace && (
-                  <button type="button" disabled={saved.busy} onClick={() => void submitSave(true)} className="font-medium text-fg underline underline-offset-2 hover:text-fg-2">
-                    Replace it
-                  </button>
-                )}
-              </p>
-            )}
-          </form>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-2 pt-1 [scrollbar-color:var(--s3)_transparent] [scrollbar-width:thin]">
+        {!f.signedIn ? (
+          <p className="px-2 pb-1 text-[13px] leading-snug text-fg-3">Sign in to make smart lists: a name for the filters you have set now, one tap to bring them back, with a count of what&rsquo;s new.</p>
+        ) : views.length === 0 ? (
+          <p className="px-2 pb-1 text-[13px] leading-snug text-fg-3">Smart lists remember a set of filters and tell you what&rsquo;s new. Set the filters you like, then save them here.</p>
         ) : (
           <>
-            <button
-              type="button"
-              disabled={f.signedIn && full}
-              onClick={() => (f.signedIn ? setSaving(true) : router.push(signInToSaveView()))}
-              className="-mx-2.5 flex w-[calc(100%+20px)] items-center gap-2.5 rounded-[11px] px-2.5 py-2.5 text-left text-[15px] text-fg transition-colors hover:bg-s3 disabled:opacity-50 disabled:hover:bg-transparent"
-            >
-              <Plus className="size-4" />
-              Save current filters as a view…
-            </button>
-            {f.signedIn && full && <p className="pb-1 text-[13px] text-fg-3">You have {MAX_VIEWS_PER_SCOPE} views, the most this page keeps. Delete one to save another.</p>}
+            {here.length > 0 && <ul className="grid gap-0.5">{here.map((v) => row(v, false))}</ul>}
+            {other.length > 0 && (
+              <>
+                <p className="px-2.5 pb-1 pt-3 text-[12px] font-semibold tracking-[0.02em] text-fg-3">ON OTHER PAGES</p>
+                <ul className="grid gap-0.5">{other.map((v) => row(v, true))}</ul>
+              </>
+            )}
           </>
         )}
+      </div>
+      <div className="flex-none border-t border-line px-2.5 py-1.5">
+        <button
+          type="button"
+          disabled={f.signedIn && full}
+          onClick={() => (f.signedIn ? setSaving(true) : router.push(signInToSaveView()))}
+          className="flex w-full items-center gap-2.5 rounded-[11px] px-2.5 py-2.5 text-left text-[15px] text-fg transition-colors hover:bg-s3 disabled:opacity-50 disabled:hover:bg-transparent"
+        >
+          <Plus className="size-4" />
+          Save these filters as a smart list…
+        </button>
+        {f.signedIn && full && <p className="px-2.5 pb-1 text-[13px] text-fg-3">You have {MAX_VIEWS_PER_SCOPE} smart lists here, the most this page keeps. Delete one in Library to save another.</p>}
       </div>
     </>
   );

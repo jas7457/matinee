@@ -7,6 +7,7 @@ import { ScrollFade } from "../scroll-fade";
 export const LIBRARY_SECTIONS = [
   { id: "shelves", label: "Shelves" },
   { id: "lists", label: "Lists" },
+  { id: "smart-lists", label: "Smart lists" },
   { id: "reviews", label: "Reviews" },
 ] as const;
 

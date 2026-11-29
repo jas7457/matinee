@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { SheetHandle, useKeyboardInset, useSheetDrag } from "../sheet";
 import { ScrollFade } from "../scroll-fade";
@@ -8,10 +9,11 @@ import { lengthLabel, parseLen, parseReleased, releasedLabel, sortsFor, WATCH_TY
 import { SHOW_STATUSES, showSortsFor } from "@/lib/show-filters";
 import { langName } from "@/lib/format";
 import { pickedLabel, scoresPillLabel, servicesPill } from "@/lib/filter-labels";
-import { ChevronDown, Plus, Check, SortIcon } from "../icons";
+import { ChevronDown, Plus, Check, Pin, SortIcon } from "../icons";
 import { useSavedViews } from "../use-saved-views";
 import { consumePendingFromUrl, parseSaveView } from "@/lib/pending-action";
 import { matchesView } from "@/lib/view-params";
+import { smartListHref } from "@/lib/smart-list";
 import { STUCK_BAR, useStuck } from "../use-stuck";
 import type { SavedView } from "@/lib/saved-views";
 import { ServiceLogo } from "../service-logo";
@@ -20,8 +22,8 @@ import { BRAND_ON, brandStyle, tickColor } from "./brand";
 import { ViewsPop } from "./views-pop";
 import { GenrePop, HowPop, LanguagePop, LengthPop, MoreServices, ReleasedPop, ScoresPop, ServicesPop, SortPop, StatusPop, type MenuName } from "./filter-popovers";
 
-const WIDTH: Record<MenuName, number> = { services: 440, status: 300, more: 500, genre: 420, language: 330, released: 360, length: 320, scores: 420, how: 320, sort: 250, views: 350 };
-const LABEL: Record<MenuName, string> = { services: "Services", status: "Status", more: "More services", genre: "Genre", language: "Original language", released: "Released", length: "Length", scores: "Minimum scores", how: "How you watch", sort: "Sort by", views: "Views" };
+const WIDTH: Record<MenuName, number> = { services: 440, status: 300, more: 500, genre: 420, language: 330, released: 360, length: 320, scores: 420, how: 320, sort: 250, views: 400 };
+const LABEL: Record<MenuName, string> = { services: "Services", status: "Status", more: "More services", genre: "Genre", language: "Original language", released: "Released", length: "Length", scores: "Minimum scores", how: "How you watch", sort: "Sort by", views: "Smart lists" };
 /**
  * Left edge of a popover: under its trigger's left edge, unless that would run off the right of the screen (the "More"
  * tile and the sort pill sit at the right), then its right edge lines up with the trigger's right edge.
@@ -49,9 +51,10 @@ export function Controls({ between }: { /** Rendered between the services strip 
   const dragHandle = useSheetDrag(dialog, () => setOpen(null));
   useKeyboardInset(dialog, !!open);
   const saved = useSavedViews(f.views);
-  // The saved view whose filters are exactly what the page shows now (its name goes on the pill, with a check in the list).
-  const activeView = saved.views.find((v) => matchesView(f.params, v.params, f.viewScope)) ?? null;
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  // The smart list whose filters are exactly what the page shows now (its name goes on the pill, with a check in the list).
+  const mineCsv = [...f.savedServices].sort().join(",");
+  const activeView = saved.views.find((v) => v.scope === f.viewScope && matchesView(f.params, v.params, v.scope, mineCsv)) ?? null;
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; href?: string; linkLabel?: string } | null>(null);
 
   const measure = useCallback((anchor: HTMLElement | null) => setRect(anchor ? anchor.getBoundingClientRect() : null), []);
   const openMenu = useCallback(
@@ -119,7 +122,7 @@ export function Controls({ between }: { /** Rendered between the services strip 
       {f.pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
       {f.scope !== "theaters" && !f.compactServices && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
       {between}
-      <Toolbar open={open?.name ?? null} onOpen={openMenu} activeView={activeView} />
+      <Toolbar open={open?.name ?? null} onOpen={openMenu} activeView={activeView} pinned={saved.views.filter((v) => v.pinned && v.scope === f.viewScope)} />
       {isClient &&
         open &&
         createPortal(
@@ -156,15 +159,10 @@ export function Controls({ between }: { /** Rendered between the services strip 
                   saved={saved}
                   startSaving={!!open.save}
                   onPick={close}
-                  onDeleted={(v: SavedView) =>
-                    setToast({
-                      text: `Deleted “${v.name}”`,
-                      undo: async () => {
-                        const r = await saved.save(v.scope, v.name, v.params);
-                        setToast(r.ok ? null : { text: r.error });
-                      },
-                    })
-                  }
+                  onSaved={(v: SavedView) => {
+                    close();
+                    setToast({ text: `Saved “${v.name}”`, href: smartListHref(v.id), linkLabel: "Open" });
+                  }}
                 />
               )}
               <button
@@ -181,6 +179,11 @@ export function Controls({ between }: { /** Rendered between the services strip 
       {toast && (
         <div role="status" className="fixed inset-x-0 bottom-6 z-[80] max-[700px]:bottom-[calc(70px+env(safe-area-inset-bottom))] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-2.5 pl-5 pr-3 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]">
           <span className="min-w-0 truncate">{toast.text}</span>
+          {toast.href && (
+            <Link href={toast.href} onClick={() => setToast(null)} className="shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1]">
+              {toast.linkLabel ?? "Open"}
+            </Link>
+          )}
           {toast.undo && (
             <button type="button" onClick={toast.undo} className="shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1]">
               Undo
@@ -278,6 +281,22 @@ function ServicesStrip({ open, onOpenMore }: { open: boolean; onOpenMore: (el: H
 
 type PillProps = { name: MenuName; open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; active: boolean; children: ReactNode; /** Spoken value when the children are not plain text (the Services pill shows logos). */ label?: string; className?: string; truncate?: boolean };
 
+/** A pinned smart list: its own pill before "Smart lists"; a tap opens the list's page. The one on screen is inverted like an active filter. */
+function PinnedPill({ view, fresh, active }: { view: SavedView; fresh: number; active: boolean }) {
+  return (
+    <Link
+      href={smartListHref(view.id)}
+      aria-current={active ? "page" : undefined}
+      aria-label={`Smart list: ${view.name}${fresh ? `, ${fresh} new` : ""}`}
+      className={`hit press flex h-9 max-[700px]:h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-3 pr-3.5 text-sm font-medium transition-colors duration-150 ${active ? "bg-fg text-bg hover:bg-fg-2" : "bg-white/[0.07] text-fg hover:bg-white/[0.11]"}`}
+    >
+      <Pin className={`size-3 ${active ? "opacity-70" : "text-fg-3"}`} />
+      <span className="max-w-[10rem] truncate">{view.name}</span>
+      {fresh > 0 && <span className="num grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1.5 text-[11px] font-bold leading-none text-on-accent">{fresh}</span>}
+    </Link>
+  );
+}
+
 /**
  * One filter pill: a single line of text and a chevron, no icon, no label. Active (non-default) pills are inverted
  * (light fill, dark text): "Comedy +1".
@@ -303,8 +322,8 @@ function Pill({ name, open, onOpen, active, children, label, className = "", tru
   );
 }
 
-function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; activeView: SavedView | null }) {
-  const { scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed, compactServices } = useFilters();
+function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; activeView: SavedView | null; pinned: SavedView[] }) {
+  const { viewFresh, smartList, scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed, compactServices } = useFilters();
   const servicesLabel = servicesPill(csv("services"), options.services);
   const soon = when === "soon";
   const tv = scope === "tv";
@@ -353,11 +372,12 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
               )}
             </Pill>
           )}
-          {!tv && (
-            <Pill name="views" open={open} onOpen={onOpen} active={!!activeView} truncate>
-              {activeView?.name ?? "Views"}
-            </Pill>
-          )}
+          {pinned.map((v) => (
+            <PinnedPill key={v.id} view={v} fresh={viewFresh[v.id] ?? 0} active={activeView?.id === v.id} />
+          ))}
+          <Pill name="views" open={open} onOpen={onOpen} active={!!activeView && !activeView.pinned} truncate>
+            {activeView && !activeView.pinned ? activeView.name : "Smart lists"}
+          </Pill>
           <Pill name="genre" open={open} onOpen={onOpen} active={genres.length > 0}>
             {pickedLabel(genreNames, "All genres")}
           </Pill>
@@ -385,7 +405,8 @@ function Toolbar({ open, onOpen, activeView }: { open: MenuName | null; onOpen: 
               {types.length === 0 ? "Any way" : typeLabels.length > 2 ? `${typeLabels[0]} +${typeLabels.length - 1}` : typeLabels.join(", ")}
             </Pill>
           )}
-          {anyActive && (
+          {/* On a smart list's page, "Revert" in the Edited bar does this. */}
+          {anyActive && !smartList && (
             <button type="button" onClick={reset} className="hit press h-9 max-[700px]:h-10 shrink-0 rounded-full px-3 text-sm font-medium text-fg-2 transition-colors hover:text-fg">
               Reset
             </button>

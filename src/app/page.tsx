@@ -18,7 +18,7 @@ import { loadSectionPrefs } from "@/lib/home-sections-prefs";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { getDefaults } from "@/lib/user-prefs";
-import { listViews } from "@/lib/saved-views";
+import { loadSmartLists } from "@/lib/smart-list-page";
 import { getTitleStates } from "@/lib/titles";
 import { firstParam, listTitle } from "@/lib/page-title";
 
@@ -50,7 +50,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const url = flattenParams(raw);
   const { prefs: defaults, user } = await getDefaults();
   const params = effectiveParams(defaults, url);
-  const [saved, views] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), listViews(db, user.id, "home").catch(() => [])]) : [{}, []];
+  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), loadSmartLists(user.id, "home", defaults.services ?? "")]) : [{}, undefined];
   const filters = parseFilters(params);
   const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
@@ -66,7 +66,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const sectionPrefs = await sectionPrefsP;
 
   const content = (
-    <FiltersProvider options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={views}>
+    <FiltersProvider options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={smart?.views} viewSummaries={smart?.summaries} viewFresh={smart?.fresh}>
       <PosterGlow />
       <Controls between={<HomeSections page={{ scope: "home", filters }} prefs={sectionPrefs} userId={user?.id ?? null} soon={soon} />} />
       <div className="wrap">

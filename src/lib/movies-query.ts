@@ -377,13 +377,16 @@ export async function queryMovies(
   return { items: await toItems(db, rows.slice(0, limit), f, soon ? scope : undefined), hasMore };
 }
 
-/** How many listed movies match the filters (sorting is irrelevant). */
-export async function countMovies(db: AnyDb, f: MovieFilters, scope: Scope = "home", userId?: string | null): Promise<number> {
+/**
+ * How many listed movies match the filters (sorting is irrelevant). `since` ("YYYY-MM-DD"): only the ones that arrived after that day,
+ * by the date the page sorts "Newest" by (home date; theatrical date on Theaters): the "N new" of a smart list. Not for Coming soon.
+ */
+export async function countMovies(db: AnyDb, f: MovieFilters, scope: Scope = "home", userId?: string | null, since?: string | null): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-    .where(and(...filterConds(db, f, { scope, userId })));
+    .where(and(...filterConds(db, f, { scope, userId }), since ? sql`${scope === "theaters" ? movies.usTheatricalDate : movies.homeReleaseDate} > ${since}` : undefined));
   return r?.n ?? 0;
 }
 

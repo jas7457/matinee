@@ -23,6 +23,7 @@ import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query"
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
 import { getContinueWatching } from "@/lib/tv-ui-queries";
+import { loadSmartLists } from "@/lib/smart-list-page";
 import { getDefaults } from "@/lib/user-prefs";
 
 export async function generateMetadata({ searchParams }: PageProps<"/tv">): Promise<Metadata> {
@@ -55,7 +56,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const { prefs: mine, user } = await getDefaults();
   const { released: keepReleased, ...defaults } = mine;
   const params = effectiveParams(defaults, url);
-  const saved = user ? keyStates(await getTitleStates(db, user.id, undefined, "tv").catch(() => ({})), "tv") : {};
+  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id, undefined, "tv").catch(() => ({})).then((x) => keyStates(x, "tv")), loadSmartLists(user.id, "tv", defaults.services ?? "")]) : [{}, undefined];
   const filters = parseShowFilters(params);
   const soon = filters.when === "soon";
   const scope = soon ? "soon" : "now";
@@ -83,6 +84,9 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
       total={total}
       otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total}
       signedIn={!!user}
+      views={smart?.views}
+      viewSummaries={smart?.summaries}
+      viewFresh={smart?.fresh}
     >
       <PosterGlow />
       {upNext.length > 0 && <ContinueWatching items={upNext} className="pb-2 pt-1.5" />}

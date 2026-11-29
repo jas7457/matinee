@@ -702,18 +702,25 @@ export const savedViews = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    /** Which page: 'home' (At Home) or 'theaters' (In Theaters). */
+    /** Which page: 'home' (At Home), 'theaters' (In Theaters) or 'tv' (Streaming). */
     scope: text("scope").notNull(),
     name: text("name").notNull(),
     params: jsonb("params").$type<Record<string, string>>().notNull(),
     position: integer("position").notNull().default(0),
+    /** Pinned to the page's filter bar as a pill (at most 3 per user and scope, enforced in code). */
+    pinned: boolean("pinned").notNull().default(false),
+    /** When the owner last looked at the smart list's page: "New" = arrived after this day (written by an explicit action, never by a page view). Existing rows start at the migration. */
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Who may open it. Only 'private' (the owner) exists today; the column is here so sharing can be added without a rewrite. */
+    visibility: text("visibility").notNull().default("private"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("saved_views_name_unique").on(t.userId, t.scope, sql`lower(${t.name})`),
     index("saved_views_user_scope_idx").on(t.userId, t.scope, t.position),
-    check("saved_views_scope_valid", sql`${t.scope} in ('home','theaters')`),
+    check("saved_views_scope_valid", sql`${t.scope} in ('home','theaters','tv')`),
+    check("saved_views_visibility_valid", sql`${t.visibility} in ('private','friends','link','public')`),
     check("saved_views_name_len", sql`char_length(${t.name}) between 1 and 40`),
   ],
 );

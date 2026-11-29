@@ -3,7 +3,7 @@
  * Never accent-colored, except inside the primary button (Play) and on filled badges (a check on a brand tile).
  * Size with `className` (size-4 …). Brand logos and the score glyphs (tomato, popcorn, IMDb) are not icons; they live elsewhere.
  */
-import { ArrowDown as LArrowDown, ArrowUpDown as LArrowUpDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Rows3 as LRows3, Share as LShare, Bell as LBell, BellOff as LBellOff, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, EyeOff as LEyeOff, CirclePause as LCirclePause, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, UserCheck as LUserCheck, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
+import { ArrowDown as LArrowDown, ArrowUpDown as LArrowUpDown, ArrowUp as LArrowUp, ArrowUpRight, Copy as LCopy, Globe as LGlobe, GripVertical as LGrip, LayoutGrid as LLayoutGrid, Link2 as LLink2, List as LList, ListPlus as LListPlus, Lock as LLock, Pencil as LPencil, Pin as LPin, PinOff as LPinOff, Rows3 as LRows3, Share as LShare, Bell as LBell, BellOff as LBellOff, Bookmark as LBookmark, Check as LCheck, CircleCheck as LCircleCheck, Ellipsis as LEllipsis, Eye as LEye, EyeOff as LEyeOff, CirclePause as LCirclePause, ChevronDown as LChevronDown, ChevronLeft as LChevronLeft, ChevronRight as LChevronRight, Film as LFilm, Library as LLibrary, Tv as LTv, LogOut as LLogOut, Play as LPlay, Plus as LPlus, Search as LSearch, Settings as LSettings, Star as LStar, Trash2 as LTrash, User as LUser, UserCheck as LUserCheck, Users as LUsers, X as LX, type LucideIcon } from "lucide-react";
 
 type IconProps = { className?: string; strokeWidth?: number };
 
@@ -73,6 +73,8 @@ export const LinkIcon = make(LLink2);
 export const Globe = make(LGlobe);
 export const Share = make(LShare, { color: null });
 export const Pencil = make(LPencil, { color: null });
+export const Pin = make(LPin, { color: null });
+export const PinOff = make(LPinOff, { color: null });
 export const Copy = make(LCopy, { color: null });
 export const Grip = make(LGrip);
 export const ArrowUp = make(LArrowUp, { color: null });

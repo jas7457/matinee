@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { LibraryIntro } from "@/components/library/intro";
 import { NotInterestedSection } from "@/components/library/not-interested-section";
 import { ListsSection } from "@/components/library/lists-section";
+import { SmartListsSection } from "@/components/library/smart-lists-section";
 import { Reviews } from "@/components/library/reviews";
 import { JumpNav, SectionSkeleton } from "@/components/library/section";
 import { Shelves } from "@/components/library/shelves";
@@ -33,7 +34,7 @@ export default function LibraryPage({ searchParams }: PageProps<"/library">) {
 }
 
 /**
- * The hub: Continue watching, This week on your shows, Shelves (the shared activity browser), Lists, Reviews. Signed out: what the
+ * The hub: Continue watching, This week on your shows, Shelves (the shared activity browser), Lists, Smart lists, Reviews. Signed out: what the
  * Library does, with the sign-in button.
  */
 async function Library({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -60,6 +61,9 @@ async function Library({ searchParams }: { searchParams: Promise<Record<string, 
       </Suspense>
       <Suspense fallback={<SectionSkeleton />}>
         <ListsSection userId={user.id} all={params.allLists} openNew={openNew} />
+      </Suspense>
+      <Suspense fallback={<SectionSkeleton />}>
+        <SmartListsSection userId={user.id} prefs={prefs} />
       </Suspense>
       <Suspense fallback={<SectionSkeleton />}>
         <Reviews userId={user.id} kind={params.reviewKind} />

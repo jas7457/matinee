@@ -11,12 +11,19 @@
 import { z } from "zod";
 import { applyChanges } from "./defaults";
 import { parseFilters, WATCH_TYPES, type Scope } from "./movie-filters";
+import { parseShowFilters, type ShowFilters } from "./show-filters";
 import type { Prefs } from "./prefs";
 import { cleanLine } from "./validation";
 
-export const VIEW_SCOPES = ["home", "theaters"] as const;
+/** The pages smart lists live on: At Home and In Theaters (movies), and Streaming (TV). */
+export const VIEW_SCOPES = ["home", "theaters", "tv"] as const;
+export type ViewScope = (typeof VIEW_SCOPES)[number];
 export const MAX_VIEWS_PER_SCOPE = 20;
+/** Pinned smart lists show as pills in their page's filter bar. */
+export const MAX_PINNED_PER_SCOPE = 3;
 export const MAX_VIEW_NAME = 40;
+/** `services=mine` in a view: the services follow Settings (my saved services) instead of being pinned at save time. */
+export const SERVICES_MINE = "mine";
 
 /**
  * Filter keys a view can hold, per page. Home has services, "how you watch" and "Released" (years; Now only); Theaters doesn't. `when` is the page's view:
@@ -24,34 +31,44 @@ export const MAX_VIEW_NAME = 40;
  * is valid in both views, so a Coming soon view stores them all.
  */
 const COMMON_KEYS = ["when", "lang", "len", "genres", "rt", "pop", "imdb", "critics", "audience", "votes", "sort"] as const;
-export const VIEW_KEYS: Record<Scope, readonly string[]> = {
+export const VIEW_KEYS: Record<ViewScope, readonly string[]> = {
   home: ["services", "types", "released", ...COMMON_KEYS],
   theaters: COMMON_KEYS,
+  // TV: "released" is the first-air year (Now only); "status" is Returning / Ended.
+  tv: ["services", "types", "released", "status", ...COMMON_KEYS],
 };
 
 const SERVICE_KEY = /^[a-z0-9][a-z0-9_-]{0,60}$/;
 const csvSorted = (xs: readonly (string | number)[]) => [...new Set(xs.map(String))].sort().join(",");
 
 /** The canonical params of a page's filters: only valid keys for `scope`, normalized values, "off" filters left out. */
-export function canonicalParams(raw: Record<string, unknown>, scope: Scope): Record<string, string> {
+export function canonicalParams(raw: Record<string, unknown>, scope: ViewScope): Record<string, string> {
   const strings: Record<string, string> = {};
   for (const k of VIEW_KEYS[scope]) {
     const v = raw[k];
     if (typeof v === "string") strings[k] = v.slice(0, 600);
   }
+  // "mine" = the services follow Settings; it is kept as is and never reaches the query (`resolveViewParams` swaps it for the real services).
+  const mine = strings.services === SERVICES_MINE;
+  if (mine) delete strings.services;
   // Service keys that aren't well-formed never reach the query (and never the database).
   if (strings.services !== undefined) strings.services = strings.services.split(",").map((s) => s.trim()).filter((s) => SERVICE_KEY.test(s)).join(",");
-  const f = parseFilters(strings, scope);
+  const tv = scope === "tv";
+  const f = tv ? parseShowFilters(strings) : parseFilters(strings, scope as Scope);
   const soon = f.when === "soon";
   const out: Record<string, string> = {};
   if (soon) out.when = "soon";
-  if (scope === "home") {
-    if (f.services.length) out.services = csvSorted(f.services);
+  if (scope !== "theaters") {
+    if (mine) out.services = SERVICES_MINE;
+    else if (f.services.length) out.services = csvSorted(f.services);
+    // TV's Coming soon has no "How you watch".
     const types = WATCH_TYPES.map((t) => t.key).filter((t) => f.types.includes(t));
-    if (types.length) out.types = types.join(",");
+    if (types.length && !(tv && soon)) out.types = types.join(",");
     // Written out like language: a view keeps its years if my default range changes later (Now only; Coming soon has no Released filter).
     if (!soon) out.released = f.released;
   }
+  const status = tv ? (f as ShowFilters).status : [];
+  if (status.length === 1) out.status = status[0];
   const genres = [...new Set(f.genres.filter((g) => g > 0 && g < 1_000_000))].sort((a, b) => a - b);
   if (genres.length) out.genres = genres.join(",");
   out.lang = f.languages.length ? csvSorted(f.languages) : "all";
@@ -66,10 +83,21 @@ export function canonicalParams(raw: Record<string, unknown>, scope: Scope): Rec
   return out;
 }
 
-/** Does the page (its effective params) show exactly this view's filters? */
-export function matchesView(current: Record<string, string>, viewParams: Record<string, string>, scope: Scope): boolean {
+/** A view's params ready for a query: `services=mine` becomes my saved services (comma list; none saved = any service). */
+export function resolveViewParams(viewParams: Record<string, string>, mineServices: string): Record<string, string> {
+  if (viewParams.services !== SERVICES_MINE) return viewParams;
+  const { services: _mine, ...rest } = viewParams;
+  void _mine;
+  return mineServices ? { ...rest, services: mineServices } : rest;
+}
+
+/**
+ * Does the page (its effective params) show exactly this view's filters? `mineServices` = my saved services (comma list), so a view whose
+ * services follow Settings compares as the services it means right now.
+ */
+export function matchesView(current: Record<string, string>, viewParams: Record<string, string>, scope: ViewScope, mineServices = ""): boolean {
   const a = canonicalParams(current, scope);
-  const b = canonicalParams(viewParams, scope);
+  const b = canonicalParams(resolveViewParams(viewParams, mineServices), scope);
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const k of keys) if (a[k] !== b[k]) return false;
   return true;
@@ -78,11 +106,13 @@ export function matchesView(current: Record<string, string>, viewParams: Record<
 /**
  * The page URL's params that, on top of `defaults`, give exactly the view's filters. Every key the page has is set: the view's
  * value, or "off / default" when the view doesn't have it. Values equal to the defaults are left out (defaults never go in the URL).
+ * `services=mine` is "whatever my defaults say", so it is left out of the URL too.
  */
-export function viewToUrlParams(viewParams: Record<string, string>, defaults: Prefs, scope: Scope): Record<string, string> {
+export function viewToUrlParams(viewParams: Record<string, string>, defaults: Prefs, scope: ViewScope): Record<string, string> {
   const canon = canonicalParams(viewParams, scope);
   const changes: Record<string, string | null> = {};
   for (const k of VIEW_KEYS[scope]) changes[k] = canon[k] ?? null;
+  if (canon.services === SERVICES_MINE) changes.services = defaults.services ?? "";
   return applyChanges({}, defaults, changes);
 }
 
@@ -103,3 +133,7 @@ export const renameViewInput = z.object({ id: viewId, name: viewName });
 export const updateViewInput = z.object({ id: viewId, params: rawViewParams });
 export const deleteViewInput = z.object({ id: viewId });
 export const moveViewInput = z.object({ id: viewId, direction: z.enum(["up", "down"]) });
+export const pinViewInput = z.object({ id: viewId, pinned: z.boolean() });
+export const seenViewInput = z.object({ id: viewId });
+export const makeListInput = z.object({ id: viewId });
+export const viewCountsInput = z.object({ ids: z.array(viewId).max(MAX_VIEWS_PER_SCOPE * VIEW_SCOPES.length) });

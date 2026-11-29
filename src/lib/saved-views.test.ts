@@ -7,7 +7,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { ZodError } from "zod";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
-import { createView, deleteView, listViews, moveView, renameView, updateViewParams } from "./saved-views";
+import { createView, deleteView, getView, listViews, markSeen, moveView, renameView, setPinned, updateViewParams } from "./saved-views";
 import { MAX_VIEWS_PER_SCOPE } from "./view-params";
 
 const { user, savedViews } = schema;
@@ -53,9 +53,11 @@ describe("saved views (PGlite)", () => {
     expect(await db.select().from(savedViews)).toHaveLength(0);
   });
 
-  it("the database itself refuses a bad scope or an empty / long name", async () => {
+  it("the database itself refuses a bad scope, a bad visibility or an empty / long name", async () => {
     const row = { userId: "a", params: {} };
-    await expect(db.insert(savedViews).values({ ...row, scope: "tv", name: "A" })).rejects.toThrow();
+    await expect(db.insert(savedViews).values({ ...row, scope: "movies", name: "A" })).rejects.toThrow();
+    await expect(db.insert(savedViews).values({ ...row, scope: "tv", name: "A" })).resolves.toBeDefined();
+    await expect(db.insert(savedViews).values({ ...row, scope: "tv", name: "B", visibility: "everyone" })).rejects.toThrow();
     await expect(db.insert(savedViews).values({ ...row, scope: "home", name: "" })).rejects.toThrow();
     await expect(db.insert(savedViews).values({ ...row, scope: "home", name: "x".repeat(41) })).rejects.toThrow();
   });
@@ -145,5 +147,81 @@ describe("saved views (PGlite)", () => {
     must(await save("a", "One"));
     await db.delete(user).where(eq(user.id, "a"));
     expect(await db.select().from(savedViews)).toHaveLength(0);
+  });
+
+  it("TV smart lists: saved with the TV keys, listed on their own page, counted in the per-page limit", async () => {
+    const v = must(await save("a", "Drama", { genres: "18", status: "returning", rt: "85", services: "mine" }, "tv")).view;
+    expect(v.scope).toBe("tv");
+    expect(v.params).toEqual({ services: "mine", released: "all", status: "returning", genres: "18", lang: "en", rt: "85", critics: "20", audience: "500", votes: "1000" });
+    expect((await listViews(db, "a", "tv")).map((x) => x.name)).toEqual(["Drama"]);
+    expect(await listViews(db, "a", "home")).toEqual([]);
+    // the same name is free on another page
+    must(await save("a", "Drama", {}, "home"));
+  });
+
+  it("new columns: unpinned, private, seen_at set", async () => {
+    const t = new Date("2026-11-20T15:00:00Z");
+    const v = must(await createView(db, "a", { scope: "home", name: "One", params: {} }, t)).view;
+    expect(v.pinned).toBe(false);
+    const [row] = await db.select().from(savedViews).where(eq(savedViews.id, v.id));
+    expect(row.visibility).toBe("private");
+    expect(new Date(row.seenAt).getTime()).toBeGreaterThan(0);
+  });
+
+  it("getView: the owner's list by id; a foreign, deleted or malformed id are all null", async () => {
+    const v = must(await save("a", "Mine")).view;
+    expect(await getView(db, "a", v.id)).toMatchObject({ id: v.id, name: "Mine" });
+    expect(await getView(db, "b", v.id)).toBeNull();
+    expect(await getView(db, "a", crypto.randomUUID())).toBeNull();
+    for (const bad of ["x", "1; drop table saved_views", "", null, undefined, 5, {}]) expect(await getView(db, "a", bad)).toBeNull();
+    await deleteView(db, "a", { id: v.id });
+    expect(await getView(db, "a", v.id)).toBeNull();
+  });
+
+  it("pin: up to 3 per page, unpin frees a slot, other pages and users are separate, pinning twice is fine", async () => {
+    const ids: string[] = [];
+    for (const n of ["A", "B", "C", "D"]) ids.push(must(await save("a", n)).view.id);
+    for (const id of ids.slice(0, 3)) expect(must(await setPinned(db, "a", { id, pinned: true })).view.pinned).toBe(true);
+    expect(await setPinned(db, "a", { id: ids[3], pinned: true })).toMatchObject({ ok: false, code: "limit", error: expect.stringMatching(/up to 3/) });
+    expect(must(await setPinned(db, "a", { id: ids[0], pinned: true })).view.pinned).toBe(true); // already pinned: no limit error
+    expect(must(await setPinned(db, "a", { id: ids[0], pinned: false })).view.pinned).toBe(false);
+    expect(must(await setPinned(db, "a", { id: ids[3], pinned: true })).view.pinned).toBe(true);
+    // another page and another user have their own 3
+    const t = must(await save("a", "T", {}, "theaters")).view.id;
+    expect(must(await setPinned(db, "a", { id: t, pinned: true })).view.pinned).toBe(true);
+    const other = must(await save("b", "A")).view.id;
+    expect(must(await setPinned(db, "b", { id: other, pinned: true })).view.pinned).toBe(true);
+    // nobody pins somebody else's list
+    expect(await setPinned(db, "b", { id: ids[1], pinned: false })).toMatchObject({ ok: false, code: "notfound" });
+    expect((await getView(db, "a", ids[1]))?.pinned).toBe(true);
+  });
+
+  it("concurrent pins can't exceed 3", async () => {
+    const ids: string[] = [];
+    for (const n of ["A", "B", "C", "D", "E"]) ids.push(must(await save("a", n)).view.id);
+    await Promise.all(ids.map((id) => setPinned(db, "a", { id, pinned: true })));
+    expect((await listViews(db, "a")).filter((v) => v.pinned)).toHaveLength(3);
+  });
+
+  it("markSeen: sets the time, owner only", async () => {
+    const t0 = new Date("2026-11-01T12:00:00Z");
+    const v = must(await createView(db, "a", { scope: "home", name: "One", params: {} }, t0)).view;
+    const later = new Date("2026-11-20T12:00:00Z");
+    const seen = must(await markSeen(db, "a", { id: v.id }, later)).view;
+    expect(seen.seenAt).toBe(later.toISOString());
+    expect(await markSeen(db, "b", { id: v.id }, new Date())).toMatchObject({ ok: false, code: "notfound" });
+    expect((await getView(db, "a", v.id))?.seenAt).toBe(later.toISOString());
+  });
+
+  it("renaming, updating and pinning leave seen_at alone; updating the filters keeps pinned", async () => {
+    const t = new Date("2026-11-10T10:00:00Z");
+    const v = must(await createView(db, "a", { scope: "home", name: "One", params: {} }, t)).view;
+    must(await setPinned(db, "a", { id: v.id, pinned: true }));
+    const [before] = await db.select().from(savedViews).where(eq(savedViews.id, v.id));
+    must(await renameView(db, "a", { id: v.id, name: "Two" }));
+    must(await updateViewParams(db, "a", { id: v.id, params: { rt: "70" } }));
+    const [after] = await db.select().from(savedViews).where(eq(savedViews.id, v.id));
+    expect(after.seenAt.getTime()).toBe(before.seenAt.getTime());
+    expect(after).toMatchObject({ name: "Two", pinned: true });
   });
 });
