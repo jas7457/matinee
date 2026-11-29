@@ -329,19 +329,6 @@ export async function queryShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "
   return { items: await toShowItems(db, rows.slice(0, limit), f, { soon }), hasMore, page: pageNo };
 }
 
-/** The first `limit` (≤ 100) show ids of a page, in its order: no cards or where-to-watch lookups ("Make a list from these…"). */
-export async function queryShowIds(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", opts: Omit<ShowQueryOpts, "ids"> = {}): Promise<number[]> {
-  const { conds, orderBy, limit } = showPlan(db, f, scope, 1, opts);
-  const rows = await db
-    .select({ tmdbId: shows.tmdbId })
-    .from(shows)
-    .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
-    .where(and(...conds))
-    .orderBy(...orderBy)
-    .limit(limit);
-  return rows.map((r) => r.tmdbId);
-}
-
 /** How many shows match the filters (sorting is irrelevant). */
 export async function countShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", userId?: string | null, since?: string | null): Promise<number> {
   const [r] = await db

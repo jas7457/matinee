@@ -2,9 +2,9 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { parseFilters } from "./movie-filters";
 import { usDay } from "./format";
-import { countMovies, queryMovieIds, queryMovies } from "./movies-query";
+import { countMovies, queryMovies } from "./movies-query";
 import { parseShowFilters } from "./show-filters";
-import { countShows, queryShowIds, queryShows } from "./shows-query";
+import { countShows, queryShows } from "./shows-query";
 import type { SavedView } from "./saved-views";
 import { sinceDay, type SummaryNames } from "./smart-list";
 import { TtlCache } from "./ttl-cache";
@@ -73,17 +73,6 @@ export async function viewStats(db: Db, userId: string, views: SavedView[], mine
     );
   }
   return out;
-}
-
-/** The first `limit` (≤ 100) titles of a list, in the list's own sort: what "Make a list from these…" snapshots. Ids only: no cards. */
-export async function viewTitleIds(db: Db, userId: string, v: SavedView, mineServices: string, limit = 100): Promise<{ mediaType: "movie" | "tv"; ids: number[] }> {
-  const params = queryParams(v, mineServices);
-  if (v.scope === "tv") {
-    const f = parseShowFilters(params);
-    return { mediaType: "tv", ids: await queryShowIds(db, f, f.when === "soon" ? "soon" : "now", { limit, userId }) };
-  }
-  const f = parseFilters(params, v.scope);
-  return { mediaType: "movie", ids: await queryMovieIds(db, f, { limit, scope: v.scope, userId }) };
 }
 
 /** Genre and service names for `summarizeView` (movie and TV genres have separate id spaces). */

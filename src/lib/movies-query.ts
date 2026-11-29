@@ -392,19 +392,6 @@ export async function queryMovies(db: AnyDb, f: MovieFilters, opts: QueryOpts = 
   return { items: await toItems(db, rows.slice(0, limit), f, soon ? scope : undefined), hasMore };
 }
 
-/** The first `limit` (≤ 100) movie ids of a page, in its order: no cards, genres or where-to-watch lookups ("Make a list from these…"). */
-export async function queryMovieIds(db: AnyDb, f: MovieFilters, opts: Omit<QueryOpts, "ids" | "offset"> = {}): Promise<number[]> {
-  const { conds, orderBy, limit } = moviePlan(db, f, opts);
-  const rows = await db
-    .select({ tmdbId: movies.tmdbId })
-    .from(movies)
-    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-    .where(and(...conds))
-    .orderBy(...orderBy)
-    .limit(limit);
-  return rows.map((r) => r.tmdbId);
-}
-
 /**
  * How many listed movies match the filters (sorting is irrelevant). `since` ("YYYY-MM-DD"): only the ones that arrived after that day
  * (`arrivalSql`: the later of the release date and the day our sync first saw it there): the "N new" of a smart list. Not for Coming soon.

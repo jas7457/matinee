@@ -9,7 +9,7 @@ import { parseFilters } from "./movie-filters";
 import { parseShowFilters } from "./show-filters";
 import { queryMovies } from "./movies-query";
 import { queryShows } from "./shows-query";
-import { cachedViewStat, clearSmartListCaches, loadSummaryNames, viewPreview, viewStat, viewStats, viewTitleIds } from "./smart-list-data";
+import { cachedViewStat, clearSmartListCaches, loadSummaryNames, viewPreview, viewStat, viewStats } from "./smart-list-data";
 
 const db = drizzle("memory://", { schema: s });
 
@@ -176,7 +176,7 @@ describe("what a list costs is paid once (kept for a few minutes)", () => {
   });
 });
 
-describe("viewStats / viewPreview / viewTitleIds", () => {
+describe("viewStats / viewPreview", () => {
   it("stats for several lists at once, keyed by id (a failing list is just missing)", async () => {
     const a = view("home", { genres: "27" });
     const b = view("tv", { genres: "18" });
@@ -190,11 +190,6 @@ describe("viewStats / viewPreview / viewTitleIds", () => {
     expect(p.posters).toEqual(["/p5.jpg", "/p4.jpg", "/p3.jpg", "/p2.jpg"]); // newest home date first
     const t = await viewPreview(db, "u", view("tv", {}), "");
     expect(t.posters.slice(0, 2)).toEqual(["/s102.jpg", "/s101.jpg"]);
-  });
-  it("title ids for 'Make a list from these…': in order, capped, with the media type", async () => {
-    expect(await viewTitleIds(db, "u", view("home", { genres: "27", services: "netflix" }), "")).toEqual({ mediaType: "movie", ids: [4, 3, 2, 1] });
-    expect(await viewTitleIds(db, "u", view("home", { genres: "27" }), "", 2)).toEqual({ mediaType: "movie", ids: [5, 4] });
-    expect(await viewTitleIds(db, "u", view("tv", { genres: "18" }), "")).toEqual({ mediaType: "tv", ids: [101, 100] });
   });
   it("names for the summaries", async () => {
     const n = await loadSummaryNames(db);

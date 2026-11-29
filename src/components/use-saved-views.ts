@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { deleteViewAction, makeListFromViewAction, markViewSeenAction, moveViewAction, pinViewAction, renameViewAction, saveViewAction, updateViewAction, type ViewActionResult } from "@/app/view-actions";
+import { deleteViewAction, markViewSeenAction, moveViewAction, pinViewAction, renameViewAction, saveViewAction, updateViewAction, type ViewActionResult } from "@/app/view-actions";
 import type { SavedView } from "@/lib/saved-views";
 import type { ViewScope } from "@/lib/view-params";
 
@@ -50,8 +50,6 @@ export function useSavedViews(initial: SavedView[]) {
     pin: (id: string, pinned: boolean) => call(() => pinViewAction({ id, pinned }), (r) => put((r as unknown as { view: SavedView }).view)),
     /** "I looked": the server remembers today. Not busy-flagged: it happens in the background. */
     markSeen: (id: string) => markViewSeenAction({ id }),
-    /** "Make a list from these…" → the new list's slug. */
-    makeList: (id: string) => call(() => makeListFromViewAction({ id }), () => {}),
     move: (id: string, direction: "up" | "down") =>
       call(
         () => moveViewAction({ id, direction }),

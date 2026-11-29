@@ -4,14 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SavedView } from "@/lib/saved-views";
 import { ConfirmDialog } from "../dialog";
-import { ArrowDown, ArrowUp, Ellipsis, ListPlus, Pencil, Pin, PinOff, Trash } from "../icons";
+import { ArrowDown, ArrowUp, Ellipsis, Pencil, Pin, PinOff, Trash } from "../icons";
 import { FloatingMenu, MENU_ROW } from "../lists/floating-menu";
 import type { SavedViewsApi } from "../use-saved-views";
 
 /**
- * The "…" of a smart list (its page and each row of Library → Smart lists): Rename, Pin to the filter bar, Move up / down (Library),
- * **Make a list from these…** (a snapshot of the first 100 into a new private list) and Delete (a confirm first). All the rules live on the
- * server (owner only, 3 pinned per page, 100 lists); this only decides what to offer and shows the server's answer through `onError`.
+ * The "…" of a smart list (its page and each row of Library → Smart lists): Rename, Pin to the filter bar, Move up / down (Library) and Delete (a confirm first). All the rules live on the
+ * server (owner only, 3 pinned per page); this only decides what to offer and shows the server's answer through `onError`.
  */
 export function SmartListMenu({
   view,
@@ -38,7 +37,6 @@ export function SmartListMenu({
   const router = useRouter();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const [making, setMaking] = useState(false);
   const close = () => setAnchor(null);
 
   async function pin() {
@@ -47,15 +45,6 @@ export function SmartListMenu({
     if (!r.ok) onError(r.error);
     else router.refresh();
   }
-  async function makeList() {
-    close();
-    setMaking(true);
-    const r = await saved.makeList(view.id);
-    setMaking(false);
-    if (r.ok) router.push(`/l/${r.slug}`);
-    else onError(r.error);
-  }
-
   return (
     <>
       <button
@@ -63,9 +52,8 @@ export function SmartListMenu({
         aria-haspopup="menu"
         aria-expanded={!!anchor}
         aria-label={`More for ${view.name}`}
-        disabled={making}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        className={`hit press grid size-11 place-items-center rounded-full text-fg-2 transition-colors hover:bg-white/10 hover:text-fg active:bg-white/10 disabled:opacity-50 min-[701px]:size-10 ${className}`}
+        className={`hit press grid size-11 place-items-center rounded-full text-fg-2 transition-colors hover:bg-white/10 hover:text-fg active:bg-white/10 min-[701px]:size-10 ${className}`}
       >
         <Ellipsis className="size-5" />
       </button>
@@ -115,10 +103,6 @@ export function SmartListMenu({
               Move down
             </button>
           )}
-          <button type="button" role="menuitem" className={MENU_ROW} onClick={makeList}>
-            <ListPlus className="size-4 text-fg-3" />
-            Make a list from these…
-          </button>
           <button
             type="button"
             role="menuitem"

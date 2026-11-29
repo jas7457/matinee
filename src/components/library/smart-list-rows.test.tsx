@@ -34,7 +34,7 @@ describe("Library → Smart lists rows", () => {
     expect(h).not.toContain("<img src=x");
     expect(h).toContain("&lt;script&gt;");
   });
-  it("every row has one '…' menu (rename, pin, move, make a list, delete live in it)", () => {
+  it("every row has one '…' menu (rename, pin, move, delete live in it)", () => {
     const h = html([row(view(1)), row(view(2))]);
     expect((h.match(/aria-haspopup="menu"/g) ?? []).length).toBe(2);
     expect(h).toContain('aria-label="More for List 1"');

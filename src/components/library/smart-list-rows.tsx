@@ -13,7 +13,7 @@ import { useSavedViews } from "../use-saved-views";
 
 export type SmartListRow = { view: SavedView; summary: string; n: number | null; fresh: number | null; posters: (string | null)[] };
 
-/** The rows of Library → Smart lists. Everything about a list is managed from its "…" (rename, pin, move, make a list, delete). */
+/** The rows of Library → Smart lists. Everything about a list is managed from its "…" (rename, pin, move, delete). */
 export function SmartListRows({ rows }: { rows: SmartListRow[] }) {
   const router = useRouter();
   // A stable array: `useSavedViews` resets its list whenever it is handed a new one.
