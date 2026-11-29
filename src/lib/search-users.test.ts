@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
-import { blockUser, respondToRequest, searchPeople, searchUsers, sendFriendRequest, USER_SEARCH_PAGE } from "./friends";
+import { blockUser, respondToRequest, searchPeople, searchUsers, sendFriendRequest, USER_SEARCH_MAX_OFFSET, USER_SEARCH_PAGE } from "./friends";
 import { saveSettings } from "./profile";
 import { usersFirst } from "./search";
 
