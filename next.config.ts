@@ -55,6 +55,7 @@ const nextConfig: NextConfig = {
       { source: "/design-lab/tv", destination: "/design-lab/tv/index.html" },
       { source: "/design-lab/backdrop", destination: "/design-lab/backdrop/index.html" },
       { source: "/design-lab/home-bg", destination: "/design-lab/home-bg/index.html" },
+      { source: "/design-lab/home-sections", destination: "/design-lab/home-sections/index.html" },
       { source: "/design-review", destination: "/design-review/index.html" },
     ];
   },

@@ -15,6 +15,8 @@ import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { PosterGlow } from "@/components/poster-glow";
+import { LabSectionsSlot } from "@/components/home-sections/lab-slot";
+import { parseLabSections } from "@/lib/home-sections";
 import type { RawParams } from "@/lib/movie-filters";
 import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
@@ -54,6 +56,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const { released: keepReleased, ...defaults } = mine;
   const params = effectiveParams(defaults, url);
   const saved = user ? keyStates(await getTitleStates(db, user.id, undefined, "tv").catch(() => ({})), "tv") : {};
+  const lab = parseLabSections(raw);
   const filters = parseShowFilters(params);
   const soon = filters.when === "soon";
   const scope = soon ? "soon" : "now";
@@ -81,7 +84,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     >
       <PosterGlow />
       {upNext.length > 0 && <ContinueWatching items={upNext} className="pb-2 pt-1.5" />}
-      <Controls />
+      <Controls between={lab && filters.when !== "soon" ? <LabSectionsSlot lab={lab} scope="tv" params={params} userId={user?.id} /> : undefined} />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}

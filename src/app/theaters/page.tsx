@@ -14,6 +14,8 @@ import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { PosterGlow } from "@/components/poster-glow";
+import { LabSectionsSlot } from "@/components/home-sections/lab-slot";
+import { parseLabSections } from "@/lib/home-sections";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { listViews } from "@/lib/saved-views";
@@ -48,6 +50,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const { prefs: defaults, user } = await getDefaults();
   const params = effectiveParams(defaults, url);
   const [saved, views] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), listViews(db, user.id, "theaters").catch(() => [])]) : [{}, []];
+  const lab = parseLabSections(raw);
   const filters = parseFilters(params, "theaters");
   const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
@@ -62,7 +65,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const content = (
     <FiltersProvider scope="theaters" options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={views}>
       <PosterGlow />
-      <Controls />
+      <Controls between={lab && filters.when !== "soon" ? <LabSectionsSlot lab={lab} scope="theaters" params={params} userId={user?.id} /> : undefined} />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}

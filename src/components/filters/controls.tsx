@@ -39,7 +39,7 @@ type Open = { name: MenuName; anchor: HTMLElement; /** Views: open with the name
 const unitOf = (scope: string, n: number) => (scope === "tv" ? (n === 1 ? "show" : "shows") : n === 1 ? "movie" : "movies");
 
 /** Services strip (top of the page) + sticky filter bar + the popovers / bottom sheets they open. */
-export function Controls() {
+export function Controls({ between }: { /** Rendered between the services strip and the filter bar (lab: the home sections). */ between?: ReactNode } = {}) {
   const f = useFilters();
   const [open, setOpen] = useState<Open>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -118,6 +118,7 @@ export function Controls() {
     <>
       {f.pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
       {f.scope !== "theaters" && !f.compactServices && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
+      {between}
       <Toolbar open={open?.name ?? null} onOpen={openMenu} activeView={activeView} />
       {isClient &&
         open &&
