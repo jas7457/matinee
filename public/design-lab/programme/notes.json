@@ -1,8 +1,0 @@
-{
-  "name": "Programme",
-  "tagline": "A film-festival programme for the home screen: paper, ink, one blue.",
-  "fonts": ["Newsreader (display + text, optical sizes)", "Instrument Sans (UI + data)"],
-  "palette": ["#f5f1e6", "#16130f", "#1b35c4", "#ebe5d3", "#4a453b"],
-  "filters": "The filters are a sentence at the top of the page (\"New movies in English on any service with any score, newest at home first.\"); every blue token opens a small popover (language, services, genre, minimum scores, sort) and the sentence rewrites itself as you choose. Review-count minimums live in a quiet \"Score trust\" popover under the sentence, and on phones the popovers become bottom sheets.",
-  "why": "The owner wanted fewer chips and less text, so the filters become one readable sentence you edit in place, like filling in a form on a printed programme. Everything else gets out of the way: a hairline-ruled paper page, a tight 7-across catalogue grid grouped by month, and posters carrying only a small crisp strip of score icons. The single ultramarine accent means the only thing that looks clickable is the thing you can change."
-}

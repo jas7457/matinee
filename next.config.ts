@@ -48,24 +48,15 @@ const nextConfig: NextConfig = {
     turbopackFileSystemCacheForBuild: false,
     turbopackFileSystemCacheForDev: false,
   },
-  // Static design mocks in public/design-lab: serve the index at /design-lab.
+  // Static design mocks in public/design-lab: serve the index at /design-lab (add a line per new comparison folder).
   async rewrites() {
-    return [
-      { source: "/design-lab", destination: "/design-lab/index.html" },
-      { source: "/design-lab/tv", destination: "/design-lab/tv/index.html" },
-      { source: "/design-lab/backdrop", destination: "/design-lab/backdrop/index.html" },
-      { source: "/design-lab/home-bg", destination: "/design-lab/home-bg/index.html" },
-      { source: "/design-lab/home-sections", destination: "/design-lab/home-sections/index.html" },
-      { source: "/design-lab/activity", destination: "/design-lab/activity/index.html" },
-      { source: "/design-lab/smart-views", destination: "/design-lab/smart-views/index.html" },
-      { source: "/design-review", destination: "/design-review/index.html" },
-    ];
+    return [{ source: "/design-lab", destination: "/design-lab/index.html" }];
   },
   partialPrefetching: true,
   // Security headers on everything except the static design mocks (their own inline scripts and fonts).
   async headers() {
     return [
-      { source: "/:path((?!design-lab|design-review).*)", headers: securityHeaders },
+      { source: "/:path((?!design-lab).*)", headers: securityHeaders },
       // The service worker must never be served from a cache (a stale worker would never update) and needs a JavaScript type.
       {
         source: "/sw.js",

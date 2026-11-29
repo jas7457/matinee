@@ -1,8 +1,0 @@
-{
-  "name": "Ledger",
-  "tagline": "A beautifully typeset spreadsheet for movies: sortable columns, tabular numerals, calm warm greys.",
-  "fonts": ["IBM Plex Sans (400/500/600)", "IBM Plex Mono (numerals, dates, counts)"],
-  "palette": ["#ece9e2", "#fbfaf7", "#26231f", "#8a8478", "#ddd8cc", "#2f55d4"],
-  "filters": "A left sidebar of collapsible sections: checkbox lists with live per-option counts (services with logos, genres, original language with English pre-checked), score sliders for Tomatometer / Popcornmeter / IMDb, and review-count minimums tucked into a collapsed Advanced section. Clicking any column header sorts (the sorted column is tinted); active filters appear as removable tags above the table. On phones the sidebar becomes a full-screen sheet with a 'Show N films' button and rows collapse to two-line entries.",
-  "why": "Treats the list as data, not merchandise: one row per film with a thumbnail, dates in mono, and a column per score showing icon, number, review count and a hairline data bar, so you can scan and compare dozens of films at once. Everything else stays quiet (warm greys, a single cobalt accent used for sort state, checkboxes and sliders) so the numbers are the content. It is the 'power user' direction: more information per screen than the poster grids, and sorting is one click on the column you care about."
-}

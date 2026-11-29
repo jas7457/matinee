@@ -1,8 +1,0 @@
-{
-  "name": "Swiss",
-  "tagline": "International Typographic Style: one grotesk, a 12-column grid, hairline rules, a single red.",
-  "fonts": ["Schibsted Grotesk (400–800, the only family)"],
-  "palette": ["#f5f5f2", "#0b0b0b", "#6f6f6a", "#d6d6d1", "#e5251b"],
-  "filters": "A compact toolbar of plain text buttons (Services, Genres, Language, Scores) that each open a crisp square-cornered dropdown: checkbox lists with live counts for services/genres/language, segmented steps (Any / 60+ / 70+ …) for minimum scores and for the review-count minimums. The active filters collapse into one removable line under the toolbar (English is shown by default, with a note of how many non-English films are hidden); on phones the dropdowns become bottom sheets.",
-  "why": "Everything is done with type size and weight instead of decoration: a huge live result count sits in a narrow left column, hairlines divide the page, and red appears only as a full stop in the wordmark, filter counters and the active-view marker. Scores are big black numerals with their icons small beside them, so the data is the visual interest. Grid and list share the same strict column structure: asymmetric, quiet, and fast to scan."
-}

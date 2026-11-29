@@ -1,8 +1,0 @@
-{
-  "name": "Marquee",
-  "tagline": "Movie-house one-sheet energy: flat colour, big condensed type, a ticket stub for filters.",
-  "fonts": ["Anton (display)", "Barlow (text)", "Barlow Condensed (labels, data)"],
-  "palette": ["#0f4a50", "#d6402a", "#eda92b", "#f4e8cb", "#1c1714"],
-  "filters": "On desktop the filters live in a sticky cream ticket stub on the left, split into perforated sections (language, where, genre, scores, fine print); chosen options are rubber-stamped in red, services get a stamped ring, and score minimums are chunky sliders. On phones the stub slides up as a bottom sheet from a Filters button, with the active choices shown as stamps above the list.",
-  "why": "Matinee is a night-out decision, so the interface borrows from the things around one: tickets, lobby cards and Saul Bass one-sheets. Flat tomato, mustard, cream and teal with a hard-edged condensed display face give it a loud but legible personality, and the stub/stamp metaphor makes selecting filters feel physical. Posters sit in cream lobby-card frames with a date tab and a score strip, so the list is playful without hiding the data."
-}

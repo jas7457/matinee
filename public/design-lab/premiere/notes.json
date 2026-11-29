@@ -1,8 +1,0 @@
-{
-  "name": "Premiere",
-  "tagline": "Night, warmed up: charcoal and cinema red, with controls that feel like a streaming app.",
-  "fonts": ["Instrument Serif (wordmark, headings, big scores, taglines)", "Geist (UI, 400-650)"],
-  "palette": ["#13110f", "#1c1916", "#24201c", "#2e2924", "#f5efe7", "#bcb2a5", "#8f8577", "#e5392f", "#ff6b5e"],
-  "filters": "Services are a row of six big logo tiles right under the header (tap to toggle, red ring + check when selected, live movie counts, 'More' opens a searchable grid of the other 18). Below, a sticky bar of raised popover buttons: Genre, Language (English shown, with a 'Default' tag), Scores (three sliders plus segmented controls for the review-count minimums) and Sort, plus a Reset and a live result count; on phones each popover becomes a bottom sheet with a red 'Show N movies' button.",
-  "why": "Night's quiet poster wall, but warmer and richer: a brown-black base with a faint grain, one cinema-red accent shared by the wordmark dot, selected states and primary buttons, and a serif display face for the editorial moments. Controls are tactile (inner highlights, pressed states, subtle elevation) so they read unmistakably as buttons, and everything else (the wide-backdrop 'New this week' rail, poster plaques, the tilted-poster detail hero with layered score cards) adds texture without adding noise."
-}

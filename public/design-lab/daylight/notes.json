@@ -1,8 +1,0 @@
-{
-  "name": "Daylight",
-  "tagline": "A bright, precise poster wall: big service tiles up top, refined controls, posters doing the talking.",
-  "fonts": ["Bricolage Grotesque (wordmark, headings, big numbers, 650-800)", "Geist (UI and body, 400-700)"],
-  "palette": ["#f6f7f9", "#ffffff", "#0c0d11", "#3b3e4a", "#666a78", "#e4e6ec", "#3347ff", "#eef0ff"],
-  "filters": "A large logo strip of the six services you tap to toggle (selected = accent ring, tint and check, with live per-service counts), plus a 'More' popover for the other 18. Below it a sticky toolbar of Genre, Language (English shown as the default, with an English only / All languages segmented switch), Scores (a slider per source over a live histogram of the movies, and review-count minimums as segmented controls in a collapsible trust section) and Sort; active controls turn accent-tinted, with a live count and Reset. On phones every popover becomes a bottom sheet with a 'Show N movies' button.",
-  "why": "The grown-up version of Living Room: a crisp cool-white ground, near-black type and one ultramarine accent that also colours the wordmark dot, so selection and active states are the only coloured UI and the posters carry the rest. Controls borrow Night's structure but are built like product UI (hairline borders, layered soft shadows, 3D-feeling thumbs, segmented controls, histograms) rather than pills. The movie page layers a wide backdrop, a subtly tilted poster with real depth (it follows the pointer), a Night-style info block, big score cards and a sticky where-to-watch / release / trailer rail beside dense overview, facts, cast and 'more like this' sections."
-}
