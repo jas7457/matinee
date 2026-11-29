@@ -109,9 +109,9 @@ export async function uninviteFriendAction(input: unknown) {
   });
 }
 
-/** { slug } (owner) → my friends with a flag for the ones already invited (the invite picker). */
-export async function inviteCandidatesAction(input: unknown): Promise<ListResult<{ friends: InviteCandidate[] }>> {
-  return run(async (u) => ({ friends: await inviteCandidates(db, u.id, input ?? {}) }));
+/** { slug, q?, offset? } (owner) → a page of my friends (50) with a flag for the ones already invited, searched by name / @handle on the server (the invite picker). */
+export async function inviteCandidatesAction(input: unknown): Promise<ListResult<{ friends: InviteCandidate[]; hasMore: boolean }>> {
+  return run(async (u) => inviteCandidates(db, u.id, input ?? {}));
 }
 
 /** { slug, tmdbIds, note?, token? } → { added, total }. Movies we don't know yet are fetched within the on-demand budget. */

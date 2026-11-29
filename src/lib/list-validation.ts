@@ -57,3 +57,9 @@ export const duplicateInput = z.object({ slug, token: shareToken });
 export const pickerInput = z.object({ tmdbId, mediaType });
 /** Owner invites friends (by @handle) to a "Specific friends" list. */
 export const inviteInput = z.object({ slug, handles: z.array(handleRef).min(1).max(LIST_LIMITS.inviteBatch).transform((a) => [...new Set(a)]) });
+/** The invite picker: a page of the owner's friends, optionally searched by part of a name or @handle. */
+export const inviteCandidatesInput = z.object({
+  slug,
+  q: z.string().max(LIMITS.rawText).transform(cleanLine).pipe(z.string().max(60)).optional().transform((x) => x || undefined),
+  offset: z.number().int().min(0).max(5000).default(0),
+});

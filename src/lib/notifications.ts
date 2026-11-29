@@ -1,5 +1,5 @@
 // No `server-only`: the sync jobs (plain Node) build push payloads from these rows too. It only reads through the `db` it is given.
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 
@@ -17,11 +17,28 @@ const visible = notInArray(notifications.type, [...REMOVED_TYPES]);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
 
+/** Accepted friends and nobody blocked either way (`a` and `b` are SQL values: user ids or columns). One definition for the list invitations. */
+const friendsNoBlock = (a: SQL | string, b: SQL | string) =>
+  sql`(exists (select 1 from friendships f where f.status = 'accepted' and ((f.requester_id = ${a} and f.addressee_id = ${b}) or (f.addressee_id = ${a} and f.requester_id = ${b}))) and not exists (select 1 from user_blocks bk where (bk.blocker_id = ${a} and bk.blocked_id = ${b}) or (bk.blocker_id = ${b} and bk.blocked_id = ${a})))`;
+
+/**
+ * Which rows `listNotifications` would show for the list types, as SQL on `notifications` (so the unread count and the app badge never count
+ * what the page hides): the list still exists and is the user's (joined / added), or, for an invitation, the invite stands (the list is still
+ * "Specific friends", the invite row exists, still friends with the owner, nobody blocked anybody).
+ */
+const listRowVisible = sql`(${notifications.type} not in ('list_joined', 'list_items_added', 'list_invited') or exists (
+  select 1 from lists l where l.slug = ${notifications.payload}->>'slug' and (
+    (${notifications.type} <> 'list_invited' and l.owner_id = ${notifications.userId})
+    or (${notifications.type} = 'list_invited' and l.visibility = 'invited'
+      and exists (select 1 from list_invites li where li.list_id = l.id and li.user_id = ${notifications.userId})
+      and ${friendsNoBlock(sql`${notifications.userId}`, sql`l.owner_id`)})
+  )))`;
+
 export async function unreadCount(db: Db, userId: string): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), visible));
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), visible, listRowVisible));
   return r?.n ?? 0;
 }
 
@@ -51,7 +68,7 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
   const rows = await db
     .select()
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), visible, ids ? inArray(notifications.id, ids) : undefined))
+    .where(and(eq(notifications.userId, userId), visible, listRowVisible, ids ? inArray(notifications.id, ids) : undefined))
     .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(limit);
   // Friend notifications show who did it with their current handle and name (resolved here; deleted users drop out).
@@ -68,7 +85,7 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
   }
   // List notifications show the list's current name (a deleted list drops out). A joined / added notification goes to the list's owner, hence
   // the owner filter; an invitation goes to the invited friend and only counts while the invite stands (the list is still "Specific friends",
-  // a revoked or ended invite drops out, so a person who lost access never gets a link to a dead page).
+  // a revoked or ended invite, an ended friendship or a block drops out, so a person who lost access never gets a link to a dead page).
   const slugsOf = (inv: boolean) => [...new Set(rows.filter((r) => isList(r.type) && (r.type === "list_invited") === inv).map((r) => (r.payload as schema.ListPayload).slug))];
   const [ownSlugs, inviteSlugs] = [slugsOf(false), slugsOf(true)];
   const listNames = new Map<string, string>();
@@ -79,7 +96,7 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
       .select({ slug: lists.slug, name: lists.name })
       .from(listInvites)
       .innerJoin(lists, eq(lists.id, listInvites.listId))
-      .where(and(eq(listInvites.userId, userId), eq(lists.visibility, "invited"), inArray(lists.slug, inviteSlugs)));
+      .where(and(eq(listInvites.userId, userId), eq(lists.visibility, "invited"), inArray(lists.slug, inviteSlugs), friendsNoBlock(userId, sql`${lists.ownerId}`)));
     for (const l of found) invitedNames.set(l.slug, l.name);
   }
   // Friends' review bundles: who is still allowed to appear (friend, not blocked either way, not muted by me), with their current names.

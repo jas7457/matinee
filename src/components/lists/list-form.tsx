@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { ListVisibility } from "@/lib/list-access";
 import { LIST_LIMITS } from "@/lib/list-validation";
 import { Check } from "../icons";
@@ -84,12 +84,13 @@ export function ListForm({ initial = BLANK_LIST, submitLabel, onSubmit, onCancel
 
 /** "Who can see it": the five ways to share, one row each (icon, name, what it means), most private first. A real radio group. */
 export function VisibilityPicker({ value, onChange }: { value: ListVisibility; onChange: (v: ListVisibility) => void }) {
+  const labelId = useId();
   return (
     <div>
-      <span id="vis-label" className="mb-1.5 block text-sm font-medium">
+      <span id={labelId} className="mb-1.5 block text-sm font-medium">
         Who can see it
       </span>
-      <div role="radiogroup" aria-labelledby="vis-label" className="divide-y divide-line border-y border-line">
+      <div role="radiogroup" aria-labelledby={labelId} className="divide-y divide-line border-y border-line">
         {VISIBILITY_ORDER.map((o) => (
           <button key={o} type="button" role="radio" aria-checked={o === value} onClick={() => onChange(o)} className="hit press flex min-h-14 w-full items-center gap-3.5 py-2.5 text-left">
             <VisibilityIcon v={o} className="size-[18px]" />

@@ -78,9 +78,20 @@ function Centered({ label, title, onClose, children, footer, width }: { label: s
   );
 }
 
+export const CONFIRM_FAILED = "Something went wrong. Please try again.";
+
+/** Runs a confirm action: its error message, or null when done. A throw (network down, server error) becomes a generic message, so the dialog never stays stuck on "Please wait…". */
+export async function settle(onConfirm: () => Promise<string | null>): Promise<string | null> {
+  try {
+    return await onConfirm();
+  } catch {
+    return CONFIRM_FAILED;
+  }
+}
+
 /**
  * "Are you sure?": what will happen in plain words, a Cancel text button and the one confirm button. `destructive` colors the confirm
- * label red (the button stays the site's single filled capsule shape). `onConfirm` returns an error message to show, or null when it is done.
+ * label red (the button stays the site's single filled capsule shape). `onConfirm` returns an error message to show, or null when it is done (a throw shows a generic error and re-enables the buttons).
  */
 export function ConfirmDialog({ title, body, confirmLabel, destructive = false, onConfirm, onClose }: { title: string; body: ReactNode; confirmLabel: string; destructive?: boolean; onConfirm: () => Promise<string | null>; onClose: () => void }) {
   const [state, set] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -99,7 +110,7 @@ export function ConfirmDialog({ title, body, confirmLabel, destructive = false, 
             disabled={state.busy}
             onClick={async () => {
               set({ busy: true, error: null });
-              const err = await onConfirm();
+              const err = await settle(onConfirm);
               if (err) set({ busy: false, error: err });
             }}
             className={`btn max-[700px]:h-12 max-[700px]:w-full ${destructive ? "bg-[#ff6b6b] text-[#1a0606] hover:bg-[#ff8a8a] active:bg-[#ff8a8a]" : "btn-primary"} disabled:opacity-60`}

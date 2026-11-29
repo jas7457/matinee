@@ -5,7 +5,7 @@
  *  - private: only the owner and collaborators.
  *  - invited ("Specific friends"): the owner and collaborators, plus the friends the owner invited: they can VIEW, never edit. An invite only
  *    counts while the two are still friends (unfriending revokes it); removing the invite revokes it at once.
- *  - link ("Private with link"): never listed anywhere; anyone holding the share link (`?k=<share_token>`) can view, signed in or not.
+ *  - link ("Anyone with the link"): never listed anywhere; anyone holding the share link (`?k=<share_token>`) can view, signed in or not.
  *  - friends: the owner's friends (signed in). Listed on the owner's profile for friends.
  *  - public: anyone, signed in or not. Listed on the owner's profile for everyone.
  * `collaborative` is an independent switch: a SIGNED-IN person who holds the share link may join and then add movies. Holding the
@@ -141,7 +141,7 @@ export function shareInfo(list: Pick<ListFacts, "visibility" | "collaborative">)
           : list.visibility === "friends"
             ? "Only your friends can open this link."
             : list.visibility === "invited"
-              ? "Only the friends you invite can open this link. Invite them below."
+              ? "Only the friends you invite, and collaborators, can open this link. Invite friends below."
               : "Only you can open this link. Change who can see the list to share it.";
   return { needsToken, who };
 }

@@ -82,7 +82,7 @@ export function ListPeople({ owner, collaborators }: { owner: ListPerson; collab
   }
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`People on this list: ${all.length}`} className="hit press -my-2 inline-flex min-h-11 items-center gap-2.5 text-left">
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`by ${owner.name} + ${n} ${n === 1 ? "collaborator" : "collaborators"}. People on this list: ${all.length}`} className="hit press -my-2 inline-flex min-h-11 items-center gap-2.5 text-left">
         <AvatarStack people={all} />
         <span>
           by <span className="font-medium text-fg">{owner.name}</span>

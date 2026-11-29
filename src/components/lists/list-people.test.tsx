@@ -68,3 +68,21 @@ describe("the Library's lists get a ⋯ menu", () => {
     expect(renderToStaticMarkup(createElement(ListRow, { l: card() }))).not.toContain("<button");
   });
 });
+
+describe("accessible names", () => {
+  it("the people button's aria-label contains its visible text (WCAG 2.5.3)", () => {
+    const html = renderToStaticMarkup(createElement(ListPeople, { owner: person(1), collaborators: many(6).slice(1) }));
+    const label = html.match(/aria-label="([^"]*)"/)![1];
+    expect(label).toContain("by User 1 + 5 collaborators");
+    expect(label).toMatch(/People on this list: 6/);
+  });
+  it("the visibility radio group is labelled by a per-instance id, not a fixed one", async () => {
+    const { VisibilityPicker } = await import("./list-form");
+    const html = renderToStaticMarkup(createElement("div", null, createElement(VisibilityPicker, { value: "private", onChange: () => {} }), createElement(VisibilityPicker, { value: "public", onChange: () => {} })));
+    expect(html).not.toContain('id="vis-label"');
+    const ids = [...html.matchAll(/aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+    for (const id of ids) expect(html).toContain(`id="${id}"`);
+  });
+});

@@ -254,8 +254,8 @@ describe("lists (PGlite)", () => {
       await expect(updateList(db, "c", { slug, name: "Mine now" })).rejects.toThrow(/Only the owner/);
       await expect(updateList(db, "s", { slug, name: "x" })).rejects.toThrow(/doesn’t exist/); // stranger: not even told it exists
       await expect(removeCollaborator(db, "c", { slug, handle: "c_user" })).rejects.toBeInstanceOf(ListError);
-      await deleteList(db, "c", { slug });
-      await deleteList(db, "s", { slug });
+      await expect(deleteList(db, "c", { slug })).rejects.toBeInstanceOf(ListError);
+      await expect(deleteList(db, "s", { slug })).rejects.toBeInstanceOf(ListError);
       expect(await db.select().from(lists)).toHaveLength(1);
       await removeCollaborator(db, "o", { slug, handle: "@C_user" });
       expect(await view("c", slug)).toBeNull();

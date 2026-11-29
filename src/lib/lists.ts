@@ -1,10 +1,10 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { and, asc, desc, eq, inArray, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
-import { isBlockedEitherWay, listFriends } from "./friends";
+import { isBlockedEitherWay } from "./friends";
 import { canEditNote, canRemoveItem, listAccess, type ListAccess, type ListVisibility, type ViewerFacts } from "./list-access";
-import { addItemsInput, collaboratorInput, createListInput, duplicateInput, inviteInput, joinInput, LIST_LIMITS, moveItemInput, noteInput, removeItemInput, slug as slugSchema, slugInput, updateListInput } from "./list-validation";
+import { addItemsInput, collaboratorInput, createListInput, duplicateInput, inviteCandidatesInput, inviteInput, joinInput, LIST_LIMITS, moveItemInput, noteInput, removeItemInput, slug as slugSchema, slugInput, updateListInput } from "./list-validation";
 import { isEnabled } from "./notification-prefs";
 import { pushSoon } from "./push-after";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
@@ -182,13 +182,23 @@ export async function updateList(db: Db, userId: string, raw: unknown, now = new
     })
     .where(and(eq(lists.id, list.id), eq(lists.ownerId, userId)))
     .returning();
+  // No longer Specific friends: the invitations ("X shared a list with you") go away (the invites themselves stay and apply again if it switches back).
+  if (list.visibility === "invited" && r.visibility !== "invited") await dropListNotifications(db, list.slug, ["list_invited"]);
   return summary(r);
 }
 
+/** Owner only. "Not found" when nothing was deleted (not yours, or already gone), so the UI doesn't act as if it worked. */
 export async function deleteList(db: Db, userId: string, raw: unknown): Promise<void> {
   const { slug } = slugInput.parse(raw);
   // Scoped to the owner in SQL too: nobody else's list can be deleted whatever happens above.
-  await db.delete(lists).where(and(eq(lists.slug, slug), eq(lists.ownerId, userId)));
+  const gone = await db.delete(lists).where(and(eq(lists.slug, slug), eq(lists.ownerId, userId))).returning({ id: lists.id });
+  if (!gone.length) throw new ListError(NOT_FOUND);
+  // Notifications about the list (joined / added / invited) point at nothing now.
+  await dropListNotifications(db, slug, ["list_invited", "list_joined", "list_items_added"]);
+}
+
+async function dropListNotifications(db: Db, slug: string, types: schema.NotificationType[]) {
+  await db.delete(notifications).where(and(inArray(notifications.type, types), sql`${notifications.payload}->>'slug' = ${slug}`));
 }
 
 /** Owner only: a new share token. Old links stop working for new viewers and joiners; existing collaborators stay. */
@@ -238,25 +248,30 @@ export async function leaveList(db: Db, userId: string, raw: unknown): Promise<v
   if (!list || list.ownerId === userId) return;
   await db.delete(listCollaborators).where(and(eq(listCollaborators.listId, list.id), eq(listCollaborators.userId, userId)));
   await db.delete(listInvites).where(and(eq(listInvites.listId, list.id), eq(listInvites.userId, userId)));
-  await clearInviteNotifications(db, userId, list.slug);
 }
 
 /* ───────── invited friends ("Specific friends") ───────── */
 
 /**
  * Owner only: invite friends (by @handle) to view the list. Only accepted friends, never someone blocked either way, never yourself;
- * anything else is skipped quietly (the same answer for "not a friend" and "doesn't exist"). Idempotent. Switches nothing else: the list's
- * visibility has to be `invited` for the invites to count. Each new person gets one `list_invited` notification.
+ * anything else is skipped quietly (the same answer for "not a friend" and "doesn't exist"). Idempotent. Switches nothing else, and
+ * refuses unless the list is already `invited` (invites only count for that visibility). Each new person gets one `list_invited` notification
+ * (at most one per person and list per 24 hours, however often they are un-invited and invited again).
  */
 export async function inviteFriends(db: Db, userId: string, raw: unknown, now = new Date()): Promise<{ invited: number }> {
   const input = inviteInput.parse(raw);
   const list = await findList(db, input.slug);
   if (!list || list.ownerId !== userId) throw new ListError(NOT_FOUND);
+  if (list.visibility !== "invited") throw new ListError("Set “Who can see it” to Specific friends first, then invite people.");
   const wanted = await db.select({ id: userSettings.userId }).from(userSettings).where(inArray(userSettings.handle, input.handles));
   const ids = wanted.map((w) => w.id).filter((id) => id !== userId);
-  const friendIds = (await Promise.all(ids.map(async (id) => ((await areFriends(db, userId, id)) && !(await isBlockedEitherWay(db, userId, id)) ? id : null)))).filter((x): x is string => !!x);
-  if (!friendIds.length) return { invited: 0 };
+  if (!ids.length) return { invited: 0 };
   const fresh = await locked(db, `list:${list.id}`, async (tx) => {
+    // Re-checked under the lock: the list may have been switched away from Specific friends, and a friendship may have ended or a block
+    // been made, since the first look.
+    const [cur] = await tx.select({ v: lists.visibility }).from(lists).where(and(eq(lists.id, list.id), eq(lists.ownerId, userId)));
+    if (cur?.v !== "invited") throw new ListError("Set “Who can see it” to Specific friends first, then invite people.");
+    const friendIds = (await Promise.all(ids.map(async (id) => ((await areFriends(tx, userId, id)) && !(await isBlockedEitherWay(tx, userId, id)) ? id : null)))).filter((x): x is string => !!x);
     const have = new Set((await tx.select({ id: listInvites.userId }).from(listInvites).where(eq(listInvites.listId, list.id))).map((r) => r.id));
     const add = friendIds.filter((id) => !have.has(id));
     if (have.size + add.length > LIST_LIMITS.invites) throw new ListError(`You can invite up to ${LIST_LIMITS.invites} friends to a list.`);
@@ -267,7 +282,7 @@ export async function inviteFriends(db: Db, userId: string, raw: unknown, now = 
   return { invited: fresh.length };
 }
 
-/** Owner only: take a friend off the list's invites. They lose access at once and their notification goes away. Idempotent. */
+/** Owner only: take a friend off the list's invites. They lose access at once (their invitation drops out of the bell: it's hidden while the invite is gone). Idempotent. */
 export async function uninviteFriend(db: Db, userId: string, raw: unknown): Promise<void> {
   const input = collaboratorInput.parse(raw);
   const list = await findList(db, input.slug);
@@ -275,19 +290,41 @@ export async function uninviteFriend(db: Db, userId: string, raw: unknown): Prom
   const [p] = await db.select({ id: userSettings.userId }).from(userSettings).where(eq(userSettings.handle, input.handle));
   if (!p) return;
   await db.delete(listInvites).where(and(eq(listInvites.listId, list.id), eq(listInvites.userId, p.id)));
-  await clearInviteNotifications(db, p.id, list.slug);
 }
 
 export type InviteCandidate = ListPerson & { handle: string; invited: boolean };
 
-/** Owner only: my friends (not blocked) for the invite picker, with a flag for the ones already invited. */
-export async function inviteCandidates(db: Db, userId: string, raw: unknown): Promise<InviteCandidate[]> {
-  const { slug } = slugInput.parse(raw);
+/** Friends per page of the invite picker. */
+export const INVITE_PAGE = 50;
+const likeEscape = (x: string) => x.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * Owner only: my friends (not blocked) for the invite picker, with a flag for the ones already invited. Searched on the server (`q`: part of
+ * the name or @handle) and paged (`offset`, `INVITE_PAGE` at a time, by name), so nobody is cut off however many friends there are.
+ */
+export async function inviteCandidates(db: Db, userId: string, raw: unknown): Promise<{ friends: InviteCandidate[]; hasMore: boolean }> {
+  const { slug, q, offset } = inviteCandidatesInput.parse(raw);
   const list = await findList(db, slug);
   if (!list || list.ownerId !== userId) throw new ListError(NOT_FOUND);
-  const [friends, inv] = await Promise.all([listFriends(db, userId), db.select({ handle: userSettings.handle }).from(listInvites).innerJoin(userSettings, eq(userSettings.userId, listInvites.userId)).where(eq(listInvites.listId, list.id))]);
-  const invited = new Set(inv.map((r) => r.handle));
-  return friends.slice(0, 300).map((f) => ({ handle: f.handle, name: f.name, image: f.image, invited: invited.has(f.handle) }));
+  const has = q ? `%${likeEscape(q.replace(/^@/, ""))}%` : null;
+  const rows = await db
+    .select({ id: user.id, name: user.name, image: user.image, handle: userSettings.handle, invited: sql<boolean>`exists (select 1 from list_invites li where li.list_id = ${list.id} and li.user_id = ${user.id})` })
+    .from(friendships)
+    .innerJoin(user, sql`${user.id} = case when ${friendships.requesterId} = ${userId} then ${friendships.addresseeId} else ${friendships.requesterId} end`)
+    .innerJoin(userSettings, eq(userSettings.userId, user.id))
+    .where(
+      and(
+        eq(friendships.status, "accepted"),
+        or(eq(friendships.requesterId, userId), eq(friendships.addresseeId, userId)),
+        isNotNull(userSettings.handle),
+        notExists(blockedPair(db, userId, user.id)),
+        has ? or(ilike(user.name, has), ilike(userSettings.handle, has)) : undefined,
+      ),
+    )
+    .orderBy(asc(user.name), asc(userSettings.handle))
+    .limit(INVITE_PAGE + 1)
+    .offset(offset);
+  return { friends: rows.slice(0, INVITE_PAGE).map((f) => ({ handle: f.handle!, name: f.name, image: safeImage(f.image), invited: !!f.invited })), hasMore: rows.length > INVITE_PAGE };
 }
 
 /* ───────── notifications ───────── */
@@ -304,21 +341,26 @@ async function notifyJoined(db: Db, ownerId: string, slug: string, actorId: stri
   await pushSoon(db, [ownerId]);
 }
 
-/** `list_invited` for a friend the owner just invited: once per person and list (inviting again doesn't ping twice; revoking clears it so a fresh invite does). */
+/** The same invitation isn't announced twice inside this window, however often the owner removes and re-invites the person. */
+const INVITE_COOLDOWN_MS = 24 * 3_600_000;
+
+/**
+ * `list_invited` for a friend the owner just invited: one per person and list, and at most one per 24 hours. Revoking doesn't delete the
+ * notification (`listNotifications` hides it while the invite is gone), so inviting again within a day just shows the same one again without
+ * a new ping; after a day a fresh one replaces it.
+ */
 async function notifyInvited(db: Db, to: string, slug: string, ownerId: string, now: Date) {
   if (!(await isEnabled(db, to, "list_invited"))) return; // the invitee's global toggle
   const [same] = await db
-    .select({ id: notifications.id })
+    .select({ id: notifications.id, createdAt: notifications.createdAt })
     .from(notifications)
     .where(and(eq(notifications.userId, to), eq(notifications.type, "list_invited"), sql`${notifications.payload}->>'slug' = ${slug}`))
+    .orderBy(desc(notifications.createdAt))
     .limit(1);
-  if (same) return;
+  if (same && now.getTime() - same.createdAt.getTime() < INVITE_COOLDOWN_MS) return;
+  if (same) await db.delete(notifications).where(and(eq(notifications.userId, to), eq(notifications.type, "list_invited"), sql`${notifications.payload}->>'slug' = ${slug}`));
   await db.insert(notifications).values({ userId: to, type: "list_invited", mediaType: "movie", tmdbId: null, payload: { slug, userId: ownerId }, createdAt: now });
   await pushSoon(db, [to]);
-}
-
-async function clearInviteNotifications(db: Db, userId: string, slug: string) {
-  await db.delete(notifications).where(and(eq(notifications.userId, userId), eq(notifications.type, "list_invited"), sql`${notifications.payload}->>'slug' = ${slug}`));
 }
 
 /** "Someone added movies": at most one notification per list per hour (further adds inside the hour only raise its count). */
@@ -567,7 +609,8 @@ export async function getListItems(db: Db, slugRaw: unknown, viewerId: string | 
     .leftJoin(shows, and(eq(listItems.mediaType, "tv"), eq(shows.tmdbId, listItems.tmdbId)))
     .where(eq(listItems.listId, list.id))
     .orderBy(...ORDER);
-  const people = await personsByIds(db, [...new Set(rows.flatMap((r) => (r.addedBy ? [r.addedBy] : [])))]);
+  // "Added by" never names someone the viewer (or the owner) blocked, or who blocked them: the same people the avatars leave out.
+  const [people, blockedIds] = await Promise.all([personsByIds(db, [...new Set(rows.flatMap((r) => (r.addedBy ? [r.addedBy] : [])))]), blockedWith(db, [viewerId, list.ownerId])]);
   return rows.map((r) => ({
     tmdbId: r.tmdbId,
     mediaType: r.mediaType,
@@ -575,7 +618,7 @@ export async function getListItems(db: Db, slugRaw: unknown, viewerId: string | 
     position: r.position,
     note: r.note,
     addedAt: r.addedAt,
-    addedBy: r.addedBy ? (people.get(r.addedBy) ?? null) : null,
+    addedBy: r.addedBy ? (blockedIds.has(r.addedBy) ? SOMEONE : (people.get(r.addedBy) ?? null)) : null,
     mine: !!viewerId && r.addedBy === viewerId,
     firstReleaseDate: (r.mediaType === "tv" ? r.showFirst : r.first) ?? null,
     sortTitle: (r.mediaType === "tv" ? r.showSort : r.sortTitle) ?? "",
@@ -686,7 +729,7 @@ async function decorate(db: Db, rows: ListRow[], roleOf: (r: ListRow) => ListCar
   }));
 }
 
-function blockedPair(db: Db, a: string, b: typeof lists.ownerId) {
+function blockedPair(db: Db, a: string, b: typeof lists.ownerId | typeof user.id) {
   return db
     .select({ x: sql`1` })
     .from(userBlocks)

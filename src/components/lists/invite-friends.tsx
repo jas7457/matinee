@@ -79,28 +79,47 @@ export function InvitedFriends({ slug, invited }: { slug: string; invited: ListP
 function FriendPicker({ slug, onClose }: { slug: string; onClose: () => void }) {
   const router = useRouter();
   const [friends, setFriends] = useState<InviteCandidate[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [q, setQ] = useState("");
+  const [term, setTerm] = useState(""); // what the server is searching for (q, debounced)
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Typing searches on the server (friends are paged, so the list in the browser is only a page).
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(q.trim()), 250);
+    return () => clearTimeout(t);
+  }, [q]);
   useEffect(() => {
     let live = true;
-    void inviteCandidatesAction({ slug }).then((r) => {
+    void inviteCandidatesAction({ slug, q: term }).then((r) => {
       if (!live) return;
-      if (r.ok) setFriends(r.friends);
-      else {
+      if (r.ok) {
+        setFriends(r.friends);
+        setHasMore(r.hasMore);
+      } else {
         setFriends([]);
+        setHasMore(false);
         setError(r.error);
       }
     });
     return () => {
       live = false;
     };
-  }, [slug]);
+  }, [slug, term]);
 
-  const needle = q.trim().toLowerCase();
-  const shown = (friends ?? []).filter((f) => !needle || f.name.toLowerCase().includes(needle) || f.handle.includes(needle.replace(/^@/, "")));
+  const more = async () => {
+    setLoadingMore(true);
+    const r = await inviteCandidatesAction({ slug, q: term, offset: friends?.length ?? 0 });
+    setLoadingMore(false);
+    if (!r.ok) return setError(r.error);
+    setFriends((f) => [...(f ?? []), ...r.friends.filter((x) => !(f ?? []).some((y) => y.handle === x.handle))]);
+    setHasMore(r.hasMore);
+  };
+
+  const shown = friends ?? [];
   const toggle = (h: string) =>
     setPicked((s) => {
       const n = new Set(s);
@@ -154,12 +173,12 @@ function FriendPicker({ slug, onClose }: { slug: string; onClose: () => void }) 
       )}
       {friends === null ? (
         <p className="py-6 text-center text-sm text-fg-3">Loading your friends…</p>
+      ) : friends.length === 0 && term ? (
+        <p className="py-6 text-center text-sm text-fg-3">No friends match “{term}”.</p>
       ) : friends.length === 0 ? (
         <p className="py-6 text-center text-[14px] leading-snug text-fg-2">
           You don’t have any friends on Matinee yet. <Link href="/friends" className="text-fg underline">Add some</Link>, then invite them here.
         </p>
-      ) : shown.length === 0 ? (
-        <p className="py-6 text-center text-sm text-fg-3">No friends match “{q.trim()}”.</p>
       ) : (
         <ul aria-label="Your friends" className="divide-y divide-line border-y border-line">
           {shown.map((f) => {
@@ -182,6 +201,11 @@ function FriendPicker({ slug, onClose }: { slug: string; onClose: () => void }) 
             );
           })}
         </ul>
+      )}
+      {hasMore && (
+        <button type="button" onClick={more} disabled={loadingMore} className="hit press mt-2 h-11 w-full text-sm font-medium text-fg-2 hover:text-fg disabled:opacity-50">
+          {loadingMore ? "Loading…" : "Show more"}
+        </button>
       )}
     </Dialog>
   );

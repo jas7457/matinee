@@ -124,6 +124,18 @@ async function dropListInvitesBetween(db: Db, a: string, b: string) {
   }
 }
 
+/**
+ * Blocking also ends collaboration between the two, both ways round, on each other's lists (a collaborator row is how the blocked person kept
+ * edit rights; the list's owner can't see or remove a collaborator they blocked, and unblocking must not silently restore it). What they added
+ * stays on the list. They can join again with the share link after an unblock, like anyone.
+ */
+async function dropCollaborationBetween(db: Db, a: string, b: string) {
+  const { lists, listCollaborators } = schema;
+  const mine = (owner: string, other: string) => db.delete(listCollaborators).where(and(eq(listCollaborators.userId, other), inArray(listCollaborators.listId, db.select({ id: lists.id }).from(lists).where(eq(lists.ownerId, owner)))));
+  await mine(a, b);
+  await mine(b, a);
+}
+
 async function selfInfo(db: Db, me: string) {
   const [r] = await db.select({ id: user.id, name: user.name, image: user.image }).from(user).where(eq(user.id, me));
   return r;
@@ -229,6 +241,7 @@ export async function blockUser(db: Db, me: string, handleRaw: unknown): Promise
   await clearNotifications(db, me, other.id, ["friend_request", "friend_accepted"], "delete");
   await clearNotifications(db, other.id, me, ["friend_request", "friend_accepted"], "delete");
   await dropListInvitesBetween(db, me, other.id);
+  await dropCollaborationBetween(db, me, other.id);
   await dropAuthorFromBundles(db, me, other.id);
   await dropAuthorFromBundles(db, other.id, me);
 }

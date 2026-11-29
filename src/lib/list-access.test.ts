@@ -176,6 +176,7 @@ describe("share link text", () => {
     expect(shareInfo({ visibility: "friends", collaborative: false }).needsToken).toBe(false);
     expect(shareInfo({ visibility: "invited", collaborative: false }).needsToken).toBe(false);
     expect(shareInfo({ visibility: "invited", collaborative: false }).who).toMatch(/invite/);
+    expect(shareInfo({ visibility: "invited", collaborative: false }).who).toMatch(/collaborators/); // they can open it too
     expect(shareInfo({ visibility: "link", collaborative: false }).needsToken).toBe(true);
     expect(shareInfo({ visibility: "public", collaborative: true }).needsToken).toBe(true);
     expect(shareInfo({ visibility: "private", collaborative: true }).who).toMatch(/join/);

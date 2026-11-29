@@ -95,7 +95,7 @@ describe("list server actions (PGlite)", () => {
     expect(await removeFromListAction({ slug, tmdbId: 1 })).toMatchObject({ ok: false });
     expect(await moveItemAction({ slug, tmdbId: 1, to: 0 })).toMatchObject({ ok: false });
     expect(await regenerateLinkAction({ slug })).toMatchObject({ ok: false });
-    expect(await deleteListAction({ slug })).toMatchObject({ ok: true }); // scoped to the owner in SQL: deletes nothing
+    expect(await deleteListAction({ slug })).toMatchObject({ ok: false, signedIn: true }); // scoped to the owner in SQL: deletes nothing, and says so
     const [row] = await db.select().from(lists);
     expect(row.name).toBe("Private");
     expect((await db.select().from(listItems)).length).toBe(1);
@@ -112,7 +112,7 @@ describe("list server actions (PGlite)", () => {
     const rows = await db.select().from(lists);
     as("b");
     for (const r of rows) {
-      expect(await deleteListAction({ slug: r.slug, ownerId: "b" })).toMatchObject({ ok: true });
+      expect(await deleteListAction({ slug: r.slug, ownerId: "b" })).toMatchObject({ ok: false });
       expect(await leaveListAction({ slug: r.slug })).toMatchObject({ ok: true }); // not a member: nothing happens
     }
     expect(await db.select().from(lists)).toHaveLength(5);
