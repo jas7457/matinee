@@ -18,8 +18,8 @@ async function main() {
   const MOVIE_TYPES = sql`('now_streaming','now_in_theaters')`;
   const TV_TYPES = sql`('tv_new_episodes','tv_season_premiere','tv_season_announced','tv_on_your_services')`;
   const cases = [
-    { name: "movie rows", types: MOVIE_TYPES, table: sql`movies`, keys: sql`'title'`, strip: sql`payload - 'title' - 'posterPath'`, has: sql`(payload ? 'title' or payload ? 'posterPath')` },
-    { name: "tv rows", types: TV_TYPES, table: sql`shows`, keys: sql`'showName'`, strip: sql`payload - 'showName' - 'posterPath'`, has: sql`(payload ? 'showName' or payload ? 'posterPath')` },
+    { name: "movie rows", types: MOVIE_TYPES, table: sql`movies`, strip: sql`payload - 'title' - 'posterPath'`, has: sql`(payload ? 'title' or payload ? 'posterPath')` },
+    { name: "tv rows", types: TV_TYPES, table: sql`shows`, strip: sql`payload - 'showName' - 'posterPath'`, has: sql`(payload ? 'showName' or payload ? 'posterPath')` },
   ];
   for (const c of cases) {
     const where = sql`type in ${c.types} and ${c.has} and exists (select 1 from ${c.table} t where t.tmdb_id = notifications.tmdb_id)`;
