@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { ZodError } from "zod";
 import { db } from "@/db";
 import { shows, titleNotify } from "@/db/schema";
-import { setNotificationPref, setTitleNotifyMode } from "@/lib/notification-prefs";
+import { setGlobalPush, setNotificationPref, setPushPref, setTitleNotifyMode } from "@/lib/notification-prefs";
 import { tellFriendsAfter } from "@/lib/review-after";
 import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { checkRate, RateLimitError } from "@/lib/rate-limit";
@@ -14,7 +14,7 @@ import { getShowProgress, markEpisode, markSeason, rateSeason, TITLE_NOTIFY_MAX,
 import { clearShowProgress, getSeasonUI } from "@/lib/tv-ui-queries";
 import { getEpisodeReviews, getSeasonReviews, rateEpisode, reviewEpisode, reviewSeason, type ReviewCard, type SavedReview } from "@/lib/tv-reviews";
 import type { EpisodeUI } from "@/lib/tv-ui";
-import { clearShowProgressInput, loadReviewsInput, loadSeasonInput, markEpisodeInput, markSeasonInput, rateEpisodeInput, rateSeasonInput, reviewEpisodeInput, reviewSeasonInput, setNotificationPrefInput, setTitleNotifyInput } from "@/lib/tv-validation";
+import { clearShowProgressInput, loadReviewsInput, loadSeasonInput, markEpisodeInput, markSeasonInput, rateEpisodeInput, rateSeasonInput, reviewEpisodeInput, reviewSeasonInput, setGlobalPushInput, setNotificationPrefInput, setPushPrefInput, setTitleNotifyInput } from "@/lib/tv-validation";
 import { ensureShowBudgeted } from "@/sync/tv-ondemand";
 import type { SyncDb } from "@/sync/run";
 
@@ -155,6 +155,25 @@ export async function setNotificationPrefAction(input: unknown): Promise<TvResul
     const i = setNotificationPrefInput.parse(input ?? {});
     await setNotificationPref(db, u.id, i.type as Parameters<typeof setNotificationPref>[2], i.enabled);
     return { type: i.type, enabled: i.enabled };
+  });
+}
+
+/** { type, enabled } → the type's Push channel (In-app is `setNotificationPrefAction`). Push can't be switched on while In-app is off for the type. */
+export async function setPushPrefAction(input: unknown): Promise<TvResult<{ type: string; enabled: boolean }>> {
+  return run(async (u) => {
+    const i = setPushPrefInput.parse(input ?? {});
+    const ok = await setPushPref(db, u.id, i.type as Parameters<typeof setPushPref>[2], i.enabled);
+    if (!ok) throw new TvError("Turn on in-app notifications for this first.");
+    return { type: i.type, enabled: i.enabled };
+  });
+}
+
+/** { enabled } → the global push switch: off = no push of any type to any device; per-type choices are untouched. */
+export async function setGlobalPushAction(input: unknown): Promise<TvResult<{ enabled: boolean }>> {
+  return run(async (u) => {
+    const i = setGlobalPushInput.parse(input ?? {});
+    await setGlobalPush(db, u.id, i.enabled);
+    return { enabled: i.enabled };
   });
 }
 

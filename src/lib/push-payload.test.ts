@@ -34,6 +34,7 @@ describe("pushPayload", () => {
       expect(p.body.length, type).toBeLessThanOrEqual(160);
       expect(p.url, type).toMatch(/^\/[^/]/);
       expect(p.tag).toBe(`matinee-${base.id}`);
+      expect(p.id, type).toBe(base.id); // the service worker marks this notification read when the push is tapped
       expect(p.icon).toBe(PUSH_ICON);
       expect(p.badge).toBe(PUSH_BADGE);
       expect(JSON.stringify(p).length, type).toBeLessThan(1000);
@@ -68,6 +69,7 @@ describe("pushPayload", () => {
   it("a single list item reads 'a movie'; a read-on-open test payload goes to settings", () => {
     expect(pushPayload({ ...items.list_items_added, count: 1 } as NotificationItem).body).toBe("Sarah added a movie.");
     expect(testPayload()).toMatchObject({ tag: "matinee-test", url: "/settings#notifications" });
+    expect(testPayload().id).toBeUndefined();
   });
 
   it("a title we no longer hold reads generically, never crashes", () => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { setNotificationPrefAction, setTitleNotifyAction } from "@/app/tv-actions";
+import { setGlobalPushAction, setNotificationPrefAction, setPushPrefAction, setTitleNotifyAction } from "@/app/tv-actions";
 import type { NotificationSettings } from "@/lib/notification-prefs";
 import { NOTIFY_MODES } from "@/lib/tv-ui";
 import { PushSettings } from "@/components/pwa/push-settings";
@@ -13,13 +13,19 @@ import { Switch } from "./switch";
 type Group = NotificationSettings["groups"][number];
 type Item = Group["items"][number];
 
+/** Switch columns: the header labels sit over the switches, so both use the same widths (the Switch is 42px, 50px on phones). */
+const col = "flex w-[42px] max-[700px]:w-[50px] shrink-0 justify-center";
+
 /**
- * Settings → Notifications: one switch per notification type, grouped TV / Movies / Friends and lists, each saved the moment it is
- * flipped (not with the page's "Save changes"), plus "Per-show settings": the shows where you chose a notification mode of your own,
+ * Settings → Notifications: a global "Push alerts" switch (under "Push on this device"), then per notification type, grouped TV / Movies /
+ * Friends and lists, two independent switches: **In-app** (the bell) and **Push** (greyed while In-app is off or the global switch is off;
+ * it keeps its value meanwhile). Each is saved the moment it is flipped (not with the page's "Save changes"), plus "Per-show settings": the shows where you chose a notification mode of your own,
  * each with a Reset back to what its shelf does.
  */
 export function NotificationsSettings({ settings, devices }: { settings: NotificationSettings; devices: PushDevice[] }) {
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(settings.groups.flatMap((g) => g.items.map((i) => [i.type, i.enabled]))));
+  const [pushOn, setPushOn] = useState<Record<string, boolean>>(() => Object.fromEntries(settings.groups.flatMap((g) => g.items.map((i) => [i.type, i.push]))));
+  const [globalPush, setGlobalPush] = useState(settings.pushEnabled);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [titles, setTitles] = useState(settings.titles);
@@ -40,6 +46,28 @@ export function NotificationsSettings({ settings, devices }: { settings: Notific
     setError(r && !r.ok ? r.error : "Couldn’t save. Please try again.");
   };
 
+  const togglePush = async (item: Item, enabled: boolean) => {
+    setError(null);
+    setBusy(`push-${item.type}`);
+    setPushOn((s) => ({ ...s, [item.type]: enabled }));
+    const r = await setPushPrefAction({ type: item.type, enabled }).catch(() => null);
+    setBusy(null);
+    if (r?.ok) return;
+    setPushOn((s) => ({ ...s, [item.type]: !enabled }));
+    setError(r && !r.ok ? r.error : "Couldn’t save. Please try again.");
+  };
+
+  const toggleGlobal = async (enabled: boolean) => {
+    setError(null);
+    setBusy("push-all");
+    setGlobalPush(enabled);
+    const r = await setGlobalPushAction({ enabled }).catch(() => null);
+    setBusy(null);
+    if (r?.ok) return;
+    setGlobalPush(!enabled);
+    setError(r && !r.ok ? r.error : "Couldn’t save. Please try again.");
+  };
+
   const reset = async (id: number) => {
     setError(null);
     setBusy(`show-${id}`);
@@ -52,11 +80,27 @@ export function NotificationsSettings({ settings, devices }: { settings: Notific
   return (
     <Section id="notifications" title="Notifications" hint="What we tell you about. Each switch saves as you flip it.">
       <div className="max-w-[640px]">
-        <PushSettings devices={devices} />
-        <p className="mb-5 text-[14px] leading-snug text-fg-2">Each one shows in Matinee’s 🔔 and, on devices with push turned on, pops up there too.</p>
+        <PushSettings devices={devices}>
+          <div className="flex items-center gap-4 border-t border-line py-3">
+            <label htmlFor="push-all" className="min-w-0 flex-1 cursor-pointer">
+              <span className="block text-[15px] font-medium leading-snug">Push alerts</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-fg-3">{globalPush ? "Turn off to stop every push alert on all your devices. In-app notifications aren’t affected." : "Off: no push alerts on any device. In-app notifications still arrive."}</span>
+            </label>
+            <Switch id="push-all" on={globalPush} busy={busy === "push-all"} label="Push alerts" onChange={(v) => void toggleGlobal(v)} />
+          </div>
+        </PushSettings>
+        <p className="mb-5 text-[14px] leading-snug text-fg-2">
+          <b className="font-medium text-fg">In-app</b> shows it in Matinee’s bell. <b className="font-medium text-fg">Push</b> also sends it to your devices with push turned on, and needs In-app on.
+        </p>
         {settings.groups.map((g, gi) => (
           <div key={g.id} className={gi > 0 ? "mt-7" : ""}>
-            <h3 className="mb-1 text-[13px] font-medium uppercase tracking-[0.06em] text-fg-3">{g.label}</h3>
+            <div className="mb-1 flex items-end gap-4">
+              <h3 className="min-w-0 flex-1 text-[13px] font-medium uppercase tracking-[0.06em] text-fg-3">{g.label}</h3>
+              <div className="flex shrink-0 gap-3 text-[12px] leading-none text-fg-3" aria-hidden>
+                <span className={col}>In-app</span>
+                <span className={col}>Push</span>
+              </div>
+            </div>
             <ul className="divide-y divide-line border-y border-line">
               {g.items.map((i) => (
                 <li key={i.type} className="flex items-center gap-4 py-3">
@@ -64,7 +108,14 @@ export function NotificationsSettings({ settings, devices }: { settings: Notific
                     <span className="block text-[15px] font-medium leading-snug">{i.label}</span>
                     {i.hint && <span className="mt-0.5 block text-[13px] leading-snug text-fg-3">{i.hint}</span>}
                   </label>
-                  <Switch id={`notify-${i.type}`} on={on[i.type] ?? true} busy={busy === i.type} label={i.label} onChange={(v) => void toggle(i, v)} />
+                  <div className="flex shrink-0 gap-3">
+                    <span className={col}>
+                      <Switch id={`notify-${i.type}`} on={on[i.type] ?? true} busy={busy === i.type} label={`${i.label}: in-app`} onChange={(v) => void toggle(i, v)} />
+                    </span>
+                    <span className={col}>
+                      <Switch id={`push-${i.type}`} on={(pushOn[i.type] ?? true) && (on[i.type] ?? true)} busy={busy === `push-${i.type}`} disabled={!(on[i.type] ?? true) || !globalPush} label={`${i.label}: push`} onChange={(v) => void togglePush(i, v)} />
+                    </span>
+                  </div>
                 </li>
               ))}
             </ul>

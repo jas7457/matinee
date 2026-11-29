@@ -4,7 +4,7 @@
  *     whenever it gets new content; nothing else has to know about push;
  *   - `deliverPendingPush` (called after request-time inserts, and at the end of every sync job) looks at the pending rows, decides per row,
  *     claims them atomically (so two runners never push the same row twice) and sends to the user's devices.
- * Decisions per row: the user has no device / the type is switched off in Settings (the one switch per type covers bell and push) / the row is already read / it is stale (> 2 days) / it was filtered out
+ * Decisions per row: the user has no device / push is off for them (global switch, or the type's In-app or Push switch in Settings) / the row is already read / it is stale (> 2 days) / it was filtered out
  * by the bell's privacy rules → no push (it just stops being pending); a BUNDLE pushed within the last 3 hours waits (stays pending, the next run
  * sends one push with the latest content); more than 3 pending at once for one user → one summary push instead of a burst. Sends never throw:
  * 404 / 410 delete the device, other failures count up (a device that keeps failing is skipped for longer, then dropped).
@@ -13,7 +13,7 @@
 import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
-import { disabledTypes } from "./notification-prefs";
+import { disabledTypes, pushAllowed, pushOffTypes, pushOffUsers } from "./notification-prefs";
 import { listNotifications, unreadCount } from "./notifications";
 import { BUNDLE_PUSH_THROTTLE_MS, BUNDLE_TYPES, PUSH_BACKOFF_BASE_MS, PUSH_MAX_AGE_MS, PUSH_MAX_FAILURES, pushConfigured, VAPID_PUBLIC_KEY } from "./push-config";
 import { PUSH_BADGE, PUSH_ICON, pushPayload, testPayload, type PushPayload } from "./push-payload";
@@ -130,10 +130,12 @@ async function deliver(db: Db, opts: { userIds?: string[]; send?: PushSender; no
   for (const r of pending) (byUser.get(r.userId) ?? byUser.set(r.userId, []).get(r.userId)!).push(r);
   const users = [...byUser.keys()];
 
-  // Who has a device, and whose types are switched off (the one per-type switch: off = no bell, no push).
+  // Who has a device, and who switched what off (global push, per type In-app / Push: a push needs all three on).
   const withDevice = new Set<string>();
   for (let i = 0; i < users.length; i += 1000) for (const r of await db.selectDistinct({ u: pushSubscriptions.userId }).from(pushSubscriptions).where(inArray(pushSubscriptions.userId, users.slice(i, i + 1000)))) withDevice.add(r.u);
   const switchedOff = await disabledTypes(db, users);
+  const pushOff = await pushOffTypes(db, users);
+  const globalOff = await pushOffUsers(db, users);
 
   const stop = async (ids: string[]) => {
     if (!ids.length) return;
@@ -141,8 +143,9 @@ async function deliver(db: Db, opts: { userIds?: string[]; send?: PushSender; no
   };
 
   for (const [userId, rows] of byUser) {
-    // No push for: no device, type switched off, already read.
-    const noPush = rows.filter((r) => !withDevice.has(userId) || switchedOff.get(userId)?.has(r.type) || r.readAt !== null);
+    // No push for: no device, the global push switch off, the type's In-app or Push off, already read.
+    const allowed = (type: string) => pushAllowed({ global: !globalOff.has(userId), inApp: !switchedOff.get(userId)?.has(type), push: !pushOff.get(userId)?.has(type) });
+    const noPush = rows.filter((r) => !withDevice.has(userId) || !allowed(r.type) || r.readAt !== null);
     await stop(noPush.map((r) => r.id));
     sum.dropped += noPush.length;
     let todo = rows.filter((r) => !noPush.includes(r));

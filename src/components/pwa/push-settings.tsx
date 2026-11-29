@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { removePushDeviceAction, sendTestPushAction, subscribePushAction, unsubscribePushAction } from "@/app/push-actions";
 import { Switch } from "@/components/account/switch";
 import { agoLabel } from "@/lib/format";
@@ -20,7 +20,7 @@ type Env = { support: PushSupport; permission: NotificationPermission | "unsuppo
  * list of devices with Remove. There is one switch per notification type below (bell and push together). Endpoints never reach this component: devices are
  * shown by label, and this browser finds its own row by a hash of its endpoint (`ref`).
  */
-export function PushSettings({ devices: initial }: { devices: PushDevice[] }) {
+export function PushSettings({ devices: initial, children }: { devices: PushDevice[]; /** Extra rows inside the block, under "Push on this device" (the global push switch). */ children?: ReactNode }) {
   const router = useRouter();
   const [devices, setDevices] = useState(initial);
   const [env, setEnv] = useState<Env | null>(null);
@@ -152,6 +152,7 @@ export function PushSettings({ devices: initial }: { devices: PushDevice[] }) {
             <span className="text-[13px] text-fg-3">Which alerts are sent is set by the switches below.</span>
           </div>
         )}
+        {children}
       </div>
       {/* On an iPhone the steps are already under the switch. */}
       {env?.support !== "ios-needs-install" && <InstallCard where="settings" className="border-t-0" />}

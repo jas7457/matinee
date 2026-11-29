@@ -157,6 +157,18 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
   });
 }
 
+/**
+ * Mark ONE of the user's notifications read (what tapping its push does). Idempotent; a notification that isn't the user's (or doesn't exist)
+ * changes nothing. Returns the user's unread count afterwards (for the app badge).
+ */
+export async function markRead(db: Db, userId: string, id: string): Promise<number> {
+  await db
+    .update(notifications)
+    .set({ readAt: new Date() })
+    .where(and(eq(notifications.id, id), eq(notifications.userId, userId), isNull(notifications.readAt)));
+  return unreadCount(db, userId);
+}
+
 /** Mark everything unread as read (idempotent). */
 export async function markAllRead(db: Db, userId: string): Promise<void> {
   await db

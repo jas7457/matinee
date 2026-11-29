@@ -29,7 +29,7 @@ function load() {
     delete: vi.fn(async () => true),
     match: async (u: string) => cacheStore.get(u),
   };
-  vm.runInNewContext(readFileSync("public/sw.js", "utf8"), { self, caches, URL, Request: class FakeRequest {}, Response, fetch: fetchMock, Promise, JSON });
+  vm.runInNewContext(readFileSync("public/sw.js", "utf8"), { self, caches, URL, Request: class FakeRequest {}, Response, fetch: fetchMock, Promise, JSON, setTimeout, RegExp, AbortController });
   /** Fire an event and return what it passed to waitUntil / respondWith. */
   const fire = async (type: string, e: Record<string, unknown> = {}) => {
     let waited: Promise<unknown> = Promise.resolve();
@@ -85,6 +85,69 @@ describe("public/sw.js", () => {
     expect(sw.opened).toEqual(["/notifications"]);
     await sw.fire("notificationclick", { notification: { close, data: { url: "//evil.example" } } });
     expect(sw.opened[1]).toBe("/");
+  });
+
+  const ID = "6f9619ff-8b86-4d11-b42d-00c04fc964ff";
+
+  it("push: the notification's id rides along in the notification's data (only a uuid; anything else is dropped)", async () => {
+    const sw = load();
+    await sw.fire("push", pushEvent({ title: "t", url: "/friends", id: ID }));
+    await sw.fire("push", pushEvent({ title: "t", url: "/notifications", id: "not-a-uuid" }));
+    await sw.fire("push", pushEvent({ title: "t", url: "/notifications" }));
+    expect(sw.shown.map((s) => (s.options.data as { id: string | null }).id)).toEqual([ID, null, null]);
+  });
+
+  it("click: marks the notification read with a cookie-carrying POST to our own endpoint, and only THEN navigates", async () => {
+    const sw = load();
+    const order: string[] = [];
+    sw.fetchMock.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      order.push("read");
+      return { ok: true, json: async () => ({ ok: true, unread: 2 }) };
+    });
+    sw.setWindows([{ url: "https://matinee.test/", focus: async () => void order.push("focus"), navigate: async () => void order.push("navigate") }]);
+    await sw.fire("notificationclick", { notification: { close: () => {}, data: { url: "/friends?tab=requests", id: ID } } });
+    expect(order).toEqual(["read", "focus", "navigate"]);
+    expect(sw.fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = sw.fetchMock.mock.calls[0] as [string, { method: string; credentials: string; headers: Record<string, string>; body: string }];
+    expect(url).toBe("/api/notifications/read"); // same origin, relative: the CSP's connect-src 'self' covers it
+    expect(init).toMatchObject({ method: "POST", credentials: "include", headers: { "Content-Type": "application/json" } });
+    expect(JSON.parse(init.body)).toEqual({ id: ID });
+    expect(sw.badge).toHaveBeenCalledWith(2); // the app badge follows the server's unread count
+  });
+
+  it("click: with no open window the read still happens first, then the url opens; a zero unread count clears the badge", async () => {
+    const sw = load();
+    sw.fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ok: true, unread: 0 }) });
+    await sw.fire("notificationclick", { notification: { close: () => {}, data: { url: "/l/movie-night", id: ID } } });
+    expect(sw.fetchMock).toHaveBeenCalledTimes(1);
+    expect(sw.opened).toEqual(["/l/movie-night"]);
+    expect(sw.clearBadge).toHaveBeenCalled();
+  });
+
+  it("click: a failing or hanging read request never keeps the page from opening", async () => {
+    const sw = load();
+    sw.fetchMock.mockRejectedValue(new Error("offline"));
+    await sw.fire("notificationclick", { notification: { close: () => {}, data: { url: "/friends", id: ID } } });
+    expect(sw.opened).toEqual(["/friends"]);
+    sw.fetchMock.mockResolvedValue({ ok: false, status: 401, json: async () => ({ ok: false }) });
+    await sw.fire("notificationclick", { notification: { close: () => {}, data: { url: "/friends", id: ID } } });
+    expect(sw.opened).toEqual(["/friends", "/friends"]);
+    // hanging: it stops waiting after under a second and opens the page anyway (the request itself is abandoned after 5 s)
+    sw.fetchMock.mockReturnValue(new Promise(() => {}));
+    const t0 = Date.now();
+    void sw.fire("notificationclick", { notification: { close: () => {}, data: { url: "/lists", id: ID } } });
+    while (sw.opened.length < 3 && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 25));
+    expect(sw.opened[2]).toBe("/lists");
+    expect(Date.now() - t0).toBeLessThan(2000);
+  }, 10_000);
+
+  it("click: a summary push (no id) writes nothing: it just opens /notifications, which marks everything read itself", async () => {
+    const sw = load();
+    await sw.fire("notificationclick", { notification: { close: () => {}, data: { url: "/notifications" } } });
+    await sw.fire("notificationclick", { notification: { close: () => {}, data: { url: "/notifications", id: "../../x" } } }); // not a uuid: ignored
+    expect(sw.fetchMock).not.toHaveBeenCalled();
+    expect(sw.opened).toEqual(["/notifications", "/notifications"]);
   });
 
   it("pushsubscriptionchange: re-subscribes with the same key and POSTs the new subscription to the server", async () => {

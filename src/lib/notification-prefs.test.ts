@@ -7,7 +7,7 @@ import { makeDb } from "../test/tv-helpers";
 import { respondToRequest, sendFriendRequest } from "./friends";
 import { addDays, todayUS } from "./format";
 import { addItems, createList, joinList } from "./lists";
-import { disabledTypes, enabledRows, getNotificationSettings, isEnabled, setNotificationPref } from "./notification-prefs";
+import { disabledTypes, enabledRows, getNotificationSettings, isEnabled, pushAllowed, pushOffTypes, pushOffUsers, setGlobalPush, setNotificationPref, setPushPref } from "./notification-prefs";
 import { isNotificationType, NOTIFICATION_TYPES } from "./notification-types";
 
 const { notifications, userTitles, movies, user, userSettings, friendships, lists, collections } = schema;
@@ -40,7 +40,7 @@ describe("global notification settings", () => {
     expect(await enabledRows(db, [{ userId: "a" }, { userId: "b" }], "now_streaming")).toEqual([{ userId: "b" }]);
     await setNotificationPref(db, "a", "now_streaming", true);
     const settings = await getNotificationSettings(db, "a");
-    expect(settings.groups[1].items[0]).toEqual({ type: "now_streaming", label: "Now streaming", hint: expect.any(String), enabled: true }); // one switch: no separate push flag
+    expect(settings.groups[1].items[0]).toEqual({ type: "now_streaming", label: "Now streaming", hint: expect.any(String), enabled: true, push: true }); // In-app and Push are separate flags
     expect(settings.groups[1].items.map((i) => i.type)).toEqual(["now_streaming", "now_in_theaters"]);
   });
 });
@@ -114,5 +114,62 @@ describe("notifications_unique keeps its meaning", () => {
     expect((await ins("S1-2026-01-08")).length).toBe(1);
     expect((await ins(null)).length).toBe(1); // unkeyed rows keep the old once-per-title rule
     expect((await ins(null)).length).toBe(0);
+  });
+});
+
+describe("separate In-app and Push settings", () => {
+  const item = async (userId: string, type: string) => (await getNotificationSettings(db, userId)).groups.flatMap((g) => g.items).find((i) => i.type === type)!;
+
+  it("defaults: everything on for In-app, Push and the global switch (existing users keep today's behaviour)", async () => {
+    const s = await getNotificationSettings(db, "a");
+    expect(s.pushEnabled).toBe(true);
+    const items = s.groups.flatMap((g) => g.items);
+    expect(items).toHaveLength(NOTIFICATION_TYPES.length);
+    expect(items.every((i) => i.enabled && i.push)).toBe(true);
+    // an old row (made by the single switch, push_enabled left at its default) reads as In-app off, Push on-but-moot
+    await setNotificationPref(db, "a", "now_streaming", false);
+    expect(await item("a", "now_streaming")).toMatchObject({ enabled: false, push: true });
+  });
+
+  it("In-app and Push are independent: Push off leaves In-app on (the bell still gets it) and the sender still creates the notification", async () => {
+    expect(await setPushPref(db, "a", "friend_request", false)).toBe(true);
+    expect(await item("a", "friend_request")).toMatchObject({ enabled: true, push: false });
+    expect(await isEnabled(db, "a", "friend_request")).toBe(true);
+    await sendFriendRequest(db, "b", "a_user");
+    expect(await types()).toEqual(["a:friend_request"]);
+    expect([...(await pushOffTypes(db, ["a", "b"])).entries()]).toEqual([["a", new Set(["friend_request"])]]);
+  });
+
+  it("Push can't be switched ON while In-app is off (nothing changes); In-app coming back restores the remembered Push choice", async () => {
+    await setNotificationPref(db, "a", "now_streaming", false);
+    expect(await setPushPref(db, "a", "now_streaming", true)).toBe(false);
+    expect(await setPushPref(db, "a", "now_streaming", false)).toBe(true); // off is always allowed
+    await setNotificationPref(db, "a", "now_streaming", true);
+    expect(await item("a", "now_streaming")).toMatchObject({ enabled: true, push: false });
+    await setNotificationPref(db, "a", "list_joined", true);
+    await setPushPref(db, "a", "list_joined", true);
+    await setNotificationPref(db, "a", "list_joined", false);
+    await setNotificationPref(db, "a", "list_joined", true);
+    expect(await item("a", "list_joined")).toMatchObject({ enabled: true, push: true });
+  });
+
+  it("the global push switch is stored in user_settings, touches no per-type choice, and creates the row for a user without one", async () => {
+    await setPushPref(db, "a", "friend_request", false);
+    await setNotificationPref(db, "a", "list_joined", false);
+    await setGlobalPush(db, "a", false);
+    expect((await getNotificationSettings(db, "a")).pushEnabled).toBe(false);
+    expect(await pushOffUsers(db, ["a", "b", "c"])).toEqual(new Set(["a"]));
+    expect(await item("a", "friend_request")).toMatchObject({ enabled: true, push: false });
+    expect(await item("a", "list_joined")).toMatchObject({ enabled: false });
+    await setGlobalPush(db, "a", true);
+    expect((await getNotificationSettings(db, "a")).pushEnabled).toBe(true);
+    await db.delete(userSettings).where(eq(userSettings.userId, "c"));
+    await setGlobalPush(db, "c", false);
+    expect(await pushOffUsers(db, ["c"])).toEqual(new Set(["c"]));
+  });
+
+  it("pushAllowed needs all three", () => {
+    expect(pushAllowed({ global: true, inApp: true, push: true })).toBe(true);
+    for (const off of ["global", "inApp", "push"] as const) expect(pushAllowed({ global: true, inApp: true, push: true, [off]: false })).toBe(false);
   });
 });

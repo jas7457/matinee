@@ -13,6 +13,11 @@ export type PushPayload = {
   body: string;
   /** Same-origin path the click opens. */
   url: string;
+  /**
+   * The notification this push is about: the service worker marks it read (POST /api/notifications/read) when it is tapped, before opening `url`.
+   * Absent for the summary push ("You have 5 new notifications": opens /notifications, which marks everything read) and the test push.
+   */
+  id?: string;
   /** Replaces an earlier notification with the same tag (a bundle that grew replaces itself). */
   tag: string;
   icon: string;
@@ -30,7 +35,7 @@ const dot = (s: string) => (/[.!?…]$/.test(s) ? s : `${s}.`);
 
 /** Title + body for one notification (`today` only matters for the year of an announced date). */
 export function pushPayload(n: NotificationItem, today?: string): PushPayload {
-  const make = (title: string, body: string, url: string): PushPayload => ({ title: clip(title, 80), body: clip(body, 160), url, tag: `matinee-${n.id}`, icon: PUSH_ICON, badge: PUSH_BADGE });
+  const make = (title: string, body: string, url: string): PushPayload => ({ title: clip(title, 80), body: clip(body, 160), url, id: n.id, tag: `matinee-${n.id}`, icon: PUSH_ICON, badge: PUSH_BADGE });
   switch (n.type) {
     case "now_streaming": {
       const where = n.payload.services.slice(0, 3).join(", ");

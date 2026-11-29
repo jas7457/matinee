@@ -27,3 +27,6 @@ export type PushSubscribeInput = z.infer<typeof pushSubscribeInput>;
 /** Unsubscribe the device (by its endpoint, which only the browser itself knows) or remove a listed device by id. */
 export const pushUnsubscribeInput = z.object({ endpoint: z.string().max(2048).refine(isPushEndpoint) });
 export const pushRemoveInput = z.object({ id: z.uuid() });
+
+/** The service worker's "this push was tapped": the notification to mark read (always the session user's own; unknown keys dropped). */
+export const markNotificationReadInput = z.object({ id: z.uuid() });

@@ -348,6 +348,8 @@ export const userSettings = pgTable(
     friendsVisibility: text("friends_visibility").$type<WatchlistVisibility>().notNull().default("friends"),
     /** Visibility a new review starts with (each review keeps its own `review_visibility`). */
     defaultReviewVisibility: text("default_review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
+    /** Global push switch (Settings → Notifications): false = no push alert of any type to any device; the per-type In-app / Push choices are untouched. No row / true = push as the per-type choices say. */
+    pushEnabled: boolean("push_enabled").notNull().default(true),
     /** UNUSED: the Activity feed always includes friends' reviews now (column kept; migrations stay additive). */
     feedFriendReviews: boolean("feed_friend_reviews").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1084,7 +1086,7 @@ export const notificationPrefs = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     type: text("type").$type<NotificationType>().notNull(),
     enabled: boolean("enabled").notNull(),
-    /** UNUSED (was a separate per-type Push switch): one switch per type now, `enabled`, drives bell and push. Kept so the migration history stays additive. */
+    /** The Push channel of this type (default on): `enabled` = In-app (the bell), `push_enabled` = push. Push is only sent when BOTH are on (and the user's global push switch, `user_settings.push_enabled`). Keeps its value while In-app is off, so switching In-app back on restores the choice. */
     pushEnabled: boolean("push_enabled").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

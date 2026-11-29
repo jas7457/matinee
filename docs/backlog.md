@@ -133,6 +133,7 @@ Search results display change:
 - Keep independent Load More buttons for each section.
 
 ### 10. Mark Push Notifications as Read When Opened
+**DONE** (see PLAN.md → PWA & web push → One notification system).
 Ensure tapping a push notification updates its corresponding in-app notification's read status.
 - Include the notification ID in the push payload.
 - Pass the ID through to the service worker's notification-click handler.
@@ -142,6 +143,7 @@ Ensure tapping a push notification updates its corresponding in-app notification
 - Handle summary push notifications separately: tapping one should open the Notifications page, which already marks notifications as read.
 
 ### 11. Separate In-App and Push Notification Preferences
+**DONE** (see PLAN.md → PWA & web push → One notification system).
 Give users independent control over where they receive each notification type.
 
 Settings → Notifications:

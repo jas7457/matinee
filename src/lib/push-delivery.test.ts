@@ -6,7 +6,7 @@ import { makeDb, mkUser } from "../test/tv-helpers";
 import { BUNDLE_PUSH_THROTTLE_MS, PUSH_BACKOFF_BASE_MS, PUSH_MAX_AGE_MS, PUSH_MAX_FAILURES } from "./push-config";
 import { BURST_LIMIT, deliverPendingPush, inBackoff, sendTestPush, type PushSender, type PushTarget } from "./push-delivery";
 import type { PushPayload } from "./push-payload";
-import { setNotificationPref } from "./notification-prefs";
+import { setGlobalPush, setNotificationPref, setPushPref } from "./notification-prefs";
 
 const { notifications, pushSubscriptions, notificationPrefs, userSettings, friendships, userMutes } = schema;
 
@@ -151,10 +151,23 @@ describe("fan-out", () => {
 });
 
 describe("toggles", () => {
-  it("one switch per type: a type switched off (after the row was created) is not pushed, other types still are; a leftover push_enabled = false is ignored", async () => {
+  it("every push carries its notification id (the service worker marks it read on tap); the summary push has none", async () => {
+    await device("a", "a1");
+    const one = await note("a");
+    const f = fakeSender();
+    await deliverPendingPush(db, { send: f.send, now: T0 });
+    expect(f.sent[0].payload).toMatchObject({ id: one.id, tag: `matinee-${one.id}` });
+    for (let i = 0; i < BURST_LIMIT + 1; i++) await note("a");
+    const g = fakeSender();
+    await deliverPendingPush(db, { send: g.send, now: T0 });
+    expect(g.sent).toHaveLength(1);
+    expect(g.sent[0].payload).toMatchObject({ url: "/notifications", tag: "matinee-summary" });
+    expect(g.sent[0].payload.id).toBeUndefined();
+  });
+
+  it("In-app off = no push for that type (even if its Push switch is on); other types still push", async () => {
     await device("a", "a1");
     await setNotificationPref(db, "a", "now_in_theaters", false);
-    await db.insert(notificationPrefs).values({ userId: "a", type: "now_streaming", enabled: true, pushEnabled: false }); // the retired per-type Push flag
     const off = await note("a", "now_in_theaters");
     const on = await note("a", "now_streaming", { payload: { title: "S", posterPath: null, services: ["Hulu"] } as never });
     const f = fakeSender();
@@ -162,6 +175,56 @@ describe("toggles", () => {
     expect(f.sent.map((x) => x.payload.title)).toEqual(["S"]);
     expect(await rowOf(off.id)).toMatchObject({ pushPendingAt: null, pushedAt: null }); // never pushed
     expect((await rowOf(on.id)).pushedAt).not.toBeNull();
+  });
+
+  it("Push off for one type: the notification still exists in the bell (unread), but is not pushed; other types push", async () => {
+    await device("a", "a1");
+    expect(await setPushPref(db, "a", "now_in_theaters", false)).toBe(true);
+    const quiet = await note("a", "now_in_theaters");
+    const loud = await note("a", "now_streaming", { payload: { title: "S", posterPath: null, services: ["Hulu"] } as never });
+    const f = fakeSender();
+    await deliverPendingPush(db, { send: f.send, now: T0 });
+    expect(f.sent.map((x) => x.payload.title)).toEqual(["S"]);
+    expect(await rowOf(quiet.id)).toMatchObject({ pushPendingAt: null, pushedAt: null, readAt: null });
+    expect((await rowOf(loud.id)).pushedAt).not.toBeNull();
+    // switching it back on later does not send the old one
+    await setPushPref(db, "a", "now_in_theaters", true);
+    const g = fakeSender();
+    await deliverPendingPush(db, { send: g.send, now: T0 });
+    expect(g.sent).toEqual([]);
+  });
+
+  it("the global push switch off: nothing is pushed to any device, the rows stay unread, per-type In-app / Push choices are untouched; other users still push", async () => {
+    await device("a", "a1");
+    await device("a", "a2");
+    await device("b", "b1");
+    await setPushPref(db, "a", "now_streaming", false);
+    await setNotificationPref(db, "a", "friend_request", false);
+    await setGlobalPush(db, "a", false);
+    const mine = await note("a", "now_in_theaters");
+    await note("b", "now_in_theaters");
+    const f = fakeSender();
+    await deliverPendingPush(db, { send: f.send, now: T0 });
+    expect(f.sent.map((x) => x.endpoint)).toEqual([EP("b1")]);
+    expect(await rowOf(mine.id)).toMatchObject({ pushPendingAt: null, pushedAt: null, readAt: null });
+    const prefs = await db.select().from(notificationPrefs).where(eq(notificationPrefs.userId, "a"));
+    expect(prefs.map((p) => [p.type, p.enabled, p.pushEnabled]).sort()).toEqual([["friend_request", false, true], ["now_streaming", true, false]]);
+    // and back on: new notifications push again
+    await setGlobalPush(db, "a", true);
+    await note("a", "now_in_theaters");
+    const g = fakeSender();
+    await deliverPendingPush(db, { send: g.send, now: T0 });
+    expect(g.sent.map((x) => x.endpoint).sort()).toEqual([EP("a1"), EP("a2")]);
+  });
+
+  it("a burst only counts the rows push is allowed for (the summary says how many will pop up)", async () => {
+    await device("a", "a1");
+    await setPushPref(db, "a", "now_in_theaters", false);
+    for (let i = 0; i < BURST_LIMIT + 2; i++) await note("a", "now_in_theaters"); // quiet
+    for (let i = 0; i < BURST_LIMIT; i++) await note("a", "now_streaming", { payload: { title: `S${i}`, posterPath: null, services: ["Hulu"] } as never });
+    const f = fakeSender();
+    await deliverPendingPush(db, { send: f.send, now: T0 });
+    expect(f.sent.map((x) => x.payload.title).sort()).toEqual(["S0", "S1", "S2"]); // exactly BURST_LIMIT: no summary
   });
 
   it("a type that was never touched pushes by default", async () => {

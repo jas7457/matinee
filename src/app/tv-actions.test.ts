@@ -11,7 +11,7 @@ vi.mock("@/sync/tv-ondemand", () => ({ ensureShowBudgeted: (...a: unknown[]) => 
 import { addDays, todayUS } from "@/lib/format";
 import { WRITE_LIMITS } from "@/lib/rate-limit";
 import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
-import { clearShowProgressAction, loadReviewsAction, loadSeasonAction, markEpisodeAction, markSeasonAction, rateEpisodeAction, rateSeasonAction, reviewEpisodeAction, reviewSeasonAction, setNotificationPrefAction, setTitleNotifyAction } from "./tv-actions";
+import { clearShowProgressAction, loadReviewsAction, loadSeasonAction, markEpisodeAction, markSeasonAction, rateEpisodeAction, rateSeasonAction, reviewEpisodeAction, reviewSeasonAction, setGlobalPushAction, setNotificationPrefAction, setPushPrefAction, setTitleNotifyAction } from "./tv-actions";
 import { getNotificationSettings } from "@/lib/notification-prefs";
 import type { SyncDb } from "@/sync/run";
 
@@ -43,6 +43,8 @@ describe("TV server actions (PGlite)", () => {
     expect(await rateSeasonAction({ showId: 1, season: 1, rating: 10 })).toMatchObject(refused);
     expect(await setTitleNotifyAction({ mediaType: "tv", tmdbId: 1, mode: "off" })).toMatchObject(refused);
     expect(await setNotificationPrefAction({ type: "tv_new_episodes", enabled: false })).toMatchObject(refused);
+    expect(await setPushPrefAction({ type: "tv_new_episodes", enabled: false })).toMatchObject(refused);
+    expect(await setGlobalPushAction({ enabled: false })).toMatchObject(refused);
     for (const t of [userEpisodeWatches, userSeasonRatings, titleNotify, notificationPrefs, userTitles, writeLimits]) expect(await db.select().from(t)).toHaveLength(0);
     expect(h.ensure).not.toHaveBeenCalled();
   });
@@ -114,6 +116,25 @@ describe("TV server actions (PGlite)", () => {
     expect(await setTitleNotifyAction({ mediaType: "tv", tmdbId: 1, mode: null })).toMatchObject({ ok: true, mode: null });
     expect((await getNotificationSettings(db, "a")).titles).toEqual([]);
     expect((await getNotificationSettings(db, "b")).groups[0].items.every((i) => i.enabled)).toBe(true);
+  });
+
+  it("Push settings: per type and global, session user only; Push can't be switched on while In-app is off; bad input is refused", async () => {
+    as("a");
+    expect(await setPushPrefAction({ type: "friend_request", enabled: false, userId: "b" })).toMatchObject({ ok: true, enabled: false });
+    expect(await setGlobalPushAction({ enabled: false, userId: "b" })).toMatchObject({ ok: true, enabled: false });
+    let s = await getNotificationSettings(db, "a");
+    expect(s.pushEnabled).toBe(false);
+    expect(s.groups.flatMap((g) => g.items).find((i) => i.type === "friend_request")).toMatchObject({ enabled: true, push: false });
+    const b = await getNotificationSettings(db, "b");
+    expect(b.pushEnabled).toBe(true);
+    expect(b.groups.flatMap((g) => g.items).every((i) => i.enabled && i.push)).toBe(true);
+    await setNotificationPrefAction({ type: "now_streaming", enabled: false });
+    expect(await setPushPrefAction({ type: "now_streaming", enabled: true })).toMatchObject({ ok: false, error: expect.stringMatching(/in-app/i) });
+    expect(await setPushPrefAction({ type: "nope", enabled: true })).toMatchObject({ ok: false });
+    expect(await setPushPrefAction({ type: "friend_request", enabled: "yes" })).toMatchObject({ ok: false });
+    expect(await setGlobalPushAction({ enabled: 1 })).toMatchObject({ ok: false });
+    s = await getNotificationSettings(db, "a");
+    expect(s.groups.flatMap((g) => g.items).find((i) => i.type === "now_streaming")).toMatchObject({ enabled: false, push: true });
   });
 
   it("clearing progress: signed out refused; only the session user's rows of that show go (a smuggled userId is ignored); bad input is a clean error", async () => {
