@@ -34,8 +34,12 @@ const COMMON_LANGS = ["en", "es", "fr", "de", "it", "pt", "ja", "ko", "hi", "zh"
 const FORM_ID = "settings-browsing";
 const SERVICES_FIRST = 12;
 const LANGS_FIRST = 10;
-/** Enter in a search box filters the list; it must not submit the form. */
-const noEnter = (e: React.KeyboardEvent) => e.key === "Enter" && e.preventDefault();
+/** Enter in a search box filters the list; it must not submit the form (and closes the keyboard). */
+const noEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  e.currentTarget.blur(); // done typing: dismiss the phone keyboard
+};
 const kfmt = (n: number) => (n >= 1000 ? `${n / 1000}K` : String(n));
 
 function ReleasedChoice({ value, onChange }: { value: string; onChange: (v: string) => void }) {

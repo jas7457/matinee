@@ -65,21 +65,41 @@ describe("Save changes button (title row)", () => {
     expect(m).toContain("Save changes");
   });
 
-  it("is disabled until something changed, enabled when dirty, disabled while saving", () => {
-    expect(button(head({ dirty: false }))).toContain("disabled");
-    expect(button(head({ dirty: true }))).not.toContain("disabled=");
+  it("is aria-disabled (never `disabled`: it keeps focus) until something changed, enabled when dirty, aria-disabled while saving", () => {
+    const clean = head({ dirty: false });
+    expect(button(clean)).toContain('aria-disabled="true"');
+    expect(button(clean)).not.toMatch(/\sdisabled(=|\s|>)/);
+    expect(button(clean)).toContain('aria-describedby="settings-browsing-save-hint"');
+    expect(clean).toMatch(/id="settings-browsing-save-hint"[^>]*>No changes to save</);
+    const dirty = head({ dirty: true });
+    expect(button(dirty)).not.toContain("aria-disabled=");
+    expect(button(dirty)).not.toContain("aria-describedby");
+    expect(dirty).not.toContain("No changes to save");
     const saving = head({ dirty: true, pending: true });
-    expect(button(saving)).toContain("disabled");
+    expect(button(saving)).toContain('aria-disabled="true"');
     expect(saving).toContain("Saving…");
+  });
+
+  it("is a 44px touch target of one fixed width in every state, and the title row never wraps (the button stays on the right)", () => {
+    for (const m of [head({}), head({ dirty: true }), head({ dirty: true, pending: true }), head({ saved: "saved" })]) {
+      expect(button(m)).toContain("w-[144px]");
+      expect(button(m)).toContain("shrink-0");
+      expect(button(m)).not.toMatch(/\bh-10\b/);
+    }
+    const m = head({});
+    expect(m).toContain("flex-nowrap");
+    expect(m).not.toContain("flex-wrap");
+    expect(m).toMatch(/<h1[^>]*min-w-0 flex-1 text-balance[^>]*text-\[22px\]/);
   });
 
   it("shows a Saved check after a save, with a polite status for screen readers; errors are in an alert region", () => {
     const m = head({ saved: "saved" });
-    expect(button(m)).toContain("disabled");
+    expect(button(m)).toContain('aria-disabled="true"');
     expect(m).toContain("Saved");
     expect(m).toMatch(/role="status"[^>]*>Saved\./);
     const err = head({ dirty: true, saved: "error", errors: { form: "Couldn’t save." } });
     expect(html(err)).toMatch(/role="alert"[^>]*><p[^>]*>Couldn’t save\./);
+    expect(head({})).not.toContain("empty:hidden"); // an alert region must stay rendered to be announced
   });
 
   it("the forms no longer render a bottom save bar, and each renders the button in its title row", () => {
@@ -87,7 +107,7 @@ describe("Save changes button (title row)", () => {
     expect(html(m).indexOf("Privacy & safety")).toBeLessThan(m.indexOf("settings-save"));
     expect(m.indexOf("settings-save")).toBeLessThan(m.indexOf("<form"));
     expect(m.match(/Save changes/g)).toHaveLength(1);
-    expect(button(m)).toContain("disabled"); // clean on first render
+    expect(button(m)).toContain('aria-disabled="true"'); // clean on first render
     expect(m).not.toContain("above-bottom-bar");
   });
 });

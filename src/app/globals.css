@@ -242,7 +242,7 @@ body {
 
 /*
  * The phone tab bar's size (components/nav/bottom-bar.tsx), ONE definition: everything that has to clear the bar (page bottom, toasts,
- * the push prompt, Settings' Save bar) reads --tabbar-h. Like a native iOS tab bar (49pt + the home-indicator inset): a 49px row +
+ * the push prompt) reads --tabbar-h. Like a native iOS tab bar (49pt + the home-indicator inset): a 49px row +
  * its 1px hairline, and only part of the bottom inset under it (labels sit above the home indicator, the rest of the inset is bar
  * background). In a Safari tab the inset is ~0: the 6px floor keeps the labels off the screen edge.
  */
@@ -755,19 +755,6 @@ input[type="range"].range {
 }
 
 /* ───────── mobile: tap targets, pressed states, sheets ───────── */
-
-/* A bar that sticks to the bottom of the screen (Settings' Save) rests on top of the phone tab bar, or at the very bottom while the keyboard has hidden the tab bar. */
-.above-bottom-bar {
-  bottom: 0;
-}
-@media (max-width: 700px) {
-  .above-bottom-bar {
-    bottom: var(--tabbar-h);
-  }
-  body:has([data-bottom-bar][inert]) .above-bottom-bar {
-    bottom: 0;
-  }
-}
 
 /*
  * `.hit`: keeps the look of a small control (a 36px pill, a 20px text link) but gives it a 44×44 touch target (Apple's minimum) with an

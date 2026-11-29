@@ -8,7 +8,7 @@ export function SettingsList({ status }: { status: SettingsStatusInput }) {
   const lines = settingsStatus(status);
   return (
     <div className="wide:hidden">
-      <h1 className="mb-4 mt-4 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em]">Settings</h1>
+      <h1 className="mb-4 mt-4 text-[22px] font-semibold leading-[1.15] tracking-[-0.02em]">Settings</h1>
       <ul className="divide-y divide-line border-y border-line">
         {SETTINGS_SECTIONS.map((s) => {
           const Icon = SETTINGS_ICONS[s.slug];

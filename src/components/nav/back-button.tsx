@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { type BackWindow, fallbackFor, performBack, showsBack } from "@/lib/back-nav";
+import { confirmLeave } from "@/lib/settings-dirty";
 import { installNavDepth, navDepth, resetNavDepth, subscribeNavDepth } from "@/lib/nav-depth";
 import { ChevronLeft } from "../icons";
 
@@ -33,6 +34,7 @@ export function BackButton() {
   if (!canGoBack && !showsBack(pathname)) return null;
 
   const goBack = () => {
+    if (!confirmLeave()) return; // unsaved Settings edits: ask first (a router exit, so the link-click guard never sees it)
     if (!canGoBack) return router.replace(fallbackFor(pathname));
     performBack(pathname, router, window as unknown as BackWindow, resetNavDepth);
   };

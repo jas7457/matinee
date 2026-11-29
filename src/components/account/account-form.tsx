@@ -6,15 +6,20 @@ import { HandleField } from "./handle-field";
 import { Section } from "./settings-section";
 import { FIELD_CLS, SettingsHead, useSettingsSave } from "./settings-save";
 import { DeleteAccount } from "./delete-account";
+import { isSettingsDirty } from "@/lib/settings-dirty";
 import { LIMITS } from "@/lib/limits";
+import { cleanLine } from "@/lib/validation";
 
 export type AccountValues = { name: string; handle: string };
+
+const cleaned = (v: AccountValues): AccountValues => ({ name: cleanLine(v.name), handle: cleanLine(v.handle).toLowerCase().replace(/^@/, "") });
 
 /** Settings → Account: the profile (name, username, photo) with its own Save, and Delete account at the bottom. Saves only name and username. */
 export function AccountForm({ title, initial, email, image }: { title: string; initial: AccountValues; email: string; image: string | null }) {
   const [v, setV] = useState(initial);
-  // The server trims the name and lowercases the handle (dropping a typed "@"), so compare and send it the same way.
-  const save = useSettingsSave({ name: v.name.trim(), handle: v.handle.trim().toLowerCase().replace(/^@/, "") });
+  // The server cleans the name (`cleanLine`: NFC, no control / invisible characters, collapsed spaces) and the handle (the same, lowercased,
+  // a typed "@" dropped), so compare and send them the same way; after a save the fields show what was stored.
+  const save = useSettingsSave(cleaned(v), { onSaved: (sent) => setV((cur) => (isSettingsDirty(cleaned(cur), sent) ? cur : sent)) });
   const change = (patch: Partial<AccountValues>) => {
     setV((cur) => ({ ...cur, ...patch }));
   };
@@ -33,7 +38,10 @@ export function AccountForm({ title, initial, email, image }: { title: string; i
               <span className="mb-1.5 block text-[13px] text-fg-3">Display name</span>
               <input
                 value={v.name}
-                onChange={(e) => change({ name: e.target.value })}
+                onChange={(e) => {
+                  change({ name: e.target.value });
+                  save.clearError("name");
+                }}
                 maxLength={LIMITS.displayName}
                 required
                 autoComplete="name"
@@ -48,7 +56,7 @@ export function AccountForm({ title, initial, email, image }: { title: string; i
               current={initial.handle}
               onChange={(handle) => {
                 change({ handle });
-                save.setErrors(({ handle: _drop, ...rest }) => rest); // eslint-disable-line @typescript-eslint/no-unused-vars
+                save.clearError("handle");
               }}
               serverError={errors.handle}
             />

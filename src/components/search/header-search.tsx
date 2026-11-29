@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { confirmLeave } from "@/lib/settings-dirty";
 import { usersFirst, type SearchMovie, type SearchPerson, type SearchTv, type SearchUser } from "@/lib/search";
 import { Avatar } from "../account/account-menu";
 import { Close, Search, User } from "../icons";
@@ -55,6 +56,7 @@ function useCombobox(onDone?: () => void) {
     onDone?.();
   };
   const go = (href: string) => {
+    if (!confirmLeave()) return; // unsaved Settings edits: ask first (router.push isn't a link click)
     router.push(href);
     reset();
   };

@@ -33,7 +33,7 @@ describe("phone tab bar height (Round 3 #2)", () => {
 
   it("everything that clears the bar reads --tabbar-h: no hard-coded 58px / 70px + inset offsets anywhere", () => {
     expect(css).toMatch(/body:has\(\[data-bottom-bar\]\)\s*{[^}]*padding-bottom:\s*var\(--tabbar-h\)/);
-    expect(css).toMatch(/\.above-bottom-bar\s*{[^}]*bottom:\s*var\(--tabbar-h\)/);
+    expect(css).not.toContain("above-bottom-bar"); // the Settings Save bar is gone (Save is in the title row)
     const offenders = files("src").filter((p) => {
       const s = readFileSync(p, "utf8");
       return /58px\s*\+\s*env\(/.test(s) || /70px\s*\+\s*env\(/.test(s) || /calc\(70px\+env/.test(s) || /h-\[58px\]/.test(s);
