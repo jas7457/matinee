@@ -133,7 +133,7 @@ export function PosterCard({
         {/* date chip */}
         <span
           title={chipTitle}
-          className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none [@media(hover:hover)_and_(pointer:fine)]:@max-[199px]/card:max-w-[calc(100%-104px)] ${highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
+          className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none [@media(hover:hover)_and_(pointer:fine)]:@max-[199px]/card:group-hover/card:max-w-[calc(100%-104px)] [@media(hover:hover)_and_(pointer:fine)]:@max-[199px]/card:group-focus-within/card:max-w-[calc(100%-104px)] ${highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
         >
           <i aria-hidden className={`size-1.5 rounded-full ${highlight ? "bg-on-accent" : "bg-[var(--tone,#8f9bb3)]"}`} />
           <span className="min-w-0 truncate">{chipLabel}</span>
