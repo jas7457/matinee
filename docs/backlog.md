@@ -17,6 +17,7 @@ notification architecture and should be designed together.
    a. The pill row scrolls vertically and clips pills (owner screenshot, desktop): it must only scroll sideways (overflow-y hidden / enough padding for focus rings / hit areas).
    b. Remove the **Smart lists** pill/menu from the filter bar; smart lists are reached from the Library. Saving: a **"Save as smart list"** text button appears in the filter bar only when filters differ from defaults (next to Reset / Save as default). **Pinned smart lists stay** as pills in the filter bar (up to 3 per page).
    c. Pill order: Services · Score · Genres · Year (Released) · Length · Way (How you watch) · Language last. TV: Status after Length.
+10. Settings split into pages with URLs `/settings/<section>` (iOS Settings pattern). Desktop: left sidebar of sections, content swaps on the right. Phone: `/settings` is a list of the sections (rows with chevrons + a one-line status), tapping opens the section full-width with ‹ Back to the list. Pages: **Account** (Profile; Delete account at the bottom) · **Browsing** (My services, Original language, Released, score trust minimums) · **Home** (Home sections) · **Notifications** (push on this device, devices, global push switch, per-type In-app/Push) · **Privacy & safety** (Privacy, Blocked users, Muted friends). **No redirects for old `/settings#…` links** (owner: don't add that logic); just update internal links to the new URLs.
 
 ## Lead's intake notes (what exists today)
 
