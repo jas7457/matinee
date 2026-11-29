@@ -4,7 +4,7 @@ import { fmtDate, fmtRuntime, fmtUsd, langName, todayUS } from "@/lib/format";
 import { releaseStatus, type ReleaseStatus } from "@/lib/movie-status";
 import type { MovieDetail, MovieItem } from "@/lib/movies-query";
 import type { MovieExtras } from "@/lib/tmdb-extras";
-import { ChevronRight, Play } from "../icons";
+import { Play } from "../icons";
 import { MovieCard } from "../movie-card";
 import { MyRating, MyReview } from "../my-take";
 import { PageListButton } from "../lists/add-to-list";
@@ -148,12 +148,6 @@ export function MovieDetailView({
             )}
             <PageShelfButton tmdbId={movie.tmdbId} />
             <PageListButton tmdbId={movie.tmdbId} />
-            {movie.imdbId && (
-              <a href={`https://www.imdb.com/title/${movie.imdbId}/`} target="_blank" rel="noopener noreferrer" className="btn btn-text max-[700px]:hidden">
-                IMDb
-                <ChevronRight className="-ml-1 size-4" />
-              </a>
-            )}
           </div>
         </>
       }
@@ -181,7 +175,7 @@ export function MovieDetailView({
           <div className="max-[1179px]:hidden">
             <WhereToWatch where={movie.where} homeDate={homeDate} mine={mine} theaters={movie} emptyNote={whereEmpty} />
           </div>
-          <SideRest movie={{ ...movie, homeReleaseDate: homeDate }} homepage={extras?.homepage ?? null} />
+          <SideRest movie={{ ...movie, homeReleaseDate: homeDate }} />
         </>
       }
       below={

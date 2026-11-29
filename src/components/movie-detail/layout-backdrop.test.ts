@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import { buildMovieTheme } from "@/lib/movie-theme";
 import { DetailLayout } from "./layout";
 
-const render = (backdropPath: string | null) =>
+const render = (backdropPath: string | null, posterPath: string | null = null) =>
   renderToStaticMarkup(
     createElement(DetailLayout, {
       theme: buildMovieTheme(null),
       title: "T",
       tagline: null,
-      posterPath: null,
+      posterPath,
       backdropPath,
       posterColor: null,
       metaLine: null,
@@ -33,6 +33,17 @@ describe("DetailLayout hero backdrop", () => {
     expect(html.indexOf('class="hero-bd"')).toBeLessThan(html.indexOf("data-stage"));
     // the hero itself no longer draws the artwork
     expect(html).not.toContain("linear-gradient(135deg");
+  });
+  it("the poster wash follows the artwork: fixed (inside HeroBackdrop) with a backdrop, in the page flow without one, never both", () => {
+    const withBd = render("/a.jpg", "/p.jpg");
+    expect(withBd.match(/blur\(64px\)/g)).toHaveLength(1); // the wash image (the poster box has its own copies)
+    expect(withBd).toContain("hero-wash");
+    expect(withBd).not.toContain("absolute inset-x-0 top-0 h-[min(1700px,100%)]");
+    expect(withBd.indexOf("hero-wash")).toBeLessThan(withBd.indexOf('class="hero-bd"'));
+    const noBd = render(null, "/p.jpg");
+    expect(noBd.match(/blur\(64px\)/g)).toHaveLength(1);
+    expect(noBd).not.toContain("hero-wash");
+    expect(noBd).toContain("absolute inset-x-0 top-0 h-[min(1700px,100%)]");
   });
   it("without a backdrop: today's gradient hero, no fixed layer", () => {
     const html = render(null);

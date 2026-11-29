@@ -91,7 +91,24 @@ export function ScoreIcon({ spec, className }: { spec: Pick<ScoreSpec, "key" | "
   return <ImdbIcon className={className} />;
 }
 
-/** Attributes the global tooltip (ScoreTips) reads. */
+/** What a title's outbound score links are built from (a movie / show detail already has both). */
+export type ScoreLinkSource = { rtUrl?: string | null; imdbId?: string | null };
+
+/**
+ * Where a headline score opens: the Tomatometer and the Popcornmeter → the title's Rotten Tomatoes page (`rtUrl` is the RT path from
+ * MDBList, e.g. "/m/jaws"), IMDb → the title's IMDb page. Null when we don't know the page (the score is then plain text, never a guess).
+ */
+export function scoreHref(key: ScoreKey, src: ScoreLinkSource): string | null {
+  if (key === "imdb") return src.imdbId ? `https://www.imdb.com/title/${src.imdbId}/` : null;
+  return src.rtUrl ? `https://www.rottentomatoes.com${src.rtUrl}` : null;
+}
+
+/** Accessible name of a headline score on the detail page: "Rotten Tomatoes: 92% Tomatometer", "IMDb: 8.3 rating". */
+export function scoreLinkLabel(s: Pick<ScoreSpec, "key" | "text">): string {
+  return s.key === "imdb" ? `IMDb: ${s.text} rating` : `Rotten Tomatoes: ${s.text} ${s.key === "tomatometer" ? "Tomatometer" : "Popcornmeter"}`;
+}
+
+/** Attributes the global tooltip (ScoreTips) reads (poster cards). */
 export function tipAttrs(s: ScoreSpec) {
   return {
     "data-tip-name": `${s.name} · ${s.text}`,

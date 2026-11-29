@@ -3,7 +3,7 @@ import { fmtDate, langName, todayUS } from "@/lib/format";
 import { airDates, episodesLabel, heroRunLine, showStatusLine, statusLabel } from "@/lib/show-status";
 import type { ShowDetail, ShowItem } from "@/lib/shows-query";
 import type { ShowExtras } from "@/lib/tmdb-show-extras";
-import { ChevronRight, Play } from "../icons";
+import { Play } from "../icons";
 import { PageListButton } from "../lists/add-to-list";
 import { MyRating, MyReview } from "../my-take";
 import { uniqueServices } from "../movie-card";
@@ -11,7 +11,7 @@ import { NotInterestedLine } from "../not-interested";
 import { PageShelfButton } from "../shelf-menu";
 import { ShowCard } from "../show-card";
 import { TrailerButton } from "../trailer-modal";
-import { CREDIT, LinkSection, Ratings, Section, WhereToWatch } from "../movie-detail/cards";
+import { CREDIT, Ratings, Section, WhereToWatch } from "../movie-detail/cards";
 import { CastSection, DetailLayout, FactGrid, PeopleLinks, SectionTitle, SimilarItem, SimilarRail, themeOf, type FactItem } from "../movie-detail/layout";
 import { RatingsRefresh } from "../movie-detail/ratings-refresh";
 import { ScoreRow } from "../movie-detail/score-row";
@@ -116,12 +116,6 @@ export function ShowDetailView({
   ] as (FactItem | null)[]).filter((f): f is FactItem => !!f);
   const run = heroRunLine(show);
   const empty = whereEmpty(show);
-  const links = [
-    show.rtUrl && { href: `https://www.rottentomatoes.com${show.rtUrl}`, label: "Rotten Tomatoes" },
-    show.imdbId && { href: `https://www.imdb.com/title/${show.imdbId}/`, label: "IMDb" },
-    { href: `https://www.themoviedb.org/tv/${show.tmdbId}/watch?locale=US`, label: "TMDB" },
-    extras?.homepage && { href: extras.homepage, label: "Official site" },
-  ].filter((l): l is { href: string; label: string } => !!l);
 
   const where = <WhereToWatch where={show.where} homeDate={null} mine={mine} emptyNote={empty} />;
   return (
@@ -171,12 +165,6 @@ export function ShowDetailView({
             <PageShelfButton tmdbId={show.tmdbId} media="tv" />
             <PageListButton tmdbId={show.tmdbId} media="tv" />
             <div className="flex empty:hidden max-[700px]:col-span-2 min-[701px]:contents">{bell}</div>
-            {show.imdbId && (
-              <a href={`https://www.imdb.com/title/${show.imdbId}/`} target="_blank" rel="noopener noreferrer" className="btn btn-text max-[700px]:hidden">
-                IMDb
-                <ChevronRight className="-ml-1 size-4" />
-              </a>
-            )}
           </div>
         </>
       }
@@ -213,7 +201,6 @@ export function ShowDetailView({
           </div>
           <AirDates show={show} />
           <Ratings movie={show} />
-          <LinkSection links={links} />
           <p className="mt-8 border-t border-line pt-6 text-xs text-fg-3 max-[1179px]:hidden">{CREDIT}</p>
         </>
       }

@@ -21,6 +21,13 @@ describe("HeroBackdrop", () => {
     expect(html.indexOf("hero-bd-soft")).toBeLessThan(html.indexOf("hero-bd-band"));
     expect(html.indexOf("hero-bd-band")).toBeLessThan(html.indexOf("hero-bd-sharp"));
   });
+  it("the poster wash is part of the same fixed layer family (a fixed sibling UNDER the artwork), so it can't slide against the image", () => {
+    const withWash = renderToStaticMarkup(createElement(HeroBackdrop, { backdropPath: "/a.jpg", posterPath: "/p.jpg" }));
+    expect(withWash).toContain("hero-wash");
+    expect(withWash).toContain("https://image.tmdb.org/t/p/w342/p.jpg");
+    expect(withWash.indexOf("hero-wash")).toBeLessThan(withWash.indexOf('class="hero-bd"'));
+    expect(withWash.match(/hero-wash/g)).toHaveLength(1);
+  });
   it("carries the end-state numbers as CSS variables, and has no links", () => {
     expect(html).toContain(`--bd-strength:${HERO_BACKDROP.strength}`);
     expect(html).toContain(`--bd-blur:${HERO_BACKDROP.blur}px`);

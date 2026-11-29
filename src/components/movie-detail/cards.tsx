@@ -3,7 +3,6 @@ import { fmtCount, fmtDate, releaseCells, releaseTimeline, todayUS } from "@/lib
 import type { MovieDetail, WhereGroup } from "@/lib/movies-query";
 import { theatersLine } from "@/lib/movie-status";
 import { mergeOffers } from "@/lib/offers";
-import { External } from "../icons";
 import { ServiceLogo } from "../service-logo";
 
 /** The sidebar has no panel: sections are separated by space and a hairline, each with a 17px Geist 600 heading. */
@@ -65,14 +64,13 @@ export function WhereToWatch({ where, homeDate, mine = [], first = true, credit 
   );
 }
 
-/** Release, ratings and links (the rest of the sidebar). */
-export function SideRest({ movie, homepage, first = false, credit = true }: { movie: Pick<MovieDetail, "homeReleaseDate" | "usTheatricalDate" | "inTheaters" | "isAvailable" | "metacritic" | "letterboxd" | "tmdb" | "rtUrl" | "imdbId" | "tmdbId">; homepage: string | null; first?: boolean; credit?: boolean }) {
+/** Release and ratings (the rest of the sidebar), then the JustWatch credit. */
+export function SideRest({ movie, first = false, credit = true }: { movie: Pick<MovieDetail, "homeReleaseDate" | "usTheatricalDate" | "inTheaters" | "isAvailable" | "metacritic" | "letterboxd" | "imdbId">; first?: boolean; credit?: boolean }) {
   return (
     <>
       {/* In theaters and not at home yet: our "home date" is only a guess (the theatrical date), so don't show it. */}
       <Release theatrical={movie.usTheatricalDate} home={movie.inTheaters && !movie.isAvailable ? null : movie.homeReleaseDate} first={first} />
       <Ratings movie={movie} />
-      <LinkList movie={movie} homepage={homepage} />
       {credit && <p className="mt-8 border-t border-line pt-6 text-xs text-fg-3 max-[1179px]:hidden">{CREDIT}</p>}
     </>
   );
@@ -99,11 +97,14 @@ function Release({ theatrical, home, first }: { theatrical: string | null; home:
   );
 }
 
-/** Metacritic, Letterboxd and TMDB: the scores not in the hero. Each value is a single unbreakable run. */
-export function Ratings({ movie }: { movie: Pick<MovieDetail, "metacritic" | "tmdb"> & Partial<Pick<MovieDetail, "letterboxd">> }) {
-  const { metacritic: mc, letterboxd: lb = { value: null, count: null }, tmdb } = movie;
-  const items: { name: string; value: ReactNode; dot?: string; title: string }[] = [];
-  if (mc.value !== null) items.push({ name: "Metacritic", value: mc.value, dot: mc.value >= 61 ? "#5fc23a" : mc.value >= 40 ? "#f2b705" : "#e5392f", title: mc.count ? `Metascore · ${fmtCount(mc.count, "critic")}` : "Metascore" });
+/**
+ * Metacritic and Letterboxd: the scores not in the hero (TMDB's score is not shown). Letterboxd links to the title's Letterboxd page
+ * (movies only, by IMDb id); Metacritic has no stored URL, so it is plain. Each value is a single unbreakable run.
+ */
+export function Ratings({ movie }: { movie: Pick<MovieDetail, "metacritic"> & Partial<Pick<MovieDetail, "letterboxd" | "imdbId">> }) {
+  const { metacritic: mc, letterboxd: lb = { value: null, count: null }, imdbId } = movie;
+  const items: { name: string; value: ReactNode; text: string; dot?: string; title: string; href?: string }[] = [];
+  if (mc.value !== null) items.push({ name: "Metacritic", value: mc.value, text: `${mc.value}`, dot: mc.value >= 61 ? "#5fc23a" : mc.value >= 40 ? "#f2b705" : "#e5392f", title: mc.count ? `Metascore · ${fmtCount(mc.count, "critic")}` : "Metascore" });
   if (lb.value !== null)
     items.push({
       name: "Letterboxd",
@@ -113,62 +114,42 @@ export function Ratings({ movie }: { movie: Pick<MovieDetail, "metacritic" | "tm
           <small className="text-[13px] font-normal text-fg-3"> /5</small>
         </>
       ),
+      text: `${lb.value.toFixed(1)} out of 5`,
       title: lb.count ? `Average member rating · ${fmtCount(lb.count, "rating")}` : "Average member rating",
-    });
-  if (tmdb.value !== null)
-    items.push({
-      name: "TMDB",
-      value: (
-        <>
-          {tmdb.value}
-          <small className="text-[13px] font-normal text-fg-3">%</small>
-        </>
-      ),
-      title: tmdb.count ? `User score · ${fmtCount(tmdb.count, "vote")}` : "User score",
+      href: imdbId ? `https://letterboxd.com/imdb/${imdbId}/` : undefined,
     });
   if (!items.length) return null;
   return (
     <Section title="Ratings">
       <ul className="grid gap-3" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, auto))`, justifyContent: "space-between" }}>
-        {items.map((r) => (
-          <li key={r.name} title={r.title} className="min-w-0">
-            <b className="num block whitespace-nowrap text-xl font-semibold leading-none tracking-[-0.02em]">{r.value}</b>
-            <span className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-3">
-              {r.dot && <i aria-hidden className="size-1.5 rounded-full" style={{ background: r.dot }} />}
-              {r.name}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
-/** Links out, as plain text (a small ↗ appears on hover). */
-function LinkList({ movie, homepage }: { movie: Pick<MovieDetail, "rtUrl" | "imdbId" | "tmdbId">; homepage: string | null }) {
-  const links = [
-    movie.rtUrl && { href: `https://www.rottentomatoes.com${movie.rtUrl}`, label: "Rotten Tomatoes" },
-    movie.imdbId && { href: `https://www.imdb.com/title/${movie.imdbId}/`, label: "IMDb" },
-    movie.imdbId && { href: `https://letterboxd.com/imdb/${movie.imdbId}/`, label: "Letterboxd" },
-    { href: `https://www.themoviedb.org/movie/${movie.tmdbId}/watch?locale=US`, label: "TMDB" },
-    homepage && { href: homepage, label: "Official site" },
-  ].filter((l): l is { href: string; label: string } => !!l);
-  return <LinkSection links={links} />;
-}
-
-/** The Links section: plain text links out (shared with the TV page). */
-export function LinkSection({ links }: { links: { href: string; label: string }[] }) {
-  return (
-    <Section title="Links">
-      <ul className="flex flex-wrap gap-x-6 text-[15px] text-fg-2 min-[701px]:gap-x-5 min-[701px]:gap-y-2 min-[701px]:text-sm">
-        {links.map((l) => (
-          <li key={l.label}>
-            <a href={l.href} target="_blank" rel="noopener noreferrer" className="group/l inline-flex h-11 items-center transition-colors hover:text-fg active:text-fg min-[701px]:h-auto">
-              {l.label}
-              <External className="ml-0 size-3 max-w-0 text-fg-3 opacity-0 transition-all group-hover/l:ml-1 group-hover/l:max-w-3 group-hover/l:opacity-100" />
-            </a>
-          </li>
-        ))}
+        {items.map((r) => {
+          const body = (
+            <>
+              <b className="num block whitespace-nowrap text-xl font-semibold leading-none tracking-[-0.02em]">{r.value}</b>
+              <span className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-3">
+                {r.dot && <i aria-hidden className="size-1.5 rounded-full" style={{ background: r.dot }} />}
+                {r.name}
+              </span>
+            </>
+          );
+          return (
+            <li key={r.name} title={r.title} className="min-w-0">
+              {r.href ? (
+                <a
+                  href={r.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${r.name}: ${r.text}`}
+                  className="-mx-1.5 -my-1 block rounded-lg px-1.5 py-1 outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-accent-hi"
+                >
+                  {body}
+                </a>
+              ) : (
+                <div>{body}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Section>
   );

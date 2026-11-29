@@ -6,6 +6,7 @@ import type { PosterPalette } from "@/lib/poster-color";
 import { User } from "../icons";
 import { PosterBox } from "./poster-box";
 import { HeroBackdrop } from "./hero-backdrop";
+import { PosterWash } from "./poster-wash";
 
 const IMG = "https://image.tmdb.org/t/p";
 
@@ -152,26 +153,12 @@ export function DetailLayout({
   return (
     <article style={{ ...theme.vars, "--tone": t } as React.CSSProperties} className="relative isolate overflow-clip">
       {top}
-      {/* Page-wide wash: the poster, blurred to a mood and darkened, dissolving into the page color as you scroll down. */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[min(1700px,100%)] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_0%,rgb(0_0_0/0.6)_42%,transparent_100%)]">
-        {posterPath && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={`${IMG}/w342${posterPath}`} alt="" className="absolute inset-0 size-full scale-[1.6] object-cover opacity-90 [filter:blur(64px)_saturate(1.5)_brightness(0.55)]" />
-        )}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: [
-              "radial-gradient(900px 700px at 12% 14%, color-mix(in srgb, var(--dominant) 24%, transparent), transparent 70%)",
-              "radial-gradient(800px 640px at 92% 36%, color-mix(in srgb, var(--accent) 15%, transparent), transparent 70%)",
-              "linear-gradient(180deg, color-mix(in srgb, var(--shadow-tone) 55%, transparent), transparent 85%)",
-            ].join(","),
-          }}
-        />
-      </div>
+      {/* Page-wide wash: the poster, blurred to a mood and darkened, dissolving into the page color as you scroll down. With a backdrop it
+          lives in the fixed layer below (HeroBackdrop), so it stays locked to the artwork; without one it scrolls with the page. */}
+      {!backdropPath && <PosterWash posterPath={posterPath} />}
 
       {/* The hero's backdrop: fixed to the viewport, it softens into the page background as you scroll (see HeroBackdrop). */}
-      <HeroBackdrop backdropPath={backdropPath} />
+      <HeroBackdrop backdropPath={backdropPath} posterPath={posterPath} />
 
       {/* Hero: fixed height per breakpoint, so the poster and title never move with the artwork's size. The header floats over it. */}
       <div className="relative z-[1] h-[360px] min-[701px]:h-[512px] min-[1180px]:h-[592px]">

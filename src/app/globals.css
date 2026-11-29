@@ -828,6 +828,39 @@ input[type="range"].range {
   position: absolute;
   inset: 0;
 }
+/*
+ * The poster wash of a page with a backdrop (PosterWash fixed, rendered by HeroBackdrop under .hero-bd): fixed like the artwork, so the
+ * two never slide apart in iOS's top rubber band (the page moves, fixed layers don't). A fixed layer doesn't scroll, so it is moved up by
+ * the scroll amount, 1:1, which looks exactly like scrolling with the page, except that at negative scroll offsets (the bounce) the
+ * progress is clamped and it stays still with the image. Height = the in-flow wash's cap (1700px; WASH_H in hero-backdrop.tsx).
+ * Scroll-driven where supported (compositor only, always on: not a motion effect, so reduced motion keeps it); else `--sy` (px, >= 0,
+ * the same listener that writes --p).
+ */
+.hero-wash {
+  --sy: 0;
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1700px;
+  will-change: transform;
+  transform: translate3d(0, calc(var(--sy) * -1px), 0);
+}
+@supports (animation-timeline: scroll()) {
+  .hero-wash {
+    animation: hero-wash-up linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0px 1700px;
+  }
+}
+@keyframes hero-wash-up {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, -1700px, 0);
+  }
+}
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
     .hero-bd,
