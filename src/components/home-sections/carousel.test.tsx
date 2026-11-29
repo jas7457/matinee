@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -6,9 +7,12 @@ import { ALL_ON, type SectionData } from "@/lib/home-sections";
 vi.mock("@/app/sections-actions", () => ({ setHomeSectionsAction: vi.fn() }));
 vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/home-sections-data", () => ({ loadSections: vi.fn() }));
+vi.mock("@/lib/home-sections-cache", () => ({ cachedPublicSections: vi.fn(), cachedSeedSimilarIds: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/cache", () => ({ cacheLife: () => {} }));
 
-import { Carousel, CarouselSkeleton } from "./carousel";
+import { Carousel } from "./carousel";
+import { CarouselSkeleton } from "./skeleton";
 import { HomeSections } from "./slot";
 import { DEFAULT_FILTERS } from "@/lib/movie-filters";
 
@@ -61,6 +65,30 @@ describe("the For you carousel", () => {
     const tile = html([sec("trending", "Trending this week")]).match(/w-\[27vw\][^"]*/)?.[0];
     expect(tile).toBeTruthy();
     expect(renderToStaticMarkup(<CarouselSkeleton />)).toContain(tile!);
+  });
+});
+
+describe("the pages' own loading fallbacks", () => {
+  // The carousel is on by default, so each page's Suspense fallback must hold its skeleton, or the filter bar and the list jump down when Results streams in.
+  const fn = (file: string, name: string) => {
+    const src = readFileSync(file, "utf8");
+    const at = src.indexOf(`function ${name}(`);
+    expect(at).toBeGreaterThan(-1);
+    return src.slice(at);
+  };
+  it.each([
+    ["src/app/page.tsx", "HomeSkeleton"],
+    ["src/app/theaters/page.tsx", "TheatersSkeleton"],
+    ["src/app/tv/page.tsx", "TvSkeleton"],
+  ])("%s: %s draws <CarouselSkeleton /> before the filter bar", (file, name) => {
+    const body = fn(file, name);
+    const bar = body.indexOf('className="border-y border-line"');
+    const sk = body.indexOf("<CarouselSkeleton />");
+    expect(sk).toBeGreaterThan(-1);
+    expect(sk).toBeLessThan(bar);
+  });
+  it("the skeleton lives in a file without \"use client\" (server components draw it)", () => {
+    expect(readFileSync("src/components/home-sections/skeleton.tsx", "utf8")).not.toMatch(/^"use client"/m);
   });
 });
 

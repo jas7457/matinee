@@ -1,16 +1,21 @@
 import { Suspense } from "react";
 import { db } from "@/db";
+import { cachedPublicSections, cachedSeedSimilarIds } from "@/lib/home-sections-cache";
 import { loadSections } from "@/lib/home-sections-data";
 import { wantedSections, type SectionPrefs } from "@/lib/home-sections";
 import type { MovieFilters } from "@/lib/movie-filters";
 import type { ShowFilters } from "@/lib/show-filters";
-import { Carousel, CarouselSkeleton } from "./carousel";
+import { Carousel } from "./carousel";
+import { CarouselSkeleton } from "./skeleton";
 
 type Page = { scope: "home" | "theaters"; filters: MovieFilters } | { scope: "tv"; filters: ShowFilters };
 
 async function Loaded({ page, prefs, userId }: { page: Page; prefs: SectionPrefs; userId: string | null }) {
-  const sections = await loadSections(db, page, wantedSections(prefs, userId !== null), userId);
-  return sections.length ? <Carousel sections={sections} signedIn={userId !== null} prefs={prefs} /> : null;
+  const wanted = wantedSections(prefs, userId !== null);
+  // Signed out: the same answer for everybody with these filters (cached for minutes). Signed in: the user's own lists, with the seed lookups cached.
+  const sections = userId === null ? await cachedPublicSections(page, wanted) : await loadSections(db, page, wanted, userId, new Date(), { similarIds: cachedSeedSimilarIds });
+  // Rendered even when empty: a signed-in refresh after hiding the last section must not unmount the Undo toast.
+  return <Carousel sections={sections} signedIn={userId !== null} prefs={prefs} />;
 }
 
 /**

@@ -63,6 +63,21 @@ export function storedFromPrefs(p: SectionPrefs): StoredKey[] | null {
   return keys.length === STORED_KEYS.length ? null : keys;
 }
 
+/** The switches that differ between two states. */
+export function changedKeys(from: SectionPrefs, to: SectionPrefs): StoredKey[] {
+  return STORED_KEYS.filter((k) => from[k] !== to[k]);
+}
+
+/**
+ * A save failed: put back ONLY the switches this save changed (to what they were before it), on top of the CURRENT state, so anything else
+ * flipped meanwhile is kept. (Restoring a whole snapshot would undo unrelated changes.)
+ */
+export function revertKeys(current: SectionPrefs, before: SectionPrefs, keys: readonly StoredKey[]): SectionPrefs {
+  const out = { ...current };
+  for (const k of keys) out[k] = before[k];
+  return out;
+}
+
 /** The sections to look for on a page: carousel on, then each enabled one (personal ones only for a signed-in visitor). */
 export function wantedSections(p: SectionPrefs, signedIn: boolean): SectionKey[] {
   if (!p.carousel) return [];

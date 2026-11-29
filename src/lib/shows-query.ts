@@ -348,6 +348,11 @@ export async function getShowsByIds(db: AnyDb, ids: number[], t: Thresholds, opt
  * most genres in common (same original language first on ties, better Tomatometer next). See `pickSimilar`.
  */
 export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, limit = 6, userId?: string | null): Promise<ShowItem[]> {
+  return getShowsByIds(db, await similarShowIds(db, showId, t, limit, userId), t);
+}
+
+/** The ids behind getSimilarShows, best first, without loading the shows (one or two small queries; for callers that filter the ids further). */
+export async function similarShowIds(db: AnyDb, showId: number, t: Thresholds, limit = 6, userId?: string | null): Promise<number[]> {
   const [me] = await db.select({ language: shows.originalLanguage, recommended: shows.recommendedIds }).from(shows).where(eq(shows.tmdbId, showId));
   if (!me) return [];
   const genreIds = (await db.select({ id: showGenres.genreId }).from(showGenres).where(eq(showGenres.showId, showId))).map((g) => g.id);
@@ -366,7 +371,7 @@ export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, 
     .from(shows)
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
     .where(and(showNowCond(), sql`${shows.tmdbId} <> ${showId}`, pool, userId ? notInterestedCond(userId, "tv", shows.tmdbId) : undefined));
-  const ids = pickSimilar({
+  return pickSimilar({
     id: showId,
     genreIds,
     language: me.language,
@@ -375,7 +380,6 @@ export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, 
     candidates: rows.map((r) => ({ id: r.id, language: r.language, genreIds: r.genreIds, score: (r.rtCriticCount ?? 0) >= t.minCritics ? r.rtCritic : null })),
     limit,
   });
-  return getShowsByIds(db, ids, t);
 }
 
 /** Genres and where-to-watch (grouped stream / free / rent / buy, services in display order) for some shows. */

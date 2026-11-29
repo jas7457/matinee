@@ -1,13 +1,15 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { drizzle } from "drizzle-orm/pglite";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as s from "@/db/schema";
 
 vi.mock("next/cache", () => ({ cacheLife: () => {} }));
 const related = vi.hoisted(() => ({ ids: [] as number[], byId: {} as Record<number, number[]> }));
-vi.mock("./tmdb-similar", () => ({ getTmdbRelatedIds: async (id: number) => ({ recommended: related.byId[id] ?? related.ids, similar: [] }) }));
+vi.mock("./tmdb-similar", () => ({ TMDB_TIMEOUT_MS: 3000, getTmdbRelatedIdsStrict: async (id: number) => ({ recommended: related.byId[id] ?? related.ids, similar: [] }) }));
 
-import { friendLine, getFriendsPicks, getSeeds, inOrder, loadSections, tmdbTrendingIds } from "./home-sections-data";
+import { fetchTrendingIds, friendLine, getFriendsPicks, getSeeds, inOrder, loadSections, seedSimilarIds, tmdbTrendingIds } from "./home-sections-data";
+import { blockUser } from "./friends";
 import { MIN_TITLES, SECTION_KEYS } from "./home-sections";
 import { DEFAULT_FILTERS, type MovieFilters } from "./movie-filters";
 import { DEFAULT_SHOW_FILTERS, type ShowFilters } from "./show-filters";
@@ -121,6 +123,26 @@ describe("Trending", () => {
     expect(r.items.map((i) => i.id)).toEqual([4, 3, 2, 1]);
   });
 
+  it("fetchTrendingIds throws on ANY failed page (so `use cache` never stores a failure or a half list), with a 3 s timeout on each call", async () => {
+    const calls: { url: string; signal?: AbortSignal }[] = [];
+    const ok = (id: number[]) => ({ ok: true, json: async () => ({ results: id.map((i) => ({ id: i })) }) });
+    const make = (page2: unknown) => (async (url: string, init?: { signal?: AbortSignal }) => {
+      calls.push({ url, signal: init?.signal });
+      return String(url).includes("page=2") ? page2 : ok([1, 2, 2]);
+    }) as unknown as typeof fetch;
+    expect(await fetchTrendingIds("movie", "t", make(ok([3, 1])))).toEqual([1, 2, 3]);
+    expect(calls.every((c) => c.signal instanceof AbortSignal)).toBe(true);
+    await expect(fetchTrendingIds("movie", "t", make({ ok: false, status: 500 }))).rejects.toThrow(/page 2/); // page 2 fails
+    await expect(fetchTrendingIds("tv", "t", (async () => { throw new Error("timeout"); }) as unknown as typeof fetch)).rejects.toThrow("timeout");
+    await expect(fetchTrendingIds("tv", "t", (async () => ({ ok: true, json: async () => { throw new Error("bad json"); } })) as unknown as typeof fetch)).rejects.toThrow("bad json");
+  });
+
+  it("a failing page 2 on the wire gives no trending section (and the wrapper answers [] instead of throwing)", async () => {
+    vi.stubGlobal("fetch", async (url: string) => (String(url).includes("page=2") ? { ok: false, status: 503 } : { ok: true, json: async () => ({ results: [{ id: 1 }, { id: 2 }, { id: 3 }] }) }));
+    expect(await tmdbTrendingIds("movie")).toEqual([]);
+    expect(sec(await loadSections(db, home(), ["trending"], null), "trending")).toBeUndefined();
+  });
+
   it("TMDB failing drops only this section; the others still render", async () => {
     vi.stubGlobal("fetch", async () => { throw new Error("offline"); });
     const all = await loadSections(db, home(), ["trending", "popular"], null);
@@ -226,6 +248,36 @@ describe("Friends are watching", () => {
     expect(await getFriendsPicks(db, "b", "movie")).toEqual([]);
   });
 
+  it("privacy: a stranger with public shelves, a friend without a handle, and a blocked person are never shown", async () => {
+    await db.update(s.userSettings).set({ shelvesVisibility: "public" }).where(eq(s.userSettings.userId, "d"));
+    await shelf("d", 1, "watched"); // d is public but not my friend
+    await friends("a", "d");
+    await db.update(s.userSettings).set({ handle: null }).where(eq(s.userSettings.userId, "d")); // now a friend, but no handle
+    await shelf("b", 2, "watched");
+    expect((await getFriendsPicks(db, "a", "movie")).map((p) => p.tmdbId)).toEqual([2]);
+    // blocking b through the real flow removes the friendship, and b's picks go with it
+    await blockUser(db as never, "a", "u_bbb");
+    expect(await getFriendsPicks(db, "a", "movie")).toEqual([]);
+  });
+
+  it("an explicit block row hides a friend by itself (either direction), even if the friendship is still there", async () => {
+    await shelf("b", 1, "watched");
+    await shelf("e", 2, "watched");
+    expect((await getFriendsPicks(db, "a", "movie")).map((p) => p.tmdbId).sort()).toEqual([1, 2]);
+    await db.insert(s.userBlocks).values({ blockerId: "a", blockedId: "b" });
+    await db.insert(s.userBlocks).values({ blockerId: "e", blockedId: "a" });
+    expect(await getFriendsPicks(db, "a", "movie")).toEqual([]);
+  });
+
+  it("friendships in both directions (I asked / they asked) count; pending and declined don't", async () => {
+    await db.insert(s.friendships).values({ requesterId: "d", addresseeId: "a", status: "pending" });
+    await shelf("d", 1, "watched");
+    await shelf("b", 2, "watched"); // a → b (I asked)
+    await shelf("c", 3, "watched");
+    await db.update(s.userSettings).set({ shelvesVisibility: "friends" }).where(eq(s.userSettings.userId, "c")); // c → a (they asked)
+    expect((await getFriendsPicks(db, "a", "movie")).map((p) => p.tmdbId).sort()).toEqual([2, 3]);
+  });
+
   it("a movie and a show with the same id are different titles", async () => {
     await shelf("b", 1, "watched", { media: "tv" });
     expect(await getFriendsPicks(db, "a", "movie")).toEqual([]);
@@ -262,6 +314,56 @@ describe("the loader", () => {
   it("items carry what a tile draws: poster, title, score, service logo and line", async () => {
     const r = sec(await loadSections(db, home(), ["popular"], null), "popular")!;
     expect(r.items[0]).toMatchObject({ key: "m1", media: "movie", id: 1, title: "Movie 1", meta: "Netflix", logo: { name: "Netflix" } });
+  });
+
+  it("Coming soon never has sections, even when the loader is asked", async () => {
+    expect(await loadSections(db, home({ when: "soon" }), ["popular", "trending"], null)).toEqual([]);
+    expect(await loadSections(db, { scope: "tv", filters: sf({ when: "soon" }) }, ["popular"], null)).toEqual([]);
+  });
+
+  it("Because: seed lookups run together, the first seed with enough titles wins, and the injected (cached) lookup gets ids only", async () => {
+    await shelf("a", 1, "watched", { rating: 20, days: 1 });
+    await shelf("a", 2, "watched", { rating: 18, days: 2 });
+    await shelf("a", 3, "watched", { rating: 16, days: 3 });
+    const asked: number[] = [];
+    const similarIds = async (_m: "movie" | "tv", seed: { tmdbId: number }) => {
+      asked.push(seed.tmdbId);
+      return seed.tmdbId === 1 ? [4, 5] : [4, 5, 7, 8]; // seed 1 has too few
+    };
+    const r = sec(await loadSections(db, home(), ["because"], "a", new Date(), { similarIds }), "because")!;
+    expect(asked.sort()).toEqual([1, 2, 3]);
+    expect(r.tab).toBe("Because you liked Movie 2");
+    expect(ids(r)).toEqual([4, 5, 7, 8]);
+  });
+
+  it("Because: a failing seed lookup (TMDB down) is skipped, not fatal", async () => {
+    await shelf("a", 1, "watched", { rating: 20, days: 1 });
+    await shelf("a", 2, "watched", { rating: 18, days: 2 });
+    const similarIds = async (_m: "movie" | "tv", seed: { tmdbId: number }) => {
+      if (seed.tmdbId === 1) throw new Error("TMDB down");
+      return [4, 5, 7];
+    };
+    expect(ids(sec(await loadSections(db, home(), ["because"], "a", new Date(), { similarIds }), "because")!)).toEqual([4, 5, 7]);
+  });
+
+  it("seedSimilarIds returns ids only (no Not interested, no loading); Not interested is applied by the section", async () => {
+    await shelf("a", 1, "watched", { rating: 20 });
+    related.byId[1] = [5, 2, 3, 4];
+    const seed = { tmdbId: 1, title: "Movie 1", language: "en" };
+    const raw = await seedSimilarIds(db, "movie", seed, mf());
+    expect(raw.slice(0, 4)).toEqual([5, 2, 3, 4]);
+    await db.insert(s.userNotInterested).values({ userId: "a", mediaType: "movie", tmdbId: 5 });
+    expect(await seedSimilarIds(db, "movie", seed, mf())).toEqual(raw); // same answer for everybody
+    const r = sec(await loadSections(db, home(), ["because"], "a"), "because")!;
+    expect(ids(r)).not.toContain(5);
+  });
+
+  it("a long id list is cut to the section's own first 100 before the query (its order, not the page's sort)", async () => {
+    const many = [...Array.from({ length: 120 }, (_, i) => 1000 + i), 7, 3];
+    related.byId[1] = many; // unknown ids: nothing to show, but the call must not throw
+    await shelf("a", 1, "watched", { rating: 20 });
+    const similarIds = async () => [...many];
+    expect(await loadSections(db, home(), ["because"], "a", new Date(), { similarIds })).toEqual([]); // 7 and 3 are past the cap
   });
 
   it("inOrder keeps only the ids given, in their order", () => {

@@ -16,6 +16,7 @@ import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { PosterGlow } from "@/components/poster-glow";
 import { HomeSections } from "@/components/home-sections/slot";
+import { CarouselSkeleton } from "@/components/home-sections/skeleton";
 import { loadSectionPrefs } from "@/lib/home-sections-prefs";
 import type { RawParams } from "@/lib/movie-filters";
 import { parseShowFilters } from "@/lib/show-filters";
@@ -124,6 +125,7 @@ function TvSkeleton() {
           ))}
         </div>
       </div>
+      <CarouselSkeleton />
       <div className="border-y border-line">
         <div className="wrap flex h-16 items-center">
           <div className="skeleton h-14 w-[600px] max-w-full rounded-2xl" />

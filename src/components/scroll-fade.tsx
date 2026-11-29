@@ -5,12 +5,14 @@ import { useLayoutEffect, useRef } from "react";
 /**
  * Put inside a sideways-scrolling row of pills / tabs (class `fade-x` or `pill-row`): keeps the row's edge fades honest. A fade shows only
  * on the side that has more to scroll to (`--fl` left, `--fr` right, in px), so the first and the last pill are never dimmed when
- * the row rests at its start / end. Renders nothing.
+ * the row rests at its start / end. Renders nothing visible. Inside a `<ul>` / `<ol>` row wrap it in `<li hidden aria-hidden>` (a bare span there is
+ * invalid HTML): the row is then the list.
  */
 export function ScrollFade() {
   const mark = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const row = mark.current?.parentElement;
+    const parent = mark.current?.parentElement;
+    const row = parent?.tagName === "LI" ? parent.parentElement : parent;
     if (!row) return;
     const sync = () => {
       const max = row.scrollWidth - row.clientWidth;

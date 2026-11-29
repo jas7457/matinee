@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_ON, cleanKeys, parseSectionsCookie, resolveSections, SECTION_KEYS, SECTIONS, serializeSectionsCookie, STORED_KEYS, storedFromPrefs, wantedSections } from "./home-sections";
+import { ALL_ON, changedKeys, cleanKeys, revertKeys, parseSectionsCookie, resolveSections, SECTION_KEYS, SECTIONS, serializeSectionsCookie, STORED_KEYS, storedFromPrefs, wantedSections } from "./home-sections";
 
 describe("home sections: choices", () => {
   it("nothing stored = the built-in default: everything on", () => {
@@ -46,5 +46,26 @@ describe("home sections: the signed-out cookie", () => {
       expect(parseSectionsCookie(serializeSectionsCookie(keys))).toEqual(keys);
     }
     expect(serializeSectionsCookie(null)).toBe("");
+  });
+});
+
+describe("a failed save puts back only what it changed", () => {
+  it("changedKeys: the switches that differ", () => {
+    expect(changedKeys(ALL_ON, { ...ALL_ON, popular: false, friends: false })).toEqual(["popular", "friends"]);
+    expect(changedKeys(ALL_ON, ALL_ON)).toEqual([]);
+  });
+
+  it("revertKeys restores the failed save's keys on top of the CURRENT state, keeping anything flipped meanwhile", () => {
+    const before = ALL_ON;
+    const failed = { ...ALL_ON, popular: false }; // the save that fails: popular off
+    const now = { ...failed, trending: false }; // meanwhile something else was flipped
+    expect(revertKeys(now, before, changedKeys(before, failed))).toEqual({ ...ALL_ON, trending: false });
+  });
+
+  it("no keys = nothing changes; it never mutates its input", () => {
+    const now = { ...ALL_ON, friends: false };
+    expect(revertKeys(now, ALL_ON, [])).toEqual(now);
+    revertKeys(now, ALL_ON, ["friends"]);
+    expect(now.friends).toBe(false);
   });
 });

@@ -58,11 +58,13 @@ async function Form() {
     minVotes: f.minVotes,
     ...(await getPrivacy(db, user.id)),
   };
-  const blocked = await listBlocked(db, user.id).catch(() => []);
-  const muted = await listMuted(db, user.id).catch(() => []);
-  const homeSections = await getHomeSections(db, user.id).catch(() => resolveSections(null));
-  const notifications = await getNotificationSettings(db, user.id).catch(() => null);
-  const devices = await listDevices(db, user.id).catch(() => []);
+  const [blocked, muted, homeSections, notifications, devices] = await Promise.all([
+    listBlocked(db, user.id).catch(() => []),
+    listMuted(db, user.id).catch(() => []),
+    getHomeSections(db, user.id).catch(() => resolveSections(null)),
+    getNotificationSettings(db, user.id).catch(() => null),
+    listDevices(db, user.id).catch(() => []),
+  ]);
   return (
     <SettingsForm
       initial={initial}

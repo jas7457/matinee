@@ -42,7 +42,7 @@ type Open = { name: MenuName; anchor: HTMLElement; /** Views: open with the name
 const unitOf = (scope: string, n: number) => (scope === "tv" ? (n === 1 ? "show" : "shows") : n === 1 ? "movie" : "movies");
 
 /** Services strip (top of the page) + sticky filter bar + the popovers / bottom sheets they open. */
-export function Controls({ between }: { /** Rendered between the services strip and the filter bar (lab: the home sections). */ between?: ReactNode } = {}) {
+export function Controls({ between }: { /** Rendered between the services strip and the filter bar (the home sections carousel). */ between?: ReactNode } = {}) {
   const f = useFilters();
   const [open, setOpen] = useState<Open>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);

@@ -7,10 +7,10 @@ import { uniqueServices } from "@/components/movie-card";
 import { scoreSpecs } from "@/components/scores";
 import { MIN_TITLES, SECTION_LIMIT, type SectionData, type SectionItem, type SectionKey } from "./home-sections";
 import type { MovieFilters, Scope } from "./movie-filters";
-import { getSimilarMovies, queryMovies, type MovieItem } from "./movies-query";
+import { queryMovies, similarMovieIds, type MovieItem, type Thresholds } from "./movies-query";
 import type { ShowFilters } from "./show-filters";
-import { getSimilarShows, queryShows, type ShowItem } from "./shows-query";
-import { getTmdbRelatedIds } from "./tmdb-similar";
+import { queryShows, similarShowIds, type ShowItem } from "./shows-query";
+import { getTmdbRelatedIdsStrict, TMDB_TIMEOUT_MS } from "./tmdb-similar";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
@@ -30,21 +30,37 @@ const { userTitles: ut, friendships: fs, user, userSettings, userMutes, movies, 
  * section (TMDB down) is dropped on its own; the rest still render. No MDBList / Streaming Availability calls.
  */
 
-/** TMDB's weekly trending ids (best first; two pages = 40), cached for hours. Empty on any failure (the section just doesn't show). */
-export async function tmdbTrendingIds(media: "movie" | "tv"): Promise<number[]> {
+/**
+ * TMDB's weekly trending ids (best first; two pages = 40). THROWS when either page fails (timeout, network, non-2xx, bad JSON), so the
+ * `use cache` wrapper below never remembers a failure (and never a half list). `fetchFn` is for tests.
+ */
+export async function fetchTrendingIds(media: "movie" | "tv", token: string, fetchFn: typeof fetch = fetch): Promise<number[]> {
+  const pages = await Promise.all(
+    [1, 2].map(async (p) => {
+      const res = await fetchFn(`https://api.themoviedb.org/3/trending/${media}/week?language=en-US&page=${p}`, {
+        headers: { Authorization: `Bearer ${token}`, accept: "application/json" },
+        signal: AbortSignal.timeout(TMDB_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`TMDB trending ${media} page ${p}: ${res.status}`);
+      return ((await res.json()) as { results?: { id: number }[] }).results?.map((r) => r.id) ?? [];
+    }),
+  );
+  return [...new Set(pages.flat())];
+}
+
+/** Cached for hours; a thrown error is not cached. No token = empty. */
+async function cachedTrendingIds(media: "movie" | "tv"): Promise<number[]> {
   "use cache";
   cacheLife("hours");
   const token = process.env.TMDB_READ_TOKEN;
   if (!token) return [];
+  return fetchTrendingIds(media, token);
+}
+
+/** TMDB's weekly trending ids, cached for hours. Empty on any failure (the section just doesn't show; the failure is retried on the next request). */
+export async function tmdbTrendingIds(media: "movie" | "tv"): Promise<number[]> {
   try {
-    const pages = await Promise.all(
-      [1, 2].map(async (p) => {
-        const res = await fetch(`https://api.themoviedb.org/3/trending/${media}/week?language=en-US&page=${p}`, { headers: { Authorization: `Bearer ${token}`, accept: "application/json" } });
-        if (!res.ok) return [];
-        return ((await res.json()) as { results?: { id: number }[] }).results?.map((r) => r.id) ?? [];
-      }),
-    );
-    return [...new Set(pages.flat())];
+    return await cachedTrendingIds(media);
   } catch {
     return [];
   }
@@ -99,19 +115,23 @@ export function friendLine(names: string[], one: { rating: number | null; status
 export async function getFriendsPicks(db: Db, me: string, media: "movie" | "tv", now = new Date(), limit = 40): Promise<FriendPick[]> {
   const since = new Date(now.getTime() - FRIENDS_DAYS * 86_400_000).toISOString();
   const happened = sql`greatest(${ut.statusChangedAt}, ${ut.ratedAt})`;
+  // The friend ids first (two index lookups, one per direction), then only their shelf rows: no OR-join between user_titles and friendships.
+  const friendIds = sql`select ${fs.addresseeId} from ${fs} where ${fs.requesterId} = ${me} and ${fs.status} = 'accepted' union select ${fs.requesterId} from ${fs} where ${fs.addresseeId} = ${me} and ${fs.status} = 'accepted'`;
   const rows = await db
     .select({ userId: ut.userId, tmdbId: ut.tmdbId, status: ut.status, rating: ut.rating, name: user.name, at: sql<Date>`${happened}` })
     .from(ut)
-    .innerJoin(fs, and(eq(fs.status, "accepted"), sql`((${fs.requesterId} = ${me} and ${fs.addresseeId} = ${ut.userId}) or (${fs.addresseeId} = ${me} and ${fs.requesterId} = ${ut.userId}))`))
     .innerJoin(user, eq(user.id, ut.userId))
     .innerJoin(userSettings, eq(userSettings.userId, ut.userId))
     .where(
       and(
+        sql`${ut.userId} in (${friendIds})`,
         eq(ut.mediaType, media),
         inArray(ut.status, ["watching", "watched"]),
         sql`${userSettings.shelvesVisibility} in ('friends','public')`,
         isNotNull(userSettings.handle),
         notExists(db.select({ x: sql`1` }).from(userMutes).where(and(eq(userMutes.userId, me), eq(userMutes.mutedUserId, ut.userId)))),
+        // Blocking deletes the friendship, but a block in either direction hides the person here too (defence in depth).
+        sql`not exists (select 1 from user_blocks b where (b.blocker_id = ${me} and b.blocked_id = ${ut.userId}) or (b.blocker_id = ${ut.userId} and b.blocked_id = ${me}))`,
         sql`${happened} >= ${since}::timestamptz`,
         sql`not exists (select 1 from user_titles m where m.user_id = ${me} and m.media_type = ${media} and m.tmdb_id = ${ut.tmdbId} and m.status in ('watching','watched','stopped'))`,
       ),
@@ -161,6 +181,17 @@ export async function getSeeds(db: Db, me: string, media: "movie" | "tv", n = 3)
   return rows;
 }
 
+/**
+ * Ids "like" one seed (best first, at most 60), through the "More like this" logic but without loading the titles. Not per user (no Not
+ * interested here: that is `filterTo`'s job), so it can be cached by seed + media + thresholds. Throws when TMDB failed (so a failure isn't cached).
+ */
+export async function seedSimilarIds(db: Db, media: "movie" | "tv", seed: Seed, t: Thresholds): Promise<number[]> {
+  if (media === "tv") return similarShowIds(db, seed.tmdbId, t, 60);
+  const genreIds = (await db.select({ id: schema.movieGenres.genreId }).from(schema.movieGenres).where(eq(schema.movieGenres.movieId, seed.tmdbId))).map((g) => g.id);
+  const related = await getTmdbRelatedIdsStrict(seed.tmdbId);
+  return similarMovieIds(db, { tmdbId: seed.tmdbId, originalLanguage: seed.language, genreIds }, related, t, 60);
+}
+
 /** Titles on my Watching / Watched / Stopped shelves (not worth recommending again). */
 async function engaged(db: Db, me: string, media: "movie" | "tv"): Promise<Set<number>> {
   const rows = await db.select({ id: ut.tmdbId }).from(ut).where(and(eq(ut.userId, me), eq(ut.mediaType, media), inArray(ut.status, ["watching", "watched", "stopped"])));
@@ -173,13 +204,20 @@ type Section = SectionData | null;
 const keep = (s: Section): s is SectionData => !!s && s.items.length >= MIN_TITLES;
 const safe = async (p: Promise<Section>): Promise<Section> => p.catch((e) => (console.error("home section failed:", e instanceof Error ? e.message : e), null));
 
+/** Injected for the page (cached lookups); the default hits the database directly. */
+type Deps = { similarIds?: (media: "movie" | "tv", seed: Seed, t: Thresholds) => Promise<number[]> };
+
+const FILTER_CAP = 100;
+const thresholdsOf = (f: Thresholds): Thresholds => ({ minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes });
+
 type Page = { scope: Scope; filters: MovieFilters } | { scope: "tv"; filters: ShowFilters };
 
 /**
  * The sections to draw, in tab order (trending, popular, because, friends), each already filtered by the page and cut to SECTION_LIMIT.
  * `wanted` = what the viewer switched on (personal ones are only asked for when signed in). `userId` = the session user or null.
  */
-export async function loadSections(db: Db, page: Page, wanted: SectionKey[], userId: string | null, now = new Date()): Promise<SectionData[]> {
+export async function loadSections(db: Db, page: Page, wanted: SectionKey[], userId: string | null, now = new Date(), deps: Deps = {}): Promise<SectionData[]> {
+  if (page.filters.when === "soon") return []; // never on Coming soon
   const tv = page.scope === "tv";
   const media = tv ? "tv" : "movie";
   const want = (k: SectionKey) => wanted.includes(k) && (userId !== null || (k !== "because" && k !== "friends"));
@@ -197,9 +235,11 @@ export async function loadSections(db: Db, page: Page, wanted: SectionKey[], use
     return r.items.map((m) => ({ id: m.tmdbId, item: (extra) => fromMovie(m, theaters ? { meta: m.theatersLabel, logo: null, ...extra } : extra) }));
   };
   const filterTo = async (ids: number[], extra?: (id: number, i: number) => Partial<SectionItem>) => {
-    if (!ids.length) return [];
-    const got = await fetchItems({ ids, limit: Math.min(ids.length, 100) });
-    return inOrder(got, ids, (g) => g.id)
+    // Truncate to the section's own best 100 BEFORE the query (the query's limit cuts by the page's sort, not by the section's order).
+    const head = ids.slice(0, FILTER_CAP);
+    if (!head.length) return [];
+    const got = await fetchItems({ ids: head, limit: head.length });
+    return inOrder(got, head, (g) => g.id)
       .slice(0, SECTION_LIMIT)
       .map((g, i) => g.item(extra?.(g.id, i)));
   };
@@ -219,14 +259,13 @@ export async function loadSections(db: Db, page: Page, wanted: SectionKey[], use
   const because = async (): Promise<Section> => {
     if (!userId) return null;
     const [seeds, seen] = await Promise.all([getSeeds(db, userId, media), engaged(db, userId, media)]);
-    for (const seed of seeds) {
-      let ids: number[];
-      if (page.scope === "tv") ids = (await getSimilarShows(db, seed.tmdbId, page.filters, 60, userId)).map((s) => s.tmdbId);
-      else {
-        const genreIds = (await db.select({ id: schema.movieGenres.genreId }).from(schema.movieGenres).where(eq(schema.movieGenres.movieId, seed.tmdbId))).map((g) => g.id);
-        ids = (await getSimilarMovies(db, { tmdbId: seed.tmdbId, originalLanguage: seed.language, genreIds }, await getTmdbRelatedIds(seed.tmdbId), page.filters, 60, userId)).map((m) => m.tmdbId);
-      }
-      const items = await filterTo(ids.filter((id) => !seen.has(id)));
+    if (!seeds.length) return null;
+    // Ids only (no movie loading), all seeds at once (each is a small, cached lookup); then the first seed with enough titles on this page wins.
+    // Not interested is applied by `filterTo` (the per-user part stays out of the cache).
+    const similar = deps.similarIds ?? ((m: "movie" | "tv", seed: Seed, t: Thresholds) => seedSimilarIds(db, m, seed, t));
+    const lists = await Promise.all(seeds.map((seed) => similar(media, seed, thresholdsOf(page.filters)).catch(() => [] as number[])));
+    for (const [i, seed] of seeds.entries()) {
+      const items = await filterTo(lists[i].filter((id) => !seen.has(id)));
       if (items.length >= MIN_TITLES) return { key: "because", tab: `Because you liked ${seed.title}`, items };
     }
     return null;

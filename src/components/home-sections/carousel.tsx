@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setHomeSectionsAction } from "@/app/sections-actions";
-import { STORED_KEYS, storedFromPrefs, writeSectionsCookie, type SectionData, type SectionItem, type SectionKey, type SectionPrefs } from "@/lib/home-sections";
+import { changedKeys, revertKeys, STORED_KEYS, storedFromPrefs, writeSectionsCookie, type SectionData, type SectionItem, type SectionKey, type SectionPrefs, type StoredKey } from "@/lib/home-sections";
 import { titleKey } from "@/lib/title-key";
 import { ChevronLeft, ChevronRight, Close, Settings } from "../icons";
 import { Poster } from "../poster";
 import { ScoreIcon } from "../scores";
 import { ScrollFade } from "../scroll-fade";
 import { ServiceLogo } from "../service-logo";
+import { TILE_W } from "./skeleton";
 
 /**
  * The "For you" carousel above the browse lists (backlog #2): pill tabs (one per section with something to show) and one sideways row of
@@ -19,8 +21,6 @@ import { ServiceLogo } from "../service-logo";
 
 const hrefOf = (it: SectionItem) => `/${it.media === "tv" ? "tv" : "movie"}/${it.id}`;
 
-/** Row geometry: the same classes draw the tiles and their skeletons, so the block never changes height when the data arrives. */
-const TILE_W = "w-[27vw] min-w-[100px] shrink-0 min-[701px]:w-[140px] min-[1180px]:w-[152px]";
 const FADE = "[mask-image:linear-gradient(to_right,transparent,#000_var(--fl,0px),#000_calc(100%-var(--fr,24px)),transparent)]";
 const ROW = "rail-scroll no-scrollbar flex snap-x overflow-x-auto pb-1 [--rail-gap:12px] min-[701px]:[--rail-gap:16px]";
 
@@ -56,35 +56,15 @@ function Tile({ it }: { it: SectionItem }) {
   );
 }
 
-/** Placeholder with the carousel's exact height while its data loads. */
-export function CarouselSkeleton() {
-  return (
-    <div aria-hidden className="pb-1 pt-1 min-[701px]:pb-2">
-      <div className="wrap flex items-center gap-2">
-        <div className="skeleton h-10 w-[104px] rounded-full min-[701px]:h-9" />
-        <div className="skeleton h-10 w-[84px] rounded-full min-[701px]:h-9" />
-        <div className="skeleton h-10 w-[160px] rounded-full min-[701px]:h-9" />
-      </div>
-      <div className="wrap mt-3.5 flex gap-3 overflow-hidden pb-1 min-[701px]:gap-4">
-        {Array.from({ length: 10 }, (_, i) => (
-          <div key={i} className={TILE_W}>
-            <div className="skeleton aspect-[2/3] rounded-xl" />
-            <div className="skeleton mt-2 h-[13px] w-4/5 rounded" />
-            <div className="skeleton mt-1 h-3 w-1/2 rounded" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** `undoTo` = the switches to go back to (Undo). */
-type Toast = { text: string; undoTo?: SectionPrefs } | null;
+/** `undoTo` = the switches before the hide, `undoKeys` = the ones the hide changed (Undo puts back only those). */
+type Toast = { text: string; undoTo?: SectionPrefs; undoKeys?: StoredKey[] } | null;
 
 export function Carousel({ sections, signedIn, prefs: initial }: { sections: SectionData[]; signedIn: boolean; prefs: SectionPrefs }) {
   const [prefs, setPrefs] = useState<SectionPrefs>(initial);
   const [active, setActive] = useState<SectionKey>(sections[0]?.key ?? "trending");
   const [toast, setToast] = useState<Toast>(null);
+  const [saving, setSaving] = useState(false);
+  const router = useRouter();
   const row = useRef<HTMLUListElement>(null);
 
   const shown = sections.filter((s) => prefs[s.key]);
@@ -117,16 +97,24 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
 
   const apply = useCallback(
     async (next: SectionPrefs, hidden?: { text: string }) => {
+      if (saving) return;
       const before = prefs;
+      const changed = changedKeys(before, next);
       setPrefs(next);
-      if (!(await persist(next))) {
-        setPrefs(before);
+      setSaving(true);
+      const ok = await persist(next);
+      setSaving(false);
+      if (!ok) {
+        // Only what this save changed goes back.
+        setPrefs((p) => revertKeys(p, before, changed));
         setToast({ text: "Couldn’t save that. Please try again." });
         return;
       }
-      setToast(hidden ? { text: hidden.text, undoTo: before } : null);
+      setToast(hidden ? { text: hidden.text, undoTo: before, undoKeys: changed } : null);
+      // The server's answer (and the router's cache of this page) must match, or Back / forward brings a hidden section back.
+      router.refresh();
     },
-    [prefs, persist],
+    [prefs, saving, persist, router],
   );
 
   const hide = () => {
@@ -140,7 +128,7 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
     <div role={toast.undoTo ? "status" : "alert"} className="fixed inset-x-0 bottom-6 z-[80] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-3 pl-5 pr-5 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)] max-[700px]:bottom-[calc(70px+env(safe-area-inset-bottom))]">
       <span className="min-w-0">{toast.text}</span>
       {toast.undoTo && (
-        <button type="button" onClick={() => void apply(toast.undoTo!)} className="-my-1 -mr-2 shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1]">
+        <button type="button" disabled={saving} onClick={() => void apply(revertKeys(prefs, toast.undoTo!, toast.undoKeys ?? []))} className="-my-1 -mr-2 shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1] disabled:opacity-50">
           Undo
         </button>
       )}
@@ -194,13 +182,15 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
                 <Settings className="size-4" />
               </Link>
             )}
-            <button type="button" onClick={hide} aria-label={`Hide ${cur.tab}`} className={`${btn} text-fg-3 hover:bg-white/[0.07] hover:text-fg`}>
+            <button type="button" onClick={hide} disabled={saving} aria-label={`Hide ${cur.tab}`} className={`${btn} text-fg-3 hover:bg-white/[0.07] hover:text-fg disabled:opacity-50`}>
               <Close className="size-4" />
             </button>
           </div>
         </div>
         <ul key={cur.key} ref={row} role="tabpanel" className={`${ROW} mt-3.5 ${FADE}`}>
-          <ScrollFade />
+          <li hidden aria-hidden>
+            <ScrollFade />
+          </li>
           <li aria-hidden className="rail-gutter" />
           {cur.items.map((it) => (
             <li key={it.key} className="snap-start">

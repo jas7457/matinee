@@ -15,6 +15,7 @@ import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { PosterGlow } from "@/components/poster-glow";
 import { HomeSections } from "@/components/home-sections/slot";
+import { CarouselSkeleton } from "@/components/home-sections/skeleton";
 import { loadSectionPrefs } from "@/lib/home-sections-prefs";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
@@ -93,6 +94,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
 function TheatersSkeleton() {
   return (
     <>
+      <CarouselSkeleton />
       <div className="border-y border-line">
         <div className="wrap flex h-16 items-center">
           <div className="skeleton h-9 w-[420px] max-w-full rounded-full" />

@@ -415,6 +415,18 @@ export async function getSimilarMovies(
   limit = 6,
   userId?: string | null,
 ): Promise<MovieItem[]> {
+  return getMoviesByIds(db, await similarMovieIds(db, movie, related, t, limit, userId), t);
+}
+
+/** The ids behind getSimilarMovies, best first, without loading the movies (one query; for callers that filter the ids further). */
+export async function similarMovieIds(
+  db: AnyDb,
+  movie: { tmdbId: number; originalLanguage: string | null; genreIds: number[] },
+  related: { recommended: number[]; similar: number[] },
+  t: Thresholds,
+  limit = 6,
+  userId?: string | null,
+): Promise<number[]> {
   const wanted = [...new Set([...related.recommended, ...related.similar])];
   const sharesGenre = movie.genreIds.length
     ? sql`${movies.tmdbId} in (select movie_id from movie_genres where genre_id in (${sql.join(movie.genreIds.map((g) => sql`${g}`), sql`, `)}))`
@@ -435,7 +447,7 @@ export async function getSimilarMovies(
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(and(eq(movies.isListed, true), sql`${movies.tmdbId} <> ${movie.tmdbId}`, pool, userId ? notInterestedCond(userId, "movie", movies.tmdbId) : undefined));
 
-  const ids = pickSimilar({
+  return pickSimilar({
     id: movie.tmdbId,
     genreIds: movie.genreIds,
     language: movie.originalLanguage,
@@ -449,7 +461,6 @@ export async function getSimilarMovies(
     })),
     limit,
   });
-  return getMoviesByIds(db, ids, t);
 }
 
 /** Genres and where-to-watch (grouped stream/free/rent/buy, services in display order) for some movies. */
