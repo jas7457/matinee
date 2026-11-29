@@ -27,7 +27,7 @@ const types = async () => (await db.select().from(notifications)).map((n) => `${
 
 describe("global notification settings", () => {
   it("every type in the settings is a known notification type, default on", async () => {
-    expect(NOTIFICATION_TYPES).toHaveLength(12);
+    expect(NOTIFICATION_TYPES).toHaveLength(13);
     expect(isNotificationType("tv_new_episodes")).toBe(true);
     expect(isNotificationType("nope")).toBe(false);
     expect(isNotificationType("series_new_part")).toBe(false); // removed
@@ -41,7 +41,7 @@ describe("global notification settings", () => {
     await setNotificationPref(db, "a", "now_streaming", true);
     const settings = await getNotificationSettings(db, "a");
     expect(settings.groups[1].items[0]).toEqual({ type: "now_streaming", label: "Now streaming", hint: expect.any(String), enabled: true, push: true }); // In-app and Push are separate flags
-    expect(settings.groups[1].items.map((i) => i.type)).toEqual(["now_streaming", "now_in_theaters"]);
+    expect(settings.groups[1].items.map((i) => i.type)).toEqual(["now_streaming", "now_in_theaters", "departure_soon"]);
   });
 });
 

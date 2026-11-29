@@ -15,6 +15,7 @@ const items: Record<string, NotificationItem> = {
   tv_season_premiere: { ...base, type: "tv_season_premiere", payload: drop({ kind: "premiere", season: 3, first: 1, last: 3, count: 3 }) },
   tv_season_announced: { ...base, type: "tv_season_announced", payload: { showName: "Severance", posterPath: null, season: 3, date: "2026-03-04", episodes: 10 } },
   tv_on_your_services: { ...base, type: "tv_on_your_services", payload: { showName: "Severance", posterPath: null, services: ["Netflix", "Hulu"] } },
+  departure_soon: { ...base, type: "departure_soon", payload: { mediaType: "movie", service: "netflix", serviceName: "Netflix", date: "2026-03-08", title: "Dune", posterPath: null } },
   friend_review: { ...base, type: "friend_review", authors: [actor], entries: [{ kind: "movie", title: "Oppenheimer", label: null, posterPath: null, rating: 18, href: "/movie/872585", author: actor }] },
   friend_request: { ...base, type: "friend_request", actor },
   friend_accepted: { ...base, type: "friend_accepted", actor },
@@ -24,8 +25,8 @@ const items: Record<string, NotificationItem> = {
 };
 
 describe("pushPayload", () => {
-  it("builds a small, complete payload for every one of the 12 notification types", () => {
-    expect(Object.keys(items)).toHaveLength(12);
+  it("builds a small, complete payload for every one of the 13 notification types", () => {
+    expect(Object.keys(items)).toHaveLength(13);
     for (const [type, item] of Object.entries(items)) {
       const p = pushPayload(item, "2026-03-01");
       expect(p.title.length, type).toBeGreaterThan(0);
