@@ -28,8 +28,8 @@ Owner (2026-11-28): work through the whole list; keep starting sub-agents as ear
 
 - Done: notifications store ids + 90-day cleanup of read ones (Henrik, dc2b7a6); #4 + #5 lists (Nadia); #9 search users (Rhea, 269f109). #7 data check: feasible via the Streaming Availability changes feed (~80 calls/month reserve).
 - Done: #3 not interested (Sven, 014a749), #4/#5 lists (Nadia, 5e124e6), #10/#11 notifications (Hazel, d1502fa). Code reviews running for all three (+ dc2b7a6).
-- In progress: #8 (Hazel), #7 build (Mabel), #2 design-lab preview (Flora; owner picks layout/defaults before build).
-- Next: #1 and #6 (design lab first).
+- Done: #8 contextual push prompt (Hazel, f6add35). Reviews done (Soren, Carmen, Gloria); fixes: Tuck (not interested), Fleur (lists), lead (notifications, 5afe70b).
+- In progress: #7 build (Mabel), design-lab proposals for #2 (Flora), #1 (Ned), #6 (Theo): owner picks before build.
 
 ## Proposed order
 
