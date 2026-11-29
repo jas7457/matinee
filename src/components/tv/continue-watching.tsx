@@ -86,10 +86,10 @@ export function ContinueWatching({ items, className = "", inline = false }: { it
           ))}
         </div>
       </div>
-      <div ref={scroller} onScroll={measure} className={`no-scrollbar flex snap-x snap-mandatory overflow-x-auto pb-2 pt-1 ${inline ? "gap-3 min-[701px]:gap-[18px]" : "rail-scroll min-[701px]:[--rail-gap:18px]"}`}>
+      <div ref={scroller} onScroll={measure} className={`no-scrollbar flex overflow-x-auto pb-2 pt-1 ${inline ? "gap-3 min-[701px]:gap-[18px]" : "rail-scroll min-[701px]:[--rail-gap:18px]"}`}>
         {!inline && <div aria-hidden className="rail-gutter" />}
         {cards.map((c) => (
-          <article key={c.showId} className="group/rc relative w-[min(300px,80vw)] shrink-0 snap-start min-[701px]:w-[340px]">
+          <article key={c.showId} className="group/rc relative w-[min(300px,80vw)] shrink-0 min-[701px]:w-[340px]">
             <div className="grid aspect-video grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl bg-s2">
               {c.backdropPath ? (
                 // eslint-disable-next-line @next/next/no-img-element

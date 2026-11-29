@@ -10,9 +10,9 @@ export function KnownFor({ entries, years = {} }: { entries: FilmographyEntry[];
       <h2 id="known-for" className="mb-4 text-[20px] font-semibold leading-[1.2] tracking-[-0.015em] text-[var(--heading)] min-[701px]:text-[22px]">
         Known for
       </h2>
-      <ul className="no-scrollbar flex snap-x gap-3 overflow-x-auto pb-1 max-[700px]:-mx-4 max-[700px]:px-4 max-[700px]:scroll-px-4 min-[701px]:gap-4">
+      <ul className="no-scrollbar flex gap-3 overflow-x-auto pb-1 max-[700px]:-mx-4 max-[700px]:px-4 min-[701px]:gap-4">
         {entries.map((e) => (
-          <li key={`${e.media}${e.id}`} className="w-[118px] shrink-0 snap-start min-[701px]:w-[150px] min-[1181px]:w-[160px]">
+          <li key={`${e.media}${e.id}`} className="w-[118px] shrink-0 min-[701px]:w-[150px] min-[1181px]:w-[160px]">
             <Link href={`/${e.media === "tv" ? "tv" : "movie"}/${e.id}`} prefetch={false} className="group/k relative block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent-hi">
               <span className="block aspect-[2/3] overflow-hidden rounded-xl bg-s2 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]">
                 <span className="block size-full transition-transform duration-500 ease-out-soft group-hover/k:scale-[1.04]">

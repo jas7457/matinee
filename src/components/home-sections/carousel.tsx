@@ -22,7 +22,7 @@ import { TILE_W } from "./skeleton";
 const hrefOf = (it: SectionItem) => `/${it.media === "tv" ? "tv" : "movie"}/${it.id}`;
 
 const FADE = "[mask-image:linear-gradient(to_right,transparent,#000_var(--fl,0px),#000_calc(100%-var(--fr,24px)),transparent)]";
-const ROW = "rail-scroll no-scrollbar flex snap-x overflow-x-auto pb-1 [--rail-gap:12px] min-[701px]:[--rail-gap:16px]";
+const ROW = "rail-scroll no-scrollbar flex overflow-x-auto pb-1 [--rail-gap:12px] min-[701px]:[--rail-gap:16px]";
 
 function Score({ it }: { it: SectionItem }) {
   if (!it.score) return null;
@@ -36,7 +36,7 @@ function Score({ it }: { it: SectionItem }) {
 
 function Tile({ it }: { it: SectionItem }) {
   return (
-    <Link href={hrefOf(it)} data-preview={titleKey(it.media, it.id)} data-media={it.media === "tv" ? "tv" : undefined} className={`press group/tile block snap-start outline-none ${TILE_W}`}>
+    <Link href={hrefOf(it)} data-preview={titleKey(it.media, it.id)} data-media={it.media === "tv" ? "tv" : undefined} className={`press group/tile block outline-none ${TILE_W}`}>
       <span className="relative block aspect-[2/3] overflow-hidden rounded-xl bg-s2 transition-transform duration-300 group-hover/tile:-translate-y-0.5 group-focus-visible/tile:ring-2 group-focus-visible/tile:ring-accent-hi">
         <Poster title={it.title} posterPath={it.posterPath} size="w342" />
         <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]" />
@@ -193,7 +193,7 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
           </li>
           <li aria-hidden className="rail-gutter" />
           {cur.items.map((it) => (
-            <li key={it.key} className="snap-start">
+            <li key={it.key}>
               <Tile it={it} />
             </li>
           ))}
