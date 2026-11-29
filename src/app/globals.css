@@ -35,6 +35,19 @@
       -webkit-touch-callout: none;
     }
   }
+  /* Touch: a long press on a card opens its quick actions (card-actions.tsx), not iOS's link preview / callout or a text selection. */
+  @media (hover: none) and (pointer: coarse) {
+    [data-card],
+    [data-card] a,
+    [data-card] img {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    [data-card] img {
+      -webkit-user-drag: none;
+    }
+  }
   a,
   button,
   summary,

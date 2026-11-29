@@ -228,7 +228,7 @@ export function ListItems(p: Props) {
       ) : (
         <div className={GRID}>
           {items.map((it, i) => (
-            <div key={it.key} {...dnd(it)} className={`min-w-0 rounded-xl ${over === it.key && dragging !== it.key ? "ring-2 ring-accent-hi ring-offset-4 ring-offset-bg" : ""} ${dragging === it.key ? "opacity-40" : ""}`}>
+            <div key={it.key} data-card-slot {...dnd(it)} className={`min-w-0 rounded-xl ${over === it.key && dragging !== it.key ? "ring-2 ring-accent-hi ring-offset-4 ring-offset-bg" : ""} ${dragging === it.key ? "opacity-40" : ""}`}>
               {it.show ? (
                 <ShowCard show={it.show} priority={i < 6} chip={{ label: p.ranked ? `#${it.rank} · TV` : "TV" }} />
               ) : (

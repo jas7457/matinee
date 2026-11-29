@@ -7,6 +7,7 @@ import { setHomeSectionsAction } from "@/app/sections-actions";
 import { changedKeys, revertKeys, STORED_KEYS, storedFromPrefs, writeSectionsCookie, type SectionData, type SectionItem, type SectionKey, type SectionPrefs, type StoredKey } from "@/lib/home-sections";
 import { titleKey } from "@/lib/title-key";
 import { ChevronLeft, ChevronRight, Close, Settings } from "../icons";
+import { CardActions } from "../card-actions";
 import { Poster } from "../poster";
 import { ScoreIcon } from "../scores";
 import { ScrollFade } from "../scroll-fade";
@@ -193,8 +194,9 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
           </li>
           <li aria-hidden className="rail-gutter" />
           {cur.items.map((it) => (
-            <li key={it.key}>
+            <li key={it.key} data-card className="group/card relative">
               <Tile it={it} />
+              <CardActions tmdbId={it.id} media={it.media} title={it.title} year={it.year} posterPath={it.posterPath} className="right-1.5 top-1.5" />
             </li>
           ))}
           <li aria-hidden className="rail-gutter" />

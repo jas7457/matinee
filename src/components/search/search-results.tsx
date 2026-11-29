@@ -153,7 +153,7 @@ export function SearchResults({
       </Heading>
       <div className={GRID}>
         {visible(movies).map((c, i) => (
-          <MovieCard key={c.item.tmdbId} movie={c.item} note={c.note} priority={i < 6} />
+          <MovieCard key={c.item.tmdbId} movie={c.item} note={c.note} priority={i < 6} keepNotInterested />
         ))}
       </div>
       {loadButton("movie", movies, "Load more movies", moreMovies)}

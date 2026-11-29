@@ -82,8 +82,8 @@ function serviceMeta(m: Where, fallback: string): Pick<SectionItem, "meta" | "lo
   return { meta: svcs.length > 1 ? `${svcs[0].name} +${svcs.length - 1}` : svcs[0].name, logo: { name: svcs[0].name, path: svcs[0].logoPath } };
 }
 
-const fromMovie = (m: MovieItem, extra: Partial<SectionItem> = {}): SectionItem => ({ key: `m${m.tmdbId}`, media: "movie", id: m.tmdbId, title: m.title, posterPath: m.posterPath, score: bestScore(m), ...serviceMeta(m, m.genres[0] ?? "Movie"), ...extra });
-const fromShow = (s: ShowItem, extra: Partial<SectionItem> = {}): SectionItem => ({ key: `t${s.tmdbId}`, media: "tv", id: s.tmdbId, title: s.name, posterPath: s.posterPath, score: bestScore(s), ...serviceMeta(s, s.genres[0] ?? "Show"), ...extra });
+const fromMovie = (m: MovieItem, extra: Partial<SectionItem> = {}): SectionItem => ({ key: `m${m.tmdbId}`, media: "movie", id: m.tmdbId, title: m.title, posterPath: m.posterPath, year: (m.usTheatricalDate ?? m.homeReleaseDate)?.slice(0, 4) ?? null, score: bestScore(m), ...serviceMeta(m, m.genres[0] ?? "Movie"), ...extra });
+const fromShow = (s: ShowItem, extra: Partial<SectionItem> = {}): SectionItem => ({ key: `t${s.tmdbId}`, media: "tv", id: s.tmdbId, title: s.name, posterPath: s.posterPath, year: (s.firstAirDate ?? s.years)?.slice(0, 4) ?? null, score: bestScore(s), ...serviceMeta(s, s.genres[0] ?? "Show"), ...extra });
 
 /** `items` in the order of `ids` (ids not in `items` are skipped). */
 export function inOrder<T>(items: T[], ids: number[], idOf: (t: T) => number): T[] {

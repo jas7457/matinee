@@ -21,7 +21,7 @@ export function ShelfIcon({ status, className = "size-4" }: { status: Shelf | un
  * The little menu: Want to watch / Watching / Watched / Not interested / Remove (a bottom sheet on phones).
  * "Not interested" is only offered on the movie and show pages (`withNotInterested`), never from a grid card's bookmark.
  */
-export function Menu({ id, anchor, align, onClose, withNotInterested = false }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void; withNotInterested?: boolean }) {
+export function Menu({ id, anchor, align, onClose, withNotInterested = false, withRemove = true, header, label = "Shelf" }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void; withNotInterested?: boolean; /** false: no Remove row (the card quick-actions menu). */ withRemove?: boolean; /** The phone sheet's header (the card quick-actions menu: poster, title, year). */ header?: React.ReactNode; label?: string }) {
   const t = useTitles()!;
   const cur = t.get(id);
   const [confirm, setConfirm] = useState(false);
@@ -36,7 +36,7 @@ export function Menu({ id, anchor, align, onClose, withNotInterested = false }: 
   };
   const ask = "flex h-11 w-full items-center rounded-[10px] px-3 text-left text-sm font-semibold transition-colors hover:bg-white/[0.08] active:bg-white/[0.1] max-[700px]:h-12 max-[700px]:text-[16px]";
   return (
-    <FloatingMenu anchor={anchor} align={align} width={220} label="Shelf" onClose={onClose}>
+    <FloatingMenu anchor={anchor} align={align} width={220} label={label} header={header} onClose={onClose}>
       {/* "Stopped watching" is for TV shows only (a show's key is negative, see title-key.ts). */}
       {shelvesFor(id < 0 ? "tv" : "movie").map((s) => (
         <button
@@ -74,7 +74,7 @@ export function Menu({ id, anchor, align, onClose, withNotInterested = false }: 
           </button>
         </>
       )}
-      {cur && (
+      {cur && withRemove && (
         <>
           <div className="my-1 border-t border-line" />
           {confirm ? (

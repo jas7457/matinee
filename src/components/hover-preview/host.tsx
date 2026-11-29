@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { CARD_MENU_EVENT, isCardMenuOpen } from "@/lib/card-menu";
 import { createHoverIntent } from "@/lib/hover-intent";
 import { loadMe, loadPublic, PANEL_ID } from "./data";
 import type { PanelProps } from "./panel";
@@ -61,7 +62,8 @@ export function HoverPreviewHost() {
 
       const over = (e: MouseEvent) => {
         const card = cardOf(e.target);
-        if (card && card !== cardOf(e.relatedTarget)) c.enterCard(card);
+        // A card's quick-actions menu is open: no peek over / behind it.
+        if (card && card !== cardOf(e.relatedTarget) && !isCardMenuOpen()) c.enterCard(card);
       };
       const out = (e: MouseEvent) => {
         const card = cardOf(e.target);
@@ -70,7 +72,7 @@ export function HoverPreviewHost() {
       const focusin = (e: FocusEvent) => {
         const card = cardOf(e.target);
         // Only keyboard focus (focus-visible), not a click: the title link, or any of the card's buttons.
-        if (card && e.target instanceof HTMLElement && e.target.matches(":focus-visible")) c.focusCard(card);
+        if (card && e.target instanceof HTMLElement && e.target.matches(":focus-visible") && !isCardMenuOpen()) c.focusCard(card);
       };
       const focusout = (e: FocusEvent) => {
         const card = cardOf(e.target);
@@ -86,6 +88,8 @@ export function HoverPreviewHost() {
       const scroll = () => c.isOpen() && c.close();
       const resize = () => c.close();
 
+      const menu = () => c.close();
+      document.addEventListener(CARD_MENU_EVENT, menu);
       document.addEventListener("mouseover", over);
       document.addEventListener("mouseout", out);
       document.addEventListener("focusin", focusin);
@@ -95,6 +99,7 @@ export function HoverPreviewHost() {
       document.addEventListener("scroll", scroll, { capture: true, passive: true });
       window.addEventListener("resize", resize);
       off = () => {
+        document.removeEventListener(CARD_MENU_EVENT, menu);
         document.removeEventListener("mouseover", over);
         document.removeEventListener("mouseout", out);
         document.removeEventListener("focusin", focusin);

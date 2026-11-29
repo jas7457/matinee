@@ -6,7 +6,7 @@ import { Sheet, usePhone } from "../sheet";
 
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
 
-type MenuProps = { anchor: HTMLElement; align?: "left" | "right"; width?: number; label: string; /** Sheet title on phones (default: the label). */ title?: string; onClose: () => void; children: ReactNode };
+type MenuProps = { anchor: HTMLElement; align?: "left" | "right"; width?: number; label: string; /** Sheet title on phones (default: the label). */ title?: string; /** Replaces the sheet's title row on phones (a card's poster + title). */ header?: ReactNode; onClose: () => void; children: ReactNode };
 
 /**
  * The little menu used on cards, the shelf button, the bell and the list picker. On a desktop it is a popup portaled to <body> and
@@ -16,7 +16,7 @@ export function FloatingMenu(props: MenuProps) {
   const phone = usePhone();
   if (phone)
     return (
-      <Sheet label={props.label} title={props.title ?? props.label} onClose={props.onClose}>
+      <Sheet label={props.label} title={props.header ? undefined : (props.title ?? props.label)} header={props.header} onClose={props.onClose}>
         <div role="menu" aria-label={props.label}>
           {props.children}
         </div>
@@ -60,15 +60,27 @@ function PopupMenu({ anchor, align = "right", width = 240, label, onClose, child
         onClose();
         anchor.focus();
       }
+      // Arrow keys walk the rows.
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && box.current?.contains(document.activeElement)) {
+        const rows = [...box.current.querySelectorAll<HTMLElement>("button:not(:disabled)")];
+        const i = rows.indexOf(document.activeElement as HTMLElement);
+        rows[(i + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length]?.focus();
+        e.preventDefault();
+      }
     };
     document.addEventListener("pointerdown", outside);
     window.addEventListener("keydown", key);
-    box.current?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true], [role=menuitemradio]")?.focus();
     return () => {
       document.removeEventListener("pointerdown", outside);
       window.removeEventListener("keydown", key);
     };
   }, [anchor, onClose]);
+
+  // Focus goes into the menu once it is placed (while it is still hidden it can't take focus).
+  const placed = pos !== null;
+  useEffect(() => {
+    if (placed) box.current?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true], [role=menuitemradio]")?.focus({ preventScroll: true });
+  }, [placed]);
 
   if (!isClient) return null;
   return createPortal(

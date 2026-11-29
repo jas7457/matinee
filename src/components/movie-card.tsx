@@ -4,6 +4,7 @@ import { fmtDate, fmtRuntime, fmtShort } from "@/lib/format";
 import type { Scope } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
 import { Poster } from "./poster";
+import { CardActions } from "./card-actions";
 import { CardListButton } from "./lists/add-to-list";
 import { NotInterestedMark } from "./not-interested";
 import { CardShelfButton } from "./shelf-menu";
@@ -94,6 +95,8 @@ export function PosterCard({
   highlight = false,
   scores,
   sub,
+  year,
+  keepNotInterested = false,
   children,
 }: {
   id: number;
@@ -112,11 +115,15 @@ export function PosterCard({
   /** The score strip's content, or null for none. */
   scores: React.ReactNode;
   sub?: string | null;
+  /** The release year, for the quick-actions sheet's header. */
+  year?: string | null;
+  /** Search: a title marked "Not interested" stays in the grid (with its marker) instead of leaving it. */
+  keepNotInterested?: boolean;
   children?: React.ReactNode;
 }) {
   return (
     // data-preview is the title key (minus the id for a show), so the hover host knows which preview route to ask.
-    <article data-preview={titleKey(media, id)} data-media={media === "tv" ? "tv" : undefined} {...(glowColors ? { "data-glow": id, "data-glow-c": glowColors.dominant ?? undefined, "data-glow-a": glowColors.accent ?? undefined } : null)} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": posterColor ?? undefined } as React.CSSProperties}>
+    <article data-card data-preview={titleKey(media, id)} data-media={media === "tv" ? "tv" : undefined} {...(glowColors ? { "data-glow": id, "data-glow-c": glowColors.dominant ?? undefined, "data-glow-a": glowColors.accent ?? undefined } : null)} className="poster-card rise group/card @container/card relative min-w-0" style={{ "--tone": posterColor ?? undefined } as React.CSSProperties}>
       <div className="poster-frame relative aspect-[2/3] overflow-hidden rounded-xl bg-s2">
         <div className="size-full transition-transform duration-500 ease-out-soft group-hover/card:scale-[1.035]">
           <Poster title={title} posterPath={posterPath} priority={priority} />
@@ -149,6 +156,7 @@ export function PosterCard({
 
       <CardShelfButton tmdbId={id} title={title} media={media} />
       <CardListButton tmdbId={id} title={title} media={media} />
+      <CardActions tmdbId={id} media={media} title={title} year={year} posterPath={posterPath} keepNotInterested={keepNotInterested} />
 
       <div className="px-0.5 pt-2.5">
         <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em] transition-colors duration-200 group-hover/card:text-[color-mix(in_srgb,var(--tone)_45%,white)]" title={title}>
@@ -176,6 +184,7 @@ export function MovieCard({
   scope = "home",
   hideScores = false,
   glow = false,
+  keepNotInterested = false,
 }: {
   movie: MovieItem;
   sort?: string;
@@ -191,6 +200,8 @@ export function MovieCard({
   hideScores?: boolean;
   /** Mark the card with its poster colours so the page background (PosterGlow) can follow the posters on screen. */
   glow?: boolean;
+  /** Search: see `PosterCard`. */
+  keepNotInterested?: boolean;
 }) {
   const theaters = scope === "theaters";
   // Coming soon: the announced date is the chip, scores show as on Now, and at home the service is named when TMDB names one.
@@ -214,6 +225,8 @@ export function MovieCard({
       chipTitle={soon ? (soon.outText ?? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}`) : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
       scores={hideScores ? null : <PosterScores movie={movie} sortKey={sort} />}
       sub={sub}
+      year={(movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4)}
+      keepNotInterested={keepNotInterested}
     >
       {soon ? (
         // The service is only a label (its page isn't up yet): no link.

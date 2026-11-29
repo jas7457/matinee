@@ -44,6 +44,7 @@ export function ShowCard({
       chipTitle={soon ? `Season ${soon.seasonNumber} ${soon.out ? "out" : "premieres"} ${fmtDate(soon.date)}` : show.years ? `${show.years}${show.status ? ` · ${show.status}` : ""}` : (show.status ?? "")}
       scores={<PosterScores movie={show} sortKey={sort} />}
       sub={sub}
+      year={(show.firstAirDate ?? show.years)?.slice(0, 4)}
     >
       {progress !== undefined && (
         <span role="img" aria-label={`${progress}% watched`} className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-white/[0.12]">

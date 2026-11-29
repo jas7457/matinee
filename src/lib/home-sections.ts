@@ -115,6 +115,8 @@ export type SectionItem = {
   id: number;
   title: string;
   posterPath: string | null;
+  /** Release (first air) year, for the quick-actions sheet's header. */
+  year?: string | null;
   /** The best score we have (faded ones don't count): kind, "94%" and value. */
   score: { key: "tomatometer" | "popcornmeter" | "imdb"; text: string; value: number } | null;
   /** The line under the title ("Netflix +2", "Sarah ★4.5"). */
