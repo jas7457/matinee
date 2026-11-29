@@ -5,7 +5,6 @@ import { db } from "@/db";
 import { searchUsers, USER_SEARCH_MAX_OFFSET, USER_SEARCH_PAGE, type Person, type RelState } from "@/lib/friends";
 import { clientIp } from "@/lib/ip-rate-limit";
 import { searchNotInterested } from "@/lib/search-not-interested";
-import { getSessionUser } from "@/lib/session";
 import { normalizeQuery, mergeTv, MAX_PAGE, type SearchPerson, type SearchTv } from "@/lib/search";
 import { toCards, type SearchCard } from "@/lib/search-cards";
 import { searchLimiter, userSearchLimiter } from "@/lib/search-limit";
