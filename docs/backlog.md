@@ -101,6 +101,7 @@ Notify users when a movie or show on their watchlist is leaving one of their str
 - Include the streaming service and departure date in the notification.
 
 ### 8. Contextual Push Notification Permission Prompt
+**DONE** (see PLAN.md → PWA & web push → One notification system → Contextual prompt).
 Introduce a contextual prompt for enabling push notifications instead of relying exclusively on Settings.
 
 Trigger moments:

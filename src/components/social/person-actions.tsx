@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { blockUserAction, cancelRequestAction, muteFriendAction, removeFriendAction, respondToRequestAction, sendFriendRequestAction, unblockUserAction, unmuteFriendAction, type SocialResult } from "@/app/friend-actions";
 import type { RelState } from "@/lib/friends";
+import { requestPushPrompt } from "@/lib/push-prompt";
 import { Check } from "../icons";
 
 const small = "hit press h-9 rounded-full px-3.5 text-sm font-medium transition-colors disabled:opacity-60";
@@ -24,7 +25,7 @@ export function PersonActions({ handle, state: initial, primary = false, muted: 
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const go = (call: () => Promise<SocialResult<{ state: RelState }>>, after?: (s: RelState) => RelState | "declined") =>
+  const go = (call: () => Promise<SocialResult<{ state: RelState }>>, after?: (s: RelState) => RelState | "declined", pushTrigger?: "friend_request" | "friend_accept") =>
     start(async () => {
       setError(null);
       try {
@@ -36,6 +37,8 @@ export function PersonActions({ handle, state: initial, primary = false, muted: 
         }
         setState(after ? after(r.state) : r.state);
         router.refresh();
+        // Sent a request / accepted one: a good moment to offer alerts (once per device, only when push is possible and undecided).
+        if (pushTrigger) requestPushPrompt(pushTrigger, { handle });
       } catch {
         setError("Something went wrong. Please try again.");
       }
@@ -62,7 +65,7 @@ export function PersonActions({ handle, state: initial, primary = false, muted: 
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {state === "none" && (
-        <button type="button" disabled={pending} onClick={() => go(() => sendFriendRequestAction(h))} className={primary ? "btn btn-primary" : outline}>
+        <button type="button" disabled={pending} onClick={() => go(() => sendFriendRequestAction(h), undefined, "friend_request")} className={primary ? "btn btn-primary" : outline}>
           {pending ? "Sending…" : "Add friend"}
         </button>
       )}
@@ -76,7 +79,7 @@ export function PersonActions({ handle, state: initial, primary = false, muted: 
       )}
       {state === "incoming" && (
         <>
-          <button type="button" disabled={pending} onClick={() => go(() => respondToRequestAction({ ...h, accept: true }))} className={primary ? "btn btn-primary" : filled}>
+          <button type="button" disabled={pending} onClick={() => go(() => respondToRequestAction({ ...h, accept: true }), undefined, "friend_accept")} className={primary ? "btn btn-primary" : filled}>
             Accept
           </button>
           <button type="button" disabled={pending} onClick={() => go(() => respondToRequestAction({ ...h, accept: false }), () => "declined")} className={quiet}>

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Instrument_Serif } from "next/font/google";
+import { PushPrompt } from "@/components/pwa/push-prompt";
 import { PwaRegister } from "@/components/pwa/pwa-register";
 import { ScoreTips } from "@/components/score-tips";
 import "./globals.css";
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <ScoreTips />
         <PwaRegister />
+        <PushPrompt />
       </body>
     </html>
   );

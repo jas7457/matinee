@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { clearShowProgressAction } from "@/app/tv-actions";
 import { markNotInterestedAction, rateTitle, removeTitleAction, reviewTitle, setTitleStatus, unmarkNotInterestedAction, type ActionResult } from "@/app/account-actions";
 import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
+import { requestPushPrompt } from "@/lib/push-prompt";
 import { fromTitleKey } from "@/lib/title-key";
 import { HoverPreviewHost } from "./hover-preview/host";
 
@@ -204,7 +205,10 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
       setStatus: (id, status) => {
         // Wanting to watch it again ends "Not interested" (the server does the same).
         if (signedIn && status === "want_to_watch" && niLatest.current.has(id)) patchNi(id, false);
-        void mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ ...fromTitleKey(id), status }));
+        void mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ ...fromTitleKey(id), status })).then((saved) => {
+          // Saved to Want to watch: a good moment to offer alerts (shown at most once per device, only when push is possible and not yet decided).
+          if (saved && status === "want_to_watch") requestPushPrompt(id < 0 ? "want_to_watch_show" : "want_to_watch");
+        });
       },
       remove: (id, opts) =>
         void mutate(
