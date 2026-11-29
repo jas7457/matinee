@@ -33,7 +33,8 @@ export const cardOf = (target: EventTarget | null): Element | null => (target in
 
 /** Open the menu of the card under `target`. False when there is none. */
 export function openCardMenuAt(target: EventTarget | null): boolean {
-  const open = cardOf(target) && openers.get(cardOf(target)!);
+  const card = cardOf(target);
+  const open = card && openers.get(card);
   open?.();
   return !!open;
 }

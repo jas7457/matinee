@@ -11,8 +11,8 @@ class El {
   }
   closestOf(sel: string): El | null {
     const parts = sel.split(",").map((x) => x.trim());
-    for (let n: El | null = this; n; n = n.parent) if (parts.some((p) => n!.is(p))) return n;
-    return null;
+    const up = (n: El | null): El | null => (!n ? null : parts.some((p) => n.is(p)) ? n : up(n.parent));
+    return up(this);
   }
   is(sel: string): boolean {
     if (sel === "a" || sel === "button") return this.tag === sel;
