@@ -15,8 +15,8 @@ import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { PosterGlow } from "@/components/poster-glow";
-import { LabSectionsSlot } from "@/components/home-sections/lab-slot";
-import { parseLabSections } from "@/lib/home-sections";
+import { HomeSections } from "@/components/home-sections/slot";
+import { loadSectionPrefs } from "@/lib/home-sections-prefs";
 import type { RawParams } from "@/lib/movie-filters";
 import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
@@ -56,12 +56,13 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const { released: keepReleased, ...defaults } = mine;
   const params = effectiveParams(defaults, url);
   const saved = user ? keyStates(await getTitleStates(db, user.id, undefined, "tv").catch(() => ({})), "tv") : {};
-  const lab = parseLabSections(raw);
   const filters = parseShowFilters(params);
   const soon = filters.when === "soon";
   const scope = soon ? "soon" : "now";
   const newestFirst = filters.sort === "newest";
 
+  // The home-sections switches load alongside the list queries (one small read), never after them.
+  const sectionPrefsP = loadSectionPrefs(db, user?.id ?? null);
   const [page, total, withOtherLanguages, options, upNext] = await Promise.all([
     queryShows(db, filters, scope, 1, { userId: user?.id }),
     countShows(db, filters, scope, user?.id),
@@ -70,6 +71,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     // "Continue watching" (signed in, only when something waits); a failure just leaves it out.
     user ? getContinueWatching(db, user.id, 12).catch(() => []) : Promise.resolve([]),
   ]);
+  const sectionPrefs = await sectionPrefsP;
 
   const content = (
     <FiltersProvider
@@ -84,7 +86,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     >
       <PosterGlow />
       {upNext.length > 0 && <ContinueWatching items={upNext} className="pb-2 pt-1.5" />}
-      <Controls between={lab && filters.when !== "soon" ? <LabSectionsSlot lab={lab} scope="tv" params={params} userId={user?.id} /> : undefined} />
+      <Controls between={<HomeSections page={{ scope: "tv", filters }} prefs={sectionPrefs} userId={user?.id ?? null} soon={soon} />} />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}

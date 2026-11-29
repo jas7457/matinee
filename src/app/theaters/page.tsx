@@ -14,8 +14,8 @@ import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { PosterGlow } from "@/components/poster-glow";
-import { LabSectionsSlot } from "@/components/home-sections/lab-slot";
-import { parseLabSections } from "@/lib/home-sections";
+import { HomeSections } from "@/components/home-sections/slot";
+import { loadSectionPrefs } from "@/lib/home-sections-prefs";
 import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { listViews } from "@/lib/saved-views";
@@ -50,22 +50,24 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const { prefs: defaults, user } = await getDefaults();
   const params = effectiveParams(defaults, url);
   const [saved, views] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), listViews(db, user.id, "theaters").catch(() => [])]) : [{}, []];
-  const lab = parseLabSections(raw);
   const filters = parseFilters(params, "theaters");
   const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
 
+  // The home-sections switches load alongside the list queries (one small read), never after them.
+  const sectionPrefsP = loadSectionPrefs(db, user?.id ?? null);
   const [page, total, withOtherLanguages, options] = await Promise.all([
     queryMovies(db, filters, { scope: "theaters", userId: user?.id }),
     countMovies(db, filters, "theaters", user?.id),
     filters.languages.length ? countMovies(db, { ...filters, languages: [] }, "theaters", user?.id) : Promise.resolve(null),
     getFilterOptions(db, filters, "theaters", user?.id),
   ]);
+  const sectionPrefs = await sectionPrefsP;
 
   const content = (
     <FiltersProvider scope="theaters" options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={views}>
       <PosterGlow />
-      <Controls between={lab && filters.when !== "soon" ? <LabSectionsSlot lab={lab} scope="theaters" params={params} userId={user?.id} /> : undefined} />
+      <Controls between={<HomeSections page={{ scope: "theaters", filters }} prefs={sectionPrefs} userId={user?.id ?? null} soon={soon} />} />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}

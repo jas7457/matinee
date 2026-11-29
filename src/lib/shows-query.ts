@@ -264,7 +264,7 @@ export async function queryShows(
   f: ShowFilters,
   scope: ShowScope = "now",
   page = 1,
-  opts: { limit?: number; /** The signed-in user: their "Not interested" shows are left out. */ userId?: string | null } = {},
+  opts: { limit?: number; /** The signed-in user: their "Not interested" shows are left out. */ userId?: string | null; /** Only these shows (home sections: trending, similar, friends' picks run through the page's filters). */ ids?: number[] } = {},
 ): Promise<ShowPage> {
   const limit = Math.min(Math.max(opts.limit ?? SHOW_PAGE_SIZE, 1), 100);
   const pageNo = Math.max(Math.floor(page) || 1, 1);
@@ -276,6 +276,7 @@ export async function queryShows(
   const imdb = effective(showRatings.imdbRating, showRatings.imdbVotes, f.minVotes);
 
   const conds = filterConds(db, f, scope, { userId: opts.userId });
+  if (opts.ids) conds.push(opts.ids.length ? inArray(shows.tmdbId, opts.ids.slice(0, 500)) : sql`false`);
 
   const tie = desc(shows.tmdbId);
   const byNewest = sql`${shows.latestSeasonAirDate} desc nulls last`;

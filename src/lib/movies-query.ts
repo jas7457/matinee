@@ -308,6 +308,8 @@ export async function queryMovies(
     scope?: Scope;
     /** The signed-in user: their "Not interested" movies are left out. */
     userId?: string | null;
+    /** Only these movies (home sections: trending, similar, friends' picks run through the page's filters). */
+    ids?: number[];
   } = {},
 ): Promise<MoviePage> {
   const limit = Math.min(Math.max(opts.limit ?? PAGE_SIZE, 1), 100);
@@ -321,6 +323,7 @@ export async function queryMovies(
   const soon = f.when === "soon";
   const dateCol = scope === "theaters" ? movies.usTheatricalDate : movies.homeReleaseDate;
   const conds = filterConds(db, f, { scope, userId: opts.userId });
+  if (opts.ids) conds.push(opts.ids.length ? inArray(movies.tmdbId, opts.ids.slice(0, 500)) : sql`false`);
 
   const byNewest = sql`${dateCol} desc nulls last`;
   const tie = desc(movies.tmdbId);

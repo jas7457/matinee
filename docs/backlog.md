@@ -26,12 +26,12 @@ notification architecture and should be designed together.
 
 Owner (2026-11-28): work through the whole list; keep starting sub-agents as earlier ones finish.
 
-- Done: notifications store ids + 90-day cleanup of read ones (Henrik, dc2b7a6); #4 + #5 lists (Nadia); #9 search users (Rhea, 269f109). #7 data check: feasible via the Streaming Availability changes feed (~80 calls/month reserve).
+- Done: #2 home sections (Flora: the "For you" carousel, layout B; Settings → Home sections); notifications store ids + 90-day cleanup of read ones (Henrik, dc2b7a6); #4 + #5 lists (Nadia); #9 search users (Rhea, 269f109). #7 data check: feasible via the Streaming Availability changes feed (~80 calls/month reserve).
 - Done: #3 not interested (Sven, 014a749), #4/#5 lists (Nadia, 5e124e6), #10/#11 notifications (Hazel, d1502fa). Code reviews running for all three (+ dc2b7a6).
 - Done: #8 contextual push prompt (Hazel, f6add35). Reviews done (Soren, Carmen, Gloria); fixes: Tuck (not interested), Fleur (lists), lead (notifications, 5afe70b).
 - Done: #7 departure alerts (Mabel, 4b26ade).
 - Done: review fixes (Tuck c597cfc/8d76c32, Fleur 9451971), do= replay guard everywhere (Grace, 5faab16).
-- Owner picked all three (2026-11-29). Building: #2 home "For you" carousel (Flora: layout B, all 4 sections on for everyone, signed-out Trending + Popular, ✕ hides for good + Undo, Now only, follows filters), #6 activity browser (Theo: Ratings = Watched + Rated filter, tabs Shelves·Reviews·Friends·Lists, profiles default All, default shelves stay different, Seen by me + On my services, score sorts included, has-review respects visibility), #1 Smart lists (Ned: pages /v/<id>, Library section, pin ≤3 pills, TV in first build, "Make a list from these", existing views carried over).
+- Owner picked all three (2026-11-29). Building: #2 home "For you" carousel (Flora, DONE: layout B, all 4 sections on for everyone, signed-out Trending + Popular, ✕ hides for good + Undo, Now only, follows filters), #6 activity browser (Theo: Ratings = Watched + Rated filter, tabs Shelves·Reviews·Friends·Lists, profiles default All, default shelves stay different, Seen by me + On my services, score sorts included, has-review respects visibility), #1 Smart lists (Ned: pages /v/<id>, Library section, pin ≤3 pills, TV in first build, "Make a list from these", existing views carried over).
 - Later ideas (owner: not yet): smart-list alerts for new matches; sharing smart lists (design for it); "hide watched" on smart lists.
 
 ## Proposed order
@@ -56,7 +56,7 @@ Improve the existing Views functionality to make it more useful as a smart-list 
 - Make saved views function as reusable collections of filters.
 - Avoid duplicating functionality that already exists.
 
-### 2. Configurable Homepage Content
+### 2. Configurable Homepage Content — **DONE** (see PLAN.md → "Home sections")
 Allow users to control which types of content appear on their main pages.
 - Add settings for optional content sections.
 - Include trending, popular, and similar discovery-oriented content.

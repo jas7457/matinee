@@ -3,6 +3,9 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { db } from "@/db";
+import { HomeSectionsSettings } from "@/components/account/home-sections-settings";
+import { getHomeSections } from "@/lib/home-sections-prefs";
+import { resolveSections } from "@/lib/home-sections";
 import { SavedViewsSettings } from "@/components/account/saved-views-settings";
 import { SettingsForm, type SettingsValues } from "@/components/account/settings-form";
 import { SiteFooter } from "@/components/site-footer";
@@ -59,6 +62,7 @@ async function Form() {
   const blocked = await listBlocked(db, user.id).catch(() => []);
   const muted = await listMuted(db, user.id).catch(() => []);
   const views = await listViews(db, user.id).catch(() => []);
+  const homeSections = await getHomeSections(db, user.id).catch(() => resolveSections(null));
   const notifications = await getNotificationSettings(db, user.id).catch(() => null);
   const devices = await listDevices(db, user.id).catch(() => []);
   return (
@@ -68,6 +72,7 @@ async function Form() {
       email={user.email}
       extra={
         <>
+          <HomeSectionsSettings initial={homeSections} />
           {notifications && <NotificationsSettings settings={notifications} devices={devices} />}
           <SavedViewsSettings initial={views} />
         </>

@@ -350,6 +350,8 @@ export const userSettings = pgTable(
     defaultReviewVisibility: text("default_review_visibility").$type<ReviewVisibility>().notNull().default("friends"),
     /** Global push switch (Settings → Notifications): false = no push alert of any type to any device; the per-type In-app / Push choices are untouched. No row / true = push as the per-type choices say. */
     pushEnabled: boolean("push_enabled").notNull().default(true),
+    /** Home sections (backlog #2): the ENABLED keys among carousel | trending | popular | because | friends (src/lib/home-sections.ts). NULL = everything on (the built-in default); signed-out visitors keep the same choice in the `matinee_sections` cookie. */
+    homeSections: text("home_sections").array(),
     /** UNUSED: the Activity feed always includes friends' reviews now (column kept; migrations stay additive). */
     feedFriendReviews: boolean("feed_friend_reviews").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
