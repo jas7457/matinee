@@ -4,7 +4,7 @@ Approved by the owner on 2026-11-28 (worked out with another agent). **Not start
 mostly improvements to existing systems. Preserve existing behavior unless the item says otherwise. Features 7, 8, 10 and 11 touch the
 notification architecture and should be designed together.
 
-## Round 2 (owner collecting a list, NOT started; 2026-11-29)
+## Round 2 (approved 2026-11-29; in progress: Bea #4+#8, Mei #5/#6/#7/#9, Dahlia #10, Dexter #11, Annie #3; #2 after Bea + Mei land)
 1. ~~Horizontal rows snap instead of scrolling freely~~: done (e30b2cf).
 2. Phone: the header row (wordmark, bell, avatar, ‹ Back) pinned to the top while scrolling; frosted once content is under it; sticky filter bars stick below it; movie/TV overlay header too; anchor jumps land below it. (Josie started then stopped at the owner's request; nothing pushed.)
 3. Installed app ‹ Back bug: launch → movie → Back → same movie → Back (sometimes a few taps) ends on the home screen with a Back button that does nothing (nav depth says > 0 at the launch page). See `src/lib/nav-depth.ts`, `src/components/nav/back-button.tsx`; reproduce in the iOS simulator's installed web app.
