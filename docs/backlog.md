@@ -26,8 +26,9 @@ notification architecture and should be designed together.
 
 Owner (2026-11-28): work through the whole list; keep starting sub-agents as earlier ones finish.
 
-- In progress: notifications store ids + 90-day cleanup of read ones (Henrik), #4 + #5 lists (Nadia), #9 search users (Rhea), #3 not interested (Sven).
-- Next when Henrik is done: #10 + #11 together, then #8, then #7 (data check first).
+- Done: notifications store ids + 90-day cleanup of read ones (Henrik, dc2b7a6).
+- In progress: #4 + #5 lists (Nadia), #9 search users (Rhea), #3 not interested (Sven), #10 + #11 (Hazel; #8 goes to Hazel next), #7 data check (read-only spike).
+- Next: #8 (Hazel, after #10/#11), #7 build once the data check says how.
 - Next when Sven is done: #2.
 - Then: #1 and #6 (design lab first).
 
