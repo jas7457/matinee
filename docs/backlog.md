@@ -9,6 +9,8 @@ notification architecture and should be designed together.
 2. Phone: the header row (wordmark, bell, avatar, ‹ Back) pinned to the top while scrolling; frosted once content is under it; sticky filter bars stick below it; movie/TV overlay header too; anchor jumps land below it. (Josie started then stopped at the owner's request; nothing pushed.)
 3. Installed app ‹ Back bug: launch → movie → Back → same movie → Back (sometimes a few taps) ends on the home screen with a Back button that does nothing (nav depth says > 0 at the launch page). See `src/lib/nav-depth.ts`, `src/components/nav/back-button.tsx`; reproduce in the iOS simulator's installed web app.
 4. Movie/TV pages: during iOS's top rubber-band bounce, the fades over the hero artwork (bottom/side darkening gradient, poster-colour wash) move with the page while the pinned backdrop stays still, so they slide apart. Attach the fades to the fixed backdrop layer (`hero-backdrop.tsx`, `.hero-bd*`, `DetailLayout`) so image + fades never move; keep the page's bounce (don't disable overscroll).
+5. Share smart lists, with the same visibility options as regular lists (Private · Specific friends · Friends · Anyone with the link · Public). A viewer sees the OWNER's results: the list's saved filters including its services; "Follow my services" (`services=mine`) resolves to the owner's current services. Viewers can't edit; only the owner sees "new since" / Edited bar. (Ned prepared: random uuid ids, owner field, `visibility` column defaulting to private.) Respect blocks; reuse list-access rules.
+6. Remove "Make a list from these…" from smart lists (menu, action, ids-only query if unused, tests, PLAN).
 
 ## Lead's intake notes (what exists today)
 
