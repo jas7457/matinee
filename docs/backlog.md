@@ -27,10 +27,9 @@ notification architecture and should be designed together.
 Owner (2026-11-28): work through the whole list; keep starting sub-agents as earlier ones finish.
 
 - Done: notifications store ids + 90-day cleanup of read ones (Henrik, dc2b7a6); #4 + #5 lists (Nadia); #9 search users (Rhea, 269f109). #7 data check: feasible via the Streaming Availability changes feed (~80 calls/month reserve).
-- In progress: #3 not interested (Sven), #10 + #11 (Hazel; #8 goes to Hazel next), #7 build (Mabel; plugs into #11's prefs).
-- Next: #8 (Hazel), #2 after #3, then #1 and #6 (design lab first).
-- Next when Sven is done: #2.
-- Then: #1 and #6 (design lab first).
+- Done: #3 not interested (Sven, 014a749; code review running).
+- In progress: #10 + #11 (Hazel; #8 goes to Hazel next), #7 build (Mabel; plugs into #11's prefs), #2 design-lab preview (owner picks layout/defaults before build).
+- Next: #8 (Hazel), then #1 and #6 (design lab first).
 
 ## Proposed order
 
