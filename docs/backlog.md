@@ -32,7 +32,7 @@ Owner (2026-11-28): work through the whole list; keep starting sub-agents as ear
 - Done: #7 departure alerts (Mabel, 4b26ade).
 - Done: #6 unified watched / ratings (Theo): one activity browser + query layer for the Library and profiles (Option B: Rating filter, Ratings shortcut; profile tabs Shelves · Reviews · Friends · Lists), same filters and sorts, privacy in `loadActivity`.
 - Done: review fixes (Tuck c597cfc/8d76c32, Fleur 9451971), do= replay guard everywhere (Grace, 5faab16).
-- Owner picked all three (2026-11-29). All three built: #2 (Flora), #6 (Theo), #1 Smart lists (Ned, d785a3b). Reviews/fixes: #2 fixes (Sully), #6 fixes (Kasimir), #1 review running.
+- Owner picked all three (2026-11-29). All three built: #2 (Flora), #6 (Theo), #1 Smart lists (Ned, d785a3b). Reviews/fixes: #2 fixes (Sully), #6 fixes (Kasimir), #1 review done → fixes running.
 - Done: #1 smart lists (Ned): saved views became smart lists (own page `/v/<id>`, New since you last looked, Edited bar, Library → Smart lists, pinned pills, TV, Make a list from these). Design lab archive: `/design-lab/smart-views`.
 - Later ideas (owner: not yet): smart-list **alerts** for new matches (`view_new_matches`: bundled like friends' reviews, In-app / Push switches, per-list opt-in default off, max 5 per user, ids only; the `notify` / `notified_at` columns were deliberately not added); **sharing** smart lists (the `saved_views.visibility` column and random ids are ready; friends would see the list under their own services, so it returns different titles); "hide watched" on smart lists; mixed Movies + TV lists; `availability.first_seen_at` for a true "new on Netflix".
 
