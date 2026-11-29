@@ -166,6 +166,12 @@ html {
  * scrolls away there); --stick-top is where sticky bars stick: the status-bar area + the header row. Sticky filter bars use
  * `top-[var(--stick-top)]` (STUCK_BAR in use-stuck.ts; a test guards it).
  */
+/* The frosted look of the stuck filter bars AND the pinned header (components/frost.ts): one place for the tone. */
+:root {
+  --frost-clear: rgb(9 13 32 / 0);
+  --frost-bg: rgb(9 13 32 / 0.55);
+  --frost-filter: blur(20px) saturate(1.8);
+}
 :root {
   --header-h: 0px;
   --stick-top: calc(env(safe-area-inset-top, 0px) + var(--header-h));
@@ -180,8 +186,8 @@ html {
   position: absolute;
   pointer-events: none;
 }
-/* The glass layer behind the header row; its fill / blur / hairline are Tailwind classes in pinned-header.tsx (the build drops a plain
-   `backdrop-filter` declaration written here), switched on by the header's data-pinned. */
+/* The glass layer behind the header row; its fill / blur / hairline are Tailwind classes in pinned-header.tsx (built from `components/frost.ts`
+   and the --frost-* variables below), switched on by the header's data-pinned. */
 .site-glass {
   inset: 0;
   z-index: -1;
@@ -201,7 +207,7 @@ html {
     position: sticky;
     top: 0;
   }
-  .site-scrim {
+  .site-header[data-fade] > .site-scrim {
     transition: opacity 180ms ease-out;
   }
   .site-header[data-pinned] > .site-scrim {
@@ -213,7 +219,7 @@ html {
   }
 }
 @media (max-width: 700px) and (prefers-reduced-motion: reduce) {
-  .site-scrim {
+  .site-header[data-fade] > .site-scrim {
     transition: none;
   }
 }

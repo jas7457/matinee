@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { isStuck } from "@/lib/sticky-state";
+import { FROST_FADE_HEADER, FROST_OFF, FROST_ON_HEADER } from "../frost";
+import { observeStuck } from "../use-stuck";
 
-/** Scrolled (phones): the stuck filter bars' glass (`STUCK_BAR`): navy 55% + blur + hairline. Transparent until then. */
-const GLASS =
-  "site-glass border-b border-transparent bg-[rgb(9_13_32/0)] backdrop-blur-0 backdrop-saturate-100 transition-[background-color,border-color,backdrop-filter] duration-[180ms] ease-out motion-reduce:transition-none max-[700px]:group-data-[pinned]/h:border-line max-[700px]:group-data-[pinned]/h:bg-[rgb(9_13_32/0.55)] max-[700px]:group-data-[pinned]/h:backdrop-blur-[20px] max-[700px]:group-data-[pinned]/h:backdrop-saturate-[1.8]";
+/** The glass layer: the stuck filter bars' look (`frost.ts`), on phones once the page is scrolled. Transparent until then. */
+const GLASS = `site-glass ${FROST_OFF} ${FROST_FADE_HEADER} ${FROST_ON_HEADER}`;
 
 /**
  * The site header's shell. On a phone (≤700px) the header is pinned to the top of the page (`position: sticky`, in the page flow, so iOS's
@@ -23,13 +23,8 @@ export function PinnedHeader({ overlay = false, at = 4, accent, children }: { ov
   useEffect(() => {
     const s = sentinel.current;
     const h = header.current;
-    if (!s || !h || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([e]) => {
-      if (isStuck({ isIntersecting: e.isIntersecting, top: e.boundingClientRect.top, rootTop: e.rootBounds?.top ?? 0 })) h.setAttribute("data-pinned", "");
-      else h.removeAttribute("data-pinned");
-    });
-    io.observe(s);
-    return () => io.disconnect();
+    if (!s || !h) return;
+    return observeStuck(s, h, "data-pinned");
   }, []);
   return (
     <>

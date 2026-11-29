@@ -15,7 +15,7 @@ import { useSavedViews } from "../use-saved-views";
 import { consumePendingFromUrl, parseSaveView, SAVE_VIEW, signInHref } from "@/lib/pending-action";
 import { matchesView } from "@/lib/view-params";
 import { smartListHref } from "@/lib/smart-list";
-import { STUCK_BAR, useStuck } from "../use-stuck";
+import { STUCK_BAR, STUCK_SENTINEL, useStuck } from "../use-stuck";
 import type { SavedView } from "@/lib/saved-views";
 import { ServiceLogo } from "../service-logo";
 import { useFilters } from "../filters-provider";
@@ -119,7 +119,7 @@ export function Controls({ between }: { /** Rendered between the services strip 
 
   return (
     <>
-      {f.pending && <div className="skeleton fixed inset-x-0 top-0 z-[70] h-0.5" />}
+      {f.pending && <div className="skeleton fixed inset-x-0 top-0 phone:top-[var(--stick-top)] z-[70] h-0.5" />}
       {f.scope !== "theaters" && !f.compactServices && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
       {between}
       <Toolbar open={open?.name ?? null} onOpen={openMenu} activeView={activeView} pinned={saved.views.filter((v) => v.pinned && v.scope === f.viewScope)} />
@@ -356,7 +356,7 @@ function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; 
 
   return (
     <>
-    <div ref={sentinel} aria-hidden className="pointer-events-none -mb-px h-px" />
+    <div ref={sentinel} aria-hidden className={STUCK_SENTINEL} />
     <div
       ref={bar}
       className={STUCK_BAR}
