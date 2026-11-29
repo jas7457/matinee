@@ -154,7 +154,7 @@ export const NOTIFICATION_READ_MAX_AGE_DAYS = 90;
 const NOTIFICATION_BATCH = 5000;
 
 /**
- * Which rows `pruneReadNotifications` takes: READ (`read_at` set) and last changed more than 90 days ago. `created_at` is the row's last content
+ * Which rows `pruneReadNotifications` takes: READ (`read_at` set), last changed AND read more than 90 days ago (a row read today stays 90 days). `created_at` is the row's last content
  * change: a bundle (friends' reviews) that grows is moved to "now" and marked unread again; nothing else updates a row after it is made.
  * One exception: a `tv_season_announced` row doubles as the "already told" marker while the premiere is still ahead (the step would announce the
  * season again), so it stays until the season's date has passed.
@@ -163,7 +163,7 @@ const prunable = (now: Date) => {
   const cutoff = sql`${retentionCutoff(now, NOTIFICATION_READ_MAX_AGE_DAYS).toISOString()}::timestamptz`;
   const today = todayUS(now);
   const N = notifications;
-  return sql`${N.readAt} is not null and ${N.createdAt} < ${cutoff}
+  return sql`${N.readAt} is not null and greatest(${N.createdAt}, ${N.readAt}) < ${cutoff}
     and not (${N.type} = 'tv_season_announced' and (
       coalesce(${N.payload}->>'date', '') >= ${today}
       or exists (select 1 from show_seasons s where s.show_id = ${N.tmdbId} and 'S' || s.season_number = ${N.dedupeKey} and s.air_date > ${today}::date)))`;

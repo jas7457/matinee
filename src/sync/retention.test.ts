@@ -283,18 +283,19 @@ describe("pruneReadNotifications: read notifications older than 90 days go, unre
   const mk = (over: Partial<typeof notifications.$inferInsert>) => db.insert(notifications).values({ userId: "a", type: "friend_request", mediaType: "movie", tmdbId: null, payload: { userId: "x", name: "X", image: null }, ...over });
   const left = async () => (await db.select({ id: notifications.dedupeKey }).from(notifications)).map((r) => r.id).sort();
 
-  it("deletes only READ rows whose last change is over 90 days ago", async () => {
+  it("deletes only READ rows last changed AND read over 90 days ago", async () => {
     const old = ago(NOTIFICATION_READ_MAX_AGE_DAYS + 1);
     const recent = ago(NOTIFICATION_READ_MAX_AGE_DAYS - 1);
-    await mk({ dedupeKey: "read-old", createdAt: old, readAt: ago(10) });
+    await mk({ dedupeKey: "read-old", createdAt: old, readAt: old });
+    await mk({ dedupeKey: "old-but-read-lately", createdAt: old, readAt: ago(10) }); // read 10 days ago: it gets its 90 days from then
     await mk({ dedupeKey: "unread-old", createdAt: old, readAt: null }); // unread stays until it is seen, however old
     await mk({ dedupeKey: "read-recent", createdAt: recent, readAt: ago(1) });
-    await mk({ dedupeKey: "read-old-pending-push", createdAt: old, readAt: ago(5), pushPendingAt: ago(100) }); // outbox columns are on the row: nothing else to clean
+    await mk({ dedupeKey: "read-old-pending-push", createdAt: old, readAt: ago(5), pushPendingAt: ago(100) }).then(() => db.update(notifications).set({ readAt: old }).where(eq(notifications.dedupeKey, "read-old-pending-push"))); // outbox columns are on the row: nothing else to clean
     // a bundle that grew (createdAt moved to now, marked unread again) is not old any more
     await mk({ dedupeKey: "bundle-grew", type: "friend_review", createdAt: now, readAt: null, payload: { entries: [] } });
     expect(await countPrunableNotifications(db, now)).toBe(2);
     expect(await pruneReadNotifications(db, now)).toBe(2);
-    expect(await left()).toEqual(["bundle-grew", "read-recent", "unread-old"]);
+    expect(await left()).toEqual(["bundle-grew", "old-but-read-lately", "read-recent", "unread-old"]);
     expect(await pruneReadNotifications(db, now)).toBe(0); // idempotent
   });
 
@@ -308,7 +309,7 @@ describe("pruneReadNotifications: read notifications older than 90 days go, unre
   it("a season announcement stays (it is the 'already told' marker) until the premiere date has passed", async () => {
     await mkShow(db, 5, { detailsFetchedAt: FRESH, createdAt: OLD });
     const old = ago(120);
-    const row = (key: string, date: string) => ({ userId: "a", type: "tv_season_announced" as const, mediaType: "tv" as const, tmdbId: 5, dedupeKey: key, createdAt: old, readAt: ago(60), payload: { season: Number(key.slice(1)), date, episodes: null } });
+    const row = (key: string, date: string) => ({ userId: "a", type: "tv_season_announced" as const, mediaType: "tv" as const, tmdbId: 5, dedupeKey: key, createdAt: old, readAt: ago(100), payload: { season: Number(key.slice(1)), date, episodes: null } });
     await db.insert(notifications).values([row("S2", "2027-05-01"), row("S3", "2027-09-01"), row("S4", "2027-05-02")]); // S2 aired; S3 is ahead; S4's payload date passed but TMDB moved it later
     await db.insert(showSeasons).values({ showId: 5, seasonNumber: 4, airDate: "2027-10-01", firstSeenAt: old, checkedAt: now } as never);
     expect(await pruneReadNotifications(db, now)).toBe(1);

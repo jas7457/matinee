@@ -17,7 +17,7 @@ type Env = { support: PushSupport; permission: NotificationPermission | "unsuppo
 /**
  * Settings → Notifications → "Push notifications": the per-device switch ("Push on this device": the permission prompt only appears when you
  * flip it), what the state is ("On for this iPhone", "Blocked in browser settings", "Install the app first on iPhone"), a test notification and the
- * list of devices with Remove. There is one switch per notification type below (bell and push together). Endpoints never reach this component: devices are
+ * list of devices with Remove. Below: In-app and Push switches per notification type, plus the global push switch in `children`. Endpoints never reach this component: devices are
  * shown by label, and this browser finds its own row by a hash of its endpoint (`ref`).
  */
 export function PushSettings({ devices: initial, children }: { devices: PushDevice[]; /** Extra rows inside the block, under "Push on this device" (the global push switch). */ children?: ReactNode }) {

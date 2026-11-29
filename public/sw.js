@@ -6,7 +6,7 @@
  *  - NO fetch handler: the browser loads every page itself. (An offline-page fallback here broke the installed iPhone app: navigations
  *    through the Google sign-in redirects failed inside the worker and showed "offline" on every launch. Never intercept navigations.)
  * Served with Cache-Control: no-cache (next.config.ts) so updates arrive on the next load. */
-// v3: notificationclick marks the notification read first (POST /api/notifications/read; the push payload carries its id). v2: removed the offline fetch handler; activate clears the old offline cache.
+// v3.1: read wait 400 ms (Firefox opens windows only within ~1 s of the tap). v3: notificationclick marks the notification read first (POST /api/notifications/read; the push payload carries its id). v2: removed the offline fetch handler; activate clears the old offline cache.
 // The worker's own fetch() calls are NOT a "fetch handler": the worker still never intercepts a page load.
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -35,8 +35,9 @@ function notificationId(raw) {
   return typeof raw === "string" && UUID.test(raw) ? raw : null;
 }
 
-/** Longest the tap waits for the server before opening the page anyway (browsers only let a worker open a window shortly after the tap). */
-const READ_WAIT_MS = 800;
+/** Longest the tap waits for the server before opening the page anyway (browsers only let a worker open a window shortly after the tap:
+ *  Firefox allows ~1 s, and matchAll + focus still have to fit in it). */
+const READ_WAIT_MS = 400;
 /** ...and the request itself is dropped after this long (the worker must not hang on a dead network). */
 const READ_GIVE_UP_MS = 5000;
 
