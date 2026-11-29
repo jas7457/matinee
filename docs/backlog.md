@@ -26,8 +26,8 @@ notification architecture and should be designed together.
 
 Owner (2026-11-28): work through the whole list; keep starting sub-agents as earlier ones finish.
 
-- Done: notifications store ids + 90-day cleanup of read ones (Henrik, dc2b7a6).
-- In progress: #4 + #5 lists (Nadia), #9 search users (Rhea), #3 not interested (Sven), #10 + #11 (Hazel; #8 goes to Hazel next), #7 data check (read-only spike).
+- Done: notifications store ids + 90-day cleanup of read ones (Henrik, dc2b7a6); #4 + #5 lists (Nadia).
+- In progress: #9 search users (Rhea), #3 not interested (Sven), #10 + #11 (Hazel; #8 goes to Hazel next), #7 data check (read-only spike).
 - Next: #8 (Hazel, after #10/#11), #7 build once the data check says how.
 - Next when Sven is done: #2.
 - Then: #1 and #6 (design lab first).
@@ -69,6 +69,7 @@ Allow users to mark movies and shows as "Not Interested."
 - Allow users to reverse the decision and bring titles back into normal discovery.
 
 ### 4. Improve Collaborative Lists
+**DONE** (see PLAN.md → Lists: collaborator avatars + people dialog, "Specific friends" sharing).
 Improve the visibility and management of collaborative lists.
 - Show collaborator avatars near the top of a list.
 - Cap the number of avatars displayed.
@@ -77,6 +78,7 @@ Improve the visibility and management of collaborative lists.
 - Add a private-list sharing option that allows inviting specific friends, separate from existing friends-only and link-sharing options.
 
 ### 5. Improve List Management
+**DONE** (see PLAN.md → Lists: ⋯ menu on the list page and every Library row, Delete list / Leave list with confirmation).
 Add the ability to delete lists through the UI.
 - Provide an accessible delete action.
 - Ensure the delete action is consistently available regardless of list type.
