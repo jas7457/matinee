@@ -13,6 +13,7 @@ import { BrandLink } from "./nav/brand-link";
 import { BackButton } from "./nav/back-button";
 import { BottomBar, LiveBottomBar } from "./nav/bottom-bar";
 import { LivePrimaryNav, PrimaryNav } from "./nav/primary-nav";
+import { PinnedHeader } from "./nav/pinned-header";
 import { HeaderSearch } from "./search/header-search";
 import { SignInLink } from "./account/sign-in-link";
 
@@ -46,7 +47,7 @@ async function HeaderAccount() {
 export function SiteHeader({ overlay = false, accent }: { overlay?: boolean; accent?: string }) {
   return (
     <>
-      <header style={accent ? ({ "--accent": accent } as React.CSSProperties) : undefined} className={`pt-[env(safe-area-inset-top)] ${overlay ? "absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-black/65 via-black/30 to-transparent pb-5" : ""}`}>
+      <PinnedHeader overlay={overlay} at={overlay ? 90 : 4} accent={accent}>
         <div className="wrap flex h-[60px] items-center gap-3 min-[701px]:h-[72px] min-[701px]:gap-10">
           <div className="flex shrink-0 items-center">
             <Suspense fallback={null}>
@@ -65,7 +66,7 @@ export function SiteHeader({ overlay = false, accent }: { overlay?: boolean; acc
             </Suspense>
           </div>
         </div>
-      </header>
+      </PinnedHeader>
       <Suspense fallback={<BottomBar tab={null} interactive={false} />}>
         <LiveBottomBar />
       </Suspense>

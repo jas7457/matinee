@@ -137,8 +137,74 @@ html {
   -webkit-text-size-adjust: 100%;
   /* Rubber-banding past the top / bottom shows the page's own navy (never white or a theme color), and never scrolls sideways. */
   overscroll-behavior-x: none;
-  /* Anchors and in-page jumps clear the status bar / sticky bars. */
-  scroll-padding-top: calc(env(safe-area-inset-top) + 72px);
+  /* Anchors and in-page jumps clear the status bar, the pinned phone header and a stuck filter bar (--stick-top, below). */
+  scroll-padding-top: calc(var(--stick-top) + 72px);
+}
+/* Phone: no filter bar on the page, so only the header (and a little air) to clear. */
+@media (max-width: 700px) {
+  html {
+    scroll-padding-top: calc(var(--stick-top) + 12px);
+  }
+  html:has(.sticky-bar) {
+    scroll-padding-top: calc(var(--stick-top) + 72px);
+  }
+}
+
+/*
+ * The pinned phone header (components/nav/pinned-header.tsx). --header-h is the header row's height on a phone (0 from 701px: the header
+ * scrolls away there); --stick-top is where sticky bars stick: the status-bar area + the header row. Sticky filter bars use
+ * `top-[var(--stick-top)]` (STUCK_BAR in use-stuck.ts; a test guards it).
+ */
+:root {
+  --header-h: 0px;
+  --stick-top: calc(env(safe-area-inset-top, 0px) + var(--header-h));
+}
+/* Above content and the sticky bars (z-40), below sheets, dialogs, toasts (z-55+). The account menu's dropdown lives inside this layer. */
+.site-pin {
+  position: relative;
+  z-index: 45;
+}
+.site-glass,
+.site-scrim {
+  position: absolute;
+  pointer-events: none;
+}
+/* The glass layer behind the header row; its fill / blur / hairline are Tailwind classes in pinned-header.tsx (the build drops a plain
+   `backdrop-filter` declaration written here), switched on by the header's data-pinned. */
+.site-glass {
+  inset: 0;
+  z-index: -1;
+}
+/* The movie / TV overlay header: a soft dark gradient over the artwork, a little taller than the header. */
+.site-scrim {
+  inset: 0 0 auto 0;
+  z-index: -2;
+  height: calc(100% + 20px);
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.3), transparent);
+}
+@media (max-width: 700px) {
+  :root {
+    --header-h: 60px;
+  }
+  .site-pin {
+    position: sticky;
+    top: 0;
+  }
+  .site-scrim {
+    transition: opacity 180ms ease-out;
+  }
+  .site-header[data-pinned] > .site-scrim {
+    opacity: 0;
+  }
+  /* A filter bar stuck right under it carries the hairline: no double border, no seam. */
+  body:has([data-stuck]) .site-header > .site-glass {
+    border-color: transparent;
+  }
+}
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  .site-scrim {
+    transition: none;
+  }
 }
 
 body {
@@ -171,6 +237,12 @@ body::before {
   background: linear-gradient(to bottom, rgb(9 13 32 / 0.92), rgb(9 13 32 / 0.7));
   backdrop-filter: blur(16px);
   pointer-events: none;
+}
+/* Phone: the pinned header covers the status-bar area itself (transparent at the top of the page, frosted once scrolled): no extra scrim. */
+@media (max-width: 700px) {
+  body:has(.site-pin)::before {
+    display: none;
+  }
 }
 
 /* Tabular figures only where numbers line up (scores, counts), not in prose. */

@@ -14,7 +14,7 @@ export function useStuck() {
     const s = sentinel.current;
     const b = bar.current;
     if (!s || !b || typeof IntersectionObserver === "undefined") return;
-    // The bar sticks at `top: env(safe-area-inset-top)`: read it back as pixels so the observed area starts there.
+    // The bar sticks at `top: var(--stick-top)` (the status-bar area + the pinned phone header): read it back as pixels so the observed area starts there.
     const top = Math.round(parseFloat(getComputedStyle(b).top) || 0);
     const io = new IntersectionObserver(
       ([e]) => {
@@ -31,4 +31,4 @@ export function useStuck() {
 
 /** The bar's classes: no fill / border until stuck, then navy 55% + blur + hairline. */
 export const STUCK_BAR =
-  "sticky top-[env(safe-area-inset-top)] z-40 border-b border-transparent bg-[rgb(9_13_32/0)] backdrop-blur-0 backdrop-saturate-100 transition-[background-color,border-color,backdrop-filter] duration-[180ms] ease-out motion-reduce:transition-none data-[stuck]:border-line data-[stuck]:bg-[rgb(9_13_32/0.55)] data-[stuck]:backdrop-blur-[20px] data-[stuck]:backdrop-saturate-[1.8]";
+  "sticky-bar sticky top-[var(--stick-top)] z-40 border-b border-transparent bg-[rgb(9_13_32/0)] backdrop-blur-0 backdrop-saturate-100 transition-[background-color,border-color,backdrop-filter] duration-[180ms] ease-out motion-reduce:transition-none data-[stuck]:border-line data-[stuck]:bg-[rgb(9_13_32/0.55)] data-[stuck]:backdrop-blur-[20px] data-[stuck]:backdrop-saturate-[1.8]";
