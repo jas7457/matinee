@@ -31,7 +31,8 @@ Owner (2026-11-28): work through the whole list; keep starting sub-agents as ear
 - Done: #8 contextual push prompt (Hazel, f6add35). Reviews done (Soren, Carmen, Gloria); fixes: Tuck (not interested), Fleur (lists), lead (notifications, 5afe70b).
 - Done: #7 departure alerts (Mabel, 4b26ade).
 - Done: review fixes (Tuck c597cfc/8d76c32, Fleur 9451971), do= replay guard everywhere (Grace, 5faab16).
-- Waiting for the owner's picks (agents kept open to build): #1 smart lists (Ned: /design-lab/smart-views), #2 home sections (Flora: /design-lab/home-sections), #6 watched + ratings (Theo: /design-lab/activity). Nothing else in progress.
+- Owner picked all three (2026-11-29). Building: #2 home "For you" carousel (Flora: layout B, all 4 sections on for everyone, signed-out Trending + Popular, ✕ hides for good + Undo, Now only, follows filters), #6 activity browser (Theo: Ratings = Watched + Rated filter, tabs Shelves·Reviews·Friends·Lists, profiles default All, default shelves stay different, Seen by me + On my services, score sorts included, has-review respects visibility), #1 Smart lists (Ned: pages /v/<id>, Library section, pin ≤3 pills, TV in first build, "Make a list from these", existing views carried over).
+- Later ideas (owner: not yet): smart-list alerts for new matches; sharing smart lists (design for it); "hide watched" on smart lists.
 
 ## Proposed order
 
