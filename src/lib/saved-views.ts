@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { canonicalParams, deleteViewInput, MAX_PINNED_PER_SCOPE, MAX_VIEWS_PER_SCOPE, moveViewInput, pinViewInput, renameViewInput, saveViewInput, seenViewInput, updateViewInput, viewId, type ViewScope } from "./view-params";
@@ -71,7 +71,8 @@ export async function createView(db: Db, userId: string, input: unknown, now = n
       const same = await findByName(tx, userId, scope, name);
       if (same) {
         if (!replace) return duplicate(same);
-        const [r] = await tx.update(savedViews).set({ name, params: canon, updatedAt: now }).where(and(eq(savedViews.id, same.id), eq(savedViews.userId, userId))).returning();
+        // Replacing makes it a different list: what is new counts from now.
+        const [r] = await tx.update(savedViews).set({ name, params: canon, updatedAt: now, seenAt: now }).where(and(eq(savedViews.id, same.id), eq(savedViews.userId, userId))).returning();
         return { ok: true as const, view: dto(r) };
       }
       const [{ n, top }] = await tx
@@ -79,7 +80,7 @@ export async function createView(db: Db, userId: string, input: unknown, now = n
         .from(savedViews)
         .where(and(eq(savedViews.userId, userId), eq(savedViews.scope, scope)));
       if (n >= MAX_VIEWS_PER_SCOPE) return { ok: false as const, code: "limit" as const, error: `You can keep up to ${MAX_VIEWS_PER_SCOPE} smart lists per page. Delete one first.` };
-      const [r] = await tx.insert(savedViews).values({ userId, scope, name, params: canon, position: top + 1, createdAt: now, updatedAt: now }).returning();
+      const [r] = await tx.insert(savedViews).values({ userId, scope, name, params: canon, position: top + 1, createdAt: now, updatedAt: now, seenAt: now }).returning();
       return { ok: true as const, view: dto(r) };
     });
   } catch (e) {
@@ -160,8 +161,15 @@ export async function setPinned(db: Db, userId: string, input: unknown, now = ne
   const [row] = await db.select().from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
   if (!row) return notFound;
   return locked(db, userId, row.scope, async (tx) => {
-    if (pinned && !row.pinned) {
-      const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(savedViews).where(and(eq(savedViews.userId, userId), eq(savedViews.scope, row.scope), eq(savedViews.pinned, true)));
+    // The cap is checked under the lock on the row as it is now (not as it was read above): two pins of the same list, or a pin racing an
+    // unpin, can't miscount. Pinning counts the OTHER pinned lists of the page, so a list that is already pinned is never refused.
+    const [cur] = await tx.select({ pinned: savedViews.pinned }).from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
+    if (!cur) return notFound;
+    if (pinned) {
+      const [{ n }] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(savedViews)
+        .where(and(eq(savedViews.userId, userId), eq(savedViews.scope, row.scope), eq(savedViews.pinned, true), ne(savedViews.id, id)));
       if (n >= MAX_PINNED_PER_SCOPE) return { ok: false as const, code: "limit" as const, error: `You can pin up to ${MAX_PINNED_PER_SCOPE} smart lists per page. Unpin one first.` };
     }
     const [r] = await tx.update(savedViews).set({ pinned, updatedAt: now }).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId))).returning();

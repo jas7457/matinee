@@ -13,6 +13,7 @@ vi.mock("@/lib/user-prefs", () => ({ getDefaults: async () => ({ prefs: {}, user
 
 import { deleteViewAction, makeListFromViewAction, markViewSeenAction, moveViewAction, pinViewAction, renameViewAction, saveViewAction, updateViewAction, viewStatsAction } from "./view-actions";
 import { WRITE_LIMITS } from "@/lib/rate-limit";
+import { LIST_LIMITS } from "@/lib/list-validation";
 
 const { user, savedViews, writeLimits, lists, listItems, movies } = schema;
 
@@ -128,5 +129,51 @@ describe("saved view server actions (PGlite)", () => {
     if (!none.ok) throw new Error("save failed");
     expect(await makeListFromViewAction({ id: none.view.id })).toMatchObject({ ok: false, error: expect.stringMatching(/nothing matches/i) });
     expect(await db.select().from(lists)).toHaveLength(1);
+  });
+
+  const manyMovies = async (n: number, adult: number[] = []) => {
+    for (let id = 1; id <= n; id++) await db.insert(movies).values({ tmdbId: id, title: `M${id}`, sortTitle: `m${id}`, homeReleaseDate: `2026-10-${String(id).padStart(2, "0")}`, firstUsReleaseDate: "2026-01-01", isListed: true, isAvailable: true, originalLanguage: "en", tmdbPopularity: 1, adult: adult.includes(id) });
+  };
+
+  it("Make a list from these…: a batch that fails leaves no half-made list behind", async () => {
+    // 30 titles = two batches of 25 and 5; newest first, so movie 3 (an adult title that slipped in) is in the second batch
+    await manyMovies(30, [3]);
+    as("a");
+    const v = await saveViewAction({ scope: "home", name: "Thirty", params: { lang: "all", released: "all" } });
+    if (!v.ok) throw new Error("save failed");
+    const r = await makeListFromViewAction({ id: v.view.id });
+    expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/couldn.t find/i) });
+    expect(await db.select().from(lists)).toHaveLength(0);
+    expect(await db.select().from(listItems)).toHaveLength(0);
+    // and once the title is fine, the same action works (nothing was left half done to collide with)
+    await db.update(movies).set({ adult: false });
+    expect(await makeListFromViewAction({ id: v.view.id })).toMatchObject({ ok: true, count: 30 });
+    expect(await db.select().from(listItems)).toHaveLength(30);
+  });
+
+  it("Make a list from these…: at the lists cap it says so and creates nothing", async () => {
+    await manyMovies(2);
+    as("a");
+    for (let i = 0; i < LIST_LIMITS.listsPerUser; i++) await db.insert(lists).values({ slug: `s${i}`, ownerId: "a", name: `L${i}`, shareToken: `t${i}` });
+    const v = await saveViewAction({ scope: "home", name: "Two", params: { lang: "all", released: "all" } });
+    if (!v.ok) throw new Error("save failed");
+    expect(await makeListFromViewAction({ id: v.view.id })).toMatchObject({ ok: false, error: expect.stringMatching(/up to \d+ lists/i) });
+    expect(await db.select().from(lists)).toHaveLength(LIST_LIMITS.listsPerUser);
+    expect(await db.select().from(listItems)).toHaveLength(0);
+  });
+
+  it("the page's 'I looked' call has its own rate limit: editing lists never uses it up, and looking never uses up editing", async () => {
+    as("a");
+    const r = await saveViewAction(input);
+    if (!r.ok) throw new Error("save failed");
+    // use up the edit bucket (the save above was the first)
+    let last;
+    for (let i = 0; i < WRITE_LIMITS.views - 1; i++) last = await pinViewAction({ id: r.view.id, pinned: i % 2 === 0 });
+    expect(last).toMatchObject({ ok: true });
+    expect(await pinViewAction({ id: r.view.id, pinned: true })).toMatchObject({ ok: false, error: expect.stringMatching(/too many/i) });
+    // looking still works
+    expect(await markViewSeenAction({ id: r.view.id })).toMatchObject({ ok: true });
+    const rows = await db.select().from(writeLimits);
+    expect(rows.map((x: { bucket: string }) => x.bucket).sort()).toEqual(["viewSeen", "views"]);
   });
 });

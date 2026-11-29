@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyChanges, effectiveParams } from "./defaults";
 import type { Prefs } from "./prefs";
-import { canonicalParams, makeListInput, matchesView, pinViewInput, renameViewInput, resolveViewParams, saveViewInput, seenViewInput, viewCountsInput, viewName, viewToUrlParams } from "./view-params";
+import { canonicalParams, makeListInput, matchesView, pinViewInput, readSmartListUrl, renameViewInput, resolveViewParams, saveViewInput, seenViewInput, smartListQuery, viewCountsInput, viewName, viewToUrlParams } from "./view-params";
 
 describe("canonicalParams", () => {
   it("keeps only valid keys for the page and drops unknown ones", () => {
@@ -211,5 +211,80 @@ describe("smart list input schemas", () => {
     expect(viewCountsInput.safeParse({ ids: [id] }).success).toBe(true);
     expect(viewCountsInput.safeParse({ ids: ["nope"] }).success).toBe(false);
     expect(viewCountsInput.safeParse({ ids: Array(61).fill(id) }).success).toBe(false);
+  });
+});
+
+describe("editing a smart list's page: the edit marker", () => {
+  const mine: Prefs = { services: "netflix,hulu" };
+  const listParams = canonicalParams({ rt: "80", genres: "27", sort: "imdb", services: "mine" }, "home");
+  /** What the visitor's click does: the new explicit URL params on top of what is shown, then where the page goes, then what the server renders. */
+  const edit = (current: Record<string, string>, changes: Record<string, string | null>, view = listParams, defaults: Prefs = mine) => {
+    const changed = applyChanges(current, defaults, changes);
+    const query = smartListQuery(changed, view, defaults, "home");
+    return { changed, query, page: readSmartListUrl(query ?? {}, view, defaults, "home") };
+  };
+  const shown = viewToUrlParams(listParams, mine, "home");
+
+  it("a saved list is the bare URL, and a bare URL shows the saved list", () => {
+    expect(readSmartListUrl({}, listParams, mine, "home")).toEqual({ editing: false, url: shown, since: null });
+    expect(smartListQuery(shown, listParams, mine, "home")).toBeNull();
+  });
+  it("editing every filter down to the defaults is an edit, not the saved list (it used to snap back)", () => {
+    const r = edit(shown, { rt: null, genres: null, sort: null });
+    expect(r.changed).toEqual({}); // nothing left in the URL…
+    expect(r.query).toEqual({ edit: "1" }); // …but the marker says "editing"
+    expect(r.page).toEqual({ editing: true, url: {}, since: null });
+    // so the page shows the defaults, which differ from the saved list
+    expect(matchesView(effectiveParams(mine, r.page.url), listParams, "home", "hulu,netflix")).toBe(false);
+  });
+  it("a sort-only list edited back to Newest stays edited", () => {
+    const sortOnly = canonicalParams({ sort: "imdb" }, "home");
+    const shownSort = viewToUrlParams(sortOnly, {}, "home");
+    expect(shownSort).toEqual({ sort: "imdb" });
+    const r = edit(shownSort, { sort: "newest" }, sortOnly, {});
+    expect(r.changed).toEqual({});
+    expect(r.query).toEqual({ edit: "1" });
+    expect(r.page.editing).toBe(true);
+    expect(r.page.url).toEqual({}); // Newest
+  });
+  it("a change keeps the filters and adds the marker; the marker never reaches the filters", () => {
+    const r = edit(shown, { rt: "90" });
+    expect(r.query).toEqual({ rt: "90", genres: "27", sort: "imdb", edit: "1" });
+    expect(r.page.url).toEqual({ rt: "90", genres: "27", sort: "imdb" });
+    expect(Object.keys(r.page.url)).not.toContain("edit");
+  });
+  it("changing back to the saved filters returns to the bare path", () => {
+    const first = edit(shown, { rt: "90" });
+    expect(edit(first.page.url, { rt: "80" }).query).toBeNull();
+    const empty = edit(shown, { rt: null, genres: null, sort: null });
+    expect(edit(empty.page.url, { rt: "80", genres: "27", sort: "imdb" }).query).toBeNull();
+  });
+  it("services=mine keeps meaning my services: editing around it and back is the saved list; changing the services is an edit", () => {
+    expect(edit(shown, { genres: null }).query).toEqual({ rt: "80", sort: "imdb", edit: "1" });
+    expect(edit(shown, { services: "max" }).query).toMatchObject({ services: "max", edit: "1" });
+    // "no services" under default services is written as an explicit empty value and is an edit too
+    expect(edit(shown, { services: null }).query).toMatchObject({ services: "", edit: "1" });
+  });
+  it("the marker can carry the visit's day, so 'new' is measured the same way before and after the visit was recorded", () => {
+    const changed = { rt: "90" };
+    const q = smartListQuery(changed, listParams, mine, "home", "2026-11-20");
+    expect(q).toEqual({ rt: "90", edit: "2026-11-20" });
+    expect(readSmartListUrl(q!, listParams, mine, "home")).toMatchObject({ editing: true, since: "2026-11-20", url: { rt: "90" } });
+    // junk in the marker is just "1"
+    expect(smartListQuery(changed, listParams, mine, "home", "yesterday")).toEqual({ rt: "90", edit: "1" });
+    expect(readSmartListUrl({ edit: "'; drop table", rt: "90" }, listParams, mine, "home").since).toBeNull();
+  });
+  it("an old link with filters but no marker is still an edit; unrelated params are not", () => {
+    expect(readSmartListUrl({ rt: "90" }, listParams, mine, "home")).toMatchObject({ editing: true, url: { rt: "90" } });
+    expect(readSmartListUrl({ utm_source: "x" }, listParams, mine, "home")).toEqual({ editing: false, url: shown, since: null });
+  });
+  it("TV: the same", () => {
+    const tv = canonicalParams({ status: "returning", sort: "imdb" }, "tv");
+    const shownTv = viewToUrlParams(tv, {}, "tv");
+    const changed = applyChanges(shownTv, {}, { status: null, sort: null });
+    expect(changed).toEqual({});
+    const q = smartListQuery(changed, tv, {}, "tv");
+    expect(q).toEqual({ edit: "1" });
+    expect(readSmartListUrl(q!, tv, {}, "tv")).toMatchObject({ editing: true, url: {} });
   });
 });

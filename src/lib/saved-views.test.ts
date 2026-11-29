@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { ZodError } from "zod";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { createView, deleteView, getView, listViews, markSeen, moveView, renameView, setPinned, updateViewParams } from "./saved-views";
 import { MAX_VIEWS_PER_SCOPE } from "./view-params";
@@ -201,6 +202,53 @@ describe("saved views (PGlite)", () => {
     for (const n of ["A", "B", "C", "D", "E"]) ids.push(must(await save("a", n)).view.id);
     await Promise.all(ids.map((id) => setPinned(db, "a", { id, pinned: true })));
     expect((await listViews(db, "a")).filter((v) => v.pinned)).toHaveLength(3);
+  });
+
+  it("pinning the same list twice at once is fine, and the cap counts the other lists (the row is re-read under the lock)", async () => {
+    const ids: string[] = [];
+    for (const n of ["A", "B", "C"]) ids.push(must(await save("a", n)).view.id);
+    await setPinned(db, "a", { id: ids[0], pinned: true });
+    await setPinned(db, "a", { id: ids[1], pinned: true });
+    // two taps on the third list's pin: both succeed (it used to refuse the second one: the pre-lock read said "not pinned")
+    const both = await Promise.all([setPinned(db, "a", { id: ids[2], pinned: true }), setPinned(db, "a", { id: ids[2], pinned: true })]);
+    expect(both.map((r) => r.ok)).toEqual([true, true]);
+    expect((await listViews(db, "a")).filter((v) => v.pinned)).toHaveLength(3);
+    // a pin racing an unpin of the same list ends in one consistent state, never over the cap
+    const d = must(await save("a", "D")).view.id;
+    await Promise.all([setPinned(db, "a", { id: ids[0], pinned: false }), setPinned(db, "a", { id: d, pinned: true }), setPinned(db, "a", { id: ids[2], pinned: true })]);
+    expect((await listViews(db, "a")).filter((v) => v.pinned).length).toBeLessThanOrEqual(3);
+  });
+
+  it("replacing a list with the same name starts its 'new' over (seen_at = now)", async () => {
+    const t0 = new Date("2026-11-01T12:00:00Z");
+    const v = must(await createView(db, "a", { scope: "home", name: "Same", params: { rt: "80" } }, t0)).view;
+    expect(v.seenAt).toBe(t0.toISOString());
+    const t1 = new Date("2026-11-20T12:00:00Z");
+    const r = must(await createView(db, "a", { scope: "home", name: "same", params: { rt: "60" }, replace: true }, t1)).view;
+    expect(r.id).toBe(v.id);
+    expect(r.seenAt).toBe(t1.toISOString());
+  });
+
+  it("migration 0031: lists that existed before it start unpinned, private and 'seen' at the migration (their 'new' counts from then)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "drizzle-before-"));
+    cpSync("./drizzle", dir, { recursive: true });
+    const journalPath = join(dir, "meta/_journal.json");
+    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { entries: { tag: string }[] };
+    const at = journal.entries.findIndex((e) => e.tag.startsWith("0031_"));
+    expect(at).toBeGreaterThan(0);
+    const all = journal.entries;
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: all.slice(0, at) }));
+    const old = drizzle(mkdtempSync(join(tmpdir(), "pg-views-old-")), { schema });
+    await migrate(old, { migrationsFolder: dir });
+    await old.execute(sql`insert into "user" (id, name, email, email_verified) values ('o', 'o', 'o@example.com', false)`);
+    await old.execute(sql`insert into saved_views (user_id, scope, name, params) values ('o', 'home', 'Old list', '{"rt":"80"}'::jsonb)`);
+    const before = Date.now();
+    writeFileSync(journalPath, JSON.stringify({ ...journal, entries: all }));
+    await migrate(old, { migrationsFolder: dir });
+    const [row] = await old.select().from(savedViews);
+    expect(row).toMatchObject({ name: "Old list", pinned: false, visibility: "private" });
+    expect(row.seenAt.getTime()).toBeGreaterThanOrEqual(before - 5000);
+    expect(row.seenAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
   });
 
   it("markSeen: sets the time, owner only", async () => {

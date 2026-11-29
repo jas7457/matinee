@@ -14,7 +14,7 @@ export async function SmartListsSection({ userId, prefs }: { userId: string; pre
   const [names, previews] = views.length ? await Promise.all([loadSummaryNames(db), viewPreviews(db, userId, views, prefs.services ?? "")]) : [null, none];
   const rows: SmartListRow[] = views.map((v) => ({
     view: v,
-    summary: names ? summarizeView(v.params, v.scope, namesFor(names, v.scope)) : "",
+    summary: names ? summarizeView(v.params, v.scope, namesFor(names, v.scope), prefs.services ?? "") : "",
     n: previews[v.id]?.n ?? null,
     fresh: previews[v.id]?.fresh ?? null,
     posters: previews[v.id]?.posters ?? [],

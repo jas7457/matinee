@@ -11,6 +11,7 @@ import { ENDED_STATUSES, RETURNING_STATUSES, type ShowFilters } from "./show-fil
 import { seasonsLabel, showChip, showRunLine, showSoon, showYears, tmdbShowWatchUrl, type ShowSoon } from "./show-format";
 import { notInterestedCond } from "./not-interested";
 import { pickSimilar } from "./similar";
+import { arrivalDay } from "./smart-list";
 import { isYoutubeKey } from "./trailer";
 import { SYNC_CONFIG as CFG } from "@/sync/config";
 import { ensureShowBudgeted } from "@/sync/tv-ondemand";
@@ -48,6 +49,8 @@ export type ShowItem = {
   firstAirDate: string | null;
   /** When the latest season premiered (what "Newest" sorts by; a smart list flags it "New" when it is after the last look). */
   latestAirDate?: string | null;
+  /** The day it arrived, for a smart list's "New": the later of the latest season's premiere and the day our sync first saw it available (`SHOW_ARRIVAL`). */
+  arrival?: string | null;
   /** Poster chip on Now, computed on the server: "S5 · Jun 25", "New ep Dec 2", "S5 · 2019", "Ended". */
   chip: string;
   /** The latest season premiered in the last 7 days ("New this week"). */
@@ -185,6 +188,9 @@ function baseFilterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { sk
   return conds;
 }
 
+/** The day a show arrived: `greatest(latest season premiere, first seen available)`; the same rule as `arrivalDay` on the cards. */
+export const SHOW_ARRIVAL = sql`greatest(${shows.latestSeasonAirDate}, ${shows.firstSeenAvailable})`;
+
 export const SHOW_ITEM_COLUMNS = {
   tmdbId: shows.tmdbId,
   name: shows.name,
@@ -203,6 +209,7 @@ export const SHOW_ITEM_COLUMNS = {
   lastAirDate: shows.lastAirDate,
   latestSeasonNumber: shows.latestSeasonNumber,
   latestSeasonAirDate: shows.latestSeasonAirDate,
+  firstSeenAvailable: shows.firstSeenAvailable,
   nextSeasonNumber: shows.nextSeasonNumber,
   nextSeasonAirDate: shows.nextSeasonAirDate,
   nextEpisodeAirDate: shows.nextEpisodeAirDate,
@@ -245,6 +252,7 @@ export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opt
       years: showYears(r, today),
       firstAirDate: r.firstAirDate,
       latestAirDate: r.latestSeasonAirDate,
+      arrival: arrivalDay(r.latestSeasonAirDate, r.firstSeenAvailable),
       chip: chip.label,
       recent: chip.recent,
       sub: [seasonsLabel(r.numberOfSeasons), genreNames[0]].filter(Boolean).join(" · "),
@@ -262,13 +270,10 @@ export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opt
  * One page of shows. `scope`: "now" (listed and on a US service) or "soon" (an announced season / series premiere ahead).
  * `page` is 1-based. Option: `limit` (default 24).
  */
-export async function queryShows(
-  db: AnyDb,
-  f: ShowFilters,
-  scope: ShowScope = "now",
-  page = 1,
-  opts: { limit?: number; /** The signed-in user: their "Not interested" shows are left out. */ userId?: string | null; /** Only these shows (home sections: trending, similar, friends' picks run through the page's filters). */ ids?: number[] } = {},
-): Promise<ShowPage> {
+type ShowQueryOpts = { limit?: number; /** The signed-in user: their "Not interested" shows are left out. */ userId?: string | null; /** Only these shows (home sections: trending, similar, friends' picks run through the page's filters). */ ids?: number[] };
+
+/** The conditions, order and paging both the card query and the ids-only query run on. */
+function showPlan(db: AnyDb, f: ShowFilters, scope: ShowScope, page: number, opts: ShowQueryOpts) {
   const limit = Math.min(Math.max(opts.limit ?? SHOW_PAGE_SIZE, 1), 100);
   const pageNo = Math.max(Math.floor(page) || 1, 1);
   const offset = (pageNo - 1) * limit;
@@ -307,6 +312,11 @@ export async function queryShows(
     }
   })();
 
+  return { conds, orderBy, limit, offset, pageNo, soon };
+}
+
+export async function queryShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", page = 1, opts: ShowQueryOpts = {}): Promise<ShowPage> {
+  const { conds, orderBy, limit, offset, pageNo, soon } = showPlan(db, f, scope, page, opts);
   const rows = await db
     .select(SHOW_ITEM_COLUMNS)
     .from(shows)
@@ -319,14 +329,27 @@ export async function queryShows(
   return { items: await toShowItems(db, rows.slice(0, limit), f, { soon }), hasMore, page: pageNo };
 }
 
+/** The first `limit` (≤ 100) show ids of a page, in its order: no cards or where-to-watch lookups ("Make a list from these…"). */
+export async function queryShowIds(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", opts: Omit<ShowQueryOpts, "ids"> = {}): Promise<number[]> {
+  const { conds, orderBy, limit } = showPlan(db, f, scope, 1, opts);
+  const rows = await db
+    .select({ tmdbId: shows.tmdbId })
+    .from(shows)
+    .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
+    .where(and(...conds))
+    .orderBy(...orderBy)
+    .limit(limit);
+  return rows.map((r) => r.tmdbId);
+}
+
 /** How many shows match the filters (sorting is irrelevant). */
 export async function countShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", userId?: string | null, since?: string | null): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(shows)
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
-    // `since` ("YYYY-MM-DD"): shows whose latest season premiered after that day (the "N new" of a smart list; Now only).
-    .where(and(...filterConds(db, f, scope, { userId }), since ? sql`${shows.latestSeasonAirDate} > ${since}` : undefined));
+    // `since` ("YYYY-MM-DD"): shows that arrived after that day (the "N new" of a smart list; Now only): the later of the latest season's premiere and the day we first saw it available.
+    .where(and(...filterConds(db, f, scope, { userId }), since ? sql`${SHOW_ARRIVAL} > ${since}` : undefined));
   return r?.n ?? 0;
 }
 

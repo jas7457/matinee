@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { viewStatsAction } from "@/app/view-actions";
+import { useState } from "react";
 import { SAVE_VIEW, signInHref } from "@/lib/pending-action";
 import type { SavedView } from "@/lib/saved-views";
-import type { ViewStat } from "@/lib/smart-list-data";
 import { SCOPE_LABEL, smartListHref, summarizeView } from "@/lib/smart-list";
 import { matchesView, MAX_VIEWS_PER_SCOPE } from "@/lib/view-params";
 import { Check, Pin, Plus } from "../icons";
 import { useFilters } from "../filters-provider";
 import type { SavedViewsApi } from "../use-saved-views";
 import { SaveSmartListForm, usePageNames } from "./save-smart-list";
+import { useViewStats } from "./use-view-stats";
 
 /** "Save current filters as a smart list…" for a signed-out visitor: sign in, come back here and the save form is open. */
 export function signInToSaveView() {
@@ -29,27 +28,15 @@ export function ViewsPop({ saved, startSaving, onPick, onSaved }: { saved: Saved
   const router = useRouter();
   const names = usePageNames();
   const [saving, setSaving] = useState(startSaving);
-  const [stats, setStats] = useState<Record<string, ViewStat>>({});
   const views = saved.views;
   const here = views.filter((v) => v.scope === f.viewScope);
   const other = views.filter((v) => v.scope !== f.viewScope);
-  const ids = views.map((v) => v.id).join(",");
   const mineCsv = [...f.savedServices].sort().join(",");
-
-  // The counts load when the menu opens (one cached-free count per list, a few at a time on the server).
-  useEffect(() => {
-    if (!f.signedIn || !ids) return;
-    let live = true;
-    void viewStatsAction({ ids: ids.split(",") }).then((r) => {
-      if (live && r.ok) setStats(r.stats);
-    });
-    return () => {
-      live = false;
-    };
-  }, [f.signedIn, ids]);
+  // The counts come from the browser's own cache (this page's lists first, then the others); the menu opening again doesn't ask the server again.
+  const stats = useViewStats(views, f.viewScope, mineCsv, f.signedIn);
 
   const full = here.length >= MAX_VIEWS_PER_SCOPE;
-  const summary = (v: SavedView) => f.viewSummaries[v.id] ?? summarizeView(v.params, v.scope, names);
+  const summary = (v: SavedView) => f.viewSummaries[v.id] ?? summarizeView(v.params, v.scope, names, mineCsv);
 
   const row = (v: SavedView, showScope: boolean) => {
     const st = stats[v.id];

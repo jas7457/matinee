@@ -17,7 +17,7 @@ import { makeListInput, viewCountsInput } from "@/lib/view-params";
  */
 export type ViewActionResult<T = object> = ({ ok: true } & T) | { ok: false; signedIn: boolean; code: ViewError["code"] | "error"; error: string; existing?: SavedView };
 
-async function run<T extends object>(fn: (userId: string) => Promise<({ ok: true } & T) | ViewError>, bucket: "views" | "viewStats" | "lists" = "views"): Promise<ViewActionResult<T>> {
+async function run<T extends object>(fn: (userId: string) => Promise<({ ok: true } & T) | ViewError>, bucket: "views" | "viewStats" | "viewSeen" | "lists" = "views"): Promise<ViewActionResult<T>> {
   const u = await getSessionUser();
   if (!u) return { ok: false, signedIn: false, code: "error", error: "Sign in to use smart lists." };
   try {
@@ -58,7 +58,7 @@ export async function pinViewAction(input: unknown) {
 }
 /** { id }: the owner looked at the list's page, so what arrives after today is new next time. Called by the page's client, never by a GET. */
 export async function markViewSeenAction(input: unknown) {
-  return run((id) => markSeen(db, id, input));
+  return run((id) => markSeen(db, id, input), "viewSeen");
 }
 /** { ids }: how many titles match each of my smart lists and how many are new (a few at a time; only my own ids count). */
 export async function viewStatsAction(input: unknown): Promise<ViewActionResult<{ stats: Record<string, ViewStat> }>> {
@@ -79,9 +79,13 @@ export async function makeListFromViewAction(input: unknown): Promise<ViewAction
     const { prefs } = await getDefaults();
     const { mediaType, ids } = await viewTitleIds(db, userId, v, prefs.services ?? "", 100);
     if (!ids.length) return { ok: false as const, code: "notfound" as const, error: "Nothing matches this smart list right now." };
-    const { slug } = await createList(db, userId, { name: v.name });
+    // One transaction: the list and its titles exist together or not at all (a failing batch, or the 100-lists cap, leaves nothing behind).
     // The titles come straight from our tables, so there is nothing to look up first.
-    for (let i = 0; i < ids.length; i += LIST_LIMITS.addBatch) await addItems(db, userId, { slug, tmdbIds: ids.slice(i, i + LIST_LIMITS.addBatch), mediaType }, async () => "ok");
+    const slug = await db.transaction(async (tx) => {
+      const { slug } = await createList(tx as unknown as typeof db, userId, { name: v.name });
+      for (let i = 0; i < ids.length; i += LIST_LIMITS.addBatch) await addItems(tx as unknown as typeof db, userId, { slug, tmdbIds: ids.slice(i, i + LIST_LIMITS.addBatch), mediaType }, async () => "ok");
+      return slug;
+    });
     return { ok: true as const, slug, count: ids.length };
   }, "lists");
 }

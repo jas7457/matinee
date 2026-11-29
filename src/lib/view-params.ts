@@ -9,8 +9,8 @@
  * visitor's defaults change later.
  */
 import { z } from "zod";
-import { applyChanges } from "./defaults";
-import { parseFilters, WATCH_TYPES, type Scope } from "./movie-filters";
+import { applyChanges, effectiveParams } from "./defaults";
+import { FILTER_KEYS, parseFilters, WATCH_TYPES, type Scope } from "./movie-filters";
 import { parseShowFilters, type ShowFilters } from "./show-filters";
 import type { Prefs } from "./prefs";
 import { cleanLine } from "./validation";
@@ -114,6 +114,45 @@ export function viewToUrlParams(viewParams: Record<string, string>, defaults: Pr
   for (const k of VIEW_KEYS[scope]) changes[k] = canon[k] ?? null;
   if (canon.services === SERVICES_MINE) changes.services = defaults.services ?? "";
   return applyChanges({}, defaults, changes);
+}
+
+/**
+ * A smart list's page (`/v/<id>`) keeps the visit's edits in its URL. The URL is the bare path while the list is shown as saved. Once the
+ * filters on screen differ, the URL carries them plus `edit=<day>`: the marker is what says "editing", so a list edited DOWN to the defaults
+ * (an empty set of filter params) is still an edit and doesn't snap back to the saved list. Its value is the US day the visit's "New" is
+ * measured from (the owner's last look when the page was opened), so the header's "N new" and the cards' chips keep agreeing after the
+ * visit has been recorded; "1" = no day (use the last look).
+ */
+export const EDIT_PARAM = "edit";
+/** The URL keys the page reads on `/v/<id>`: the filters, TV's status, Coming soon, and the edit marker. */
+export const SMART_LIST_URL_KEYS: readonly string[] = [...FILTER_KEYS, "status", "when", EDIT_PARAM];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * What `/v/<id>` shows for its URL: the saved list (bare URL) or the edited filters. `url` = the explicit filter params on top of `defaults`
+ * (never the marker); `since` = the day carried by the marker, if any. Any filter key without the marker (an old or hand-made link) counts as editing too.
+ */
+export function readSmartListUrl(
+  query: Record<string, string>,
+  viewParams: Record<string, string>,
+  defaults: Prefs,
+  scope: ViewScope,
+): { editing: boolean; url: Record<string, string>; since: string | null } {
+  const own = Object.fromEntries(Object.entries(query).filter(([k]) => SMART_LIST_URL_KEYS.includes(k)));
+  const editing = Object.keys(own).length > 0;
+  if (!editing) return { editing, url: viewToUrlParams(viewParams, defaults, scope), since: null };
+  const { [EDIT_PARAM]: marker, ...url } = own;
+  return { editing, url, since: marker !== undefined && DAY.test(marker) ? marker : null };
+}
+
+/**
+ * The URL to go to after a change on a smart list's page. `changed` = the new explicit filter params (defaults already left out). Back
+ * to the saved filters → `null` (the bare path); otherwise the filters plus the edit marker (`since`: the visit's day, else "1"), even when
+ * `changed` is empty.
+ */
+export function smartListQuery(changed: Record<string, string>, viewParams: Record<string, string>, defaults: Prefs, scope: ViewScope, since: string | null = null): Record<string, string> | null {
+  if (matchesView(effectiveParams(defaults, changed), viewParams, scope, defaults.services ?? "")) return null;
+  return { ...changed, [EDIT_PARAM]: since && DAY.test(since) ? since : "1" };
 }
 
 /* ───────── input validation (server actions) ───────── */

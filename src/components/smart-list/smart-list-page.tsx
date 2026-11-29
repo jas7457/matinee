@@ -25,15 +25,16 @@ const useSmartList = () => {
 };
 
 /**
- * Wraps a smart list's page (inside the filter provider). Holds the list as the browser edits it, keeps `since` for this visit, and records
+ * Wraps a smart list's page (inside the filter provider). Holds the list as the browser edits it, takes `since` for this visit from the filter provider, and records
  * the visit: **by a server action after the page has been visible a moment, never by rendering it** (a page view writes nothing).
  * `fresh` titles stay flagged "New" for the whole visit; "Mark as seen" clears the flags at once.
  */
-export function SmartListProvider({ viewId, since, children }: { viewId: string; since: string | null; children: ReactNode }) {
+export function SmartListProvider({ viewId, children }: { viewId: string; children: ReactNode }) {
   const f = useFilters();
   const saved = useSavedViews(f.views);
   const view = saved.views.find((v) => v.id === viewId) ?? f.smartList!.view;
-  const [kept, setKept] = useState(since);
+  // The day "New" is measured from, kept by the filter provider for the whole visit (an edit carries it in the URL), so the chips and the header agree.
+  const kept = f.when === "soon" ? null : f.smartList!.visit;
   const marked = useRef(false);
 
   const mark = () => {
@@ -70,7 +71,7 @@ export function SmartListProvider({ viewId, since, children }: { viewId: string;
         view,
         since: kept,
         clearNew: () => {
-          setKept(null);
+          f.smartList!.endVisit();
           marked.current = false;
           mark();
         },
@@ -93,10 +94,10 @@ export function SmartListHead({ fresh }: { fresh: number }) {
 
   async function rename(name: string) {
     const r = await saved.rename(view.id, name);
+    // The new name comes back through `saved` (no refresh: that would drop this visit's "New").
     if (r.ok) {
       setRenaming(null);
       setError(null);
-      router.refresh();
     } else setError(r.error);
   }
 
@@ -189,6 +190,8 @@ export function EditedBar() {
     const r = await saved.update(view.id, params);
     if (!r.ok) return setError(r.error);
     setError(null);
+    // The list now means something else: this visit's "New" flags end with the old meaning.
+    f.smartList?.endVisit();
     router.replace(pathname, { scroll: false });
     router.refresh();
   }

@@ -1,11 +1,13 @@
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { parseFilters } from "./movie-filters";
-import { countMovies, queryMovies } from "./movies-query";
+import { usDay } from "./format";
+import { countMovies, queryMovieIds, queryMovies } from "./movies-query";
 import { parseShowFilters } from "./show-filters";
-import { countShows, queryShows } from "./shows-query";
+import { countShows, queryShowIds, queryShows } from "./shows-query";
 import type { SavedView } from "./saved-views";
 import { sinceDay, type SummaryNames } from "./smart-list";
+import { TtlCache } from "./ttl-cache";
 import { resolveViewParams } from "./view-params";
 
 /** Smart lists need the data layer: how many titles match, how many are new, which ones (first N), and names for the summaries. */
@@ -14,6 +16,23 @@ type Db = PgDatabase<any, typeof schema>;
 
 /** `n` = titles matching now; `fresh` = of those, arrived after the last look (null for Coming soon lists: nothing "arrives"). */
 export type ViewStat = { n: number; fresh: number | null };
+
+/**
+ * What a list's counts and covers cost is paid once per list and day, not once per render: results are kept in memory (per server instance)
+ * for a few minutes, keyed by the user, the list's id, its filters, its last look, my saved services and the US day (counts like "this year"
+ * and "Coming soon" roll over at midnight). Saving, editing or looking at a list changes its key, so those are never stale; a title that
+ * arrives meanwhile (the sync runs a few times a day) shows after the TTL. The Library page, the filter bar's pinned pills and the menu share it.
+ */
+const STAT_TTL_MS = 5 * 60_000;
+const statCache = new TtlCache<ViewStat>(2000, STAT_TTL_MS);
+const postersCache = new TtlCache<(string | null)[]>(1000, STAT_TTL_MS);
+const cacheKey = (userId: string, v: SavedView, mineServices: string, withSeen: boolean, now: Date) =>
+  [userId, v.id, v.scope, withSeen ? v.seenAt : "", JSON.stringify(v.params), v.params.services === "mine" ? mineServices : "", usDay(now)].join("|");
+/** Forget what is kept (tests). */
+export const clearSmartListCaches = () => {
+  statCache.clear();
+  postersCache.clear();
+};
 
 /** The params the queries run on: `services=mine` swapped for my saved services (comma list, "" = none saved). */
 const queryParams = (v: SavedView, mineServices: string) => resolveViewParams(v.params, mineServices);
@@ -34,14 +53,19 @@ export async function viewStat(db: Db, userId: string, v: SavedView, mineService
   return { n, fresh };
 }
 
-/** Stats for several lists of one user, a few queries at a time (never a burst of 60). */
+/** `viewStat`, kept for a few minutes (see above). */
+export function cachedViewStat(db: Db, userId: string, v: SavedView, mineServices: string, now = new Date()): Promise<ViewStat> {
+  return statCache.getOrLoad(cacheKey(userId, v, mineServices, true, now), () => viewStat(db, userId, v, mineServices));
+}
+
+/** Stats for several lists of one user, a few queries at a time (never a burst of 60). Kept for a few minutes. */
 export async function viewStats(db: Db, userId: string, views: SavedView[], mineServices: string, concurrency = 4): Promise<Record<string, ViewStat>> {
   const out: Record<string, ViewStat> = {};
   for (let i = 0; i < views.length; i += concurrency) {
     await Promise.all(
       views.slice(i, i + concurrency).map(async (v) => {
         try {
-          out[v.id] = await viewStat(db, userId, v, mineServices);
+          out[v.id] = await cachedViewStat(db, userId, v, mineServices);
         } catch {
           // One failing count leaves that row without a number.
         }
@@ -51,17 +75,15 @@ export async function viewStats(db: Db, userId: string, views: SavedView[], mine
   return out;
 }
 
-/** The first `limit` (≤ 100) titles of a list, in the list's own sort: what "Make a list from these…" snapshots. */
+/** The first `limit` (≤ 100) titles of a list, in the list's own sort: what "Make a list from these…" snapshots. Ids only: no cards. */
 export async function viewTitleIds(db: Db, userId: string, v: SavedView, mineServices: string, limit = 100): Promise<{ mediaType: "movie" | "tv"; ids: number[] }> {
   const params = queryParams(v, mineServices);
   if (v.scope === "tv") {
     const f = parseShowFilters(params);
-    const page = await queryShows(db, f, f.when === "soon" ? "soon" : "now", 1, { limit, userId });
-    return { mediaType: "tv", ids: page.items.map((s) => s.tmdbId) };
+    return { mediaType: "tv", ids: await queryShowIds(db, f, f.when === "soon" ? "soon" : "now", { limit, userId }) };
   }
   const f = parseFilters(params, v.scope);
-  const page = await queryMovies(db, f, { limit, scope: v.scope, userId });
-  return { mediaType: "movie", ids: page.items.map((m) => m.tmdbId) };
+  return { mediaType: "movie", ids: await queryMovieIds(db, f, { limit, scope: v.scope, userId }) };
 }
 
 /** Genre and service names for `summarizeView` (movie and TV genres have separate id spaces). */
@@ -80,20 +102,20 @@ export const namesFor = (names: { movie: SummaryNames; tv: SummaryNames }, scope
 /** What a Library row shows for one list: its counts and the posters of its first matches. */
 export type ViewPreview = ViewStat & { posters: (string | null)[] };
 
-export async function viewPreview(db: Db, userId: string, v: SavedView, mineServices: string): Promise<ViewPreview> {
+/** The posters of a list's first four matches (in its own sort). */
+async function viewPosters(db: Db, userId: string, v: SavedView, mineServices: string): Promise<(string | null)[]> {
   const params = queryParams(v, mineServices);
-  const stat = viewStat(db, userId, v, mineServices);
-  const posters =
-    v.scope === "tv"
-      ? (() => {
-          const f = parseShowFilters(params);
-          return queryShows(db, f, f.when === "soon" ? "soon" : "now", 1, { limit: 4, userId }).then((p) => p.items.map((s) => s.posterPath));
-        })()
-      : (() => {
-          const f = parseFilters(params, v.scope);
-          return queryMovies(db, f, { limit: 4, scope: v.scope, userId }).then((p) => p.items.map((m) => m.posterPath));
-        })();
-  const [s, p] = await Promise.all([stat, posters]);
+  if (v.scope === "tv") {
+    const f = parseShowFilters(params);
+    return (await queryShows(db, f, f.when === "soon" ? "soon" : "now", 1, { limit: 4, userId })).items.map((s) => s.posterPath);
+  }
+  const f = parseFilters(params, v.scope);
+  return (await queryMovies(db, f, { limit: 4, scope: v.scope, userId })).items.map((m) => m.posterPath);
+}
+
+export async function viewPreview(db: Db, userId: string, v: SavedView, mineServices: string, now = new Date()): Promise<ViewPreview> {
+  // The counts are shared with the menu and the pills; the covers don't depend on the last look.
+  const [s, p] = await Promise.all([cachedViewStat(db, userId, v, mineServices, now), postersCache.getOrLoad(cacheKey(userId, v, mineServices, false, now), () => viewPosters(db, userId, v, mineServices))]);
   return { ...s, posters: p };
 }
 

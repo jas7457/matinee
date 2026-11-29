@@ -7,17 +7,21 @@ import type { ViewScope } from "@/lib/view-params";
 
 const SCOPE_ORDER: Record<ViewScope, number> = { home: 0, theaters: 1, tv: 2 };
 
+/** What identifies a list for this hook: a fresh array with the same lists (a re-render, a refresh) has the same key, so it doesn't reset what the browser changed. */
+export const viewsKey = (views: SavedView[]) => views.map((v) => `${v.id}\u0001${v.seenAt}\u0001${v.name}\u0001${v.pinned ? 1 : 0}\u0001${JSON.stringify(v.params)}`).join("\u0002");
+
 /**
  * The signed-in user's smart lists (saved views), kept in the browser and updated from what the server answers (the filter popover and
- * Settings both use it). `initial` comes from the server and resets the list whenever a fresh render brings a new array.
+ * Settings both use it). `initial` comes from the server and resets the list whenever a fresh render brings different lists (compared by `viewsKey`, not by array identity).
  * Every call resolves to the server's result so the caller can show its message.
  */
 export function useSavedViews(initial: SavedView[]) {
-  const [state, setState] = useState({ base: initial, views: initial });
+  const key = viewsKey(initial);
+  const [state, setState] = useState({ base: key, views: initial });
   let views = state.views;
-  if (state.base !== initial) {
+  if (state.base !== key) {
     views = initial;
-    setState({ base: initial, views });
+    setState({ base: key, views });
   }
   const [busy, setBusy] = useState(false);
 

@@ -16,6 +16,12 @@ describe("/v/[id] writes nothing", () => {
     expect(page).toContain("notFound()");
     expect(page).toMatch(/robots: \{ index: false/);
   });
+  it("the page reads its URL through readSmartListUrl (the edit marker), and each list gets its own client state", () => {
+    expect(page).toContain("readSmartListUrl(");
+    expect(page).not.toMatch(/EDIT_KEYS/);
+    expect(page).toMatch(/<FiltersProvider\s+key=\{view\.id\}/);
+    expect(page).toMatch(/<SmartListProvider key=\{view\.id\}/);
+  });
   it("the visit is recorded from the browser, after a delay, never during render", () => {
     const client = readFileSync("src/components/smart-list/smart-list-page.tsx", "utf8");
     expect(client).toMatch(/setTimeout\(mark, SEEN_AFTER_MS\)/);

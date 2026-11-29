@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNewArrival, shortDay, sinceDay, smartListHref, summarizeView } from "./smart-list";
+import { arrivalDay, isNewArrival, shortDay, sinceDay, smartListHref, summarizeView } from "./smart-list";
 import { suggestName } from "@/components/filters/save-smart-list";
 
 const names = { genreName: (id: number) => ({ 27: "Horror", 35: "Comedy", 18: "Drama", 10749: "Romance" })[id], serviceName: (k: string) => ({ netflix: "Netflix", max: "Max", hulu: "Hulu" })[k] };
@@ -17,6 +17,14 @@ describe("sinceDay / isNewArrival", () => {
     expect(isNewArrival(null, "2026-11-20")).toBe(false);
     expect(isNewArrival(undefined, "2026-11-20")).toBe(false);
     expect(isNewArrival("2026-11-21", null)).toBe(false);
+  });
+  it("the arrival day is the later of the release date and the day it was first seen there (a missing one is ignored)", () => {
+    expect(arrivalDay("2020-03-01", "2026-11-22")).toBe("2026-11-22"); // an old title that just landed
+    expect(arrivalDay("2026-11-22", "2026-11-20")).toBe("2026-11-22"); // out after we first saw it (a corrected date)
+    expect(arrivalDay("2026-11-22", null)).toBe("2026-11-22");
+    expect(arrivalDay(null, "2026-11-22")).toBe("2026-11-22");
+    expect(arrivalDay(null, undefined)).toBeNull();
+    expect(isNewArrival(arrivalDay("2020-03-01", "2026-11-22"), "2026-11-20")).toBe(true);
   });
   it("short day and href", () => {
     expect(shortDay("2026-11-05")).toBe("Nov 5");

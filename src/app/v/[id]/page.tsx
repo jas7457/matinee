@@ -14,7 +14,7 @@ import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
-import { FILTER_KEYS, parseFilters, type RawParams } from "@/lib/movie-filters";
+import { parseFilters, type RawParams } from "@/lib/movie-filters";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { getView } from "@/lib/saved-views";
 import { parseShowFilters } from "@/lib/show-filters";
@@ -24,7 +24,7 @@ import { loadSmartLists } from "@/lib/smart-list-page";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
 import { getDefaults } from "@/lib/user-prefs";
-import { viewId, viewToUrlParams } from "@/lib/view-params";
+import { readSmartListUrl, viewId } from "@/lib/view-params";
 
 // A smart list is private to its owner: never indexed, and its name never appears in the tab title (nothing about the list is known until it is read at request time).
 export const metadata: Metadata = { title: "Smart list · Matinee", robots: { index: false, follow: false } };
@@ -43,9 +43,6 @@ export default function SmartListPage({ params, searchParams }: PageProps<"/v/[i
   );
 }
 
-/** The filter keys a smart list's page understands in its URL: present = the visitor is editing the saved list. */
-const EDIT_KEYS = [...FILTER_KEYS, "status", "when"];
-
 async function Results({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<RawParams> }) {
   await connection();
   const { id } = await params;
@@ -60,13 +57,11 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
   // TV: "Released" is the first-air year, not the movie default you set in Settings.
   const { released: keepReleased, ...tvDefaults } = mine;
   const defaults = tv ? tvDefaults : mine;
-  // The URL holds nothing while the list is shown as saved, and only the filters on screen once they are edited.
-  const raw = await searchParams;
-  const query = flattenParams(raw);
-  const editing = Object.keys(query).some((k) => EDIT_KEYS.includes(k));
-  const url = editing ? Object.fromEntries(Object.entries(query).filter(([k]) => EDIT_KEYS.includes(k))) : viewToUrlParams(view.params, defaults, view.scope);
+  // The URL holds nothing while the list is shown as saved, and the filters on screen plus `edit=1` once they are edited (even when editing left no filter at all).
+  const { url, since: visitDay } = readSmartListUrl(flattenParams(await searchParams), view.params, defaults, view.scope);
   const filterParams = effectiveParams(defaults, url);
-  const since = sinceDay(view.seenAt);
+  // What is new is measured from the visit's day: the last look when the page was opened (an edit keeps it in the URL, so the header and the chips agree).
+  const since = visitDay ?? sinceDay(view.seenAt);
   const smart = await loadSmartLists(user.id, view.scope, mine.services ?? "");
 
   let fresh = 0;
@@ -135,6 +130,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
 
   const content = (
     <FiltersProvider
+      key={view.id}
       scope={view.scope}
       options={options}
       defaults={defaults}
@@ -147,8 +143,9 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
       viewSummaries={smart.summaries}
       viewFresh={smart.fresh}
       smartList={view}
+      visitSince={since}
     >
-      <SmartListProvider viewId={view.id} since={soon || fresh === 0 ? null : since}>
+      <SmartListProvider key={view.id} viewId={view.id}>
         <PosterGlow />
         <SmartListHead fresh={fresh} />
         <Controls />

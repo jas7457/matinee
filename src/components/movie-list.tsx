@@ -17,7 +17,7 @@ type Item = MovieItem | ShowItem;
 /** One card, by what it is: the TV pages list shows, the movie pages movies. */
 function Card({ item, scope, sort, selected, priority, since }: { item: Item; scope: FilterScope; sort?: string; selected: string[]; priority: boolean; since: string | null }) {
   // On a smart list's page, what arrived after the owner's last look says "New" instead of its date.
-  const arrival = scope === "tv" ? (item as ShowItem).latestAirDate : scope === "theaters" ? (item as MovieItem).usTheatricalDate : (item as MovieItem).homeReleaseDate;
+  const arrival = scope === "tv" ? (item as ShowItem).arrival : scope === "theaters" ? (item as MovieItem).theatersArrival : (item as MovieItem).homeArrival;
   const chip = isNewArrival(arrival, since) ? { label: "New", highlight: true } : undefined;
   return scope === "tv" ? (
     <ShowCard show={item as ShowItem} sort={sort} selectedServices={selected} priority={priority} glow chip={chip} />

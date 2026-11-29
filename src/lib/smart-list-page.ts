@@ -19,7 +19,7 @@ export async function loadSmartLists(userId: string, scope: ViewScope, mineServi
     const [names, stats] = await Promise.all([loadSummaryNames(db), pinned.length ? viewStats(db, userId, pinned, mineServices) : Promise.resolve({} as Record<string, ViewStat>)]);
     return {
       views,
-      summaries: Object.fromEntries(views.map((v) => [v.id, summarizeView(v.params, v.scope, namesFor(names, v.scope))])),
+      summaries: Object.fromEntries(views.map((v) => [v.id, summarizeView(v.params, v.scope, namesFor(names, v.scope), mineServices)])),
       fresh: Object.fromEntries(Object.entries(stats).flatMap(([id, s]) => (s.fresh ? [[id, s.fresh]] : []))),
     };
   } catch (err) {

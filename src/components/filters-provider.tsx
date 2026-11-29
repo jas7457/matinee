@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useMemo, useOptimistic, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { saveDefaults } from "@/app/account-actions";
 import { usesCompactServices } from "@/lib/filter-labels";
@@ -8,7 +8,7 @@ import { applyChanges, BUILTIN_PREFS, effectiveParams, explicitParams, prefsFrom
 import { DEFAULT_THRESHOLDS, type Scope, type When } from "@/lib/movie-filters";
 import type { FilterOptions } from "@/lib/movies-query";
 import type { SavedView } from "@/lib/saved-views";
-import { matchesView, viewToUrlParams, type ViewScope } from "@/lib/view-params";
+import { EDIT_PARAM, matchesView, smartListQuery, viewToUrlParams, type ViewScope } from "@/lib/view-params";
 import { PREF_KEYS, writePrefs, type PrefKey, type Prefs } from "@/lib/prefs";
 
 /** The pages that use the filter bar. */
@@ -60,7 +60,7 @@ type Ctx = {
   /** How many titles are new in each pinned list of this page (by id), for the pill's badge. */
   viewFresh: Record<string, number>;
   /** On a smart list's own page (`/v/<id>`): the list being shown. `edited` = the filters on screen differ from the saved ones. */
-  smartList: { view: SavedView; edited: boolean } | null;
+  smartList: { view: SavedView; edited: boolean; /** The day this visit's "New" is measured from (null once "Mark as seen" ended the visit). */ visit: string | null; endVisit: () => void } | null;
   signedIn: boolean;
   /** My saved services (profile defaults; empty when signed out, where only the browser's cookie can hold them). */
   savedServices: string[];
@@ -100,6 +100,7 @@ export function FiltersProvider({
   viewSummaries = NO_MAP,
   viewFresh = NO_MAP,
   smartList: smartListView = null,
+  visitSince = null,
   keepReleased,
   children,
 }: {
@@ -115,6 +116,8 @@ export function FiltersProvider({
   viewFresh?: Record<string, number>;
   /** The smart list this page shows (`/v/<id>`): its filters are the page's starting point, any change in the URL is an edit of them. */
   smartList?: SavedView | null;
+  /** On a smart list's page: the day this visit's "New" is measured from. It rides in the URL's edit marker, so the header and the chips keep agreeing while the list is edited. */
+  visitSince?: string | null;
   /** TV: "Released" there is the first-air year, not a default you set for movies. The movie default (kept as is when saving defaults from this page). */
   keepReleased?: string;
   children: ReactNode;
@@ -123,9 +126,10 @@ export function FiltersProvider({
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
   // Controls reflect a change immediately; they settle on the server's answer.
-  // `do` is a pending action travelling through sign-in (e.g. save a view), not a filter.
-  const cleanUrl = useMemo(() => Object.fromEntries(Object.entries(url).filter(([k]) => k !== "do")), [url]);
+  // `do` is a pending action travelling through sign-in (e.g. save a view), and `edit` the marker of an edited smart list; neither is a filter.
+  const cleanUrl = useMemo(() => Object.fromEntries(Object.entries(url).filter(([k]) => k !== "do" && k !== EDIT_PARAM)), [url]);
   const [state, setState] = useOptimistic({ url: cleanUrl, defaults });
+  const [visit, setVisit] = useState(visitSince);
 
   const value = useMemo<Ctx>(() => {
     const { url: view, defaults: mine } = state;
@@ -136,7 +140,9 @@ export function FiltersProvider({
     const languages = langParam === undefined ? ["en"] : langParam === "all" || langParam === "" ? [] : langParam.split(",").filter(Boolean);
 
     function navigate(changed: Record<string, string>, nextDefaults: Prefs = mine, after?: Promise<unknown>) {
-      const qs = new URLSearchParams(changed).toString();
+      // A smart list's page: back to the saved filters is the bare path; anything else carries `edit=1`, so editing down to the defaults (no filter params left) still reads as an edit.
+      const query = smartListView ? smartListQuery(changed, smartListView.params, nextDefaults, scope, visit) : changed;
+      const qs = new URLSearchParams(query ?? {}).toString();
       const target = qs ? `${pathname}?${qs}` : pathname;
       // Same URL (e.g. only my defaults changed): replace() may not refetch, so refresh the server render.
       const same = target === window.location.pathname + window.location.search;
@@ -199,7 +205,7 @@ export function FiltersProvider({
       views,
       viewSummaries,
       viewFresh,
-      smartList: smartListView ? { view: smartListView, edited } : null,
+      smartList: smartListView ? { view: smartListView, edited, visit, endVisit: () => setVisit(null) } : null,
       signedIn,
       savedServices,
       compactServices: usesCompactServices(signedIn, savedServices),
@@ -213,7 +219,7 @@ export function FiltersProvider({
         }
       },
     };
-  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, views, viewSummaries, viewFresh, smartListView, keepReleased]);
+  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, views, viewSummaries, viewFresh, smartListView, visit, keepReleased]);
 
   return <FiltersCtx.Provider value={value}>{children}</FiltersCtx.Provider>;
 }

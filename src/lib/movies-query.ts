@@ -10,6 +10,7 @@ import type { MovieFilters, Scope, WatchType } from "./movie-filters";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
 import { isYoutubeKey } from "./trailer";
 import { pickSimilar } from "./similar";
+import { arrivalDay } from "./smart-list";
 import { brandColorFor, FREE_SERVICE_KEYS } from "./services";
 import { pickWatchUrl } from "./watch-links";
 import { notInterestedCond } from "./not-interested";
@@ -69,6 +70,9 @@ export type MovieItem = {
   runtime: number | null;
   usTheatricalDate: string | null;
   homeReleaseDate: string | null;
+  /** The day it arrived at home / in theaters for a smart list's "New": the later of the date above and the day our sync first saw it there (`arrivalSql`). */
+  homeArrival?: string | null;
+  theatersArrival?: string | null;
   /** Poster chip text, computed on the server so it never disagrees with the browser's clock: "Today", "3 days ago", "Nov 20". */
   homeLabel: string;
   /** Same, for the theatrical date (Theaters page): "Today", "3 days ago", "Opened Nov 20". */
@@ -225,6 +229,9 @@ function baseFilterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: bool
   return conds;
 }
 
+/** The day a movie arrived on a page, for "New since you last looked": `greatest(home date, first seen available)` at home, `greatest(theatrical date, in theaters since)` in theaters (same rule as `arrivalDay` in the cards). */
+export const arrivalSql = (scope: Scope) => (scope === "theaters" ? sql`greatest(${movies.usTheatricalDate}, ${movies.inTheatersSince})` : sql`greatest(${movies.homeReleaseDate}, ${movies.firstSeenAvailable})`);
+
 export const ITEM_COLUMNS = {
   tmdbId: movies.tmdbId,
   title: movies.title,
@@ -237,6 +244,8 @@ export const ITEM_COLUMNS = {
   runtime: movies.runtime,
   usTheatricalDate: movies.usTheatricalDate,
   homeReleaseDate: movies.homeReleaseDate,
+  firstSeenAvailable: movies.firstSeenAvailable,
+  inTheatersSince: movies.inTheatersSince,
   isAvailable: movies.isAvailable,
   upcomingTheatricalDate: movies.upcomingTheatricalDate,
   upcomingHomeDate: movies.upcomingHomeDate,
@@ -274,6 +283,8 @@ export async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds, soon?: 
     runtime: r.runtime,
     usTheatricalDate: r.usTheatricalDate,
     homeReleaseDate: r.homeReleaseDate,
+    homeArrival: arrivalDay(r.homeReleaseDate, r.firstSeenAvailable),
+    theatersArrival: arrivalDay(r.usTheatricalDate, r.inTheatersSince),
     homeLabel: homeChipLabel(r.homeReleaseDate, r.usTheatricalDate, today),
     theatersLabel: theatricalChip(r.usTheatricalDate, today).label,
     atHome: !!r.isAvailable,
@@ -298,20 +309,19 @@ function soonInfo(
   return { kind, date, chip: soonChip(date, today, kind), out, outText: out ? outLabel(date, today, kind) : null, service: kind === "home" && r.upcomingHomeService ? (svcBy.get(r.upcomingHomeService) ?? null) : null };
 }
 
-export async function queryMovies(
-  db: AnyDb,
-  f: MovieFilters,
-  opts: {
-    offset?: number;
-    limit?: number;
-    /** Which page: "home" (default) or "theaters". */
-    scope?: Scope;
-    /** The signed-in user: their "Not interested" movies are left out. */
-    userId?: string | null;
-    /** Only these movies (home sections: trending, similar, friends' picks run through the page's filters). */
-    ids?: number[];
-  } = {},
-): Promise<MoviePage> {
+type QueryOpts = {
+  offset?: number;
+  limit?: number;
+  /** Which page: "home" (default) or "theaters". */
+  scope?: Scope;
+  /** The signed-in user: their "Not interested" movies are left out. */
+  userId?: string | null;
+  /** Only these movies (home sections: trending, similar, friends' picks run through the page's filters). */
+  ids?: number[];
+};
+
+/** The conditions, order and paging both the card query and the ids-only query run on. */
+function moviePlan(db: AnyDb, f: MovieFilters, opts: QueryOpts) {
   const limit = Math.min(Math.max(opts.limit ?? PAGE_SIZE, 1), 100);
   const offset = Math.max(opts.offset ?? 0, 0);
 
@@ -364,6 +374,11 @@ export async function queryMovies(
     }
   })();
 
+  return { conds, orderBy, limit, offset, scope, soon };
+}
+
+export async function queryMovies(db: AnyDb, f: MovieFilters, opts: QueryOpts = {}): Promise<MoviePage> {
+  const { conds, orderBy, limit, offset, scope, soon } = moviePlan(db, f, opts);
   const rows = await db
     .select(ITEM_COLUMNS)
     .from(movies)
@@ -377,16 +392,29 @@ export async function queryMovies(
   return { items: await toItems(db, rows.slice(0, limit), f, soon ? scope : undefined), hasMore };
 }
 
+/** The first `limit` (≤ 100) movie ids of a page, in its order: no cards, genres or where-to-watch lookups ("Make a list from these…"). */
+export async function queryMovieIds(db: AnyDb, f: MovieFilters, opts: Omit<QueryOpts, "ids" | "offset"> = {}): Promise<number[]> {
+  const { conds, orderBy, limit } = moviePlan(db, f, opts);
+  const rows = await db
+    .select({ tmdbId: movies.tmdbId })
+    .from(movies)
+    .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    .where(and(...conds))
+    .orderBy(...orderBy)
+    .limit(limit);
+  return rows.map((r) => r.tmdbId);
+}
+
 /**
- * How many listed movies match the filters (sorting is irrelevant). `since` ("YYYY-MM-DD"): only the ones that arrived after that day,
- * by the date the page sorts "Newest" by (home date; theatrical date on Theaters): the "N new" of a smart list. Not for Coming soon.
+ * How many listed movies match the filters (sorting is irrelevant). `since` ("YYYY-MM-DD"): only the ones that arrived after that day
+ * (`arrivalSql`: the later of the release date and the day our sync first saw it there): the "N new" of a smart list. Not for Coming soon.
  */
 export async function countMovies(db: AnyDb, f: MovieFilters, scope: Scope = "home", userId?: string | null, since?: string | null): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-    .where(and(...filterConds(db, f, { scope, userId }), since ? sql`${scope === "theaters" ? movies.usTheatricalDate : movies.homeReleaseDate} > ${since}` : undefined));
+    .where(and(...filterConds(db, f, { scope, userId }), since ? sql`${arrivalSql(scope)} > ${since}` : undefined));
   return r?.n ?? 0;
 }
 

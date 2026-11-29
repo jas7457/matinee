@@ -2,8 +2,12 @@
  * Smart lists (saved views with a page), the pure part: the one-line summary of a list's filters, the "new" rule and its date labels.
  * No I/O; the browser and the server share it.
  *
- * "New" = the title's arrival date is after the day the owner last looked (`seen_at`, US Eastern day). The arrival date is the one the page
- * sorts "Newest" by: the home date (At Home), the theatrical date (Theaters), the latest season's premiere (TV). Coming soon lists have none.
+ * "New" = the title's arrival day is after the US Eastern day the owner last looked (`seen_at`). The arrival day is the later of the date the
+ * page sorts "Newest" by and the day our sync first saw the title there: `greatest(home_release_date, first_seen_available)` (At Home),
+ * `greatest(us_theatrical_date, in_theaters_since)` (Theaters), `greatest(latest_season_air_date, first_seen_available)` (TV). So a catalog
+ * title that only now lands on a service (an old release date, a fresh first sighting) is new, and a film that opens today is new. Coming soon
+ * lists have none. Days, not timestamps: the dates carry no time of day, so a title first seen on the day of the look is not new (a `>=`
+ * would flag everything that arrived today right after "Mark as seen").
  */
 import { usDay } from "./format";
 import { lengthLabel, parseReleased, releasedLabel, WATCH_TYPES } from "./movie-filters";
@@ -13,6 +17,9 @@ import { langName } from "./format";
 
 /** The US day a smart list was last looked at ("YYYY-MM-DD"): titles that arrived after it are new. */
 export const sinceDay = (seenAt: string): string => usDay(new Date(seenAt));
+
+/** The later of two "YYYY-MM-DD" days (a missing one is ignored), as SQL `greatest` does: a title's arrival day. */
+export const arrivalDay = (a: string | null | undefined, b: string | null | undefined): string | null => (a && b ? (a > b ? a : b) : (a ?? b ?? null));
 
 /** Is a title with this arrival date new for a list last seen on `since`? (No date = never new.) */
 export const isNewArrival = (arrival: string | null | undefined, since: string | null | undefined): boolean => !!arrival && !!since && arrival > since;
@@ -40,11 +47,12 @@ const SORT_NAMES: Record<string, string> = {
   theatrical: "by theatrical date",
 };
 
-/** "Horror · Under 100 min · Tomatometer 60+": what a list filters, one line, for the menu and Library. */
-export function summarizeView(params: Record<string, string>, scope: ViewScope, names: SummaryNames): string {
+/** "Horror · Under 100 min · Tomatometer 60+": what a list filters, one line, for the menu and Library. `mineServices`: my saved services (comma list) when known. */
+export function summarizeView(params: Record<string, string>, scope: ViewScope, names: SummaryNames, mineServices?: string): string {
   const parts: string[] = [];
   if (params.when === "soon") parts.push("Coming soon");
-  if (params.services === SERVICES_MINE) parts.push("My services");
+  // `mineServices` = my saved services when known: a list that follows them while none are saved filters by no service at all.
+  if (params.services === SERVICES_MINE) parts.push(mineServices === "" ? "All services" : "My services");
   else if (params.services) {
     const ks = params.services.split(",").filter(Boolean);
     parts.push(ks.slice(0, 2).map((k) => names.serviceName(k) ?? k).join(", ") + (ks.length > 2 ? ` +${ks.length - 2}` : ""));

@@ -44,6 +44,25 @@ export function useSaveParams(initialMine?: boolean) {
   return { params, canMine, mine: useMine, setMine };
 }
 
+/**
+ * Save the list, then pin it when asked. A refused pin (3 per page) doesn't undo the save: `pinError` carries the reason so the form can
+ * say it instead of closing as if the list were pinned.
+ */
+export async function saveAndPin(
+  saved: Pick<SavedViewsApi, "save" | "pin">,
+  scope: ViewScope,
+  name: string,
+  params: Record<string, string>,
+  replace: boolean,
+  pin: boolean,
+): Promise<{ ok: true; view: SavedView; pinError?: string } | { ok: false; error: string; code: string; existing?: SavedView }> {
+  const r = await saved.save(scope, name, params, replace);
+  if (!r.ok) return { ok: false, error: r.error, code: r.code, existing: r.existing };
+  if (!pin) return { ok: true, view: r.view };
+  const p = await saved.pin(r.view.id, true);
+  return p.ok ? { ok: true, view: p.view } : { ok: true, view: r.view, pinError: p.error };
+}
+
 /** Name + what is being saved + "Pin to the filter bar". `onSaved` gets the new list. */
 export function SaveSmartListForm({ saved, scope, onSaved, onCancel, initialMine, inline = false }: { saved: SavedViewsApi; scope: ViewScope; onSaved: (v: SavedView) => void; onCancel: () => void; initialMine?: boolean; inline?: boolean }) {
   const names = usePageNames();
@@ -54,29 +73,31 @@ export function SaveSmartListForm({ saved, scope, onSaved, onCancel, initialMine
   const [name, setName] = useState("");
   const [pin, setPin] = useState(false);
   const [error, setError] = useState<{ text: string; replace?: SavedView } | null>(null);
+  // The list was saved but not pinned: the form stays with the reason; "Done" closes it.
+  const [unpinned, setUnpinned] = useState<SavedView | null>(null);
   const chips = summary.split(" · ");
 
   async function submit(replace = false) {
-    const finalName = name.trim() || suggestion;
-    const r = await saved.save(scope, finalName, params, replace);
+    const r = await saveAndPin(saved, scope, name.trim() || suggestion, params, replace, pin);
     if (!r.ok) {
       setError({ text: r.error, replace: r.code === "duplicate" ? r.existing : undefined });
-      return r;
+      return;
     }
-    let view = r.view;
-    if (pin) {
-      const p = await saved.pin(view.id, true);
-      if (p.ok) view = p.view;
+    if (r.pinError) {
+      // Saved, but pinning was refused (e.g. 3 pinned already): the form stays to say so, and "Done" closes it.
+      setUnpinned(r.view);
+      setError({ text: `Saved, but it couldn’t be pinned: ${r.pinError}` });
+      return;
     }
-    onSaved(view);
-    return r;
+    onSaved(r.view);
   }
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        if (unpinned) onSaved(unpinned);
+        else void submit();
       }}
       className={inline ? "" : "px-[18px] pb-4 pt-1"}
     >
@@ -90,6 +111,7 @@ export function SaveSmartListForm({ saved, scope, onSaved, onCancel, initialMine
         maxLength={MAX_VIEW_NAME + 10}
         placeholder={suggestion || "Name, e.g. Short horror"}
         autoComplete="off"
+        readOnly={!!unpinned}
         onChange={(e) => {
           setName(e.target.value);
           setError(null);
@@ -139,8 +161,8 @@ export function SaveSmartListForm({ saved, scope, onSaved, onCancel, initialMine
         <button type="button" onClick={onCancel} className="h-11 rounded-full px-4 text-[15px] font-medium text-fg-2 transition-colors hover:text-fg">
           Cancel
         </button>
-        <button type="submit" disabled={saved.busy || (!name.trim() && !suggestion)} className="btn btn-primary disabled:opacity-50">
-          Save smart list
+        <button type="submit" disabled={saved.busy || (!unpinned && !name.trim() && !suggestion)} className="btn btn-primary disabled:opacity-50">
+          {unpinned ? "Done" : "Save smart list"}
         </button>
       </div>
     </form>
