@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Watched &amp; ratings, one browser · Matinee design lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Instrument+Serif&display=swap" rel="stylesheet" />
+<style>
+  /* The site's real midnight tokens (src/app/globals.css) so the mockups look like the app. */
+  :root {
+    --bg:#090d20; --bg-2:#0d1330; --s1:#121a3b; --s2:#1a2450; --s3:#242f63;
+    --line:rgb(150 170 255/.11); --line-2:rgb(150 170 255/.2); --line-3:rgb(160 180 255/.33);
+    --fg:#f2f4ff; --fg-2:#b6bde6; --fg-3:#8089bd; --accent:#ff4d7d; --accent-hi:#ff7fa1; --accent-2:#3fe0c5; --on-accent:#1d0712; --pop:#141c42;
+  }
+  * { box-sizing:border-box; }
+  html { background:var(--bg); color-scheme:dark; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 "Geist", system-ui, -apple-system, sans-serif; }
+  a { color:var(--accent-hi); text-decoration:none; } a:hover { text-decoration:underline; }
+  .lab { max-width:1240px; margin:0 auto; padding:44px 24px 100px; }
+  .lab h1 { font-size:34px; line-height:1.1; letter-spacing:-.02em; margin:0 0 10px; }
+  .lab h2 { font-size:24px; letter-spacing:-.015em; margin:0 0 6px; }
+  .lab h3 { font-size:16px; margin:26px 0 6px; }
+  .lab section { border-top:1px solid var(--line-2); padding:38px 0 14px; margin-top:34px; }
+  .lab p { margin:0 0 10px; max-width:84ch; color:var(--fg-2); }
+  .lab p b, .lab li b { color:var(--fg); font-weight:600; }
+  .lead { font-size:17px; max-width:78ch !important; }
+  .lab ul { margin:0 0 12px; padding-left:20px; color:var(--fg-2); max-width:92ch; } .lab li { margin:4px 0; }
+  code { font:13px ui-monospace, Menlo, monospace; background:rgb(255 255 255/.07); padding:1px 6px; border-radius:6px; color:var(--fg); }
+  .tag { display:inline-block; font-size:12px; font-weight:600; border:1px solid var(--line-3); border-radius:999px; padding:2px 10px; color:var(--fg-2); margin-right:6px; vertical-align:2px; }
+  .tag.rec { background:var(--accent); border-color:transparent; color:var(--on-accent); }
+  .box { border:1px solid var(--line-2); border-radius:14px; padding:16px 20px; background:rgb(255 255 255/.03); margin:16px 0; }
+  .box p:last-child, .box ul:last-child { margin-bottom:0; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:860px){ .cols { grid-template-columns:1fr; } }
+  table { border-collapse:collapse; width:100%; font-size:13.5px; margin:10px 0 18px; }
+  th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--fg-3); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; border-bottom-color:var(--line-2); }
+  td { color:var(--fg-2); } td b { color:var(--fg); }
+  .scroll-x { overflow-x:auto; }
+  td.y { color:#7be3b8; } td.n { color:#ff8fa8; } td.p { color:#ffd27a; }
+  .shots { display:grid; grid-template-columns:2.2fr 1fr; gap:14px; align-items:start; margin:12px 0 4px; }
+  .shots figure { margin:0; } .shots img { width:100%; display:block; border-radius:12px; border:1px solid var(--line-2); }
+  .shots figcaption { font-size:13px; color:var(--fg-3); margin-top:6px; }
+  @media (max-width:760px){ .shots { grid-template-columns:1fr 1fr; } }
+  .fl { font-size:12px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--fg-3); margin:22px 0 8px; }
+
+  /* ───── mockup frames ───── */
+  .dz { position:relative; width:100%; margin:6px 0 14px; }
+  .dev { position:absolute; left:0; top:0; transform-origin:0 0; background:var(--bg); border:1px solid var(--line-3); border-radius:14px; overflow:hidden; }
+  .dev.phone { position:relative; width:390px; height:780px; border-radius:34px; border:6px solid #222a52; box-shadow:0 24px 50px -24px #000; flex:none; }
+  .phones { display:flex; flex-wrap:wrap; gap:26px; margin:6px 0 18px; align-items:flex-start; }
+  .phones .cap { width:390px; }
+  .cap { font-size:13px; color:var(--fg-3); margin:0 0 6px !important; } .cap b { color:var(--fg); }
+  .dev .hdr { height:64px; display:flex; align-items:center; gap:28px; padding:0 32px; flex:none; }
+  .phone .hdr { height:56px; padding:0 16px; justify-content:space-between; }
+  .wm { font-family:"Instrument Serif", serif; font-size:30px; color:var(--fg); letter-spacing:-.01em; } .wm i { color:var(--accent); font-style:normal; }
+  .hdr nav { display:flex; gap:26px; font-weight:500; color:var(--fg-3); } .hdr nav b { color:var(--fg-2); font-weight:500; }
+  .hdr .sp { margin-left:auto; display:flex; gap:14px; align-items:center; }
+  .hdr .srch { width:190px; height:40px; border-radius:999px; border:1px solid var(--line-3); color:var(--fg-3); padding:0 16px; display:flex; align-items:center; gap:8px; font-size:14px; }
+  .av { width:36px; height:36px; border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:600; background:#8a6fd6; color:#fff; flex:none; }
+  .body { overflow-y:auto; overflow-x:hidden; scrollbar-width:none; position:relative; } .body::-webkit-scrollbar { display:none; }
+  .page { padding:0 32px 40px; } .phone .page { padding:0 16px 90px; }
+  .tabbar { position:absolute; left:0; right:0; bottom:0; height:62px; background:rgb(9 13 32/.94); border-top:1px solid var(--line-2); display:flex; justify-content:space-around; align-items:center; font-size:11px; color:var(--fg-3); z-index:5; }
+  .tabbar span { display:flex; flex-direction:column; align-items:center; gap:3px; } .tabbar span.on { color:var(--fg); } .tabbar svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.5; }
+  h1.pt { font-size:30px; font-weight:600; letter-spacing:-.02em; margin:22px 0 14px; line-height:1.15; } .phone h1.pt { font-size:26px; margin:14px 0 12px; }
+  .jump { display:flex; gap:8px; margin-bottom:26px; }
+  .sec-t { font-size:24px; font-weight:600; margin:0 0 14px; letter-spacing:-.01em; } .phone .sec-t { font-size:22px; }
+  .pill { height:36px; display:inline-flex; align-items:center; gap:7px; padding:0 14px; border-radius:999px; font-size:14px; font-weight:500; background:rgb(255 255 255/.07); color:var(--fg); border:0; font-family:inherit; white-space:nowrap; cursor:pointer; flex:none; }
+  .pill:hover { background:rgb(255 255 255/.11); } .pill.on { background:var(--fg); color:var(--bg); } .pill.open { background:rgb(255 255 255/.14); } .pill.on.open { background:var(--fg-2); }
+  .pill .n { color:var(--fg-3); font-size:13px; font-feature-settings:"tnum"; } .pill.on .n { color:rgb(9 13 32/.65); }
+  .pill .ch { width:10px; height:10px; stroke:currentColor; fill:none; stroke-width:2; opacity:.6; }
+  .phone .pill { height:40px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .shelfrow { display:flex; gap:8px; align-items:center; padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:12px; }
+  .scr { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; min-width:0; flex:1; }
+  .phone .scr, .phone .tools .tsc, .phone .ttabs { -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent); mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent); padding-right:28px; } .scr::-webkit-scrollbar { display:none; }
+  .tools { display:flex; align-items:center; gap:8px; margin-bottom:22px; position:relative; }
+  .phone .tools { margin-bottom:18px; }
+  .seg { display:inline-flex; background:rgb(255 255 255/.07); border-radius:999px; padding:3px; gap:2px; flex:none; }
+  .seg button { height:30px; padding:0 13px; border-radius:999px; border:0; background:none; color:var(--fg-2); font:500 13.5px inherit; font-family:inherit; cursor:pointer; }
+  .seg button.on { background:var(--fg); color:var(--bg); } .phone .seg button { height:34px; }
+  .search { position:relative; flex:none; } .search input { width:132px; height:36px; border-radius:999px; border:0; background:rgb(255 255 255/.07); color:var(--fg); padding:0 12px 0 34px; font:14px inherit; font-family:inherit; outline:none; }
+  .search input:focus { width:190px; background:rgb(255 255 255/.14); } .search svg { position:absolute; left:11px; top:11px; width:14px; height:14px; stroke:var(--fg-3); fill:none; stroke-width:1.6; }
+  .phone .search input { height:40px; width:112px; } .phone .search svg { top:13px; }
+  .grow { flex:1; min-width:0; } .count { color:var(--fg-3); font-size:14px; white-space:nowrap; } .count b { color:var(--fg-2); font-weight:600; }
+  .reset { background:none; border:0; color:var(--fg-2); font:500 14px inherit; font-family:inherit; height:36px; padding:0 8px; cursor:pointer; flex:none; }
+  .tsc { display:flex; gap:8px; align-items:center; overflow-x:auto; scrollbar-width:none; min-width:0; } .tsc::-webkit-scrollbar { display:none; }
+  .phone .tools .tsc { flex:1; } .phone .tools .sortb { position:relative; }
+  .sortb .dot { position:absolute; right:5px; top:6px; width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 2px var(--bg); }
+  .pop { position:absolute; top:44px; z-index:30; width:280px; background:var(--pop); border:1px solid var(--line-2); border-radius:20px; box-shadow:0 30px 70px -16px rgb(0 0 0/.8); padding:8px; max-height:420px; overflow:auto; }
+  .pop h4 { margin:6px 10px 6px; font-size:12px; color:var(--fg-3); text-transform:uppercase; letter-spacing:.05em; font-weight:600; }
+  .opt { display:flex; width:100%; align-items:center; gap:10px; border:0; background:none; color:var(--fg); font:15px inherit; font-family:inherit; text-align:left; padding:10px; border-radius:11px; cursor:pointer; } .opt:hover { background:var(--s3); } .opt.on { font-weight:600; }
+  .opt .t { flex:1; } .opt .c { color:var(--fg-3); font-size:13px; } .opt svg { width:14px; height:14px; stroke:var(--fg); fill:none; stroke-width:2.2; }
+  .opt .bx { width:18px; height:18px; border-radius:5px; border:1.5px solid var(--line-3); display:grid; place-items:center; flex:none; } .opt.on .bx { background:var(--fg); border-color:var(--fg); } .opt .bx svg { stroke:var(--bg); width:12px; height:12px; }
+  .sheet-bk { position:absolute; inset:0; background:rgb(6 4 14/.6); z-index:40; }
+  .sheet { position:absolute; left:0; right:0; bottom:0; z-index:41; background:var(--pop); border:1px solid var(--line-2); border-radius:22px 22px 0 0; padding:8px 12px 18px; max-height:78%; display:flex; flex-direction:column; }
+  .sheet .grab { width:36px; height:4px; border-radius:2px; background:var(--line-3); margin:4px auto 8px; } .sheet .sb { overflow:auto; }
+  .sheet .go { height:50px; margin:8px 4px 0; border-radius:999px; border:0; background:var(--accent); color:var(--on-accent); font:600 16px inherit; font-family:inherit; cursor:pointer; }
+  .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:24px 12px; } .dev:not(.phone) .grid { grid-template-columns:repeat(6,1fr); gap:30px 16px; }
+  .card { min-width:0; }
+  .pf { position:relative; aspect-ratio:2/3; border-radius:12px; overflow:hidden; background:var(--s2); border:1px solid color-mix(in srgb, var(--tone,#8f9bb3) 24%, var(--line-2)); box-shadow:0 6px 16px -8px rgb(0 0 0/.8), 0 14px 22px -16px color-mix(in srgb, var(--tone,#8f9bb3) 55%, transparent); }
+  .pf img { width:100%; height:100%; object-fit:cover; display:block; }
+  .pf::after { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px rgb(255 255 255/.07); }
+  .chip { position:absolute; left:8px; top:8px; z-index:2; display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line-2); background:rgb(9 13 32/.85); border-radius:8px; padding:5px 9px 5px 8px; font-size:12px; font-weight:600; line-height:1; }
+  .chip i { width:6px; height:6px; border-radius:50%; background:#8f9bb3; } .chip.hi { background:var(--accent); color:var(--on-accent); border-color:transparent; } .chip.hi i { background:var(--on-accent); }
+  .bk { position:absolute; right:8px; top:8px; z-index:2; width:30px; height:30px; border-radius:50%; background:rgb(9 13 32/.7); border:1px solid var(--line-2); display:grid; place-items:center; } .bk svg { width:16px; height:16px; stroke:var(--fg-2); fill:none; stroke-width:1.6; }
+  .strip { position:absolute; left:6px; right:6px; bottom:6px; z-index:2; display:flex; align-items:center; gap:8px; border:1px solid var(--line-2); background:rgb(9 13 32/.9); border-radius:10px; padding:6px 9px; font-size:13px; font-weight:600; }
+  .imdb { background:#f5c518; color:#000; font-size:9px; font-weight:800; border-radius:3px; padding:1px 3px; }
+  .strip small { color:var(--fg-3); font-size:11px; font-weight:400; margin-left:2px; }
+  .ct { margin-top:9px; padding:0 2px; } .ct h5 { margin:0; font-size:14px; font-weight:600; letter-spacing:-.005em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .note { margin:4px 0 0; font-size:12px; color:var(--fg-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .note .st { color:var(--fg-2); font-weight:600; } .note .st u { text-decoration:none; color:#ffd27a; }
+  .more { margin:26px 0 0; } .more button { background:none; border:0; color:var(--fg-2); font:500 15px inherit; font-family:inherit; cursor:pointer; height:44px; padding:0 4px; } .more button:hover { color:var(--fg); }
+  .empty { text-align:center; color:var(--fg-2); padding:40px 20px; max-width:460px; margin:0 auto; } .empty b { display:block; font-size:20px; color:var(--fg); margin-bottom:6px; }
+  .ph { display:flex; align-items:center; gap:18px; margin:26px 0 22px; } .phone .ph { gap:14px; margin:14px 0 12px; }
+  .ph .big { width:80px; height:80px; border-radius:50%; background:#c9cc6b; color:#2a2a10; display:grid; place-items:center; font-size:24px; font-weight:600; flex:none; } .phone .ph .big { width:64px; height:64px; font-size:20px; }
+  .ph h2 { margin:0; font-size:30px; font-weight:600; letter-spacing:-.02em; line-height:1.15; } .phone .ph h2 { font-size:24px; }
+  .ph .h { color:var(--fg-3); font-size:15px; } .ph .ct2 { color:var(--fg-2); font-size:14px; margin-top:6px; display:flex; gap:16px; white-space:nowrap; flex-wrap:wrap; } .ph .ct2 b { color:var(--fg); }
+  .ph .acts { margin-left:auto; display:flex; gap:14px; font-size:14px; color:var(--fg-2); } .ph .acts u { color:var(--fg-2); }
+  .phone .ph .acts { display:none; }
+  .ttabs { display:flex; gap:8px; margin-bottom:18px; overflow-x:auto; scrollbar-width:none; } .ttabs::-webkit-scrollbar { display:none; }
+  .priv { border:1px dashed var(--line-3); border-radius:12px; padding:12px 16px; color:var(--fg-3); font-size:14px; margin-bottom:14px; }
+  .annot { position:absolute; z-index:25; pointer-events:none; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:13px; color:var(--fg-3); margin:6px 0 10px; } .legend b { color:var(--fg-2); }
+  .lbl { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--on-accent); background:var(--accent-2); border-radius:6px; padding:2px 7px; vertical-align:2px; }
+</style>
+</head>
+<body>
+<div class="lab">
+<p style="margin:0 0 14px"><a href="/design-lab">← Design lab</a></p>
+<h1>Watched &amp; ratings: one browser for yours and your friends’</h1>
+<p class="lead">Backlog #6 (verbatim): <i>“Make browsing watched titles and ratings consistent across personal and friends’ activity: same sorting, same filtering, consistent interface whether viewing your own activity or a friend’s; avoid separate experiences that duplicate functionality.”</i></p>
+<p>Phase 1: review + proposal, nothing on the real pages has changed. Current screenshots are the real app (throw-away test users, cleaned up afterwards); the proposal mockups below are live: click the pills, search, sort. They use the same real titles.</p>
+
+<div class="box">
+  <p><b>Recommendation in one breath.</b> Build <b>one</b> shelf browser (UI component + pure query/filter layer, same pattern as the list pages’ toolbar) and mount it in both <code>/library</code> and <code>/u/[handle]</code>. Identical filters (Media, Rating, Genre, Released, Length, On my services, Search, and on a friend “Seen by me”), identical sorts (Recently updated, Date watched, Date rated, Rating, Date added, Release date, Streaming date, Title A–Z), identical cards and “note” line, identical paging. <b>Ratings stop being a separate grid</b> (Option B: a “Rating” filter on the same list; Option A keeps a Ratings tab that is the same browser preset to “rated”). Privacy is enforced once in the query layer. Library keeps what only makes sense for you (Continue watching, This week, Now-streaming chip, TV progress bars, editing reviews).</p>
+</div>
+
+<section id="today">
+<h2>1 · What exists today</h2>
+<p>Everywhere watched titles or ratings are browsed, with what each can do. (Green = has it, red = missing, amber = partly.)</p>
+<div class="scroll-x"><table>
+<tr><th>Surface</th><th>Code</th><th>Media</th><th>Sorts</th><th>Filters</th><th>Paging</th><th>Card note</th></tr>
+<tr><td><b>Library → Shelves</b> (mine)</td><td><code>components/library/shelves.tsx</code>, <code>getShelf</code> + <code>getShowShelf</code>, merged in memory (<code>mergeShelf</code>/<code>sortShelf</code> in <code>lib/library.ts</code>)</td><td class="y">All · Movies · TV (default All, TV chip)</td><td class="p">3: Recently updated, Date added, Streaming date</td><td class="n">none except media</td><td class="p">loads every row, shows 12 + “Show all N”</td><td>“Watched Nov 26 · 2★” (or the sort’s date)</td></tr>
+<tr><td><b>Library → Your ratings</b> (mine)</td><td><code>MyRatings</code> in <code>library/reviews.tsx</code>, <code>getMyRatings</code></td><td class="y">mixed</td><td class="n">date rated only, no choice</td><td class="n">none</td><td class="p">12 + “See all” (hard cap 200)</td><td>“2★ · Rated Nov 27” (other order than Shelves)</td></tr>
+<tr><td><b>Library → Your reviews</b> (mine)</td><td><code>MyReviews</code>, <code>getMyReviews</code>, <code>ReviewsList</code></td><td class="y">kind pills: All·Movies·TV·Seasons·Episodes</td><td class="p">newest first only</td><td class="p">kind only</td><td class="y">20 + Show more</td><td>review rows (Edit / Delete)</td></tr>
+<tr><td><b>Profile shelf tabs</b> (friend)</td><td><code>Movies()</code> in <code>app/u/[handle]/page.tsx</code>, same <code>getShelf</code>/<code>getShowShelf</code> called per media, <code>showAsMovie</code> shim</td><td class="n">Movies | TV switch, default <b>Movies</b>; no All, no TV chip</td><td class="n">none (recent only)</td><td class="n">none</td><td class="n"><b>none: renders every title</b></td><td>“Watched Nov 26 · 2★”</td></tr>
+<tr><td><b>Profile → Ratings</b> (friend)</td><td><code>getProfileRatings</code> (a near copy of <code>getMyRatings</code>)</td><td class="n">per media</td><td class="n">date rated only</td><td class="n">none</td><td class="p">silently capped at 200</td><td>“2★ · Rated Nov 27”</td></tr>
+<tr><td><b>Profile → Reviews</b> (friend)</td><td>same <code>ReviewsList</code> + <code>KindFilter</code>, <code>getVisibleReviewsForUser</code></td><td class="y">kind pills</td><td class="p">newest</td><td class="p">kind</td><td class="y">20 + Show more</td><td class="y">already one component for mine and theirs</td></tr>
+<tr><td><b>Profile header counts</b></td><td><code>getProfileCounts</code></td><td class="n">follows the Movies/TV switch: “26 watched” ignores their shows</td><td></td><td></td><td></td><td></td></tr>
+<tr><td><b>Friends → Activity</b> feed</td><td><code>getActivity</code>, <code>ActivityList</code></td><td>both, events not titles</td><td>newest</td><td class="n">none (mute is the only control)</td><td>20 / page, 30 days</td><td>“Sarah rated Dune ★4.5”</td></tr>
+<tr><td><b>List pages</b></td><td><code>components/lists/list-toolbar.tsx</code>, <code>lib/list-view.ts</code></td><td>mixed lists</td><td class="y">9 (rank, added, scores, newest, shortest, longest, A–Z)</td><td class="y">search, genre, my services, released, length, watched-by-me</td><td class="y">60 per “Show more” over ≤ 1,000 in memory</td><td>list note</td></tr>
+<tr><td><b>Movie page → Friends</b></td><td><code>getFriendsOnTitle</code></td><td>one title</td><td colspan="4">per-title; not a browsing surface (stays as is)</td></tr>
+</table></div>
+
+<div class="shots">
+  <figure><img src="/design-lab/activity/shots/cur-library-watched-desktop.jpg" alt="Library, Watched shelf (desktop)"><figcaption><b>Library → Shelves → Watched.</b> All · Movies · TV, shelf pills, one sort picker, TV chips.</figcaption></figure>
+  <figure><img src="/design-lab/activity/shots/cur-library-watched-phone.jpg" alt="Library, Watched shelf (phone)"><figcaption>Phone: sort collapses to an icon.</figcaption></figure>
+</div>
+<div class="shots">
+  <figure><img src="/design-lab/activity/shots/cur-profile-watched-desktop.jpg" alt="Friend profile, Watched (desktop)"><figcaption><b>Friend’s profile → Watched.</b> “Movies | TV” switch (their 4 watched shows are hidden behind it; “26 watched” is movies only), eight tabs, no sort, no filters, no paging.</figcaption></figure>
+  <figure><img src="/design-lab/activity/shots/cur-profile-watched-phone.jpg" alt="Friend profile, Watched (phone)"><figcaption>Phone: Movies/TV row + tab row stacked above the grid.</figcaption></figure>
+</div>
+<div class="shots">
+  <figure><img src="/design-lab/activity/shots/cur-library-ratings-desktop.jpg" alt="Library, Your ratings (desktop)"><figcaption><b>Library → Your ratings.</b> A second grid of titles already on the Watched shelf; “2★ · Rated Nov 27”.</figcaption></figure>
+  <figure><img src="/design-lab/activity/shots/cur-profile-ratings-phone.jpg" alt="Friend profile, Ratings (phone)"><figcaption>Friend → Ratings: the same cards again, now rated-only.</figcaption></figure>
+</div>
+
+<h3>Findings</h3>
+<ul>
+  <li><b>Same rows, three code paths.</b> Library Shelves (mixed movies+TV, in-memory sort), profile tabs (per media, no sort) and two ratings queries (<code>getMyRatings</code> mixed, <code>getProfileRatings</code> per media with a <code>showAsMovie</code> shim) all read <code>user_titles</code> for “a person’s titles” and each re-implements fetch, hydrate (<code>getMoviesByIds</code>/<code>getShowsByIds</code>), notes and empty states. <code>getProfileReviews</code> in <code>social-queries.ts</code> is dead code from before <code>getVisibleReviewsForUser</code>.</li>
+  <li><b>Watched and Ratings are the same list.</b> A rating can only be added by marking the title Watched, so Ratings ≈ Watched ∩ rated (edge: a Want-to-watch or Watching title that already has a rating). Two tabs, two grids, flip back and forth to compare; the dates even differ (“Watched Nov 26” vs “Rated Nov 27”).</li>
+  <li><b>Friends get less than you.</b> Only Library has a sort (3 options); nobody has a filter; there is no “rating high → low”, “date watched”, “release date” or “title” sort anywhere; profiles don’t page.</li>
+  <li><b>Different defaults and counts.</b> Library defaults to All (mixed, TV chip); a profile defaults to Movies and its header counts follow that switch (“26 watched · 21 ratings” excludes the shows). Library’s default shelf is Want to watch, a profile’s is Watched.</li>
+  <li><b>Different notes.</b> “Watched Nov 26 · 2★” on shelves vs “2★ · Rated Nov 27” on ratings; Library notes follow the sort, profile notes don’t.</li>
+  <li><b>Scale.</b> Profile shelves render every card (a friend with 2,000 watched = 2,000 posters); Library loads every row and slices to 12; ratings silently stop at 200.</li>
+  <li><b>Already shared (keep):</b> <code>ReviewsList</code>/<code>KindFilter</code> take <code>editable</code> + <code>handle</code> and serve both pages, and <code>getVisibleReviewsForUser(viewer, author)</code> centralises review privacy. That is the pattern to copy for titles.</li>
+  <li><b>Privacy trap to design around:</b> <code>ShelfEntry.hasReview</code> is <code>review !== null</code>; a “Has review” filter on a friend must use each review’s <i>visibility</i> (private reviews must not even be countable), same for stars (<code>shelves_visibility</code>).</li>
+</ul>
+</section>
+
+<section id="proposal">
+<h2>2 · Proposal: one activity browser + one query layer</h2>
+<div class="cols">
+<div>
+<h3>UI: <code>components/activity/*</code></h3>
+<ul>
+  <li><code>ActivityBrowser</code> (server) renders shelf pills + toolbar + grid + “Show more”. Props: <code>owner</code> (<code>{ id, relation: self | friend | none, shelvesVisible }</code>), <code>viewerId</code>, parsed params, <code>basePath</code> (<code>/library</code> or <code>/u/handle</code>), <code>defaultShelf</code>.</li>
+  <li><code>ActivityToolbar</code> (client): built from the list toolbar’s parts. Extract <code>Radio</code>, <code>ReleasedMenu</code>, the pill/popover/sheet shell and “Show N titles” button from <code>list-toolbar.tsx</code> into <code>components/filters/toolbar-parts.tsx</code> and reuse them in both (list pages keep their own pill set). State lives in the URL, as on lists.</li>
+  <li>One card note rule for both: <code>★ 4.5 · Watched Nov 26</code>. The date <b>follows the sort</b> (Date rated → “Rated Nov 27”, Date added → “Added Nov 20”, Streaming date → “Streaming since Nov 10”); the stars appear whenever the viewer may see a rating.</li>
+  <li>One empty state, one “Show more” (60 per page, <code>n</code> param like lists), TV chip whenever Media = All.</li>
+</ul>
+<h3>Same frame, different shell</h3>
+<ul>
+  <li><b>Library</b> keeps its hub (Continue watching, This week, Shelves, Lists, Reviews, Not interested). “Your ratings” disappears as a block: it is the browser. Jump pills: Shelves · Lists · Reviews.</li>
+  <li><b>Profile</b> top tabs become <b>Shelves · Reviews · Friends · Lists</b> (today eight tabs in one scrolling row); Shelves contains the very same browser. Old <code>?tab=watched|want|watching|stopped|ratings&amp;type=tv</code> links keep working (mapped to the new params).</li>
+</ul>
+</div>
+<div>
+<h3>Query layer: <code>lib/activity.ts</code> + <code>lib/activity-view.ts</code></h3>
+<ul>
+  <li><code>loadActivity(db, { viewerId, ownerId, relation, media })</code> → <code>ActivityEntry[]</code> from <b>one</b> <code>user_titles</code> read joined to <code>movies</code>/<code>shows</code> (+ genres, runtime, release / stream dates, watch offers), already privacy-shaped: <code>rating</code> and <code>ratedAt</code> null unless <code>canSee(shelves_visibility)</code>; <code>hasReview</code> true only when <code>canSee(review_visibility)</code> (never for private reviews of others); nothing at all when shelves aren’t visible. Replaces <code>getShelf</code>/<code>getShowShelf</code> call sites, <code>getMyRatings</code>, <code>getProfileRatings</code>, dead <code>getProfileReviews</code>.</li>
+  <li><code>applyActivityView(entries, params, ctx)</code>: pure filter + sort in memory like <code>applyListView</code> (testable without a DB; bounded by one person’s titles, cap 2,000). Counts for the pills come from the same entries.</li>
+  <li><code>parseActivityParams</code> / <code>activityQuery</code> (URL ↔ params) shared by both pages; Library’s <code>parseLibraryParams</code> and <code>shelfHref</code> become thin wrappers so existing <code>?type=tv&amp;shelf=watched&amp;sort=added</code> URLs keep working.</li>
+  <li>Viewer-relative bits come from <code>ctx</code>: my services (<code>On my services</code>), my watched set (<code>Seen by me</code>), today’s date.</li>
+  <li>Tests: filter × sort matrix on fixtures, privacy matrix (self / friend / non-friend × shelves private / friends / everyone × review visibility), URL round-trips, Library legacy-URL mapping, a no-leak test that a friend’s private review never changes any count.</li>
+</ul>
+</div>
+</div>
+
+<h3>Controls (identical on both pages)</h3>
+<div class="scroll-x"><table>
+<tr><th>Control</th><th>Values</th><th>Notes</th></tr>
+<tr><td><b>Shelf</b> pills (+ counts)</td><td>Want to watch · Watching · Watched · Stopped (TV only) <span class="tag">A: + Ratings</span></td><td>Counts follow Media. Default shelf stays per page (Library: Want to watch, profile: Watched) via <code>defaultShelf</code>.</td></tr>
+<tr><td><b>Media</b></td><td>All · Movies · TV</td><td>Default All on both (fixes the profile’s Movies-only default and counts).</td></tr>
+<tr><td><b>Search</b></td><td>title text</td><td>Same fold/AND-match as lists.</td></tr>
+<tr><td><b>Rating</b></td><td>Any · Rated · Unrated · 4★ &amp; up · 3★ &amp; up + “Has a written review”</td><td>Hidden on Want to watch (nothing to rate). A: no Rated/Unrated. Friend’s stars/review respect their privacy.</td></tr>
+<tr><td><b>Genre</b></td><td>multi-select with counts</td><td>Movie and TV genre names differ (“Action” vs “Action &amp; Adventure”): union of names, no remapping (as mixed lists do today).</td></tr>
+<tr><td><b>Released</b></td><td>Any · This year · Last 5 years · between years</td><td>Existing <code>ReleasedMenu</code>.</td></tr>
+<tr><td><b>Length</b></td><td>Under 90 / 1h45 / 2h / 2h30</td><td>Existing presets; shows have no runtime so TV drops out when set (as on lists).</td></tr>
+<tr><td><b>On my services</b></td><td>toggle</td><td>Viewer’s services. On a friend it means “things Sam watched / wants that I can stream” — a recommendation tool.</td></tr>
+<tr><td><b>Seen by me</b> <span class="tag">friend only</span></td><td>Any · I haven’t seen it · I’ve seen it</td><td>The lists’ “Watched” filter, relabelled. Meaningless on my own shelves so it is the one control that does not appear there.</td></tr>
+</table></div>
+
+<h3>Sorts (identical; the ones that don’t apply to a shelf are hidden)</h3>
+<div class="scroll-x"><table>
+<tr><th>Sort</th><th>Shelves</th><th>Today</th></tr>
+<tr><td><b>Recently updated</b> (default)</td><td>all</td><td>Library ✓ (profile implicit)</td></tr>
+<tr><td><b>Date watched</b></td><td>Watched</td><td>new (<code>watched_at</code>, falls back to status change)</td></tr>
+<tr><td><b>Date rated</b></td><td>Watched, Stopped, any rated</td><td>new as a choice (<code>rated_at</code>)</td></tr>
+<tr><td><b>Rating, high → low</b></td><td>Watched, Stopped</td><td>new (unrated last)</td></tr>
+<tr><td><b>Date added</b></td><td>all</td><td>Library ✓</td></tr>
+<tr><td><b>Release date</b> (newest first)</td><td>all</td><td>new</td></tr>
+<tr><td><b>Streaming date</b></td><td>Want to watch, Watching</td><td>Library ✓</td></tr>
+<tr><td><b>Title A–Z</b></td><td>all</td><td>new</td></tr>
+</table></div>
+
+<h3>Privacy (decided in one place)</h3>
+<div class="scroll-x"><table>
+<tr><th>Viewer ↔ owner</th><th>What the browser shows</th></tr>
+<tr><td><b>Self</b></td><td>Everything, all filters, stars, reviews of every visibility.</td></tr>
+<tr><td><b>Friend</b>, shelves visible</td><td>All shelves + stars; “Has review” counts only reviews the viewer may read (friends + public).</td></tr>
+<tr><td><b>Friend / anyone</b>, shelves private</td><td>No browser (the profile says so, as today); the Reviews tab still lists their readable reviews. Rating filter / sorts not reachable.</td></tr>
+<tr><td><b>Non-friend</b>, shelves “Everyone”</td><td>Same as a friend, but “Has review” only public reviews.</td></tr>
+<tr><td><b>Blocked either way</b></td><td>404 as today.</td></tr>
+</table></div>
+
+<h3>What stays separate on purpose</h3>
+<ul>
+  <li><b>Library only:</b> Continue watching, This week on your shows, Lists, Not interested, the “Now streaming” chip, TV progress bars on Watching/Stopped, and review Edit / Delete (<code>ReviewsList editable</code>). These are cards/sections, not browsing logic, and are switched on by <code>relation === "self"</code>.</li>
+  <li><b>Reviews list</b> (text rows, kind pills incl. seasons/episodes) stays its own component; it is already shared. Possible later add: a Rating/Sort control there too.</li>
+  <li><b>Friends → Activity feed</b> (events across all friends over 30 days) and the movie page’s <b>Friends</b> block are different questions (“what just happened” / “who saw this title”), so they stay. Only its wording needs care: in the UI the new thing is “Shelves”, not “Activity”.</li>
+  <li><b>List pages</b> keep their own toolbar contents (rank, scores, view toggle); only the shell and menus are shared code.</li>
+</ul>
+</section>
+
+<section id="options">
+<h2>3 · The real choice: what happens to “Ratings”</h2>
+<div class="cols">
+<div class="box"><p><span class="tag">Option A</span><b>Ratings stays a tab</b> (a preset of the same browser)</p>
+<ul>
+<li>Shelf pills: Want to watch · Watching · Watched · Stopped · <b>Ratings 26</b>.</li>
+<li>Ratings = every rated title, any shelf; opens sorted by Date rated; same toolbar (Rating pill offers “4★ &amp; up / 3★ &amp; up”).</li>
+<li><b>+</b> Familiar entry point, count always matches the header, rated titles on odd shelves are included. <b>−</b> Still two tabs showing mostly the same posters; “rated Watched titles” and “Watched” don’t compose (you can’t filter Ratings to unwatched-by-me… you can, but can’t take Watched and ask for rated-only without switching tabs).</li>
+</ul></div>
+<div class="box"><p><span class="tag rec">Option B · recommended</span><b>One Watched list, “Rated” is a filter</b></p>
+<ul>
+<li>Shelf pills: Want to watch · Watching · Watched · Stopped. Toolbar <b>Rating</b> pill: Any · <b>Rated</b> · Unrated · 4★ &amp; up · 3★ &amp; up.</li>
+<li>Header “21 ratings” (profile) and Library’s jump pill “Ratings” are <i>shortcuts</i> to Watched with Rated on and sort = Date rated (a link, not a tab).</li>
+<li><b>+</b> Nothing duplicated, filters compose (4★+ I haven’t seen, rated + has review), one fewer tab on a phone. <b>−</b> A rating can exist on a title that is on Watching/Stopped (and rarely Want to watch); those show with their stars on their own shelf but not under “Watched” — the shortcut count would say 26 while Watched+Rated says 25 unless the link goes to a hidden “All shelves” scope (<code>?shelf=all&amp;rated=1</code>), which I’d add for the shortcut only.</li>
+</ul></div>
+</div>
+<p>Everything else (toolbar, sorts, privacy, query layer) is identical in A and B, so the build is the same size; A just adds one more pill and a default sort.</p>
+</section>
+
+<section id="mockups">
+<h2>4 · Mockups (live: click everything)</h2>
+<p>Real posters, real genres/runtimes/services of a few hundred titles pulled from the database; the shelves belong to test users “Jamie Park” (me) and “Sam Okafor” (a friend). My services in the mock: Netflix + Prime Video. “Seen by me” compares against Jamie’s watched list.</p>
+
+<div class="fl">Library → Watched (mine)</div>
+<div class="dz" data-dev="desktop" data-who="me" data-opt="B" data-shelf="watched" data-h="860"></div>
+<div class="phones">
+  <div><p class="cap"><b>Phone</b> · tap a pill: bottom sheet with “Show N titles”</p><div data-dev="phone" data-who="me" data-opt="B" data-shelf="watched"></div></div>
+  <div><p class="cap"><b>Phone</b> · filter sheet open (Rating)</p><div data-dev="phone" data-who="me" data-opt="B" data-shelf="watched" data-open="rating"></div></div>
+  <div><p class="cap"><b>Phone</b> · sort sheet open</p><div data-dev="phone" data-who="me" data-opt="B" data-shelf="watched" data-open="sort"></div></div>
+</div>
+
+<div class="fl">Library → Ratings: Option A vs Option B</div>
+<p class="cap"><span class="lbl">A</span> <b>Ratings tab</b>: a preset of the same browser (sorted by Date rated).</p>
+<div class="dz" data-dev="desktop" data-who="me" data-opt="A" data-shelf="ratings" data-h="780"></div>
+<p class="cap"><span class="lbl">B</span> <b>Watched + Rated filter</b>: reached from the “Ratings” shortcut; the Rating pill is lit, sort = Date rated.</p>
+<div class="dz" data-dev="desktop" data-who="me" data-opt="B" data-shelf="watched" data-rating="rated" data-sort="rated" data-h="780"></div>
+<div class="phones">
+  <div><p class="cap"><span class="lbl">A</span> phone</p><div data-dev="phone" data-who="me" data-opt="A" data-shelf="ratings"></div></div>
+  <div><p class="cap"><span class="lbl">B</span> phone</p><div data-dev="phone" data-who="me" data-opt="B" data-shelf="watched" data-rating="rated" data-sort="rated"></div></div>
+</div>
+
+<div class="fl">Friend’s profile → Watched</div>
+<p class="cap">Same browser, plus <b>Seen by me</b>. Header counts now cover movies and shows; default media is All.</p>
+<div class="dz" data-dev="desktop" data-who="fr" data-opt="B" data-shelf="watched" data-h="900"></div>
+<div class="phones">
+  <div><p class="cap"><b>Phone</b></p><div data-dev="phone" data-who="fr" data-opt="B" data-shelf="watched"></div></div>
+  <div><p class="cap"><b>Phone</b> · “Seen by me” sheet: what Sam saw that I haven’t</p><div data-dev="phone" data-who="fr" data-opt="B" data-shelf="watched" data-open="seen" data-seen="unseen"></div></div>
+</div>
+
+<div class="fl">Friend’s profile → Ratings: Option A vs Option B</div>
+<p class="cap"><span class="lbl">A</span> <b>Ratings tab</b>, sorted by Date rated.</p>
+<div class="dz" data-dev="desktop" data-who="fr" data-opt="A" data-shelf="ratings" data-h="780"></div>
+<p class="cap"><span class="lbl">B</span> <b>Watched + Rated</b>, sorted by Rating high → low, “Seen by me: I haven’t” — one friend question (“what did Sam love that I haven’t seen?”) that two tabs can’t answer.</p>
+<div class="dz" data-dev="desktop" data-who="fr" data-opt="B" data-shelf="watched" data-rating="rated" data-sort="rating" data-seen="unseen" data-h="780"></div>
+<div class="phones">
+  <div><p class="cap"><span class="lbl">A</span> phone</p><div data-dev="phone" data-who="fr" data-opt="A" data-shelf="ratings"></div></div>
+  <div><p class="cap"><span class="lbl">B</span> phone</p><div data-dev="phone" data-who="fr" data-opt="B" data-shelf="watched" data-rating="rated" data-sort="rating" data-seen="unseen"></div></div>
+</div>
+</section>
+
+<section id="open">
+<h2>5 · Open questions for the owner</h2>
+<ol style="color:var(--fg-2);max-width:92ch;padding-left:20px">
+  <li><b>A or B</b> for Ratings (recommend B; A is the safe fallback and costs the same).</li>
+  <li><b>Profile top tabs</b> Shelves · Reviews · Friends · Lists (Library-like) instead of eight tabs; old URLs keep working. OK?</li>
+  <li><b>Default media</b> All on profiles too (it changes what a friend’s profile and its header counts show at first glance). OK?</li>
+  <li><b>Default shelf</b> per page (Library: Want to watch; profile: Watched), or the same everywhere?</li>
+  <li><b>“Seen by me”</b> and <b>“On my services”</b> on a friend’s shelves: wanted, or keep the filter set to the plain list (media, rating, genre, released, length, search)?</li>
+  <li><b>Sorts</b>: is the set above right? (Dropped on purpose: scores sorts like Tomatometer/IMDb, which lists have; add them if you want them here too.)</li>
+  <li><b>Review privacy for “Has review”</b> on a friend: count only reviews I may read (planned).</li>
+  <li>Should the same browser also replace the <b>Library “Not interested”</b> and <b>list</b> grids later? (Not planned.)</li>
+</ol>
+</section>
+</div>
+
+<script src="/design-lab/activity/data.js"></script>
+<script>
+(function () {
+  const IMG = "https://image.tmdb.org/t/p/w342";
+  const ME = ["netflix", "prime-video"];
+  const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const NOW = new Date("2026-11-28T12:00:00Z");
+  const fmt = (s) => { if (!s) return ""; const d = new Date(s + "T12:00:00Z"); return MON[d.getUTCMonth()] + " " + d.getUTCDate() + (d.getUTCFullYear() !== 2026 ? ", " + d.getUTCFullYear() : ""); };
+  const stars = (q) => (q / 4).toString();
+  const I = {
+    chev: '<svg class="ch" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4"/></svg>',
+    check: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>',
+    sort: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>',
+    search: '<svg viewBox="0 0 24 24" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    bm: '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.6"/></svg>',
+    film: '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 15h18M8 4v16M16 4v16"/></svg>',
+    tv: '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2l4 4 4-4"/></svg>',
+    lib: '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v16M10 4v16M15 5l4 15"/></svg>',
+  };
+  const SHELF = { want_to_watch: "Want to watch", watching: "Watching", watched: "Watched", stopped: "Stopped watching" };
+  const SORTS = [
+    ["recent", "Recently updated", ["want_to_watch", "watching", "watched", "stopped", "ratings"]],
+    ["watched", "Date watched", ["watched"]],
+    ["rated", "Date rated", ["watched", "stopped", "ratings"]],
+    ["rating", "Rating, high → low", ["watched", "stopped", "ratings"]],
+    ["added", "Date added", ["want_to_watch", "watching", "watched", "stopped", "ratings"]],
+    ["release", "Release date", ["want_to_watch", "watching", "watched", "stopped", "ratings"]],
+    ["streaming", "Streaming date", ["want_to_watch", "watching"]],
+    ["title", "Title A–Z", ["want_to_watch", "watching", "watched", "stopped", "ratings"]],
+  ];
+  const YEARS = [["any", "Any year"], ["this", "This year"], ["last5", "Last 5 years"], ["2010s", "2010s"], ["2000s", "2000s"], ["old", "Before 2000"]];
+  const LENS = [90, 105, 120, 150];
+  const lenLabel = (m) => (m <= 90 ? "Under " + m + " min" : "Under " + Math.floor(m / 60) + "h" + (m % 60 ? " " + (m % 60) : ""));
+  const RATINGS_B = [["any", "Any"], ["rated", "Rated"], ["unrated", "Unrated"], ["4", "4★ & up"], ["3", "3★ & up"]];
+  const RATINGS_A = [["any", "Any stars"], ["4", "4★ & up"], ["3", "3★ & up"]];
+  const SEEN = [["any", "Any"], ["unseen", "I haven’t seen it"], ["seen", "I’ve seen it"]];
+  const WEIGHT = (s) => s;
+
+  const mySeen = new Set(ACT.me.filter((r) => r.st === "watched").map((r) => r.t + r.id));
+  const tone = (id) => ["#c0524b", "#5b7fc0", "#d3a04a", "#6aa57d", "#9a6fc0", "#4aa6b8"][id % 6];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function init(el) {
+    const phone = el.dataset.dev === "phone";
+    const who = el.dataset.who;
+    const opt = el.dataset.opt;
+    const all = ACT[who].map((r, i) => ({ ...r, rank: i }));
+    const S = {
+      shelf: el.dataset.shelf, media: "all", q: "", rating: el.dataset.rating || "any", review: false, genres: [], year: "any", len: null,
+      mine: false, seen: el.dataset.seen || "any", sort: el.dataset.sort || (el.dataset.shelf === "ratings" ? "rated" : "recent"), open: el.dataset.open || null, page: phone ? 8 : 18,
+    };
+    if (S.shelf === "ratings" && opt === "B") S.shelf = "watched";
+
+    const scope = (r) => (S.media === "all" || r.t === S.media);
+    const inShelf = (r, sh) => (sh === "ratings" ? r.r !== null : r.st === sh);
+    const fits = (r, skip) => {
+      if (S.q && !r.name.toLowerCase().includes(S.q.toLowerCase())) return false;
+      if (skip !== "rating") {
+        const x = S.rating;
+        if (x === "rated" && r.r === null) return false;
+        if (x === "unrated" && r.r !== null) return false;
+        if ((x === "4" || x === "3") && !(r.r !== null && r.r >= Number(x) * 4)) return false;
+        if (S.review && !r.rev) return false;
+      }
+      if (S.genres.length && !r.g.some((g) => S.genres.includes(g))) return false;
+      if (S.year !== "any") {
+        const y = r.y; if (!y) return false;
+        if (S.year === "this" && y !== 2026) return false;
+        if (S.year === "last5" && y < 2022) return false;
+        if (S.year === "2010s" && !(y >= 2010 && y <= 2019)) return false;
+        if (S.year === "2000s" && !(y >= 2000 && y <= 2009)) return false;
+        if (S.year === "old" && y >= 2000) return false;
+      }
+      if (S.len !== null && !(r.len !== null && r.len <= S.len)) return false;
+      if (S.mine && !r.svc.some((s) => ME.includes(s))) return false;
+      if (who === "fr" && S.seen !== "any" && mySeen.has(r.t + r.id) !== (S.seen === "seen")) return false;
+      return true;
+    };
+    const cmp = (a, b) => {
+      const d = (x, y) => (x === y ? 0 : x === null ? 1 : y === null ? -1 : x < y ? 1 : -1); // desc, nulls last
+      switch (S.sort) {
+        case "watched": return d(a.w, b.w) || a.rank - b.rank;
+        case "rated": return d(a.rd, b.rd) || a.rank - b.rank;
+        case "rating": return d(a.r, b.r) || d(a.rd, b.rd) || a.rank - b.rank;
+        case "added": return d(a.add, b.add) || a.rank - b.rank;
+        case "release": return d(a.y, b.y) || a.rank - b.rank;
+        case "streaming": return d(a.sd, b.sd) || a.rank - b.rank;
+        case "title": return a.name.localeCompare(b.name);
+        default: return a.rank - b.rank;
+      }
+    };
+    const sortOk = (k) => SORTS.find((s) => s[0] === k)[2].includes(S.shelf);
+
+    const note = (r) => {
+      const s = r.r !== null ? '<span class="st">★ ' + stars(r.r) + "</span> · " : "";
+      let t;
+      switch (S.sort) {
+        case "rated": case "rating": t = r.rd ? (S.sort === "rated" ? "Rated " + fmt(r.rd) : (r.w ? "Watched " + fmt(r.w) : "Rated " + fmt(r.rd))) : "Not rated"; if (S.sort === "rated" && !r.rd) t = r.st === "watched" ? "Watched " + fmt(r.w) : SHELF[r.st]; break;
+        case "added": t = "Added " + fmt(r.add); break;
+        case "streaming": t = r.sd ? (r.sd > "2026-11-28" ? "Streaming " : "Streaming since ") + fmt(r.sd) : "No date yet"; break;
+        case "release": t = r.y ? "Released " + r.y : ""; break;
+        default:
+          t = r.st === "watched" ? "Watched " + fmt(r.w) : r.st === "want_to_watch" ? "Added " + fmt(r.add) : r.st === "watching" ? "Started " + fmt(r.add) : "Stopped " + fmt(r.add);
+      }
+      if (S.sort === "watched" || S.sort === "recent") { if (r.st === "watched" && S.sort === "watched") t = "Watched " + fmt(r.w); }
+      return s + t;
+    };
+
+    function card(r, i) {
+      const chip = S.media === "all" && r.t === "tv" ? '<span class="chip"><i style="background:#f3a24a"></i>TV</span>' : '<span class="chip"><i style="background:' + tone(r.id) + '"></i>' + (r.y || "") + "</span>";
+      const strip = r.imdb ? '<div class="strip"><span class="imdb">IMDb</span>' + r.imdb.toFixed(1) + "</div>" : "";
+      return '<article class="card" style="--tone:' + tone(r.id) + '"><div class="pf">' + chip + '<span class="bk">' + I.bm + '</span><img loading="lazy" ' + (i < 6 ? "" : "") + ' alt="" src="' + IMG + r.p + '">' + strip + '</div><div class="ct"><h5>' + esc(r.name) + '</h5><p class="note">' + note(r) + "</p></div></article>";
+    }
+
+    const pill = (key, on, label, extra) => '<button class="pill' + (on ? " on" : "") + (S.open === key ? " open" : "") + '" data-open="' + key + '" aria-haspopup="dialog">' + label + I.chev + "</button>";
+    const toggle = (key, on, label) => '<button class="pill' + (on ? " on" : "") + '" data-toggle="' + key + '">' + label + "</button>";
+
+    function menu(key, base) {
+      const rows = (list, cur, attr) => list.map(([v, l]) => '<button class="opt' + (String(cur) === String(v) ? " on" : "") + '" data-set="' + attr + '" data-v="' + v + '"><span class="t">' + l + "</span>" + (String(cur) === String(v) ? I.check : "") + "</button>").join("");
+      if (key === "sort") return '<h4>Sort by</h4>' + SORTS.filter((s) => sortOk(s[0])).map((s) => '<button class="opt' + (S.sort === s[0] ? " on" : "") + '" data-set="sort" data-v="' + s[0] + '"><span class="t">' + s[1] + "</span>" + (S.sort === s[0] ? I.check : "") + "</button>").join("");
+      if (key === "rating") return '<h4>Stars</h4>' + rows(opt === "A" ? RATINGS_A : RATINGS_B, S.rating, "rating") + '<h4>Review</h4><button class="opt' + (S.review ? " on" : "") + '" data-toggle="review"><span class="bx">' + (S.review ? I.check : "") + '</span><span class="t">Has a written review</span></button>';
+      if (key === "year") return '<h4>Released</h4>' + rows(YEARS, S.year, "year");
+      if (key === "len") return '<h4>Length</h4>' + rows([["", "Any length"]].concat(LENS.map((m) => [m, lenLabel(m)])), S.len === null ? "" : S.len, "len");
+      if (key === "seen") return '<h4>Seen by me</h4>' + rows(SEEN, S.seen, "seen");
+      if (key === "genre") {
+        const m = new Map();
+        for (const r of all) if (inShelf(r, S.shelf) && scope(r)) for (const g of r.g) m.set(g, (m.get(g) || 0) + 1);
+        return '<h4>Genre</h4>' + [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g, c]) => '<button class="opt' + (S.genres.includes(g) ? " on" : "") + '" data-genre="' + esc(g) + '"><span class="bx">' + (S.genres.includes(g) ? I.check : "") + '</span><span class="t">' + esc(g) + '</span><span class="c">' + c + "</span></button>").join("");
+      }
+      return "";
+    }
+
+    function render() {
+      const sh = S.shelf;
+      const base = all.filter((r) => scope(r));
+      const cnt = (k) => base.filter((r) => inShelf(r, k)).length;
+      const rows = base.filter((r) => inShelf(r, sh) && fits(r)).sort(cmp);
+      const total = base.filter((r) => inShelf(r, sh)).length;
+      const filtersOn = S.q || S.rating !== "any" || S.review || S.genres.length || S.year !== "any" || S.len !== null || S.mine || S.seen !== "any";
+      if (!sortOk(S.sort)) S.sort = sh === "ratings" ? "rated" : "recent";
+      const shelves = ["want_to_watch", "watching", "watched", "stopped"].concat(opt === "A" ? ["ratings"] : []);
+      const shelfPills = shelves.map((k) => '<button class="pill' + (k === sh ? " on" : "") + '" data-shelf="' + k + '">' + (k === "ratings" ? "Ratings" : SHELF[k]) + ' <span class="n">' + cnt(k) + "</span></button>").join("");
+      const seg = '<span class="seg" role="group" aria-label="Media">' + [["all", "All"], ["movie", "Movies"], ["tv", "TV"]].map(([v, l]) => '<button class="' + (S.media === v ? "on" : "") + '" data-set="media" data-v="' + v + '">' + l + "</button>").join("") + "</span>";
+      const showRating = sh !== "want_to_watch";
+      const ratingOn = S.rating !== "any" || S.review;
+      const ratingLabel = S.rating === "any" && !S.review ? "Rating" : (S.rating === "any" ? "" : (opt === "A" ? RATINGS_A : RATINGS_B).find((x) => x[0] === S.rating)[1]) + (S.review ? (S.rating === "any" ? "Has review" : " + review") : "");
+      const genreLabel = S.genres.length ? S.genres[0] + (S.genres.length > 1 ? " +" + (S.genres.length - 1) : "") : "Genre";
+      const yearLabel = S.year === "any" ? "Released" : YEARS.find((y) => y[0] === S.year)[1];
+      const lenText = S.len === null ? "Length" : lenLabel(S.len);
+      const seenLabel = S.seen === "any" ? "Seen by me" : S.seen === "seen" ? "Seen by me" : "Not seen by me";
+      const sortLabel = SORTS.find((s) => s[0] === S.sort)[1];
+      const tools =
+        (phone ? seg : "") +
+        '<label class="search">' + I.search + '<input type="search" placeholder="Search" aria-label="Search titles" value="' + esc(S.q) + '"></label>' +
+        (showRating ? pill("rating", ratingOn, ratingLabel) : "") +
+        pill("genre", S.genres.length > 0, genreLabel) + pill("year", S.year !== "any", yearLabel) + pill("len", S.len !== null, lenText) +
+        toggle("mine", S.mine, "On my services") +
+        (who === "fr" ? pill("seen", S.seen !== "any", seenLabel) : "") +
+        (filtersOn ? '<button class="reset" data-reset="1">Reset</button>' : "");
+      const sortBtn = phone
+        ? '<button class="pill sortb" style="padding:0 12px" data-open="sort" aria-label="Sort: ' + sortLabel + '" aria-haspopup="dialog">' + I.sort + (S.sort !== "recent" && S.sort !== (sh === "ratings" ? "rated" : "recent") ? '<i class="dot"></i>' : "") + "</button>"
+        : '<button class="pill' + (S.open === "sort" ? " open" : "") + '" data-open="sort" aria-haspopup="dialog">' + I.sort + sortLabel + I.chev + "</button>";
+      const countTxt = '<span class="count"><b>' + rows.length + "</b>" + (rows.length !== total ? " of " + total : "") + " titles</span>";
+
+      const grid = rows.length
+        ? '<div class="grid">' + rows.slice(0, S.page).map(card).join("") + "</div>" + (rows.length > S.page ? '<div class="more"><button data-more="1">Show more · ' + (rows.length - S.page) + " left</button></div>" : "")
+        : '<div class="empty"><b>' + (filtersOn ? "Nothing matches" : "Nothing here yet") + "</b>" + (filtersOn ? "Try fewer filters." : "") + (filtersOn ? ' <button class="reset" data-reset="1" style="display:block;margin:10px auto 0">Reset filters</button>' : "") + "</div>";
+
+      const browser = '<div class="shelfrow"><div class="scr" data-keep="shelf">' + shelfPills + "</div>" + (phone ? "" : seg) + "</div>" +
+        '<div class="tools"><div class="tsc" data-keep="tools">' + tools + "</div>" + '<span class="grow"></span>' + (phone ? "" : countTxt) + sortBtn + "</div>" + grid;
+
+      // page frames
+      let page;
+      if (who === "me") {
+        page = '<h1 class="pt">Library</h1><div class="jump"><span class="pill">Shelves</span><span class="pill">Lists</span><span class="pill">Reviews</span></div><h2 class="sec-t">Shelves</h2>' + browser;
+      } else {
+        const sc = (k) => all.filter((r) => r.st === k).length;
+        const rated = all.filter((r) => r.r !== null).length;
+        page = '<div class="ph"><div class="big">SO</div><div><h2>Sam Okafor</h2><div class="h">@sam_okafor</div><div class="ct2"><span><b>' + sc("watched") + "</b> watched</span><span><b>" + sc("want_to_watch") + "</b> want to watch</span><span><b>" + rated + "</b> ratings</span></div></div><div class=\"acts\"><span>✓ Friends</span><u>Remove</u><u>Mute</u><u>Block</u></div></div>" +
+          '<div class="ttabs"><span class="pill on">Shelves</span><span class="pill">Reviews <span class="n">5</span></span><span class="pill">Friends <span class="n">0</span></span><span class="pill">Lists <span class="n">0</span></span></div>' + browser;
+      }
+      const hdr = phone
+        ? '<div class="hdr"><span class="wm">Matinee<i>.</i></span><span class="av">JP</span></div>'
+        : '<div class="hdr"><span class="wm">Matinee<i>.</i></span><nav><b>Movies</b><b>TV</b><b style="color:var(--fg)">Library</b></nav><div class="sp"><span class="srch">' + I.search.replace("<svg", '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"') + 'Search</span><span class="av">JP</span></div></div>';
+      const bar = phone ? '<div class="tabbar"><span>' + I.film + 'Movies</span><span>' + I.tv + 'TV</span><span><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Search</span><span class="on">' + I.lib + "Library</span></div>" : "";
+
+      // popover / sheet
+      let pop = "";
+      if (S.open) {
+        const body = menu(S.open);
+        if (phone) pop = '<div class="sheet-bk" data-close="1"></div><div class="sheet" role="dialog"><div class="grab"></div><div class="sb">' + body + '</div><button class="go" data-close="1">Show ' + rows.length + " titles</button></div>";
+        else pop = '<div class="pop" role="dialog" data-pop="1">' + body + "</div>";
+      }
+      const keep = el.querySelector(".body"); const st = keep ? keep.scrollTop : 0;
+      const sx = {}; el.querySelectorAll("[data-keep]").forEach((n) => (sx[n.dataset.keep] = n.scrollLeft));
+      el.innerHTML = '<div class="dev' + (phone ? " phone" : "") + '" style="' + (phone ? "" : "width:1440px;height:" + (el.dataset.h || 800) + 'px') + '">' + hdr + '<div class="body" style="height:' + (phone ? "calc(100% - 56px)" : "calc(100% - 64px)") + '"><div class="page" style="position:relative">' + page + (phone ? "" : pop) + "</div></div>" + bar + (phone ? pop : "") + "</div>";
+      const nb = el.querySelector(".body"); if (nb) nb.scrollTop = st;
+      el.querySelectorAll("[data-keep]").forEach((n) => (n.scrollLeft = sx[n.dataset.keep] || 0));
+      // anchor the desktop popover under its pill
+      if (S.open && !phone) {
+        const p = el.querySelector(".pop"); const pg = el.querySelector(".page"); const b = el.querySelector('[data-open="' + S.open + '"]');
+        if (p && b) {
+          const rect = (n) => { let x = 0, y = 0; while (n && n !== pg) { x += n.offsetLeft - (n.parentElement && n.parentElement.classList.contains("tsc") ? n.parentElement.scrollLeft : 0); y += n.offsetTop; n = n.offsetParent; } return { x, y }; };
+          const pos = rect(b);
+          p.style.left = Math.min(Math.max(0, pos.x), 1376 - 290) + "px"; p.style.top = (pos.y + 44) + "px";
+          if (S.open === "sort") p.style.left = (pos.x + b.offsetWidth - 280) + "px";
+        }
+      }
+      if (phone && !el._inited) { el._inited = 1; const sc = el.querySelector('.scr'); const on = sc && sc.querySelector('.on'); if (sc && on) sc.scrollLeft = Math.max(0, on.offsetLeft - 16); }
+      fit();
+      if (el.dataset.focus) { const inp = el.querySelector("input"); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); } }
+    }
+
+    el.addEventListener("click", (e) => {
+      const t = e.target.closest("button, .sheet-bk");
+      if (!t) { if (S.open && !e.target.closest(".pop")) { S.open = null; render(); } return; }
+      const d = t.dataset;
+      if (d.shelf) { S.shelf = d.shelf; S.open = null; S.page = phone ? 8 : 18; if (d.shelf === "ratings") S.sort = "rated"; else if (!sortOk(S.sort)) S.sort = "recent"; }
+      else if (d.open) S.open = S.open === d.open ? null : d.open;
+      else if (d.close !== undefined) S.open = null;
+      else if (d.set) { const v = d.v; if (d.set === "len") S.len = v === "" ? null : Number(v); else S[d.set] = v; if (d.set !== "media") S.open = null; S.page = phone ? 8 : 18; if (d.set === "media") { /* keep */ } }
+      else if (d.toggle) { S[d.toggle] = !S[d.toggle]; }
+      else if (d.genre) { S.genres = S.genres.includes(d.genre) ? S.genres.filter((g) => g !== d.genre) : S.genres.concat(d.genre); }
+      else if (d.reset) { Object.assign(S, { q: "", rating: "any", review: false, genres: [], year: "any", len: null, mine: false, seen: "any" }); el.dataset.focus = ""; }
+      else if (d.more) S.page += phone ? 8 : 18;
+      else return;
+      render();
+    });
+    el.addEventListener("input", (e) => {
+      if (e.target.matches("input[type=search]")) { S.q = e.target.value; el.dataset.focus = "1"; clearTimeout(init.t); init.t = setTimeout(render, 150); }
+    });
+    el.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.open) { S.open = null; render(); } });
+
+    el._fit = () => {};
+    function fit() {
+      if (phone) return;
+      const w = el.clientWidth; const k = Math.min(1, w / 1440); const dev = el.querySelector(".dev");
+      if (!dev) return; dev.style.transform = "scale(" + k + ")"; el.style.height = (parseInt(el.dataset.h || 800, 10) * k + 2) + "px";
+    }
+    el._fit = fit;
+    render();
+  }
+  document.querySelectorAll("[data-dev]").forEach(init);
+  window.addEventListener("resize", () => document.querySelectorAll("[data-dev=desktop]").forEach((e) => e._fit && e._fit()));
+})();
+</script>
+</body>
+</html>
