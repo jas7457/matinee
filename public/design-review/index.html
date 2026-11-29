@@ -125,7 +125,9 @@
       s.querySelectorAll(".nav-arrows button").forEach((b) => b.addEventListener("click", () => show(cur + +b.dataset.step)));
       const saved = s.querySelector(".saved");
       const save = async (option) => {
-        saved.textContent = "Saving…";
+        // Archived: the design review is finished and its save endpoint was removed (it was an unauthenticated write).
+        saved.textContent = "Archived: choices are no longer saved";
+        return;
         try {
           const res = await fetch("/api/design-choices", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ aspect: a.id, option, note: s.querySelector("textarea").value }) });
           if (!res.ok) throw new Error(await res.text());
@@ -154,7 +156,7 @@
 
   (async () => {
     try { aspects = (await (await fetch("options.json", { cache: "no-store" })).json()).aspects || []; } catch { aspects = []; }
-    try { choices = await (await fetch("/api/design-choices", { cache: "no-store" })).json(); } catch { choices = {}; }
+    choices = {}; // archived: the choices endpoint was removed
     render();
   })();
 </script>
