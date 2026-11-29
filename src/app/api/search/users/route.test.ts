@@ -25,7 +25,7 @@ describe("GET /api/search/users", () => {
   it("signed out: an empty list, never a search; never cacheable", async () => {
     session.mockResolvedValue(null);
     const res = await call("?q=ada", "ip-out");
-    expect(await res.json()).toEqual({ users: [] });
+    expect(await res.json()).toEqual({ users: [], signedIn: false });
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(searchUsers).not.toHaveBeenCalled();
   });
@@ -36,7 +36,7 @@ describe("GET /api/search/users", () => {
     const res = await call("?q=ada&userId=other", "ip-in");
     expect(searchUsers).toHaveBeenCalledWith({}, "me", "ada", { limit: 3 });
     const body = await res.json();
-    expect(body).toEqual({ users: [{ handle: "ada_h", name: "Ada", image: null }] });
+    expect(body).toEqual({ users: [{ handle: "ada_h", name: "Ada", image: null }], signedIn: true });
     expect(JSON.stringify(body)).not.toContain("secret.example");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
   });

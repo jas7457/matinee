@@ -18,10 +18,10 @@ export async function GET(request: Request) {
   const q = normalizeQuery(new URL(request.url).searchParams.get("q"));
   if (q === null) return json({ error: "Type 2 to 80 characters." }, 400);
   const me = await getSessionUser();
-  if (!me) return json({ users: [] });
+  if (!me) return json({ users: [], signedIn: false }); // the type-ahead stops asking after this
   try {
     const { users } = await searchUsers(db, me.id, q, { limit: DROPDOWN_USERS });
-    return json({ users: users.map(({ handle, name, image }) => ({ handle, name, image })) });
+    return json({ users: users.map(({ handle, name, image }) => ({ handle, name, image })), signedIn: true });
   } catch (err) {
     console.error("user search failed:", err instanceof Error ? err.message : err);
     return json({ error: "Search is unavailable right now." }, 502);

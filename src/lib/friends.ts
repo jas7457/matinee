@@ -379,6 +379,6 @@ export async function searchUsers(
   return {
     users: rows.map((r) => ({ handle: r.handle!, name: r.name, image: safeImage(r.image), state: stateOf(me, byOther.get(r.id)) })),
     total,
-    hasMore: off + rows.length < total,
+    hasMore: off + rows.length < total && off + rows.length <= USER_SEARCH_MAX_OFFSET, // the next offset must still be allowed
   };
 }

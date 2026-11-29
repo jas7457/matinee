@@ -114,6 +114,9 @@ describe("Matinee users in global search (PGlite)", () => {
     expect(new Set(all).size).toBe(23);
     expect(all).toEqual([...all].sort());
     expect((await searchUsers(db, "me", "fan", { offset: 500 })).users).toEqual([]);
+    // Never offers a "next page" the action would refuse (offset ≤ 200).
+    expect((await searchUsers(db, "me", "fan", { limit: 10, offset: 195 })).hasMore).toBe(false); // only 23 rows here
+    expect(USER_SEARCH_MAX_OFFSET).toBe(200);
   });
 
   it("the friends page search is unchanged: ≤ 20, and a bad query is an error", async () => {

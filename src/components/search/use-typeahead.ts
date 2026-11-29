@@ -25,6 +25,8 @@ export function useTypeahead(text: string): Typeahead {
   // Matinee users come from their own request (the answer depends on who asks, so it is never cached): they join the dropdown
   // when they arrive, and a failure or a signed-out visitor just means no users group.
   const [userAnswers, setUserAnswers] = useState<Record<string, SearchUser[]>>({});
+  // Once the server says the visitor is signed out, no more user requests this session.
+  const [signedOut, setSignedOut] = useState(false);
   const answer = key ? answers[key] : undefined;
   const users = key ? userAnswers[key] : undefined;
 
@@ -54,12 +56,13 @@ export function useTypeahead(text: string): Typeahead {
   }, [key, q]);
 
   useEffect(() => {
-    if (!key || userAnswers[key]) return;
+    if (!key || signedOut || userAnswers[key]) return;
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/search/users?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
-        const body = (await res.json().catch(() => null)) as { users?: SearchUser[] } | null;
+        const body = (await res.json().catch(() => null)) as { users?: SearchUser[]; signedIn?: boolean } | null;
+        if (res.ok && body?.signedIn === false) setSignedOut(true);
         setUserAnswers((a) => ({ ...a, [key]: res.ok && Array.isArray(body?.users) ? body.users : [] }));
       } catch (err) {
         if ((err as { name?: string }).name === "AbortError") return;
