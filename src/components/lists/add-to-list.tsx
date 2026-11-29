@@ -8,12 +8,10 @@ import { LIST_LIMITS } from "@/lib/list-validation";
 import { Check, ListPlus, Plus } from "../icons";
 import { fromTitleKey, titleKey } from "@/lib/title-key";
 import type { MediaType } from "@/lib/validation";
+import { addListDo, consumePendingFromUrl, parseAddList, signInHref } from "@/lib/pending-action";
 import { useTitles } from "../titles-provider";
 import { FloatingMenu, MENU_ROW } from "./floating-menu";
 import { VisibilityIcon } from "./list-ui";
-
-/** `?do=addlist.<key>`: back from sign-in after clicking "Add to list", the picker opens by itself (a TV show's key is negative, see title-key.ts). */
-const PENDING = /^addlist\.(-?\d{1,8})$/;
 
 /**
  * The "Add to list" picker for one movie: my lists and the ones I collaborate on, a check on the lists that already hold it (tap to
@@ -142,11 +140,9 @@ export function useListPicker(tmdbId: number) {
 
   useEffect(() => {
     if (!signedIn) return;
-    const url = new URL(window.location.href);
-    const m = PENDING.exec(url.searchParams.get("do") ?? "");
-    if (!m || Number(m[1]) !== tmdbId || !button) return;
-    url.searchParams.delete("do");
-    window.history.replaceState(null, "", url.pathname + url.search);
+    if (!button) return;
+    const { ours, action } = consumePendingFromUrl(parseAddList(tmdbId));
+    if (!ours || !action) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to the URL (an external system), once
     setAnchor(button);
   }, [signedIn, tmdbId, button]);
@@ -157,9 +153,7 @@ export function useListPicker(tmdbId: number) {
     setEl: setButton,
     toggle: (el: HTMLElement) => {
       if (!signedIn) {
-        const url = new URL(window.location.href);
-        url.searchParams.set("do", `addlist.${tmdbId}`);
-        router.push(`/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`);
+        router.push(signInHref(addListDo(tmdbId)));
         return;
       }
       setAnchor((cur) => (cur ? null : el));

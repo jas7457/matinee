@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setTitleNotifyAction } from "@/app/tv-actions";
+import { consumePendingFromUrl } from "@/lib/pending-action";
 import type { NotifyMode } from "@/lib/tv-tracking";
-import { bellMenu, bellState, parsePendingTv, shelfNotifyDefault } from "@/lib/tv-ui";
+import { bellMenu, bellState, parsePendingNotify, shelfNotifyDefault } from "@/lib/tv-ui";
 import { titleKey } from "@/lib/title-key";
 import { Bell, BellFilled, BellOff, Check, Settings } from "../icons";
 import { FloatingMenu, MENU_ROW } from "../lists/floating-menu";
@@ -49,12 +50,10 @@ export function NotifyBell({ showId, initialMode }: { showId: number; initialMod
   const done = useRef(false);
   useEffect(() => {
     if (done.current || !signedIn) return;
-    const url = new URL(window.location.href);
-    const p = parsePendingTv(url.searchParams.get("do"));
-    if (p?.verb !== "notify") return;
+    const { ours, action: p } = consumePendingFromUrl(parsePendingNotify);
+    if (!ours) return;
     done.current = true;
-    url.searchParams.delete("do");
-    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    if (!p) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to the URL (an external system), once
     void pick(p.mode);
   }, [signedIn, pick]);

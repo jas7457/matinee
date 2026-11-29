@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { SAVE_VIEW, signInHref } from "@/lib/pending-action";
 import type { SavedView } from "@/lib/saved-views";
 import { matchesView, MAX_VIEW_NAME, MAX_VIEWS_PER_SCOPE } from "@/lib/view-params";
 import { Check, Ellipsis, Plus } from "../icons";
@@ -15,9 +16,7 @@ const ERROR = "mt-2 text-[13px] leading-snug text-[#ff8a8a]";
 
 /** "Save current filters as a view…" for a signed-out visitor: sign in, come back here and the name field is open. */
 export function signInToSaveView() {
-  const url = new URL(window.location.href);
-  url.searchParams.set("do", "saveview");
-  return `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`;
+  return signInHref(SAVE_VIEW);
 }
 
 /**

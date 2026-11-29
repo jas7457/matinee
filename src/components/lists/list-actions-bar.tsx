@@ -11,6 +11,7 @@ import {
   removeCollaboratorAction,
   updateListAction,
 } from "@/app/list-actions";
+import { consumePendingFromUrl, JOIN, parseJoin, signInHref } from "@/lib/pending-action";
 import { listPath, shareInfo, type ListVisibility } from "@/lib/list-access";
 import { addTitleHits, type AddHit } from "@/lib/search";
 import { Avatar } from "../account/account-menu";
@@ -48,7 +49,7 @@ type Panel = "share" | "edit" | "add" | null;
 const outlined = "inline-flex h-10 items-center gap-2 rounded-full border border-line-3 px-4 text-sm font-medium text-fg transition-colors hover:border-fg-3";
 
 const here = () => window.location.pathname + window.location.search;
-const signInThen = (extra = "") => `/sign-in?next=${encodeURIComponent(here() + extra)}`;
+const signInThen = () => `/sign-in?next=${encodeURIComponent(here())}`;
 
 /** The buttons under a list's title and the panels they open: add movies, share, edit, copy, join, leave. */
 export function ListActionsBar(p: ListBarProps) {
@@ -64,7 +65,7 @@ export function ListActionsBar(p: ListBarProps) {
   };
 
   const join = async () => {
-    if (!p.signedIn) return router.push(signInThen(`${window.location.search ? "&" : "?"}do=join`));
+    if (!p.signedIn) return router.push(signInHref(JOIN));
     if (!p.token) return;
     setBusy("join");
     setError(null);
@@ -79,11 +80,10 @@ export function ListActionsBar(p: ListBarProps) {
   const ran = useRef(false);
   useEffect(() => {
     if (ran.current || !p.signedIn || !p.canJoin) return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("do") !== "join") return;
+    const { ours, action } = consumePendingFromUrl(parseJoin);
+    if (!ours) return;
     ran.current = true;
-    url.searchParams.delete("do");
-    window.history.replaceState(null, "", url.pathname + url.search);
+    if (!action) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- finishing what the visitor clicked before signing in, once
     void join();
     // eslint-disable-next-line react-hooks/exhaustive-deps

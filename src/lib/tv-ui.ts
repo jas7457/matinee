@@ -398,8 +398,9 @@ export const reviewCountText = (c: { total: number; friends: number }) => (c.tot
 /* ───────────────────────── pending actions through sign-in ───────────────────────── */
 
 /**
- * `?do=ep.2.5` (mark S2 E5), `season.2` (mark season 2), `rate-season.2.16`, `rate-ep.2.5.16` (rate S2 E5 16 quarters = 4★), `review-ep.2.5` /
+ * `?do=ep.2.5.<nonce>` (mark S2 E5), `season.2` (mark season 2), `rate-season.2.16`, `rate-ep.2.5.16` (rate S2 E5 16 quarters = 4★), `review-ep.2.5` /
  * `review-season.2` (open the review editor), `notify.seasons`: finished after sign-in (the existing `do` pattern).
+ * The part before the nonce is what `parsePendingTv` reads; it is replayed only with the nonce this tab stored (`src/lib/pending-action.ts`).
  */
 const PENDING = /^(ep|season|rate-season|rate-ep|review-ep|review-season|notify)\.([a-z0-9]{1,8})(?:\.(\d{1,5}))?(?:\.(\d{1,2}))?$/;
 export type PendingTv =
@@ -427,4 +428,16 @@ export function parsePendingTv(raw: string | null | undefined): PendingTv | null
   }
   const rating = Number(c);
   return c !== undefined && rating >= 1 && rating <= 20 ? { verb: "rate-ep", season, episode: Number(b), rating } : null;
+}
+
+/** What the season list replays (everything but the bell's `notify`). */
+export function parsePendingSeasonAction(text: string): Exclude<PendingTv, { verb: "notify" }> | null {
+  const p = parsePendingTv(text);
+  return p && p.verb !== "notify" ? p : null;
+}
+
+/** What the notify bell replays. */
+export function parsePendingNotify(text: string): Extract<PendingTv, { verb: "notify" }> | null {
+  const p = parsePendingTv(text);
+  return p?.verb === "notify" ? p : null;
 }

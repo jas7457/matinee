@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { clearShowProgressAction } from "@/app/tv-actions";
 import { markNotInterestedAction, rateTitle, removeTitleAction, reviewTitle, setTitleStatus, undoNotInterestedAction, unmarkNotInterestedAction, type ActionResult } from "@/app/account-actions";
 import { mergeNiKeys, toggleNotInterested, wantToWatchClearsNi, type NiActions, type NiHost } from "@/lib/ni-flow";
-import { startPending, takePending } from "@/lib/pending-action";
+import { consumePendingFromUrl, parseTitleAction, signInHref } from "@/lib/pending-action";
 import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
 import { requestPushPrompt } from "@/lib/push-prompt";
 import { fromTitleKey } from "@/lib/title-key";
@@ -57,26 +57,12 @@ const TitlesCtx = createContext<Ctx | null>(null);
 export const useTitles = () => useContext(TitlesCtx);
 
 /**
- * Pending actions travel through sign-in as `?do=status.watched.123.<nonce>`, `rate.17.123.<nonce>`, `review.0.123.<nonce>`, `ni.on.123.<nonce>` (a TV show's
- * key is negative: `…-123`). They are replayed only when this tab started the sign-in (the nonce, see `src/lib/pending-action.ts`).
- */
-function signInUrl(action: string) {
-  const url = new URL(window.location.href);
-  let store: Storage | null = null;
-  try {
-    store = window.sessionStorage;
-  } catch {
-    /* storage blocked */
-  }
-  url.searchParams.set("do", startPending(action, store));
-  return `/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`;
-}
-
-/**
  * The signed-in user's shelves / ratings / reviews for the titles on this page, shared by every control on it (cards, rails, the
  * movie page) so they agree. Optimistic: controls change at once and flip back (with a message) if the server refuses.
  * `initial` comes from the server and resets the state whenever a fresh render brings a new object.
  * Signed out: all controls are still there; using one sends you to sign-in and then back, completing what you clicked.
+ * Pending actions travel through sign-in as `?do=status.watched.123.<nonce>`, `rate.17.123.<nonce>`, `review.0.123.<nonce>`, `ni.on.123.<nonce>` (a TV show's
+ * key is negative: `…-123`). They are replayed only when this tab started the sign-in (the nonce, see `src/lib/pending-action.ts`).
  */
 export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, children }: { initial: Record<number, ClientTitle>; signedIn: boolean; /** Title keys the user marked "Not interested" (only the pages that show the marker pass them). */ notInterested?: number[]; children: ReactNode }) {
   const router = useRouter();
@@ -114,7 +100,7 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
     });
   }, []);
 
-  const signInFor = useCallback((action: string) => router.push(signInUrl(action)), [router]);
+  const signInFor = useCallback((action: string) => router.push(signInHref(action)), [router]);
 
   const mutate = useCallback(
     async (id: number, action: string, next: (cur: ClientTitle | undefined) => ClientTitle | undefined, call: () => Promise<ActionResult>): Promise<boolean> => {
@@ -236,24 +222,16 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
   const ran = useRef(false);
   useEffect(() => {
     if (ran.current || !signedIn) return;
-    const url = new URL(window.location.href);
-    let store: Storage | null = null;
-    try {
-      store = window.sessionStorage;
-    } catch {
-      /* storage blocked */
-    }
-    const { ours, action } = takePending(url.searchParams.get("do"), store);
+    const { ours, action } = consumePendingFromUrl(parseTitleAction);
     if (!ours) return;
     ran.current = true;
-    url.searchParams.delete("do");
-    window.history.replaceState(null, "", url.pathname + url.search);
     if (!action) return;
     const { verb, arg, id } = action;
     if (verb === "status" && (SHELVES as readonly string[]).includes(arg) && isShelfFor(id < 0 ? "tv" : "movie", arg as Shelf)) api.setStatus(id, arg as Shelf);
     else if (verb === "status" && arg === "remove") api.remove(id);
     else if (verb === "ni" && (arg === "on" || arg === "off")) api.setNotInterested(id, arg === "on");
     else if (verb === "rate" && /^\d+$/.test(arg)) api.rate(id, Number(arg) >= 1 && Number(arg) <= 20 ? Number(arg) : null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to the URL (an external system), once
     else if (verb === "review") setReviewRequest({ id, n: 1 });
   }, [signedIn, api]);
 

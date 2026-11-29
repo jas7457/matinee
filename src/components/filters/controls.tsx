@@ -10,6 +10,7 @@ import { langName } from "@/lib/format";
 import { pickedLabel, scoresPillLabel, servicesPill } from "@/lib/filter-labels";
 import { ChevronDown, Plus, Check, SortIcon } from "../icons";
 import { useSavedViews } from "../use-saved-views";
+import { consumePendingFromUrl, parseSaveView } from "@/lib/pending-action";
 import { matchesView } from "@/lib/view-params";
 import { STUCK_BAR, useStuck } from "../use-stuck";
 import type { SavedView } from "@/lib/saved-views";
@@ -66,11 +67,10 @@ export function Controls({ between }: { /** Rendered between the services strip 
   const returned = useRef(false);
   useEffect(() => {
     if (returned.current || !f.signedIn) return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("do") !== "saveview") return;
+    const { ours, action } = consumePendingFromUrl(parseSaveView);
+    if (!ours) return;
     returned.current = true;
-    url.searchParams.delete("do");
-    window.history.replaceState(null, "", url.pathname + url.search);
+    if (!action) return;
     const pill = document.querySelector<HTMLElement>("[data-views-pill]");
     if (!pill) return;
     /* eslint-disable react-hooks/set-state-in-effect -- reacting to the URL (an external system), once */

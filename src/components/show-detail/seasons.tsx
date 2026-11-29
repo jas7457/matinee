@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Sheet, usePhone } from "../sheet";
+import { consumePendingFromUrl } from "@/lib/pending-action";
 import { loadSeasonAction, markEpisodeAction, markSeasonAction, rateEpisodeAction, rateSeasonAction, reviewEpisodeAction, reviewSeasonAction } from "@/app/tv-actions";
 import type { Shelf } from "@/lib/shelves";
 import { titleKey } from "@/lib/title-key";
@@ -16,7 +17,7 @@ import {
   episodeControl,
   episodeCount,
   introHeadline,
-  parsePendingTv,
+  parsePendingSeasonAction,
   progressHeadline,
   reconcile,
   reviewCountText,
@@ -291,12 +292,10 @@ export function SeasonsSection({ initial, initialSeason, initialEpisodes, defaul
   const done = useRef(false);
   useEffect(() => {
     if (done.current || !signedIn) return;
-    const url = new URL(window.location.href);
-    const p = parsePendingTv(url.searchParams.get("do"));
-    if (!p || p.verb === "notify") return;
+    const { ours, action: p } = consumePendingFromUrl(parsePendingSeasonAction);
+    if (!ours) return;
     done.current = true;
-    url.searchParams.delete("do");
-    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    if (!p) return;
     void (async () => {
       setOpen(p.season);
       setSeasonParam(p.season);
