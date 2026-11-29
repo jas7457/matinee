@@ -22,6 +22,15 @@ notification architecture and should be designed together.
   Needs a data plan before building (e.g. SA's "changes" endpoint for expiring titles on the owner's services, filtered to titles on
   someone's Want to watch; check quota). TV departures may not be feasible.
 
+## Status (lead keeps this current)
+
+Owner (2026-11-28): work through the whole list; keep starting sub-agents as earlier ones finish.
+
+- In progress: notifications store ids + 90-day cleanup of read ones (Henrik), #4 + #5 lists (Nadia), #9 search users (Rhea), #3 not interested (Sven).
+- Next when Henrik is done: #10 + #11 together, then #8, then #7 (data check first).
+- Next when Sven is done: #2.
+- Then: #1 and #6 (design lab first).
+
 ## Proposed order
 
 1. **Notifications foundation (10 + 11 together):** id in push payload + SW marks read via an authenticated POST before navigating (summary
