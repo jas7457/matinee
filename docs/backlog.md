@@ -30,7 +30,8 @@ Owner (2026-11-28): work through the whole list; keep starting sub-agents as ear
 - Done: #3 not interested (Sven, 014a749), #4/#5 lists (Nadia, 5e124e6), #10/#11 notifications (Hazel, d1502fa). Code reviews running for all three (+ dc2b7a6).
 - Done: #8 contextual push prompt (Hazel, f6add35). Reviews done (Soren, Carmen, Gloria); fixes: Tuck (not interested), Fleur (lists), lead (notifications, 5afe70b).
 - Done: #7 departure alerts (Mabel, 4b26ade).
-- Waiting for the owner's picks: #2 (Flora: /design-lab/home-sections), #6 (Theo: /design-lab/activity). In progress: #1 proposal (Ned); do= guard follow-up. Review fixes done: Tuck (c597cfc, 8d76c32), Fleur (9451971).
+- Done: review fixes (Tuck c597cfc/8d76c32, Fleur 9451971), do= replay guard everywhere (Grace, 5faab16).
+- Waiting for the owner's picks (agents kept open to build): #1 smart lists (Ned: /design-lab/smart-views), #2 home sections (Flora: /design-lab/home-sections), #6 watched + ratings (Theo: /design-lab/activity). Nothing else in progress.
 
 ## Proposed order
 
