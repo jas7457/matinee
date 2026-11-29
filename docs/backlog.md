@@ -21,6 +21,9 @@ notification architecture and should be designed together.
 11. ~~Quick-actions menu on grid cards~~ DONE a953bc2 (see PLAN "Quick actions on grid cards"): Quick-actions menu on grid cards (movies + shows, all lists, search, carousel, Library): desktop: a small "⋯" appears on hover in the poster corner (next to the bookmark) → mini menu: Want to watch · Watching · Watched · Not interested; phone: long-press a poster → the same actions as a bottom Sheet (suppress iOS's native link preview / callout on posters; a normal tap still opens the page). Not interested removes the card at once with Undo. Card layout otherwise unchanged.
 12. ~~Vercel Deployment Storage~~ done (lead): ignoreCommand + design-lab/design-review deleted. Vercel Deployment Storage hit 10 GB (owner email): (a) `vercel.json` `ignoreCommand` so commits that only touch docs / *.md (e.g. backlog status) don't build; (b) delete archived mockups from `public/`: all of `public/design-review` and the shipped design-lab comparisons' shots/pages (keep the design-lab framework + index for future labs; remove their rewrites in next.config.ts and links/blocks); approved by the owner. Owner may also shorten Vercel's retention in the dashboard (optional).
 
+## Round 3 (owner collecting a list, NOT started)
+1. Settings "Save changes" button: disabled until something on the page changed (dirty state; back to disabled after saving or when edits are undone); moved to the top, right-aligned on the same row as the page title (Account / Browsing / Privacy & safety: pages with a form; Home and Notifications save per switch). Consider phone layout (title row with "‹ Settings" link) and unsaved-changes behaviour.
+
 ## Lead's intake notes (what exists today)
 
 - **Notifications.** One row per notification in `notifications` (also the push outbox: `push_pending_at`, `pushed_at`). One switch per
