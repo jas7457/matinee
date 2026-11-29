@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { firstRow, MENU_ROWS, isTextField, stepRow } from "@/lib/menu-keys";
 import { Sheet, usePhone } from "../sheet";
 
 const useIsClient = () => useSyncExternalStore(() => () => {}, () => true, () => false);
@@ -60,11 +61,12 @@ function PopupMenu({ anchor, align = "right", width = 240, label, onClose, child
         onClose();
         anchor.focus();
       }
-      // Arrow keys walk the rows.
-      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && box.current?.contains(document.activeElement)) {
-        const rows = [...box.current.querySelectorAll<HTMLElement>("button:not(:disabled)")];
-        const i = rows.indexOf(document.activeElement as HTMLElement);
-        rows[(i + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length]?.focus();
+      // Arrow keys walk the rows (not while a text field inside has focus: its caret keeps them).
+      const active = document.activeElement;
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && box.current?.contains(active) && !isTextField(active?.tagName)) {
+        const rows = [...box.current.querySelectorAll<HTMLElement>(MENU_ROWS)];
+        const to = stepRow(e.key, rows.indexOf(active as HTMLElement), rows.length);
+        if (to !== null) rows[to].focus();
         e.preventDefault();
       }
     };
@@ -79,7 +81,7 @@ function PopupMenu({ anchor, align = "right", width = 240, label, onClose, child
   // Focus goes into the menu once it is placed (while it is still hidden it can't take focus).
   const placed = pos !== null;
   useEffect(() => {
-    if (placed) box.current?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true], [role=menuitemradio]")?.focus({ preventScroll: true });
+    if (placed && box.current) firstRow(box.current)?.focus({ preventScroll: true });
   }, [placed]);
 
   if (!isClient) return null;

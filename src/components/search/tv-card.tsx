@@ -15,7 +15,7 @@ export function TvCard({ show, priority = false }: { show: SearchTv; priority?: 
         <div className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]" />
         <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center rounded-lg border border-line-2 bg-bg/85 px-2 py-[5px] text-xs font-semibold leading-none text-fg">TV</span>
       </div>
-      <CardActions tmdbId={show.id} media="tv" title={show.name} year={show.year} posterPath={show.posterPath} keepNotInterested />
+      <CardActions tmdbId={show.id} media="tv" title={show.name} year={show.year} posterPath={show.posterPath} />
       <div className="px-0.5 pt-2.5">
         <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em]" title={show.name}>
           <Link href={`/tv/${show.id}`} className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-accent-hi">

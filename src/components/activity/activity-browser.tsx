@@ -6,6 +6,7 @@ import { ScrollFade } from "@/components/scroll-fade";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { ShowCard } from "@/components/show-card";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
+import { searchNotInterested } from "@/lib/search-not-interested";
 import { hydrateActivity, loadActivity } from "@/lib/activity";
 import {
   ACTIVITY_MEDIA,
@@ -89,6 +90,8 @@ export async function ActivityBrowser({ rows: all, ownerId, ownerName, viewerId,
     ]);
     Object.assign(initial, ms, keyStates(ss, "tv"));
   }
+  // Shelves keep titles the viewer marked "Not interested" (with the marker): the card menu must know them.
+  const skipped = await searchNotInterested(viewerId, rows.filter((r) => r.mediaType === "movie").map((r) => r.tmdbId), showIds);
   for (const r of rows) if (r.mediaType === "tv" && lines.get(r.tmdbId)) initial[-r.tmdbId] = { ...initial[-r.tmdbId], episodes: lines.get(r.tmdbId)!.totalWatched };
 
   const mixed = params.media === "all";
@@ -140,7 +143,7 @@ export async function ActivityBrowser({ rows: all, ownerId, ownerName, viewerId,
           <Empty self={self} name={ownerName} params={params} />
         )
       ) : (
-        <TitlesProvider initial={initial} signedIn>
+        <TitlesProvider initial={initial} signedIn notInterested={skipped}>
           <div className={GRID}>
             {rows.map((r, i) => {
               const line = r.show ? lines.get(r.tmdbId) : undefined;

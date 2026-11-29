@@ -35,6 +35,16 @@ describe("toggleNotInterested", () => {
     expect(st.toast).toBeNull();
   });
 
+  it("un-marking a title that was already marked is a plain un-mark: no Undo is offered, so an earlier mark can never be deleted by an Undo", async () => {
+    const { st, host } = page({}, [5]);
+    const a = actions();
+    await toggleNotInterested(host, a, 5, false);
+    expect(a.unmark).toHaveBeenCalledWith(5);
+    expect(a.undo).not.toHaveBeenCalled();
+    expect(st.marked.has(5)).toBe(false);
+    expect(st.toast).toBeNull();
+  });
+
   it("a failed Undo puts the mark back and says so", async () => {
     const { st, host } = page({ 5: want });
     await toggleNotInterested(host, actions({ mark: { ok: true, removedFromWant: true }, undo: { ok: false, signedIn: true, error: "no" } }), 5, true);

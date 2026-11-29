@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { HideWhenNotInterested } from "../not-interested";
 import { factSpans, factSpans2 } from "@/lib/detail-layout";
 import { buildMovieTheme, type MovieTheme } from "@/lib/movie-theme";
 import type { PosterPalette } from "@/lib/poster-color";
@@ -234,4 +235,9 @@ export function SimilarRail({ note, children }: { note: string; children: ReactN
   );
 }
 
-export const SimilarItem = ({ children }: { children: ReactNode }) => <li className="w-[44vw] shrink-0 min-[701px]:w-[176px] min-[1180px]:w-[200px]">{children}</li>;
+/** One "More like this" cell: it leaves the rail when the viewer marks the title Not interested (discovery). */
+export const SimilarItem = ({ tmdbId, media = "movie", children }: { tmdbId: number; media?: "movie" | "tv"; children: ReactNode }) => (
+  <HideWhenNotInterested tmdbId={tmdbId} media={media}>
+    <li className="w-[44vw] shrink-0 min-[701px]:w-[176px] min-[1180px]:w-[200px]">{children}</li>
+  </HideWhenNotInterested>
+);

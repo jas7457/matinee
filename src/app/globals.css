@@ -54,6 +54,7 @@
       user-select: none;
       -webkit-touch-callout: none;
     }
+    [data-card] a,
     [data-card] img {
       -webkit-user-drag: none;
     }

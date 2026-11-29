@@ -15,6 +15,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { TabOverride } from "@/components/nav/tab-override";
 import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
+import { searchNotInterested } from "@/lib/search-not-interested";
 import { authEnabled } from "@/lib/auth-config";
 import { canEditNote, canRemoveItem } from "@/lib/list-access";
 import { applyListView, filtersActive, genreCounts, listUnit, parseListParams, ranksOf, unitLabel, type ViewEntry } from "@/lib/list-view";
@@ -127,6 +128,8 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
     year: e.firstReleaseDate?.slice(0, 4) ?? null,
   }));
 
+  // A list keeps a title the viewer marked "Not interested" (with its marker); the card menu must know it.
+  const skipped = user ? await searchNotInterested(user.id, shown.filter((e) => !e.show).map((e) => e.tmdbId), shown.filter((e) => e.show).map((e) => e.tmdbId)) : [];
   const mine: Record<number, ClientTitle> = user
     ? {
         ...(await getTitleStates(db, user.id, shown.filter((e) => !e.show).map((e) => e.tmdbId)).catch(() => ({}))),
@@ -238,7 +241,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
   );
 
   return authEnabled() ? (
-    <TitlesProvider initial={mine} signedIn={!!user}>
+    <TitlesProvider initial={mine} signedIn={!!user} notInterested={skipped}>
       {body}
     </TitlesProvider>
   ) : (

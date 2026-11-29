@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadMoreMovies, loadMoreShows } from "@/app/actions";
+import { countAfterMarks, dropMarked, nextOffset } from "@/lib/not-interested-view";
 import { loadsOnScroll } from "@/lib/paging";
+import { titleKey } from "@/lib/title-key";
 import type { MovieItem } from "@/lib/movies-query";
 import type { ShowItem } from "@/lib/shows-query";
 import { Film } from "./icons";
@@ -11,6 +13,7 @@ import { CardSkeleton, GRID, MovieCard } from "./movie-card";
 import { useNewSince } from "./smart-list/new-since";
 import { isNewArrival } from "@/lib/smart-list";
 import { ShowCard } from "./show-card";
+import { useTitles } from "./titles-provider";
 
 type Item = MovieItem | ShowItem;
 
@@ -20,9 +23,9 @@ function Card({ item, scope, sort, selected, priority, since }: { item: Item; sc
   const arrival = scope === "tv" ? (item as ShowItem).arrival : scope === "theaters" ? (item as MovieItem).theatersArrival : (item as MovieItem).homeArrival;
   const chip = isNewArrival(arrival, since) ? { label: "New", highlight: true } : undefined;
   return scope === "tv" ? (
-    <ShowCard show={item as ShowItem} sort={sort} selectedServices={selected} priority={priority} glow chip={chip} />
+    <ShowCard show={item as ShowItem} sort={sort} selectedServices={selected} priority={priority} glow chip={chip} hideNotInterested />
   ) : (
-    <MovieCard movie={item as MovieItem} sort={sort} selectedServices={selected} priority={priority} scope={scope} glow chip={chip} />
+    <MovieCard movie={item as MovieItem} sort={sort} selectedServices={selected} priority={priority} scope={scope} glow chip={chip} hideNotInterested />
   );
 }
 
@@ -60,7 +63,17 @@ export function MovieList({
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
   const sentinel = useRef<HTMLDivElement>(null);
+  // How many titles the server has handed out so far, and how many of them are marked "Not interested" now (the grid drops those at once,
+  // and the server no longer counts them, so the next page starts that much earlier: `nextOffset`).
   const offset = useRef(initialItems.length);
+  const titles = useTitles();
+  const shown = dropMarked(items, (m) => !!titles?.isNotInterested(titleKey(tv ? "tv" : "movie", m.tmdbId)));
+  const marked = items.length - shown.length;
+  const total = countAfterMarks(count, marked, shown.length);
+  const markedNow = useRef(marked);
+  useEffect(() => {
+    markedNow.current = marked;
+  });
   // Pages fetched by scrolling so far (the first render is not one of them).
   const [autoLoaded, setAutoLoaded] = useState(0);
   const auto = loadsOnScroll(autoLoaded);
@@ -72,7 +85,7 @@ export function MovieList({
     setLoading(true);
     setFailed(false);
     try {
-      const page = tv ? await loadMoreShows(params, offset.current) : await loadMoreMovies(params, offset.current, scope);
+      const page = tv ? await loadMoreShows(params, nextOffset(offset.current, markedNow.current)) : await loadMoreMovies(params, nextOffset(offset.current, markedNow.current), scope);
       offset.current += page.items.length;
       setItems((prev) => {
         const seen = new Set(prev.map((m) => m.tmdbId));
@@ -94,9 +107,11 @@ export function MovieList({
     const io = new IntersectionObserver((e) => e[0].isIntersecting && loadMore(true), { rootMargin: "900px 0px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, failed, auto, loadMore, items.length]);
+  }, [hasMore, failed, auto, loadMore, shown.length]);
 
-  if (items.length === 0 && readOnly) {
+  // Everything loaded is gone (marked) and the server has no more: the same as an empty list.
+  const empty = shown.length === 0 && !hasMore;
+  if (empty && readOnly) {
     return (
       <div className="mx-auto max-w-[460px] px-5 pb-20 pt-[70px] text-center text-fg-2">
         <Film className="mx-auto mb-[18px] size-14" strokeWidth={1.25} />
@@ -105,7 +120,7 @@ export function MovieList({
       </div>
     );
   }
-  if (items.length === 0) {
+  if (empty) {
     const allLangs = languages.length > 0 && otherLanguages > 0;
     if (soon && !allLangs && !anyActive) {
       // Nothing at all is announced (not a filter problem).
@@ -163,11 +178,11 @@ export function MovieList({
           {heading}
         </h2>
         <span className="pb-[3px] text-sm text-fg-3">
-          <b className="num font-medium text-fg-2">{count}</b> {unit(count)}
+          <b className="num font-medium text-fg-2">{total}</b> {unit(total)}
         </span>
       </div>
       <div className={GRID}>
-        {items.map((m, i) => (
+        {shown.map((m, i) => (
           <Card key={m.tmdbId} item={m} scope={scope} sort={params.sort} selected={selected} priority={i < 6} since={soon ? null : since} />
         ))}
         {loading && Array.from({ length: 6 }, (_, i) => <CardSkeleton key={`s${i}`} />)}
@@ -185,14 +200,14 @@ export function MovieList({
       {hasMore && !auto && !failed && (
         <div className="mt-10 flex flex-col items-center gap-3.5">
           <p className="num text-sm text-fg-3">
-            Showing {items.length} of {count}
+            Showing {shown.length} of {total}
           </p>
           <button type="button" onClick={() => loadMore()} disabled={loading} className="btn btn-primary min-w-[168px] disabled:opacity-60">
             {loading ? "Loading…" : "Load more"}
           </button>
         </div>
       )}
-      {!hasMore && <p className="mt-10 text-center text-sm text-fg-3">That’s a wrap · {items.length} {unit(items.length)}</p>}
+      {!hasMore && <p className="mt-10 text-center text-sm text-fg-3">That’s a wrap · {shown.length} {unit(shown.length)}</p>}
     </section>
   );
 }

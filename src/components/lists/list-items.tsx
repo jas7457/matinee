@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { moveItemAction, removeFromListAction, setNoteAction, updateListAction } from "@/app/list-actions";
 import { LIST_LIMITS } from "@/lib/list-validation";
 import { fmtRuntime } from "@/lib/format";
@@ -15,6 +15,15 @@ import { Poster } from "../poster";
 import { ShowCard } from "../show-card";
 import { PosterScores } from "../scores";
 import { FloatingMenu, MENU_ROW } from "./floating-menu";
+
+const FINE_POINTER = "(hover: hover) and (pointer: fine)";
+const subscribeFine = (cb: () => void) => {
+  const m = window.matchMedia(FINE_POINTER);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+};
+/** A mouse: drag and drop reordering only makes sense there (a touch screen's native drag would fight the long-press menu; it has Move up / down). */
+const useFinePointer = () => useSyncExternalStore(subscribeFine, () => window.matchMedia(FINE_POINTER).matches, () => false);
 
 export type ItemView = {
   /** Title key (see title-key.ts): the id, or minus a TV show's id. Unique within the list. */
@@ -102,8 +111,9 @@ export function ListItems(p: Props) {
   };
 
   const draggable = p.canReorder && items.length > 1;
+  const fine = useFinePointer();
   const dnd = (it: ItemView) =>
-    draggable
+    draggable && fine
       ? {
           draggable: true,
           onDragStart: (e: React.DragEvent) => {
@@ -228,7 +238,7 @@ export function ListItems(p: Props) {
       ) : (
         <div className={GRID}>
           {items.map((it, i) => (
-            <div key={it.key} data-card-slot {...dnd(it)} className={`min-w-0 rounded-xl ${over === it.key && dragging !== it.key ? "ring-2 ring-accent-hi ring-offset-4 ring-offset-bg" : ""} ${dragging === it.key ? "opacity-40" : ""}`}>
+            <div key={it.key} {...dnd(it)} className={`min-w-0 rounded-xl ${over === it.key && dragging !== it.key ? "ring-2 ring-accent-hi ring-offset-4 ring-offset-bg" : ""} ${dragging === it.key ? "opacity-40" : ""}`}>
               {it.show ? (
                 <ShowCard show={it.show} priority={i < 6} chip={{ label: p.ranked ? `#${it.rank} · TV` : "TV" }} />
               ) : (

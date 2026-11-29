@@ -29,7 +29,7 @@ export function SeriesSection({ series }: { series: SeriesView }) {
         <li aria-hidden className="rail-gutter" />
         {series.parts.map((p) => (
           <li key={p.id} className="w-[44vw] shrink-0 min-[701px]:w-[176px] min-[1180px]:w-[200px]" aria-current={p.current ? "true" : undefined}>
-            <MovieCard movie={p.item} chip={{ label: p.chip, highlight: p.current }} note={`Part ${p.number}`} hideScores={!p.held} keepNotInterested />
+            <MovieCard movie={p.item} chip={{ label: p.chip, highlight: p.current }} note={`Part ${p.number}`} hideScores={!p.held} />
           </li>
         ))}
         <li aria-hidden className="rail-gutter" />

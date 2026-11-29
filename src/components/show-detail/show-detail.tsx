@@ -208,8 +208,8 @@ export function ShowDetailView({
         similar.length > 0 && (
           <SimilarRail note="Available to watch now">
             {similar.map((s) => (
-              <SimilarItem key={s.tmdbId}>
-                <ShowCard show={s} />
+              <SimilarItem key={s.tmdbId} tmdbId={s.tmdbId} media="tv">
+                <ShowCard show={s} hideNotInterested />
               </SimilarItem>
             ))}
           </SimilarRail>

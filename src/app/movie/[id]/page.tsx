@@ -26,6 +26,7 @@ import { ListsWithMovie } from "@/components/lists/lists-with-movie";
 import { listsWithMovie } from "@/lib/lists";
 import { SeriesLine, SeriesSection } from "@/components/movie-detail/series";
 import { getSeriesView } from "@/lib/series-view";
+import { searchNotInterested } from "@/lib/search-not-interested";
 import { fetchAndStoreCollection } from "@/sync/collections";
 import { getPrivacy } from "@/lib/profile";
 import { getFriendsOnTitle } from "@/lib/social-queries";
@@ -144,9 +145,15 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     }
   }
   // Friends who have this movie, and my default review visibility (signed in only).
-  const [social, privacy, skipped] = user
-    ? await Promise.all([getFriendsOnTitle(db, user.id, id).catch(() => null), getPrivacy(db, user.id).catch(() => null), isNotInterested(db, user.id, "movie", id).catch(() => false)])
-    : [null, null, false];
+  // Also which parts of its series I marked Not interested (the series row keeps them, with the marker).
+  const [social, privacy, skipped, skippedParts] = user
+    ? await Promise.all([
+        getFriendsOnTitle(db, user.id, id).catch(() => null),
+        getPrivacy(db, user.id).catch(() => null),
+        isNotInterested(db, user.id, "movie", id).catch(() => false),
+        searchNotInterested(user.id, series?.parts.map((p) => p.item.tmdbId) ?? [], []),
+      ])
+    : [null, null, false, []];
   // Lists that hold this movie and that I may see (mine, shared with me, friends', public).
   const withMovie = await listsWithMovie(db, user?.id ?? null, id).catch(() => []);
   // "My services" (my defaults) sort first in Where to watch.
@@ -170,7 +177,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       <SiteHeader overlay accent={movieThemeOf(movie).vars["--accent"]} />
       <main>
         {authEnabled() ? (
-          <TitlesProvider initial={saved} signedIn={!!user} notInterested={skipped ? [id] : undefined}>
+          <TitlesProvider initial={saved} signedIn={!!user} notInterested={skipped ? [id, ...skippedParts] : skippedParts}>
             {view}
           </TitlesProvider>
         ) : (

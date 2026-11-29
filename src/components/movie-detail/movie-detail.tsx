@@ -184,8 +184,8 @@ export function MovieDetailView({
           {similar.length > 0 && (
             <SimilarRail note="Available to watch now">
               {similar.map((m) => (
-                <SimilarItem key={m.tmdbId}>
-                  <MovieCard movie={m} />
+                <SimilarItem key={m.tmdbId} tmdbId={m.tmdbId}>
+                  <MovieCard movie={m} hideNotInterested />
                 </SimilarItem>
               ))}
             </SimilarRail>

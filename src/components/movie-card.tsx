@@ -96,7 +96,7 @@ export function PosterCard({
   scores,
   sub,
   year,
-  keepNotInterested = false,
+  hideNotInterested = false,
   children,
 }: {
   id: number;
@@ -117,8 +117,8 @@ export function PosterCard({
   sub?: string | null;
   /** The release year, for the quick-actions sheet's header. */
   year?: string | null;
-  /** Search: a title marked "Not interested" stays in the grid (with its marker) instead of leaving it. */
-  keepNotInterested?: boolean;
+  /** In a discovery grid that drops a title when it is marked "Not interested" (the grid does the dropping; this hands focus on to the next card). Default: the card stays, with its marker. */
+  hideNotInterested?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -133,10 +133,10 @@ export function PosterCard({
         {/* date chip */}
         <span
           title={chipTitle}
-          className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none ${highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
+          className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none [@media(hover:hover)_and_(pointer:fine)]:@max-[199px]/card:max-w-[calc(100%-104px)] ${highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
         >
           <i aria-hidden className={`size-1.5 rounded-full ${highlight ? "bg-on-accent" : "bg-[var(--tone,#8f9bb3)]"}`} />
-          {chipLabel}
+          <span className="min-w-0 truncate">{chipLabel}</span>
         </span>
 
         {/* scores: three spread across the strip; one or two sit side by side from the left */}
@@ -156,7 +156,7 @@ export function PosterCard({
 
       <CardShelfButton tmdbId={id} title={title} media={media} />
       <CardListButton tmdbId={id} title={title} media={media} />
-      <CardActions tmdbId={id} media={media} title={title} year={year} posterPath={posterPath} keepNotInterested={keepNotInterested} />
+      <CardActions tmdbId={id} media={media} title={title} year={year} posterPath={posterPath} hideNotInterested={hideNotInterested} />
 
       <div className="px-0.5 pt-2.5">
         <h3 className="truncate text-sm font-semibold leading-tight tracking-[-0.005em] transition-colors duration-200 group-hover/card:text-[color-mix(in_srgb,var(--tone)_45%,white)]" title={title}>
@@ -184,7 +184,7 @@ export function MovieCard({
   scope = "home",
   hideScores = false,
   glow = false,
-  keepNotInterested = false,
+  hideNotInterested = false,
 }: {
   movie: MovieItem;
   sort?: string;
@@ -200,8 +200,8 @@ export function MovieCard({
   hideScores?: boolean;
   /** Mark the card with its poster colours so the page background (PosterGlow) can follow the posters on screen. */
   glow?: boolean;
-  /** Search: see `PosterCard`. */
-  keepNotInterested?: boolean;
+  /** Discovery grids only: see `PosterCard`. */
+  hideNotInterested?: boolean;
 }) {
   const theaters = scope === "theaters";
   // Coming soon: the announced date is the chip, scores show as on Now, and at home the service is named when TMDB names one.
@@ -226,7 +226,7 @@ export function MovieCard({
       scores={hideScores ? null : <PosterScores movie={movie} sortKey={sort} />}
       sub={sub}
       year={(movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4)}
-      keepNotInterested={keepNotInterested}
+      hideNotInterested={hideNotInterested}
     >
       {soon ? (
         // The service is only a label (its page isn't up yet): no link.

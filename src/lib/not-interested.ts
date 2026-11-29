@@ -35,14 +35,17 @@ export async function getNotInterestedIds(db: Db, userId: string, media: MediaTy
   return new Set(rows.map((r) => r.id));
 }
 
-/** Which of these ids (one media type) are Not interested: for the marker on search results. */
+/** Which of these ids (one media type) are Not interested: for the marker on search results, lists and the Library (any number of ids, looked up 200 at a time). */
 export async function notInterestedAmong(db: Db, userId: string, media: MediaType, ids: number[]): Promise<number[]> {
-  if (ids.length === 0) return [];
-  const rows = await db
-    .select({ id: userNotInterested.tmdbId })
-    .from(userNotInterested)
-    .where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, media), inArray(userNotInterested.tmdbId, ids.slice(0, 200))));
-  return rows.map((r) => r.id);
+  const out: number[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const rows = await db
+      .select({ id: userNotInterested.tmdbId })
+      .from(userNotInterested)
+      .where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, media), inArray(userNotInterested.tmdbId, ids.slice(i, i + 200))));
+    out.push(...rows.map((r) => r.id));
+  }
+  return out;
 }
 
 export type MarkResult = {

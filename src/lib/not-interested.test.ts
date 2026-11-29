@@ -113,6 +113,13 @@ describe("mark and undo", () => {
     expect([...(await getNotInterestedIds(db, "a", "movie"))]).toEqual([1]);
     expect([...(await getNotInterestedIds(db, "b", "movie"))]).toEqual([3]);
   });
+
+  it("notInterestedAmong looks every id up (a long shelf page is more than one batch of 200)", async () => {
+    await setNotInterested(db, "a", { tmdbId: 1 });
+    await setNotInterested(db, "a", { tmdbId: 2 });
+    const ids = [1, ...Array.from({ length: 449 }, (_, i) => 1000 + i), 2];
+    expect((await notInterestedAmong(db, "a", "movie", ids)).sort()).toEqual([1, 2]);
+  });
 });
 
 describe("shelf interaction", () => {

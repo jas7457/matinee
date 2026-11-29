@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachLongPress, createLongPress, LONG_PRESS_MS } from "./long-press";
 
+const CLICK_GUARD = 700;
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
@@ -143,6 +144,70 @@ describe("attachLongPress (the card's touch events)", () => {
     const touchMenu = new Event("contextmenu", { cancelable: true });
     el.dispatchEvent(touchMenu);
     expect(touchMenu.defaultPrevented).toBe(true);
+  });
+
+  it("a touch context menu (Android's own long-press menu) opens ours when the timer hasn't yet, once, and is cancelled", () => {
+    const { el, onLongPress } = setup();
+    el.dispatchEvent(touch("touchstart", at(1, 1)));
+    vi.advanceTimersByTime(200);
+    const menu = new Event("contextmenu", { cancelable: true });
+    el.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(2000);
+    el.dispatchEvent(new Event("contextmenu", { cancelable: true }));
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("a context menu after the timer already fired is only cancelled, and one long after the touch is left alone", () => {
+    const { el, onLongPress } = setup();
+    el.dispatchEvent(touch("touchstart", at(1, 1)));
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    const late = new Event("contextmenu", { cancelable: true });
+    el.dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(true);
+    expect(onLongPress).toHaveBeenCalledTimes(1);
+    el.dispatchEvent(touch("touchend", at(1, 1)));
+    vi.advanceTimersByTime(CLICK_GUARD + 10);
+    const mouse = new Event("contextmenu", { cancelable: true });
+    el.dispatchEvent(mouse);
+    expect(mouse.defaultPrevented).toBe(false);
+  });
+
+  it("onLongPress gets the element the finger went down on", () => {
+    const { el, onLongPress } = setup();
+    const logo = {};
+    el.dispatchEvent(touch("touchstart", at(1, 1), logo));
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(onLongPress).toHaveBeenCalledWith(logo);
+  });
+
+  it("the scroll listener exists only while a finger is down", () => {
+    const { el, scroller } = setup();
+    const add = vi.spyOn(scroller, "addEventListener");
+    const remove = vi.spyOn(scroller, "removeEventListener");
+    expect(add).not.toHaveBeenCalled();
+    el.dispatchEvent(touch("touchstart", at(1, 1)));
+    expect(add).toHaveBeenCalledWith("scroll", expect.any(Function), expect.anything());
+    el.dispatchEvent(touch("touchend", at(1, 1)));
+    expect(remove).toHaveBeenCalledWith("scroll", expect.any(Function), expect.anything());
+    // A scroll while idle changes nothing, and so does a cancelled press.
+    el.dispatchEvent(touch("touchstart", at(1, 1)));
+    el.dispatchEvent(touch("touchcancel"));
+    expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("the tap that follows an ignored press is not swallowed even after an earlier long-press", () => {
+    const logo = {};
+    const { el } = setup({ ignore: (t) => t === logo });
+    el.dispatchEvent(touch("touchstart", at(1, 1)));
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    el.dispatchEvent(touch("touchend", at(1, 1)));
+    vi.advanceTimersByTime(CLICK_GUARD + 10);
+    el.dispatchEvent(touch("touchstart", at(1, 1), logo));
+    const end = touch("touchend", at(1, 1), logo);
+    el.dispatchEvent(end);
+    expect(end.defaultPrevented).toBe(false);
   });
 
   it("presses on ignored targets (a service logo link, a button) never start it", () => {

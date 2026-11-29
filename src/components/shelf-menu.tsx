@@ -21,7 +21,7 @@ export function ShelfIcon({ status, className = "size-4" }: { status: Shelf | un
  * The little menu: Want to watch / Watching / Watched / Not interested / Remove (a bottom sheet on phones).
  * "Not interested" is only offered on the movie and show pages (`withNotInterested`), never from a grid card's bookmark.
  */
-export function Menu({ id, anchor, align, onClose, withNotInterested = false, withRemove = true, header, label = "Shelf" }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void; withNotInterested?: boolean; /** false: no Remove row (the card quick-actions menu). */ withRemove?: boolean; /** The phone sheet's header (the card quick-actions menu: poster, title, year). */ header?: React.ReactNode; label?: string }) {
+export function Menu({ id, anchor, align, onClose, withNotInterested = false, withRemove = true, header, label = "Shelf", onMarkNotInterested }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void; withNotInterested?: boolean; /** false: no Remove row (the card quick-actions menu). */ withRemove?: boolean; /** The phone sheet's header (the card quick-actions menu: poster, title, year). */ header?: React.ReactNode; label?: string; /** Called when the Not interested row marks the title (not when it un-marks). */ onMarkNotInterested?: () => void }) {
   const t = useTitles()!;
   const cur = t.get(id);
   const [confirm, setConfirm] = useState(false);
@@ -63,6 +63,7 @@ export function Menu({ id, anchor, align, onClose, withNotInterested = false, wi
             role="menuitemcheckbox"
             aria-checked={notInterested}
             onClick={() => {
+              if (!notInterested) onMarkNotInterested?.();
               t.setNotInterested(id, !notInterested);
               onClose();
             }}

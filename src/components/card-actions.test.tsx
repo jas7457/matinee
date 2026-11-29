@@ -18,10 +18,11 @@ vi.mock("./lists/floating-menu", () => ({
 
 import { CardActions, CardSheetHeader } from "./card-actions";
 import { PosterCard } from "./movie-card";
+import { HideWhenNotInterested } from "./not-interested";
 import { Menu } from "./shelf-menu";
 import { type ClientTitle, TitlesProvider } from "./titles-provider";
 
-const render = (node: React.ReactNode, initial: Record<number, ClientTitle> = {}, signedIn = true) => renderToStaticMarkup(<TitlesProvider initial={initial} signedIn={signedIn}>{node}</TitlesProvider>);
+const render = (node: React.ReactNode, initial: Record<number, ClientTitle> = {}, signedIn = true, notInterested: number[] = []) => renderToStaticMarkup(<TitlesProvider initial={initial} signedIn={signedIn} notInterested={notInterested}>{node}</TitlesProvider>);
 const menu = (id: number, initial: Record<number, ClientTitle> = {}) => render(<Menu id={id} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested withRemove={false} label="Actions" />, initial);
 const labels = (html: string) => [...html.matchAll(/<span class="flex-1">([^<]*)<\/span>/g)].map((m) => m[1]);
 
@@ -47,9 +48,11 @@ describe("the quick-actions menu items", () => {
     expect(html).toMatch(/border-t border-line"><\/div><button[^>]*menuitemcheckbox/);
   });
 
-  it("a title already marked Not interested shows its row checked (the next click un-marks)", () => {
-    const html = render(<Menu id={7} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested withRemove={false} label="Actions" />, {}, true);
-    expect(html).toMatch(/role="menuitemcheckbox" aria-checked="false"/);
+  it("a title already marked Not interested shows its row checked (the next click un-marks); an unmarked one doesn't", () => {
+    const marked = render(<Menu id={7} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested withRemove={false} label="Actions" />, {}, true, [7]);
+    expect(marked).toMatch(/role="menuitemcheckbox" aria-checked="true"/);
+    expect(menu(7)).toMatch(/role="menuitemcheckbox" aria-checked="false"/);
+    expect(render(<Menu id={-7} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested withRemove={false} label="Actions" />, {}, true, [-7])).toMatch(/role="menuitemcheckbox" aria-checked="true"/);
   });
 
   it("the phone sheet's header: small poster, title, 'Movie · year' / 'TV show · year'", () => {
@@ -92,5 +95,28 @@ describe("the ⋯ button and the card", () => {
     const html = render(<PosterCard id={7} media="tv" title="Severance" posterPath={null} posterColor={null} trailerKey={null} chipLabel="TV" chipTitle="" scores={null} />);
     expect(html).toContain('href="/tv/7"');
     expect(html).toContain("More actions for Severance");
+  });
+});
+
+describe("Not interested: discovery grids drop the card, everywhere else it stays with its marker", () => {
+  const card = (hide: boolean) => <PosterCard id={7} title="Dune" posterPath={null} posterColor={null} trailerKey={null} chipLabel="Today" chipTitle="" scores={null} hideNotInterested={hide} />;
+
+  it("a plain card (lists, Library, profiles, person pages, search, series) stays and shows the Not interested line", () => {
+    const html = render(card(false), {}, true, [7]);
+    expect(html).toContain("Dune");
+    expect(html).toContain("data-not-interested");
+  });
+
+  it("a rail cell wrapped in HideWhenNotInterested (More like this) disappears when marked, and is there when not (Undo)", () => {
+    const cell = (
+      <HideWhenNotInterested tmdbId={7}>
+        <li>cell</li>
+      </HideWhenNotInterested>
+    );
+    expect(render(cell, {}, true, [7])).toBe("");
+    expect(render(cell, {}, true, [])).toBe("<li>cell</li>");
+    expect(render(<HideWhenNotInterested tmdbId={7} media="tv"><li>show</li></HideWhenNotInterested>, {}, true, [7])).toBe("<li>show</li>");
+    expect(render(<HideWhenNotInterested tmdbId={7} media="tv"><li>show</li></HideWhenNotInterested>, {}, true, [-7])).toBe("");
+    expect(render(cell, {}, false, [])).toBe("<li>cell</li>");
   });
 });

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setHomeSectionsAction } from "@/app/sections-actions";
 import { changedKeys, revertKeys, STORED_KEYS, storedFromPrefs, writeSectionsCookie, type SectionData, type SectionItem, type SectionKey, type SectionPrefs, type StoredKey } from "@/lib/home-sections";
+import { dropMarked } from "@/lib/not-interested-view";
 import { titleKey } from "@/lib/title-key";
 import { ChevronLeft, ChevronRight, Close, Settings } from "../icons";
 import { CardActions } from "../card-actions";
@@ -12,6 +13,7 @@ import { Poster } from "../poster";
 import { ScoreIcon } from "../scores";
 import { ScrollFade } from "../scroll-fade";
 import { ServiceLogo } from "../service-logo";
+import { useTitles } from "../titles-provider";
 import { TILE_W } from "./skeleton";
 
 /**
@@ -35,13 +37,13 @@ function Score({ it }: { it: SectionItem }) {
   );
 }
 
-function Tile({ it }: { it: SectionItem }) {
+function Tile({ it, rank }: { it: SectionItem; rank?: number }) {
   return (
     <Link href={hrefOf(it)} data-preview={titleKey(it.media, it.id)} data-media={it.media === "tv" ? "tv" : undefined} className={`press group/tile block outline-none ${TILE_W}`}>
       <span className="relative block aspect-[2/3] overflow-hidden rounded-xl bg-s2 transition-transform duration-300 group-hover/tile:-translate-y-0.5 group-focus-visible/tile:ring-2 group-focus-visible/tile:ring-accent-hi">
         <Poster title={it.title} posterPath={it.posterPath} size="w342" />
         <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]" />
-        {it.rank !== undefined && <span className="num pointer-events-none absolute left-1.5 top-1.5 rounded-md border border-line-2 bg-bg/85 px-1.5 py-[3px] text-[11px] font-semibold leading-none">#{it.rank}</span>}
+        {rank !== undefined && <span className="num pointer-events-none absolute left-1.5 top-1.5 rounded-md border border-line-2 bg-bg/85 px-1.5 py-[3px] text-[11px] font-semibold leading-none">#{rank}</span>}
         {it.score && (
           <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md border border-line-2 bg-bg/90 px-1.5 py-1">
             <Score it={it} />
@@ -70,6 +72,9 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
 
   const shown = sections.filter((s) => prefs[s.key]);
   const cur = shown.find((s) => s.key === active) ?? shown[0];
+  // A title marked "Not interested" leaves the row at once (Undo brings it back); rank chips count what is left, so there is no gap.
+  const titles = useTitles();
+  const items = cur ? dropMarked(cur.items, (it) => !!titles?.isNotInterested(titleKey(it.media, it.id))) : [];
 
   useEffect(() => {
     if (!toast) return;
@@ -193,10 +198,10 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
             <ScrollFade />
           </li>
           <li aria-hidden className="rail-gutter" />
-          {cur.items.map((it) => (
+          {items.map((it, i) => (
             <li key={it.key} data-card className="group/card relative">
-              <Tile it={it} />
-              <CardActions tmdbId={it.id} media={it.media} title={it.title} year={it.year} posterPath={it.posterPath} className="right-1.5 top-1.5" />
+              <Tile it={it} rank={it.rank === undefined ? undefined : i + 1} />
+              <CardActions tmdbId={it.id} media={it.media} title={it.title} year={it.year} posterPath={it.posterPath} hideNotInterested className="right-1.5 top-1.5 group-hover/card:-translate-y-0.5" />
             </li>
           ))}
           <li aria-hidden className="rail-gutter" />

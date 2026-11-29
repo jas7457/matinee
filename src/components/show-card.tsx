@@ -13,6 +13,7 @@ export function ShowCard({
   note,
   progress,
   glow = false,
+  hideNotInterested = false,
 }: {
   show: ShowItem;
   sort?: string;
@@ -26,6 +27,8 @@ export function ShowCard({
   progress?: number;
   /** Mark the card with its poster colours for the page background (PosterGlow). */
   glow?: boolean;
+  /** Discovery grids only: see `PosterCard`. */
+  hideNotInterested?: boolean;
 }) {
   const soon = show.soon;
   const sub = note ?? (soon ? [soon.kind === "series" ? "New series" : "New season", show.genres[0]].filter(Boolean).join(" · ") : show.sub);
@@ -45,6 +48,7 @@ export function ShowCard({
       scores={<PosterScores movie={show} sortKey={sort} />}
       sub={sub}
       year={(show.firstAirDate ?? show.years)?.slice(0, 4)}
+      hideNotInterested={hideNotInterested}
     >
       {progress !== undefined && (
         <span role="img" aria-label={`${progress}% watched`} className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-white/[0.12]">

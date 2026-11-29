@@ -35,3 +35,12 @@ export function NotInterestedMark({ tmdbId, media = "movie" }: { tmdbId: number;
     </p>
   );
 }
+
+/**
+ * A discovery grid's cell that leaves with its title: renders nothing once the viewer marked it "Not interested" (Undo, or a refused write,
+ * brings it back). For the server-rendered rails ("More like this"); the client lists do the same on their own (`dropMarked`).
+ */
+export function HideWhenNotInterested({ tmdbId, media = "movie", children }: { tmdbId: number; media?: MediaType; children: React.ReactNode }) {
+  const t = useTitles();
+  return t?.isNotInterested(titleKey(media, tmdbId)) ? null : children;
+}
