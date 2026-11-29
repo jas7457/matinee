@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { db } from "@/db";
 import { PrivacyForm } from "@/components/account/privacy-form";
-import { SettingsHeading } from "@/components/account/settings-section";
 import { BlockedUsers } from "@/components/social/blocked-users";
 import { MutedFriends } from "@/components/social/muted-friends";
 import { listBlocked, listMuted } from "@/lib/friends";
@@ -24,8 +23,7 @@ async function Content() {
   const [privacy, blocked, muted] = await Promise.all([getPrivacy(db, user.id), listBlocked(db, user.id).catch(() => []), listMuted(db, user.id).catch(() => [])]);
   return (
     <>
-      <SettingsHeading>Privacy &amp; safety</SettingsHeading>
-      <PrivacyForm initial={privacy} />
+      <PrivacyForm title="Privacy & safety" initial={privacy} />
       <MutedFriends people={muted} />
       <BlockedUsers people={blocked} />
     </>

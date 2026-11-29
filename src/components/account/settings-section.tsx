@@ -14,7 +14,18 @@ export function Section({ title, hint, children, id }: { title: string; hint?: s
   );
 }
 
-/** The page's H1 (Account, Browsing, …). */
-export function SettingsHeading({ children }: { children: React.ReactNode }) {
-  return <h1 className="mb-1 mt-3 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:mt-0 min-[701px]:text-[30px]">{children}</h1>;
+/**
+ * The page's H1 (Account, Browsing, …) in a row that is as tall as the Save button, so the title doesn't jump between pages. `action` is
+ * the right-aligned button (pages with a form); `below` is whatever belongs right under the row (status and error live regions).
+ */
+export function SettingsHeading({ children, action, below }: { children: React.ReactNode; action?: React.ReactNode; below?: React.ReactNode }) {
+  return (
+    <>
+      <div className="mb-1 mt-3 flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1 min-[701px]:mt-0">
+        <h1 className="min-w-0 text-[26px] font-semibold leading-[1.15] tracking-[-0.02em] min-[701px]:text-[30px]">{children}</h1>
+        {action}
+      </div>
+      {below}
+    </>
+  );
 }

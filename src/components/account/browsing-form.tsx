@@ -10,7 +10,7 @@ import { Check, Search } from "../icons";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
 import { ServiceLogo } from "../service-logo";
 import { Section } from "./settings-section";
-import { SaveBar, useSettingsSave } from "./settings-save";
+import { SettingsHead, useSettingsSave } from "./settings-save";
 import { MoreToggle } from "./show-more";
 
 export type BrowsingValues = {
@@ -31,8 +31,11 @@ const TRUST = [
 ] as const;
 /** Languages shown first (when the catalogue has them); anything ticked is always shown too. */
 const COMMON_LANGS = ["en", "es", "fr", "de", "it", "pt", "ja", "ko", "hi", "zh"];
+const FORM_ID = "settings-browsing";
 const SERVICES_FIRST = 12;
 const LANGS_FIRST = 10;
+/** Enter in a search box filters the list; it must not submit the form. */
+const noEnter = (e: React.KeyboardEvent) => e.key === "Enter" && e.preventDefault();
 const kfmt = (n: number) => (n >= 1000 ? `${n / 1000}K` : String(n));
 
 function ReleasedChoice({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -90,7 +93,7 @@ function ReleasedChoice({ value, onChange }: { value: string; onChange: (v: stri
 }
 
 /** Settings → Browsing: where every browse page starts (services, original language, released, score trust). Saves only these fields. */
-export function BrowsingForm({ initial, options }: { initial: BrowsingValues; options: FilterOptions }) {
+export function BrowsingForm({ title, initial, options }: { title: string; initial: BrowsingValues; options: FilterOptions }) {
   const [v, setV] = useState(initial);
   const [q, setQ] = useState("");
   const [allServices, setAllServices] = useState(false);
@@ -98,11 +101,10 @@ export function BrowsingForm({ initial, options }: { initial: BrowsingValues; op
   const [allLangs, setAllLangs] = useState(false);
   // Everything ticked this visit stays put, so a row doesn't vanish when you untick it.
   const [touched, setTouched] = useState<Set<string>>(() => new Set([...initial.services, ...initial.languages]));
-  const save = useSettingsSave(() => ({ ...v }));
+  const save = useSettingsSave(v);
 
   const change = (patch: Partial<BrowsingValues>) => {
     setV((cur) => ({ ...cur, ...patch }));
-    save.dirty();
   };
 
   // Services you picked that no longer exist still show, so they can be removed.
@@ -137,7 +139,9 @@ export function BrowsingForm({ initial, options }: { initial: BrowsingValues; op
   };
 
   return (
-    <form onSubmit={save.onSubmit}>
+    <>
+    <SettingsHead title={title} formId={FORM_ID} save={save} />
+    <form id={FORM_ID} onSubmit={save.onSubmit}>
       <Section title="My services" hint="The services you pay for. Movies on them are what you see first, every time you open Matinee. You can still change the filters on any page; this is just where you start.">
         <label className="relative mb-3 block max-w-[380px]">
           <Search className="absolute left-3 top-1/2 size-[15px] -translate-y-1/2 text-fg-3" />
@@ -148,6 +152,7 @@ export function BrowsingForm({ initial, options }: { initial: BrowsingValues; op
             placeholder={`Search ${list.length} services`}
             aria-label="Search services"
             autoComplete="off"
+            onKeyDown={noEnter}
             className="h-[38px] w-full rounded-[11px] border border-line-2 bg-bg pl-[34px] pr-3 text-sm text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
           />
         </label>
@@ -188,6 +193,7 @@ export function BrowsingForm({ initial, options }: { initial: BrowsingValues; op
               placeholder={`Search ${langs.length} languages`}
               aria-label="Search languages"
               autoComplete="off"
+              onKeyDown={noEnter}
               className="h-[38px] w-full rounded-[11px] border border-line-2 bg-bg pl-[34px] pr-3 text-sm text-fg shadow-[inset_0_1px_3px_rgb(0_0_0/0.4)] placeholder:text-fg-3 focus:border-line-3 focus:outline-none"
             />
           </label>
@@ -219,8 +225,7 @@ export function BrowsingForm({ initial, options }: { initial: BrowsingValues; op
           ))}
         </div>
       </Section>
-
-      <SaveBar pending={save.pending} saved={save.saved} error={save.errors.form} savedText="Saved. These are your starting filters now." />
     </form>
+    </>
   );
 }

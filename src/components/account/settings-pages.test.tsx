@@ -13,6 +13,7 @@ import { BrowsingForm } from "./browsing-form";
 import { PrivacyForm } from "./privacy-form";
 import { SettingsBackLink, SettingsSidebar } from "./settings-nav";
 import { SettingsList } from "./settings-list";
+import { SettingsHead } from "./settings-save";
 
 const options = {
   services: [{ key: "netflix", name: "Netflix", logoPath: null, isFeatured: true, brandColor: null }],
@@ -22,7 +23,7 @@ const options = {
 
 describe("each Settings page renders its own sections", () => {
   it("Account: Profile, then Delete account at the bottom; nothing from other pages", () => {
-    const m = renderToStaticMarkup(<AccountForm initial={{ name: "Ada", handle: "ada" }} email="a@x.test" image={null} />);
+    const m = renderToStaticMarkup(<AccountForm title="Account" initial={{ name: "Ada", handle: "ada" }} email="a@x.test" image={null} />);
     expect(m).toContain("Profile");
     expect(m).toContain("Delete account");
     expect(m.indexOf("Profile")).toBeLessThan(m.indexOf("Delete account"));
@@ -30,15 +31,64 @@ describe("each Settings page renders its own sections", () => {
   });
 
   it("Browsing: My services, Original language, Released, score minimums; no profile or privacy", () => {
-    const m = renderToStaticMarkup(<BrowsingForm initial={{ services: ["netflix"], languages: ["en"], released: "all", minCritics: 20, minAudience: 500, minVotes: 1000 }} options={options} />);
+    const m = renderToStaticMarkup(<BrowsingForm title="Browsing" initial={{ services: ["netflix"], languages: ["en"], released: "all", minCritics: 20, minAudience: 500, minVotes: 1000 }} options={options} />);
     for (const t of ["My services", "Original language", "Released", "Only trust scores with at least", "Save changes"]) expect(m).toContain(t);
     for (const other of ["Display name", "Who can see my shelves", "Delete account"]) expect(m).not.toContain(other);
   });
 
   it("Privacy: the three visibility choices", () => {
-    const m = renderToStaticMarkup(<PrivacyForm initial={{ shelvesVisibility: "friends", friendsVisibility: "friends", defaultReviewVisibility: "friends" }} />);
+    const m = renderToStaticMarkup(<PrivacyForm title="Privacy & safety" initial={{ shelvesVisibility: "friends", friendsVisibility: "friends", defaultReviewVisibility: "friends" }} />);
     for (const t of ["Who can see my shelves and ratings", "Who can see my friends list", "Default review visibility"]) expect(m).toContain(t);
     expect(m).not.toContain("My services");
+  });
+});
+
+describe("Save changes button (title row)", () => {
+  const html = (m: string) => m.replace(/&amp;/g, "&");
+  const button = (m: string) => m.match(/<button[^>]*data-testid="settings-save"[^>]*>/)?.[0] ?? "";
+  const head = (over: Partial<{ dirty: boolean; pending: boolean; saved: "idle" | "saved" | "error"; errors: Record<string, string> }>) =>
+    renderToStaticMarkup(
+      <SettingsHead
+        title="Browsing"
+        formId="settings-browsing"
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        save={{ dirty: false, pending: false, saved: "idle", errors: {}, setErrors() {}, onSubmit() {}, ...over } as any}
+      />,
+    );
+
+  it("is in the title row, after the H1, and submits the form by id", () => {
+    const m = head({});
+    expect(m.indexOf("<h1")).toBeGreaterThan(-1);
+    expect(m.indexOf("<h1")).toBeLessThan(m.indexOf("settings-save"));
+    expect(button(m)).toContain('form="settings-browsing"');
+    expect(button(m)).toContain('type="submit"');
+    expect(m).toContain("Save changes");
+  });
+
+  it("is disabled until something changed, enabled when dirty, disabled while saving", () => {
+    expect(button(head({ dirty: false }))).toContain("disabled");
+    expect(button(head({ dirty: true }))).not.toContain("disabled=");
+    const saving = head({ dirty: true, pending: true });
+    expect(button(saving)).toContain("disabled");
+    expect(saving).toContain("Saving…");
+  });
+
+  it("shows a Saved check after a save, with a polite status for screen readers; errors are in an alert region", () => {
+    const m = head({ saved: "saved" });
+    expect(button(m)).toContain("disabled");
+    expect(m).toContain("Saved");
+    expect(m).toMatch(/role="status"[^>]*>Saved\./);
+    const err = head({ dirty: true, saved: "error", errors: { form: "Couldn’t save." } });
+    expect(html(err)).toMatch(/role="alert"[^>]*><p[^>]*>Couldn’t save\./);
+  });
+
+  it("the forms no longer render a bottom save bar, and each renders the button in its title row", () => {
+    const m = renderToStaticMarkup(<PrivacyForm title="Privacy & safety" initial={{ shelvesVisibility: "friends", friendsVisibility: "friends", defaultReviewVisibility: "friends" }} />);
+    expect(html(m).indexOf("Privacy & safety")).toBeLessThan(m.indexOf("settings-save"));
+    expect(m.indexOf("settings-save")).toBeLessThan(m.indexOf("<form"));
+    expect(m.match(/Save changes/g)).toHaveLength(1);
+    expect(button(m)).toContain("disabled"); // clean on first render
+    expect(m).not.toContain("above-bottom-bar");
   });
 });
 

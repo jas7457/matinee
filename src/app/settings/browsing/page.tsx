@@ -3,7 +3,6 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { BrowsingForm } from "@/components/account/browsing-form";
-import { SettingsHeading } from "@/components/account/settings-section";
 import { parseFilters } from "@/lib/movie-filters";
 import { getFilterOptions } from "@/lib/movies-query";
 import { settingsTitle } from "@/lib/page-title";
@@ -28,8 +27,7 @@ async function Content() {
   const options = await getFilterOptions(db);
   return (
     <>
-      <SettingsHeading>Browsing</SettingsHeading>
-      <BrowsingForm initial={{ services: f.services, languages: f.languages, released: f.released, minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes }} options={options} />
+      <BrowsingForm title="Browsing" initial={{ services: f.services, languages: f.languages, released: f.released, minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes }} options={options} />
     </>
   );
 }

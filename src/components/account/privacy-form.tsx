@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Segmented } from "../filters/popover-parts";
 import { Section } from "./settings-section";
-import { SaveBar, useSettingsSave } from "./settings-save";
+import { SettingsHead, useSettingsSave } from "./settings-save";
 
 type Vis = "private" | "friends" | "public";
 export type PrivacyValues = { shelvesVisibility: Vis; friendsVisibility: Vis; defaultReviewVisibility: Vis };
@@ -16,15 +16,16 @@ const VIS_OPTIONS = [
 ];
 
 /** Settings → Privacy & safety → Privacy: who sees my shelves, friends list and new reviews. Saves only these three fields. */
-export function PrivacyForm({ initial }: { initial: PrivacyValues }) {
+export function PrivacyForm({ title, initial }: { title: string; initial: PrivacyValues }) {
   const [v, setV] = useState(initial);
-  const save = useSettingsSave(() => ({ ...v }));
+  const save = useSettingsSave(v);
   const change = (patch: Partial<PrivacyValues>) => {
     setV((cur) => ({ ...cur, ...patch }));
-    save.dirty();
   };
   return (
-    <form onSubmit={save.onSubmit}>
+    <>
+    <SettingsHead title={title} formId="settings-privacy" save={save} />
+    <form id="settings-privacy" onSubmit={save.onSubmit}>
       <Section title="Privacy" hint="Friends are people who accepted your request. “Everyone” means any signed-in Matinee user, never the public web. Private items are only ever visible to you.">
         <div className="grid max-w-[560px] gap-5">
           <div className="grid gap-1.5">
@@ -41,8 +42,7 @@ export function PrivacyForm({ initial }: { initial: PrivacyValues }) {
           </div>
         </div>
       </Section>
-
-      <SaveBar pending={save.pending} saved={save.saved} error={save.errors.form} />
     </form>
+    </>
   );
 }

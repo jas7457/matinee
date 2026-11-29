@@ -4,24 +4,25 @@ import { useState } from "react";
 import { Avatar } from "./account-menu";
 import { HandleField } from "./handle-field";
 import { Section } from "./settings-section";
-import { FIELD_CLS, SaveBar, useSettingsSave } from "./settings-save";
+import { FIELD_CLS, SettingsHead, useSettingsSave } from "./settings-save";
 import { DeleteAccount } from "./delete-account";
 import { LIMITS } from "@/lib/limits";
 
 export type AccountValues = { name: string; handle: string };
 
 /** Settings → Account: the profile (name, username, photo) with its own Save, and Delete account at the bottom. Saves only name and username. */
-export function AccountForm({ initial, email, image }: { initial: AccountValues; email: string; image: string | null }) {
+export function AccountForm({ title, initial, email, image }: { title: string; initial: AccountValues; email: string; image: string | null }) {
   const [v, setV] = useState(initial);
-  const save = useSettingsSave(() => ({ name: v.name, handle: v.handle }));
+  // The server trims the name and lowercases the handle (dropping a typed "@"), so compare and send it the same way.
+  const save = useSettingsSave({ name: v.name.trim(), handle: v.handle.trim().toLowerCase().replace(/^@/, "") });
   const change = (patch: Partial<AccountValues>) => {
     setV((cur) => ({ ...cur, ...patch }));
-    save.dirty();
   };
   const { errors } = save;
   return (
     <>
-      <form onSubmit={save.onSubmit}>
+      <SettingsHead title={title} formId="settings-account" save={save} />
+      <form id="settings-account" onSubmit={save.onSubmit}>
         <Section title="Profile" hint={`Signed in as ${email}.`}>
           <div className="mb-5 flex items-center gap-4">
             <Avatar name={v.name || initial.name} image={image} className="size-16 text-xl" />
@@ -53,7 +54,6 @@ export function AccountForm({ initial, email, image }: { initial: AccountValues;
             />
           </div>
         </Section>
-        <SaveBar pending={save.pending} saved={save.saved} error={errors.form} savedText="Saved." />
       </form>
       <DeleteAccount />
     </>
