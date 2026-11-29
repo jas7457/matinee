@@ -1,0 +1,151 @@
+# Backlog: approved features (not started)
+
+Approved by the owner on 2026-11-28 (worked out with another agent). **Not started.** Inspect what exists before changing anything; these are
+mostly improvements to existing systems. Preserve existing behavior unless the item says otherwise. Features 7, 8, 10 and 11 touch the
+notification architecture and should be designed together.
+
+## Lead's intake notes (what exists today)
+
+- **Notifications.** One row per notification in `notifications` (also the push outbox: `push_pending_at`, `pushed_at`). One switch per
+  type in Settings → Notifications (`enabled` drives bell AND push); the old per-type `push_enabled` column exists but is unused (0022),
+  so feature 11 can reuse it. Push payload (`src/lib/push-payload.ts`) has `tag: matinee-<id>` but no explicit id field; the service
+  worker's `notificationclick` (`public/sw.js`) only focuses / navigates. Delivery: `src/lib/push-delivery.ts`. Bundled (summary) pushes exist
+  (friend_review daily bundle).
+- **Push permission.** Only from Settings → Notifications (`src/components/pwa/push-settings.tsx`); on iPhone it needs the installed app.
+- **Views.** Saved views exist (migration 0011, `src/lib/saved-views.ts`, `views-pop.tsx`), per page (home / theaters / tv).
+- **Lists.** `deleteListAction` exists; "Delete list" (with a confirm) lives at the bottom of the owner's list settings panel in `list-actions-bar.tsx`. Feature 5 = make it
+  discoverable / consistent, not build it. Collaborators exist (0015). Visibility today: private / friends / link.
+- **User search.** `src/lib/friends.ts` already searches users by handle and name (friends page); global search (`src/lib/search.ts`,
+  `/api/search`) has Movies / TV / People.
+- **Departure dates (feature 7): data gap.** TMDB / JustWatch watch-provider data has no "leaving on" date. The Streaming Availability API
+  (v4) does (`expiresOn` on streaming options) but it's movies-only in our setup and 1,000 calls/month total, already used for deep links.
+  Needs a data plan before building (e.g. SA's "changes" endpoint for expiring titles on the owner's services, filtered to titles on
+  someone's Want to watch; check quota). TV departures may not be feasible.
+
+## Proposed order
+
+1. **Notifications foundation (10 + 11 together):** id in push payload + SW marks read via an authenticated POST before navigating (summary
+   pushes → /notifications); per-type In-app / Push controls + global push switch (reuse `push_enabled`).
+2. **Contextual push prompt (8):** builds on 11's push switch; shared one-time prompt state.
+3. **Departure alerts (7):** after a data spike to confirm a source and the API budget; new type plugs into 10/11.
+4. **Small, independent:** 5 (list delete), 4 (collaborator avatars + invite-specific-friends sharing), 9 (Matinee users in search, 10 per
+   section).
+5. **Discovery group:** 3 (Not interested) before 2 (configurable homepage sections), since sections must exclude not-interested titles.
+6. **1 (smart-list Views)** and **6 (unified watched / ratings)**: larger UX reworks; design-lab first.
+
+---
+
+## The approved list (verbatim)
+
+### 1. Improve Saved Views with Smart Lists
+Improve the existing Views functionality to make it more useful as a smart-list system.
+- Review the existing Views implementation before changing anything.
+- Improve how views are created, saved, edited, and managed.
+- Make saved views function as reusable collections of filters.
+- Avoid duplicating functionality that already exists.
+
+### 2. Configurable Homepage Content
+Allow users to control which types of content appear on their main pages.
+- Add settings for optional content sections.
+- Include trending, popular, and similar discovery-oriented content.
+- Let users enable or disable these sections.
+- Respect those preferences across relevant homepage areas.
+
+### 3. Not Interested Functionality
+Allow users to mark movies and shows as "Not Interested."
+- Exclude those titles from main-page recommendations and discovery sections by default.
+- Continue showing them in search results.
+- Provide a way to view all titles marked Not Interested.
+- Allow users to reverse the decision and bring titles back into normal discovery.
+
+### 4. Improve Collaborative Lists
+Improve the visibility and management of collaborative lists.
+- Show collaborator avatars near the top of a list.
+- Cap the number of avatars displayed.
+- Allow users to open a modal showing all collaborators.
+- Show each collaborator's avatar and username.
+- Add a private-list sharing option that allows inviting specific friends, separate from existing friends-only and link-sharing options.
+
+### 5. Improve List Management
+Add the ability to delete lists through the UI.
+- Provide an accessible delete action.
+- Ensure the delete action is consistently available regardless of list type.
+- Include appropriate confirmation before deletion.
+
+### 6. Unified Watched and Ratings Experiences
+Make browsing watched titles and ratings consistent across personal and friends' activity.
+- Apply the same sorting capabilities to both.
+- Apply the same filtering capabilities to both.
+- Use a consistent interface whether viewing your own activity or a friend's.
+- Avoid maintaining separate experiences that duplicate functionality.
+
+### 7. Streaming Departure Alerts
+Notify users when a movie or show on their watchlist is leaving one of their streaming services.
+- Send the notification 7 days before departure.
+- Use a fixed seven-day advance-notice period.
+- Do not make the timing configurable per user.
+- Add a Streaming Departure Alerts toggle under Settings → Notifications.
+- Include the streaming service and departure date in the notification.
+
+### 8. Contextual Push Notification Permission Prompt
+Introduce a contextual prompt for enabling push notifications instead of relying exclusively on Settings.
+
+Trigger moments:
+- When a signed-in user attempts to add a title to their watchlist.
+- When a signed-in user adds a friend.
+
+Behavior:
+- Check the browser's notification permission state.
+- Show the prompt only when permission is default (not yet approved or denied).
+- If permission is granted or denied, don't show the prompt.
+- Show the in-app prompt only once across both trigger types.
+- If dismissed, don't repeatedly nag the user.
+- If the user chooses to enable notifications, trigger the native iOS permission dialog.
+- Keep Settings → Notifications available for changing preferences later.
+
+The two triggers must share the same prompt state.
+
+### 9. Add Matinee Users to Global Search
+Extend global search to include Matinee users.
+- Add a dedicated Matinee Users section alongside Movies, TV Shows, and People.
+- Support searching by username, first name, and last name.
+- Keep Matinee users separate from TMDB people.
+- Reuse the existing user-search functionality.
+- Respect existing blocking behavior and privacy restrictions.
+
+Search results display change:
+- Reduce initial results from 20 to 10 per section.
+- Apply this to Movies, TV Shows, People, and Matinee Users.
+- Keep independent Load More buttons for each section.
+
+### 10. Mark Push Notifications as Read When Opened
+Ensure tapping a push notification updates its corresponding in-app notification's read status.
+- Include the notification ID in the push payload.
+- Pass the ID through to the service worker's notification-click handler.
+- Have the service worker make an authenticated request to mark the notification as read before navigating.
+- Keep notification bookkeeping separate from destination pages.
+- Don't use query parameters to trigger database writes.
+- Handle summary push notifications separately: tapping one should open the Notifications page, which already marks notifications as read.
+
+### 11. Separate In-App and Push Notification Preferences
+Give users independent control over where they receive each notification type.
+
+Settings → Notifications:
+- Give every notification type two independent controls:
+  - In-app notifications (notification bell/tray).
+  - Push notifications (operating-system alerts).
+- Preserve existing in-app notification behavior.
+- Allow users to receive in-app notifications without push alerts.
+- Don't allow push notifications for a type when its in-app notifications are disabled.
+- Add a global push-notifications switch that disables all push alerts without changing individual in-app preferences.
+
+### Implementation notes (from the discussion)
+1. Inspect existing functionality first. Several features are improvements to existing systems, not requests to rebuild them.
+2. Preserve existing behavior unless a specific change is described above.
+3. Pay particular attention to notification architecture. Features 7, 8, 10, and 11 interact with one another and should be designed together.
+4. Don't assume all features need to be implemented in one pass. Review dependencies and propose a sensible implementation order.
+5. These are approved feature ideas, not completed implementations.
+
+## Also pending (from the lead's chat, not in the list above)
+- Notifications stop snapshotting title / poster in `payload`; look up current data by id (owner asked why we store them; awaiting go).
+- List pages' filter bar (`ListToolbar`) is still a solid band; make it see-through like the browse pages? (awaiting owner)
