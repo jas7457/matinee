@@ -41,13 +41,13 @@ jobs:
       - name: Sync movies, availability, scores, streaming departures and watch links
         run: pnpm sync
 
-  # TV shows: its own job (own 70-minute timeout: 45 + 8 + 6 + 6 minutes of steps) after the movie job, so TV never starves movie work and a slow movie run never eats TV's
+  # TV shows: its own job (own 75-minute timeout: 45 + 8 + 6 + 6 minutes of steps, plus install and migrations) after the movie job, so TV never starves movie work and a slow movie run never eats TV's
   # time. Resumable: each run continues the cursor in sync_state ("tv_sync"); MDBList calls share the daily cap (TV <= 250/day).
   sync-tv:
     needs: sync
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 75
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}

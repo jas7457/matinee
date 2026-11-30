@@ -35,14 +35,14 @@ describe("IMDb ratings on the show page", () => {
 
   it("the season row shows 'avg 8.6' only when there is an average, also without tracking", () => {
     const html = render(data([season(1, { imdbAvg: 8.6 }), season(2, { imdbAvg: null })]), null, []);
-    expect(html).toContain('aria-label="Season 1: IMDb average 8.6"');
+    expect(html).toContain('aria-label="IMDb average 8.6"');
     expect(html).toContain("avg");
     expect(html.match(/IMDb average/g)).toHaveLength(1);
   });
 
   it("an upcoming season has no average; the average joins the other stats with a dot", () => {
     const html = render(data([season(1, { imdbAvg: 8.6, friendAvg: { stars: 4, count: 2 } }), season(2, { upcoming: true, aired: 0, airDate: "2999-01-01", imdbAvg: 9 })]), null, []);
-    expect(html).toMatch(/Friends’ average 4★<\/span><span> · <span role="img" aria-label="Season 1: IMDb average 8\.6"/);
+    expect(html).toMatch(/Friends’ average 4★<\/span><span> · <span role="img" aria-label="IMDb average 8\.6"/);
     expect(html.match(/IMDb average/g)).toHaveLength(1);
   });
 });

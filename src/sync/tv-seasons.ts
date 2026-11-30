@@ -186,6 +186,11 @@ export async function storeShowSeasons(db: SyncDb, showId: number, list: tmdb.Tm
         });
       }
       const nums = [...eps.keys()];
+      // TMDB renumbered, retitled or redated episodes: the IMDb ratings were matched to the old map, so the season is read from OMDb again.
+      const before = await tx.select({ n: showEpisodes.episodeNumber, name: showEpisodes.name, airDate: showEpisodes.airDate }).from(showEpisodes).where(and(eq(showEpisodes.showId, showId), eq(showEpisodes.seasonNumber, n)));
+      if (before.length && (before.length !== eps.size || before.some((b) => { const e = eps.get(b.n); return !e || (e.name ?? null) !== b.name || (e.airDate ?? null) !== b.airDate; }))) {
+        await tx.update(showSeasons).set({ ratingsFetchedAt: null }).where(and(eq(showSeasons.showId, showId), eq(showSeasons.seasonNumber, n)));
+      }
       await tx
         .delete(showEpisodes)
         .where(nums.length ? and(eq(showEpisodes.showId, showId), eq(showEpisodes.seasonNumber, n), notInArray(showEpisodes.episodeNumber, nums)) : and(eq(showEpisodes.showId, showId), eq(showEpisodes.seasonNumber, n)));

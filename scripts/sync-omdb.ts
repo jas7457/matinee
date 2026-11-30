@@ -23,6 +23,11 @@ async function main() {
     log: (m) => console.log(m),
   });
   console.log("omdb:", JSON.stringify(s));
+  if (s.stop === "key") {
+    // Visible in the Actions run (annotation + failed step): a refused key means no episode ratings are being updated.
+    console.log("::warning title=OMDb::OMDb refused the API key (Invalid API key!); episode ratings are not being updated. Check the OMDB_API_KEY secret.");
+    process.exit(1);
+  }
   process.exit(0);
 }
 

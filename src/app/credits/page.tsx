@@ -74,7 +74,7 @@ export default function CreditsPage() {
           <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer" className={link}>
             CC BY-NC 4.0
           </a>
-          .
+          . Season averages are calculated by Matinee.
         </p>
       </section>
     </LegalPage>

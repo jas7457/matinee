@@ -4,11 +4,11 @@
  * input) and scopes every statement to it. Rules (pure, tested): tv-tracking.ts. Cache of seasons / episodes: src/sync/tv-seasons.ts.
  * No `server-only` import: tests and jobs use it too.
  */
-import { seasonImdbAverage } from "./episode-ratings";
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { getShowSeasons, readShowSeasons, type EpisodeRow, type SeasonRow, type ShowSeasonsData } from "../sync/tv-seasons";
+import { seasonImdbAverage } from "./episode-ratings";
 import { todayUS, usDay } from "./format";
 import { disabledTypes } from "./notification-prefs";
 import {
@@ -306,11 +306,13 @@ export async function getShowProgress(db: Db, userId: string, showId: number, op
   const eps = data.episodes.map(lite);
   const p = computeProgress(eps, watchedKeys, today);
   const rating = new Map(ratings.map((r) => [r.s, r.r]));
+  const episodesBySeason = new Map<number, EpisodeRow[]>();
+  for (const e of data.episodes) episodesBySeason.set(e.seasonNumber, [...(episodesBySeason.get(e.seasonNumber) ?? []), e]);
   const seasonRows = new Map<number, SeasonRow>(data.seasons.map((s) => [s.seasonNumber, s]));
   const seasonView = (n: number, stats: SeasonProgress | undefined): SeasonView => {
     const row = seasonRows.get(n);
     const base: SeasonProgress = stats ?? { season: n, total: row?.episodeCount ?? 0, aired: 0, watched: 0, pct: 0, complete: false };
-    return { ...base, name: row?.name ?? null, airDate: row?.airDate ?? null, posterPath: row?.posterPath ?? null, upcoming: base.aired === 0, rating: rating.get(n) ?? null, imdbAvg: seasonImdbAverage(data.episodes.filter((e) => e.seasonNumber === n), today) };
+    return { ...base, name: row?.name ?? null, airDate: row?.airDate ?? null, posterPath: row?.posterPath ?? null, upcoming: base.aired === 0, rating: rating.get(n) ?? null, imdbAvg: seasonImdbAverage(episodesBySeason.get(n) ?? [], today) };
   };
   const seasonNumbers = [...new Set([...seasonRows.keys(), ...p.seasons.map((s) => s.season)])].filter((n) => n > 0).sort((a, b) => a - b);
   const statsBy = new Map(p.seasons.map((s) => [s.season, s]));

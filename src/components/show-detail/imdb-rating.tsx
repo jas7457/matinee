@@ -16,7 +16,7 @@ export function EpisodeImdb({ rating, imdbId, label }: { rating: number | null |
   );
   const cls = "inline-flex items-center gap-1 whitespace-nowrap align-middle";
   return href ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label}: IMDb rating ${fmtImdb(rating)} (opens in a new tab)`} className={`${cls} rounded-sm outline-offset-2 transition-colors hover:[&_span]:text-fg`}>
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label}: IMDb rating ${fmtImdb(rating)} (opens in a new tab)`} className={`${cls} -my-1.5 rounded-sm py-1.5 outline-offset-2 transition-colors hover:[&_span]:text-fg`}>
       {body}
     </a>
   ) : (
@@ -26,11 +26,11 @@ export function EpisodeImdb({ rating, imdbId, label }: { rating: number | null |
   );
 }
 
-/** The season's IMDb average, "[IMDb] avg 8.6" (nothing when it is unknown). */
-export function SeasonImdbAvg({ avg, label }: { avg: number | null | undefined; label: string }) {
+/** The season's IMDb average, "[IMDb] avg 8.6" (nothing when it is unknown). It sits inside the season row's button, which already names the season. */
+export function SeasonImdbAvg({ avg }: { avg: number | null | undefined }) {
   if (typeof avg !== "number" || !(avg > 0)) return null;
   return (
-    <span role="img" aria-label={`${label}: IMDb average ${fmtImdb(avg)}`} className="inline-flex items-center gap-1 whitespace-nowrap align-middle">
+    <span role="img" aria-label={`IMDb average ${fmtImdb(avg)}`} className="inline-flex items-center gap-1 whitespace-nowrap align-middle">
       <ImdbIcon className="h-[11px] w-[22px] shrink-0" />
       <span>
         avg <span className="font-semibold text-fg-2">{fmtImdb(avg)}</span>

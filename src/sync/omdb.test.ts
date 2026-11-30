@@ -5,7 +5,7 @@ import { addDays, todayUS } from "../lib/format";
 import type { OmdbSeasonResult } from "../lib/omdb";
 import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
 import { loadCandidates, runOmdbSync, storeSeasonRatings } from "./omdb";
-import { OMDB_COUNTER_KEY, OMDB_DAILY_CAP } from "./omdb-logic";
+import { OMDB_COUNTER_KEY, OMDB_DAILY_CAP, seasonDue } from "./omdb-logic";
 import type { SyncDb } from "./run";
 
 const { showSeasons, showEpisodes, userTitles, userEpisodeWatches, syncState, shows } = schema;
@@ -23,7 +23,9 @@ beforeEach(async () => {
   await mkUser(db, "a");
 });
 
-const ok = (...ratings: (number | null)[]): OmdbSeasonResult => ({ kind: "ok", episodes: ratings.map((rating, i) => ({ episode: i + 1, rating, imdbId: `tt90000${i + 1}` })) });
+/** An OMDb answer for season `n` of a seeded show: entries titled like seeded episodes ("Ep 1x2", see tmdbSeasons) so they match by title. */
+const ok = (n: number, ...ratings: (number | null)[]): OmdbSeasonResult => ({ kind: "ok", episodes: ratings.map((rating, i) => ({ episode: i + 1, title: `Ep ${n}x${i + 1}`, released: null, rating, imdbId: `tt90000${i + 1}` })) });
+const entry = (episode: number | null, title: string | null, released: string | null, rating: number | null = 8, imdbId: string | null = null) => ({ episode, title, released, rating, imdbId });
 /** A fake OMDb: answers per "imdbId/season" (default: ok with no rating), records the requests. */
 function fakeOmdb(answers: Record<string, OmdbSeasonResult | (() => OmdbSeasonResult)> = {}) {
   const calls: string[] = [];
@@ -31,7 +33,7 @@ function fakeOmdb(answers: Record<string, OmdbSeasonResult | (() => OmdbSeasonRe
     expect(key).toBe("KEY");
     calls.push(`${imdbId}/${season}`);
     const a = answers[`${imdbId}/${season}`];
-    return typeof a === "function" ? a() : (a ?? ok());
+    return typeof a === "function" ? a() : (a ?? { kind: "ok", episodes: [] });
   });
   return Object.assign(fn, { calls });
 }
@@ -42,12 +44,12 @@ const season = async (showId: number, n: number) => (await db.select().from(show
 const counter = async () => (await db.select().from(syncState).where(eq(syncState.key, OMDB_COUNTER_KEY)))[0]?.value as { date: string; count: number } | undefined;
 
 describe("storeSeasonRatings", () => {
-  it("writes ratings + ids, clears episodes OMDb doesn't list, stamps the season; other seasons untouched", async () => {
+  it("writes ratings + ids on the matched episodes, clears the unmatched ones, stamps the season; other seasons untouched", async () => {
     await mkShow(db, 1, { imdbId: "tt1000001" });
     await seedSeasons(db, 1, { 1: [day(-30), day(-23), day(-16)], 2: [day(-9), day(-2)] });
     await db.update(showEpisodes).set({ imdbRating: 5, imdbId: "tt555" }).where(eq(showEpisodes.showId, 1));
-    const n = await storeSeasonRatings(db, 1, 1, [{ episode: 1, rating: 8.7, imdbId: "tt11" }, { episode: 2, rating: null, imdbId: "tt12" }, { episode: 9, rating: 9, imdbId: "tt19" }]);
-    expect(n).toBe(2); // ep 9 isn't in our cache but counts as received; the stored ones: only ep 1 has a rating
+    const r = await storeSeasonRatings(db, 1, 1, [entry(1, "A", day(-30), 8.7, "tt11"), entry(2, "B", day(-23), null, "tt12"), entry(9, "Z", day(-100), 9, "tt19")]);
+    expect(r).toEqual({ tmdb: 3, omdb: 3, matched: 2, rated: 1 }); // the entry for a date we have no episode on is ignored
     expect((await eps(1, 1)).map((e) => [e.episodeNumber, e.imdbRating, e.imdbId])).toEqual([[1, 8.7, "tt11"], [2, null, "tt12"], [3, null, null]]);
     expect((await eps(1, 2)).map((e) => [e.imdbRating, e.imdbId])).toEqual([[5, "tt555"], [5, "tt555"]]);
     expect((await season(1, 1)).ratingsFetchedAt).toBeInstanceOf(Date);
@@ -64,10 +66,42 @@ describe("storeSeasonRatings", () => {
   it("a TMDB season refresh keeps the ratings (the episode upsert leaves them alone)", async () => {
     await mkShow(db, 1, { imdbId: "tt1000001" });
     await seedSeasons(db, 1, { 1: [day(-30), day(-23)] });
-    await storeSeasonRatings(db, 1, 1, [{ episode: 1, rating: 8.1, imdbId: "tt11" }]);
-    await seedSeasons(db, 1, { 1: [day(-30), day(-23), day(-16)] });
-    expect((await eps(1, 1)).map((e) => e.imdbRating)).toEqual([8.1, null, null]);
+    await storeSeasonRatings(db, 1, 1, [entry(1, "Ep 1x1", day(-30), 8.1, "tt11")]);
+    await seedSeasons(db, 1, { 1: [day(-30), day(-23)] }); // same episodes again
+    expect((await eps(1, 1)).map((e) => e.imdbRating)).toEqual([8.1, null]);
     expect((await season(1, 1)).ratingsFetchedAt).toBeInstanceOf(Date);
+  });
+  it("matches by evidence, not by number: numbering shifted by one still lands on the right episodes", async () => {
+    await mkShow(db, 1, { imdbId: "tt1000001" });
+    await seedSeasons(db, 1, { 1: [day(-30), day(-23), day(-16)] });
+    // IMDb counts a special as episode 1: its numbers are one higher, the dates are the same
+    const r = await storeSeasonRatings(db, 1, 1, [entry(2, "x", day(-30), 7.5), entry(3, "y", day(-23), 8.5), entry(4, "z", day(-16), 9.5)]);
+    expect(r.matched).toBe(3);
+    expect((await eps(1, 1)).map((e) => e.imdbRating)).toEqual([7.5, 8.5, 9.5]);
+  });
+  it("SpongeBob S1: 20 combined IMDb entries vs 41 TMDB segments → nothing matches, old (number-matched) ratings are cleared, 30-day back-off", async () => {
+    await mkShow(db, 1, { imdbId: "tt1000001" });
+    const dates = Array.from({ length: 41 }, (_, i) => day(-4000 + Math.floor(i / 2)));
+    await seedSeasons(db, 1, { 1: dates });
+    await db.update(showEpisodes).set({ imdbRating: 8, imdbId: "tt555" }).where(eq(showEpisodes.showId, 1));
+    const combined = Array.from({ length: 20 }, (_, i) => entry(i + 1, `Seg A${i}/Seg B${i}/Seg C${i}`, day(-4000 + i * 2), 8.1));
+    const now = new Date();
+    const r = await storeSeasonRatings(db, 1, 1, combined, now);
+    expect(r).toMatchObject({ tmdb: 41, omdb: 20, matched: 0, rated: 0 });
+    expect((await eps(1, 1)).filter((e) => e.imdbRating !== null || e.imdbId !== null)).toEqual([]);
+    // an old season (90-day cadence) stamped 60 days back: due in 30 days
+    expect(seasonDue({ showId: 1, imdbId: "tt1000001", season: 1, tracked: false, latestAired: dates[40], fetchedAt: (await season(1, 1)).ratingsFetchedAt }, today, new Date(now.getTime() + 29 * 86_400_000))).toBe(false);
+    expect(seasonDue({ showId: 1, imdbId: "tt1000001", season: 1, tracked: false, latestAired: dates[40], fetchedAt: (await season(1, 1)).ratingsFetchedAt }, today, new Date(now.getTime() + 31 * 86_400_000))).toBe(true);
+  });
+  it("a season airing now with no match is pushed 30 days too (a future stamp), not read daily", async () => {
+    await mkShow(db, 1, { imdbId: "tt1000001" });
+    await seedSeasons(db, 1, { 1: [day(-3), day(-2)] });
+    const now = new Date();
+    await storeSeasonRatings(db, 1, 1, [entry(1, "Nope", day(-500)), entry(2, "Nada", day(-499))], now); // a wrong IMDb id: another show's season
+    const at = (await season(1, 1)).ratingsFetchedAt!;
+    const c = { showId: 1, imdbId: "tt1000001", season: 1, tracked: false, latestAired: day(-2), fetchedAt: at };
+    expect(seasonDue(c, today, new Date(now.getTime() + 29 * 86_400_000))).toBe(false);
+    expect(seasonDue(c, today, new Date(now.getTime() + 31 * 86_400_000))).toBe(true);
   });
 });
 
@@ -86,6 +120,17 @@ describe("loadCandidates", () => {
       [1, "tt1000001", 2, false, day(-2), null],
       [3, "tt1000003", 1, true, null, null],
     ]);
+  });
+});
+
+describe("loadCandidates: bad ids", () => {
+  it("a malformed shows.imdb_id is left out, so no request is spent on it", async () => {
+    await mkShow(db, 1, { imdbId: "tt1000001" });
+    await mkShow(db, 2, { imdbId: "nm0000123" });
+    await mkShow(db, 3, { imdbId: "tt12" });
+    await mkShow(db, 4, { imdbId: "tt1234567; drop" });
+    for (const id of [1, 2, 3, 4]) await seedSeasons(db, id, { 1: [day(-30)] });
+    expect((await loadCandidates(db)).map((c) => c.showId)).toEqual([1]);
   });
 });
 
@@ -114,10 +159,10 @@ describe("runOmdbSync", () => {
 
   it("reads due seasons, tracked show first, skips seasons with nothing aired; ratings land on the episodes", async () => {
     await seedWorld();
-    const f = fakeOmdb({ "tt1000001/1": ok(8.4, 9.0), "tt1000002/1": ok(null, null) });
+    const f = fakeOmdb({ "tt1000001/1": ok(1, 8.4, 9.0), "tt1000002/1": ok(1, null, null) });
     const s = await run(f);
     expect(f.calls).toEqual(["tt1000001/1", "tt1000002/1", "tt1000002/2"]);
-    expect(s).toEqual({ calls: 3, seasons: 3, rated: 2, notFound: 0, errors: 0, stop: "done" });
+    expect(s).toEqual({ calls: 3, seasons: 3, rated: 2, notFound: 0, rejected: 0, errors: 0, noMatch: 0, stop: "done" });
     expect((await eps(1, 1)).map((e) => [e.episodeNumber, e.imdbRating, e.imdbId])).toEqual([[1, 8.4, "tt900001"], [2, 9, "tt900002"]]);
     expect((await eps(2, 1)).map((e) => e.imdbRating)).toEqual([null, null]);
     expect((await season(1, 1)).ratingsFetchedAt).toBeInstanceOf(Date);
@@ -206,5 +251,52 @@ describe("runOmdbSync", () => {
     const f = fakeOmdb();
     await run(f, { maxCalls: 1 });
     expect(f.calls).toEqual(["tt1000001/1"]);
+  });
+
+  it("HTTP-200 'no' answers (rejected) don't block the queue: the season is pushed back about a day, the run goes on, even after many", async () => {
+    await mkShow(db, 1, { imdbId: "tt1000001" });
+    for (let id = 10; id < 18; id++) {
+      await mkShow(db, id, { imdbId: `tt20000${id}` });
+      await seedSeasons(db, id, { 1: [day(-5)] });
+    }
+    await seedSeasons(db, 1, { 1: [day(-5)] });
+    const answers: Record<string, OmdbSeasonResult> = {};
+    for (let id = 10; id < 18; id++) answers[`tt20000${id}/1`] = { kind: "rejected", message: "Error getting data." };
+    const f = fakeOmdb(answers);
+    const s = await run(f);
+    expect(s).toMatchObject({ calls: 9, rejected: 8, errors: 0, stop: "done" }); // the good one first (queue order), then eight rejected in a row: the run goes on
+    const at = (await season(10, 1)).ratingsFetchedAt!;
+    expect(at).toBeInstanceOf(Date);
+    expect(await run(fakeOmdb())).toMatchObject({ calls: 0 }); // not again today
+    const tomorrow = new Date(Date.now() + 26 * 3_600_000);
+    const g = fakeOmdb();
+    await run(g, { now: tomorrow });
+    expect(g.calls).toContain("tt2000010/1"); // but tomorrow
+  });
+
+  it("a rejected season with a long cadence (90 days) is retried tomorrow, not in 90 days", async () => {
+    await mkShow(db, 1, { imdbId: "tt1000001" });
+    await seedSeasons(db, 1, { 1: [day(-900)] });
+    await run(fakeOmdb({ "tt1000001/1": { kind: "rejected", message: "Error getting data." } }));
+    const g = fakeOmdb();
+    await run(g, { now: new Date(Date.now() + 26 * 3_600_000) });
+    expect(g.calls).toEqual(["tt1000001/1"]);
+  });
+
+  it("a wrong IMDb id (nothing matches): ratings cleared, logged, not read again for 30 days", async () => {
+    await mkShow(db, 1, { imdbId: "tt1000001" });
+    await seedSeasons(db, 1, { 1: [day(-5), day(-4)] });
+    await db.update(showEpisodes).set({ imdbRating: 7, imdbId: "tt555" }).where(eq(showEpisodes.showId, 1));
+    const log = vi.fn();
+    const f = fakeOmdb({ "tt1000001/1": { kind: "ok", episodes: [entry(1, "Other show", day(-900)), entry(2, "Other show 2", day(-893))] } });
+    const s = await runOmdbSync(db, { apiKey: "KEY", deadline: farFuture, fetchSeason: f, log });
+    expect(s).toMatchObject({ seasons: 1, noMatch: 1, rated: 0 });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("season 1: matched 0/2 episodes"));
+    expect((await eps(1, 1)).map((e) => e.imdbRating)).toEqual([null, null]);
+    const g = fakeOmdb();
+    await run(g, { now: new Date(Date.now() + 10 * 86_400_000) });
+    expect(g.calls).toEqual([]);
+    await run(g, { now: new Date(Date.now() + 45 * 86_400_000) }); // 30 days (+ the weekly cadence the season has by then)
+    expect(g.calls).toEqual(["tt1000001/1"]);
   });
 });

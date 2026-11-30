@@ -482,7 +482,7 @@ function SeasonStatLine({ season: s, tracking, friends = true, className }: { se
   const parts: React.ReactNode[] = [];
   if (tracking || s.upcoming) parts.push(seasonStat(s));
   if (friends && s.friendAvg) parts.push(`Friends’ average ${s.friendAvg.stars}★`);
-  if (!s.upcoming && s.imdbAvg) parts.push(<SeasonImdbAvg key="imdb" avg={s.imdbAvg} label={seasonLabel(s.season)} />);
+  if (!s.upcoming && s.imdbAvg) parts.push(<SeasonImdbAvg key="imdb" avg={s.imdbAvg} />);
   if (!parts.length) return null;
   return (
     <span className={className}>

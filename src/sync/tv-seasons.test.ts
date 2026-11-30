@@ -33,6 +33,25 @@ describe("refreshShowSeasons / storeShowSeasons", () => {
     expect(seasons.every((s) => s.fetchedAt && s.checkedAt)).toBe(true);
   });
 
+  it("TMDB renumbering / retitling / redating a season's episodes sends it back to OMDb (ratings_fetched_at = NULL); an identical re-read doesn't", async () => {
+    const data = { 1: tmdbSeasons({ 1: [day(-200), day(-193)], 2: [day(-20), day(-13)] }) };
+    const tm = fakeTmdb(data);
+    await refreshShowSeasons(db, 1, { fetch: tm, force: true });
+    const stamp = new Date();
+    await db.update(showSeasons).set({ ratingsFetchedAt: stamp }).where(eq(showSeasons.showId, 1));
+    await refreshShowSeasons(db, 1, { fetch: tm, force: true }); // same data
+    expect((await readShowSeasons(db, 1)).seasons.map((s) => s.ratingsFetchedAt)).toEqual([stamp, stamp]);
+    // season 2: its two episodes swap dates (a renumbering); season 1 unchanged
+    data[1] = tmdbSeasons({ 1: [day(-200), day(-193)], 2: [day(-13), day(-20)] });
+    await refreshShowSeasons(db, 1, { fetch: tm, force: true });
+    expect((await readShowSeasons(db, 1)).seasons.map((s) => [s.seasonNumber, s.ratingsFetchedAt])).toEqual([[1, stamp], [2, null]]);
+    // an episode added to season 1 changes its map too
+    await db.update(showSeasons).set({ ratingsFetchedAt: stamp }).where(eq(showSeasons.showId, 1));
+    data[1] = tmdbSeasons({ 1: [day(-200), day(-193), day(-186)], 2: [day(-13), day(-20)] });
+    await refreshShowSeasons(db, 1, { fetch: tm, force: true });
+    expect((await readShowSeasons(db, 1)).seasons.map((s) => [s.seasonNumber, s.ratingsFetchedAt])).toEqual([[1, null], [2, stamp]]);
+  });
+
   it("a show we don't have, or TMDB 404: 'missing', nothing stored", async () => {
     const tm = fakeTmdb({});
     expect(await refreshShowSeasons(db, 99, { fetch: tm })).toBe("missing");
