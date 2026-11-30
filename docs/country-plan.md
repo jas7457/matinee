@@ -1,7 +1,16 @@
 # Per-country streaming availability (US + Canada, more later): plan
 
-Status: **plan, phase 1** (no app code changed). Written 2026-11-30 against `origin/main` @ `cb0795f`. Phase 2 (build) starts after the owner approves
-and Reza has pushed the "Hide ratings" work (it touches the Settings → Browsing form, filters, sorts, `movies-query.ts` / `shows-query.ts`, and will take the next migration number).
+Status: **built** (2026-11-30/12-01; the rules as shipped are in PLAN.md → "Countries"). Written against `origin/main` @ `cb0795f`.
+
+**Where the build differs from this plan** (owner's decisions of the same day and what building showed):
+- Fallback dates are **marked in the UI** (asterisk chip + footnote, "(US date)" in text) and stored as `home_date_fallback` / `upcoming_home_fallback`; theaters / "now in theaters" / announced theatrical dates are strictly the country's own (open question 1: option a + markers).
+- No feature flags, no `COUNTRY_PREVIEW`, no geo-IP (questions 2 and 3): Canada was synced first with `selectable: false`, checked with `pnpm verify:country` and local pages, then made selectable for everybody.
+- **Dual-write is done by database triggers**, not in code: `title_country_movie_sync` / `_show_sync` mirror the legacy US columns into the US `title_country` row, so every writer of those columns (sync, theaters, Coming soon, relist, tests) stays in step with no code change; other countries are written by `syncMovie` / `syncShow` / the theaters and Coming soon steps. Consequence: `movies.is_listed` / `is_available` stay "the US", not "any country" (§3.1); the sync's queues use EXISTS over `title_country` (`src/sync/country-sql.ts`) instead. A third trigger pair deletes `title_country` rows with their title (replaces the orphan sweep).
+- The bootstrap runs as a manual GitHub workflow (`country-bootstrap.yml`: `bootstrap`, `discover`, `repair`, `finish`), because per-title writes from a laptop were ~3× slower than from Actions.
+- Hover-preview certification per country (§5) and Canadian direct links (§8) are **not built** (the preview shows the US rating; Canadian logos open TMDB's watch page).
+- The welcome-form country row was dropped with geo-IP (the choice is Settings → Browsing and the footer).
+
+Original text follows.
 
 ## 0. The idea in one screen
 
