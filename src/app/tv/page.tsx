@@ -20,6 +20,8 @@ import { CarouselSkeleton } from "@/components/home-sections/skeleton";
 import { loadSectionPrefs } from "@/lib/home-sections-prefs";
 import type { RawParams } from "@/lib/movie-filters";
 import { parseShowFilters } from "@/lib/show-filters";
+import { applyHideRatings } from "@/lib/movie-filters";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
@@ -53,12 +55,12 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   // What the URL explicitly says, on top of my defaults (profile if signed in, else the prefs cookie). Defaults never go into the URL.
   // The movie default for "Released" is about movies: on TV that filter is the first-air year and starts at "any".
   const raw = await searchParams;
-  const url = flattenParams(raw);
-  const { prefs: mine, user } = await getDefaults();
+  const [hide, { prefs: mine, user }] = await Promise.all([getHideRatings(), getDefaults()]);
+  const url = flattenParams(raw, hide);
   const { released: keepReleased, ...defaults } = mine;
   const params = effectiveParams(defaults, url);
-  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id, undefined, "tv").catch(() => ({})).then((x) => keyStates(x, "tv")), loadSmartLists(user.id, "tv", defaults.services ?? "")]) : [{}, undefined];
-  const filters = parseShowFilters(params);
+  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id, undefined, "tv").catch(() => ({})).then((x) => keyStates(x, "tv")), loadSmartLists(user.id, "tv", defaults.services ?? "", hide)]) : [{}, undefined];
+  const filters = applyHideRatings(parseShowFilters(params), hide);
   const soon = filters.when === "soon";
   const scope = soon ? "soon" : "now";
   const newestFirst = filters.sort === "newest";
@@ -85,6 +87,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
       total={total}
       otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total}
       signedIn={!!user}
+      hideRatings={hide}
       views={smart?.views}
       viewSummaries={smart?.summaries}
       viewFresh={smart?.fresh}
@@ -106,7 +109,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     </FiltersProvider>
   );
   return authEnabled() ? (
-    <TitlesProvider initial={saved} signedIn={!!user}>
+    <TitlesProvider initial={saved} signedIn={!!user} hideRatings={hide}>
       {content}
     </TitlesProvider>
   ) : (

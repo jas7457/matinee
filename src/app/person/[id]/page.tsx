@@ -17,7 +17,8 @@ import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { todayUS } from "@/lib/format";
-import { parseFilters } from "@/lib/movie-filters";
+import { applyHideRatings, parseFilters } from "@/lib/movie-filters";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 import { getMoviesByIds, type MovieItem } from "@/lib/movies-query";
 import { bioParagraphs, lifeText, parsePersonMedia, pickKnownFor, rankWeight, roleText, toRows, tracksDepartment } from "@/lib/person";
 import { getRowScores, getServiceCatalog, getShowRowInfo, getStreamingShowIds } from "@/lib/person-db";
@@ -66,8 +67,9 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
   const person = await getPerson(id);
   if (!person) notFound();
 
-  const { prefs, user } = await getDefaults();
-  const f = parseFilters(prefs);
+  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  // Spoiler-free users ("Hide ratings"): cards and filmography rows carry no scores.
+  const f = applyHideRatings(parseFilters(prefs), hide);
   const sp = await searchParams;
   const all = (Array.isArray(sp.all) ? sp.all[0] : sp.all) === "1";
   const media = parsePersonMedia(sp.type);
@@ -203,7 +205,7 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
         </div>
 
         {authEnabled() ? (
-          <TitlesProvider initial={saved} signedIn={!!user}>
+          <TitlesProvider initial={saved} signedIn={!!user} hideRatings={hide}>
             {watch}
           </TitlesProvider>
         ) : (

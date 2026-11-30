@@ -9,6 +9,7 @@
  * `genres`, `released`, `len`, `mine=1` (on my services), `seen` (`unseen` | `seen`, friends only), `n` (how many to show).
  * `shelf=all` is the hidden "every shelf" scope behind the Ratings shortcut (`?shelf=all&rating=rated&sort=rated`).
  */
+import { allowedSorts } from "./hide-ratings";
 import { fold, formatSpec } from "./list-view";
 import { fmtShort, usDay } from "./format";
 import { fmtStars } from "./limits";
@@ -48,8 +49,28 @@ export type ActivitySort = (typeof ACTIVITY_SORTS)[number]["key"];
 /** What every shelf sorts by when nothing is chosen (left out of URLs; the phone's sort pill shows a dot when it is something else). */
 export const DEFAULT_SORT: ActivitySort = "recent";
 
+/**
+ * "Hide ratings" for the browser: score sorts (Tomatometer, Popcornmeter, IMDb) are gone for the user; on somebody ELSE's shelves their
+ * stars go too (no rating sorts, no Rating filter, no "has a review"), while on my own shelves my own ratings stay.
+ */
+export type ActivityGuard = { hideRatings: boolean; self: boolean };
+export const OPEN: ActivityGuard = { hideRatings: false, self: true };
+const hidesStars = (g: ActivityGuard) => g.hideRatings && !g.self;
+const RATING_SORT_KEYS = ["rated", "rating"];
+
 /** The sorts that make sense on a shelf (a want-to-watch title has no watched date or rating). */
-export const sortsFor = (shelf: ActivityShelf) => ACTIVITY_SORTS.filter((s) => (s.shelves as readonly string[]).includes(shelf));
+export const sortsFor = (shelf: ActivityShelf, g: ActivityGuard = OPEN) =>
+  allowedSorts(ACTIVITY_SORTS, g.hideRatings).filter((s) => (s.shelves as readonly string[]).includes(shelf) && !(hidesStars(g) && RATING_SORT_KEYS.includes(s.key)));
+
+/** The rating filters offered (none on somebody else's shelves when ratings are hidden). */
+export const ratingFiltersFor = (g: ActivityGuard = OPEN) => (hidesStars(g) ? [] : RATING_FILTERS);
+
+/** A view's params as a spoiler-free user may have them: the server ignores a score sort, and others' rating sort / filters. Identity otherwise. */
+export function guardActivityParams(p: ActivityParams, g: ActivityGuard): ActivityParams {
+  if (!g.hideRatings) return p;
+  const sort = sortsFor(p.shelf, g).some((s) => s.key === p.sort) ? p.sort : DEFAULT_SORT;
+  return hidesStars(g) ? { ...p, sort, rating: "any", review: false } : { ...p, sort };
+}
 
 export const RATING_FILTERS: { key: RatingFilter; label: string }[] = [
   { key: "any", label: "Any" },
@@ -94,14 +115,14 @@ export const shelfSlug = (s: ActivityShelf): string => (s === "all" ? "all" : SH
 export const shelvesOf = (media: ActivityMedia): readonly Shelf[] => shelvesFor(media === "movie" ? "movie" : "tv");
 
 /** Anything from the URL → valid params (junk falls back to the default; nothing here can throw). */
-export function parseActivityParams(raw: Raw, defaultShelf: Shelf): ActivityParams {
+export function parseActivityParams(raw: Raw, defaultShelf: Shelf, g: ActivityGuard = OPEN): ActivityParams {
   const t = one(raw.type);
   const media: ActivityMedia = t === "tv" ? "tv" : t === "movies" || t === "movie" ? "movie" : "all";
   const slug = one(raw.shelf);
   const shelf: ActivityShelf = slug === "all" ? "all" : (shelvesOf(media).find((s) => SHELF_SLUG[s] === slug) ?? defaultShelf);
   const sortKey = one(raw.sort);
-  const sort = sortsFor(shelf).find((s) => s.key === sortKey)?.key ?? DEFAULT_SORT;
-  const rating = RATING_FILTERS.find((r) => r.key === one(raw.rating))?.key ?? "any";
+  const sort = sortsFor(shelf, g).find((s) => s.key === sortKey)?.key ?? DEFAULT_SORT;
+  const rating = ratingFiltersFor(g).find((r) => r.key === one(raw.rating))?.key ?? "any";
   const seen = SEEN_FILTERS.find((s) => s.key === one(raw.seen))?.key ?? "any";
   const rel = one(raw.released);
   const n = Math.floor(Number(one(raw.n)));
@@ -111,7 +132,7 @@ export function parseActivityParams(raw: Raw, defaultShelf: Shelf): ActivityPara
     sort,
     q: cleanLine(one(raw.q)).slice(0, 80),
     rating,
-    review: one(raw.review) === "1",
+    review: one(raw.review) === "1" && !hidesStars(g),
     genres: [...new Set(one(raw.genres).split(",").map((g) => cleanLine(g).slice(0, 40)).filter(Boolean))].slice(0, 20),
     released: rel && rel !== "all" ? formatSpec(rel) : "all",
     len: parseLen(one(raw.len)),
@@ -145,11 +166,11 @@ export function activityQuery(p: ActivityParams, defaultShelf: Shelf, fixed: Rec
 export type ActivityBase = { path: string; hash?: string; fixed?: Record<string, string>; defaultShelf: Shelf };
 
 /** The URL of a view: `patch` is applied to `p` (a change of filter / sort / shelf / media starts again at the first page). */
-export function activityHref(base: ActivityBase, p: ActivityParams, patch: Partial<ActivityParams> = {}): string {
+export function activityHref(base: ActivityBase, p: ActivityParams, patch: Partial<ActivityParams> = {}, g: ActivityGuard = OPEN): string {
   const next: ActivityParams = { ...p, ...patch, n: patch.n ?? ACTIVITY_PAGE };
   // A shelf the media doesn't have (Stopped for movies) or a sort the shelf doesn't have goes back to the default.
   if (next.shelf !== "all" && !shelvesOf(next.media).includes(next.shelf)) next.shelf = base.defaultShelf;
-  if (!sortsFor(next.shelf).some((s) => s.key === next.sort)) next.sort = DEFAULT_SORT;
+  if (!sortsFor(next.shelf, g).some((s) => s.key === next.sort)) next.sort = DEFAULT_SORT;
   const qs = activityQuery(next, base.defaultShelf, base.fixed);
   return `${base.path}${qs ? `?${qs}` : ""}${base.hash ? `#${base.hash}` : ""}`;
 }

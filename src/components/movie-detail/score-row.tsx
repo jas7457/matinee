@@ -1,5 +1,5 @@
 import type { MovieDetail } from "@/lib/movies-query";
-import { ScoreIcon, scoreCountLabel, scoreHref, scoreLinkLabel, scoreSpecs, type ScoreLinkSource } from "../scores";
+import { ScoreIcon, scoreCountLabel, scoreHref, scoreLinkLabel, scoreSpecs, scoresHidden, type ScoreLinkSource } from "../scores";
 
 /**
  * The headline scores: glyph + number, with the review count right under the number ("516 reviews"). Each score is the link to its
@@ -8,6 +8,8 @@ import { ScoreIcon, scoreCountLabel, scoreHref, scoreLinkLabel, scoreSpecs, type
  * label say it. Dimmed only when the score has too few reviews to count.
  */
 export function ScoreRow({ movie }: { movie: Pick<MovieDetail, "tomatometer" | "popcornmeter" | "imdb"> & ScoreLinkSource }) {
+  // "Hide ratings": nothing at all, not even "No scores yet".
+  if (scoresHidden(movie)) return null;
   const specs = scoreSpecs(movie);
   if (!specs.length) return <p className="text-sm text-fg-2 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]">No scores yet</p>;
   return (

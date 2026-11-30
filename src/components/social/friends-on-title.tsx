@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { REVIEWS_HIDDEN_TEXT } from "@/lib/hide-ratings";
 import { fmtStars } from "@/lib/limits";
 import { SHELF_LABEL } from "@/lib/shelves";
 import type { FriendOnTitle } from "@/lib/social-queries";
@@ -6,7 +7,7 @@ import { Avatar } from "../account/account-menu";
 import { ago } from "./activity-list";
 
 /** "Friends" on the movie page: who has this movie, their shelf, rating and review (only what they let you see). Text only. */
-export function FriendsOnTitle({ entries, average }: { entries: FriendOnTitle[]; average: { stars: number; count: number } | null }) {
+export function FriendsOnTitle({ entries, average, reviewsHidden = false }: { entries: FriendOnTitle[]; average: { stars: number; count: number } | null; /** "Hide ratings": the entries carry no stars or reviews; a quiet line says so. */ reviewsHidden?: boolean }) {
   if (entries.length === 0) return null;
   return (
     <section aria-label="Friends">
@@ -38,6 +39,7 @@ export function FriendsOnTitle({ entries, average }: { entries: FriendOnTitle[];
           </li>
         ))}
       </ul>
+      {reviewsHidden && <p className="mt-3 text-[13px] text-fg-3">{REVIEWS_HIDDEN_TEXT}</p>}
     </section>
   );
 }

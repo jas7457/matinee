@@ -10,6 +10,7 @@ import { brandColorFor, isLiveTvService } from "./services";
 import { ENDED_STATUSES, RETURNING_STATUSES, type ShowFilters } from "./show-filters";
 import { seasonsLabel, showChip, showRunLine, showSoon, showYears, tmdbShowWatchUrl, type ShowSoon } from "./show-format";
 import { notInterestedCond } from "./not-interested";
+import { HIDDEN_SCORE } from "./hide-ratings";
 import { pickSimilar } from "./similar";
 import { arrivalDay } from "./smart-list";
 import { isYoutubeKey } from "./trailer";
@@ -73,7 +74,9 @@ export type ShowPage = { items: ShowItem[]; hasMore: boolean; page: number };
 function effective(score: AnyColumn, count: AnyColumn, min: number) {
   return sql<number | null>`case when coalesce(${count}, 0) >= ${min} then ${score} end`;
 }
-function scoreView(value: number | null | undefined, count: number | null | undefined, min: number): ScoreView {
+function scoreView(value: number | null | undefined, count: number | null | undefined, min: number, hide = false): ScoreView {
+  // Spoiler-free: the number never leaves the query layer.
+  if (hide) return HIDDEN_SCORE;
   if (value === null || value === undefined) return { value: null, count: count ?? null, faded: false };
   return { value, count: count ?? null, faded: (count ?? 0) < min };
 }
@@ -257,9 +260,9 @@ export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opt
       recent: chip.recent,
       sub: [seasonsLabel(r.numberOfSeasons), genreNames[0]].filter(Boolean).join(" · "),
       genres: genreNames,
-      tomatometer: scoreView(r.rtCritic, r.rtCriticCount, t.minCritics),
-      popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, t.minAudience),
-      imdb: scoreView(r.imdbRating, r.imdbVotes, t.minVotes),
+      tomatometer: scoreView(r.rtCritic, r.rtCriticCount, t.minCritics, t.hideRatings),
+      popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, t.minAudience, t.hideRatings),
+      imdb: scoreView(r.imdbRating, r.imdbVotes, t.minVotes, t.hideRatings),
       where: whereFor(r.tmdbId),
       soon,
     };
@@ -387,7 +390,7 @@ export async function similarShowIds(db: AnyDb, showId: number, t: Thresholds, l
     language: me.language,
     recommendedIds: recommended,
     similarIds: [],
-    candidates: rows.map((r) => ({ id: r.id, language: r.language, genreIds: r.genreIds, score: (r.rtCriticCount ?? 0) >= t.minCritics ? r.rtCritic : null })),
+    candidates: rows.map((r) => ({ id: r.id, language: r.language, genreIds: r.genreIds, score: !t.hideRatings && (r.rtCriticCount ?? 0) >= t.minCritics ? r.rtCritic : null })),
     limit,
   });
 }
@@ -660,11 +663,12 @@ export async function getShowDetail(db: AnyDb, id: number, t: Thresholds, opts: 
     genres: genresBy.get(id) ?? [],
     genreIds,
     where: whereFor(id),
-    tomatometer: scoreView(rt?.rtCritic, rt?.rtCriticCount, t.minCritics),
-    popcornmeter: scoreView(rt?.rtAudience, rt?.rtAudienceCount, t.minAudience),
-    imdb: scoreView(rt?.imdbRating, rt?.imdbVotes, t.minVotes),
-    metacritic: { value: rt?.metacritic ?? null, count: rt?.metacriticCount ?? null },
-    rtUrl: rt?.rtUrl ?? null,
+    tomatometer: scoreView(rt?.rtCritic, rt?.rtCriticCount, t.minCritics, t.hideRatings),
+    popcornmeter: scoreView(rt?.rtAudience, rt?.rtAudienceCount, t.minAudience, t.hideRatings),
+    imdb: scoreView(rt?.imdbRating, rt?.imdbVotes, t.minVotes, t.hideRatings),
+    metacritic: t.hideRatings ? { value: null, count: null } : { value: rt?.metacritic ?? null, count: rt?.metacriticCount ?? null },
+    // The RT page (a score link) is a spoiler link too.
+    rtUrl: t.hideRatings ? null : (rt?.rtUrl ?? null),
     ratingsFetchedAt: rt?.fetchedAt ?? null,
     ratingsNextRefreshAt: rt?.nextRefreshAt ?? null,
   };

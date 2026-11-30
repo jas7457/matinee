@@ -7,7 +7,7 @@ import { rowScore, type RowScores, type TvRowInfo } from "./person";
 import { showYears } from "./show-format";
 
 /** Scores we have for some movies (one query), as the filmography rows show them. */
-export async function getRowScores(db: Db, ids: number[], t: { minCritics: number; minVotes: number }): Promise<Map<number, RowScores>> {
+export async function getRowScores(db: Db, ids: number[], t: { minCritics: number; minVotes: number; hideRatings?: boolean }): Promise<Map<number, RowScores>> {
   const out = new Map<number, RowScores>();
   if (!ids.length) return out;
   const rows = await db
@@ -31,7 +31,7 @@ export async function getServiceCatalog(db: Db) {
 }
 
 /** Shows we hold, for the filmography's TV rows (one query): their run ("2022–present") and scores. Shows we don't hold are simply absent. */
-export async function getShowRowInfo(db: Db, ids: number[], t: { minCritics: number; minVotes: number }): Promise<Map<number, TvRowInfo>> {
+export async function getShowRowInfo(db: Db, ids: number[], t: { minCritics: number; minVotes: number; hideRatings?: boolean }): Promise<Map<number, TvRowInfo>> {
   const out = new Map<number, TvRowInfo>();
   if (!ids.length) return out;
   const rows = await db

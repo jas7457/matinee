@@ -4,6 +4,7 @@
  * `sort`, `q`, `genres` (names, comma separated), `mine=1` (on my services), `released` (the Released spec of the filter bar),
  * `len` (max minutes), `watched=1|0`, `view=list`, `n` (how many to show).
  */
+import { allowedSorts } from "./hide-ratings";
 import { lengthLabel, parseLen, parseReleased, releasedLabel, resolveReleased } from "./movie-filters";
 import type { MovieItem } from "./movies-query";
 import { cleanLine } from "./validation";
@@ -44,8 +45,9 @@ type Raw = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 /** Anything from the URL → valid params (junk falls back to the default; nothing here can throw). */
-export function parseListParams(raw: Raw): ListViewParams {
-  const sort = LIST_SORTS.find((s) => s.key === one(raw.sort))?.key ?? "list";
+export function parseListParams(raw: Raw, hideRatings = false): ListViewParams {
+  // "Hide ratings": a score sort in the URL falls back to the list's own order.
+  const sort = allowedSorts(LIST_SORTS, hideRatings).find((s) => s.key === one(raw.sort))?.key ?? "list";
   const genres = [...new Set(one(raw.genres).split(",").map((g) => cleanLine(g).slice(0, 40)).filter(Boolean))].slice(0, 20);
   const watched = one(raw.watched) === "1" ? "watched" : one(raw.watched) === "0" ? "unwatched" : "any";
   const n = Math.floor(Number(one(raw.n)));

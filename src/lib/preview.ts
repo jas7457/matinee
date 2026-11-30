@@ -4,7 +4,10 @@
  */
 
 /** The preview host's key for a card: the TMDB id of a movie, or minus the id of a show (see title-key.ts). */
-export const previewUrl = (key: number, part: "" | "/me" = "") => (key < 0 ? `/api/show-preview/${-key}${part}` : `/api/movie-preview/${key}${part}`);
+export const previewUrl = (key: number, part: "" | "/me" = "", noScores = false) => `${key < 0 ? `/api/show-preview/${-key}${part}` : `/api/movie-preview/${key}${part}`}${noScores ? "?s=0" : ""}`;
+
+/** `?s=0` on the public routes: leave the scores out of the answer (spoiler-free viewers: they never reach the browser). */
+export const wantsNoScores = (url: string): boolean => new URL(url).searchParams.get("s") === "0";
 
 /** Same rule as the movie page: digits only (no "1e3", signs or decimals), at most 8 of them, not zero. */
 export function parsePreviewId(raw: unknown): number | null {

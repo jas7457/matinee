@@ -62,6 +62,8 @@ type Ctx = {
   /** On a smart list's own page (`/v/<id>`): the list being shown. `edited` = the filters on screen differ from the saved ones. */
   smartList: { view: SavedView; edited: boolean; /** The day this visit's "New" is measured from (null once "Mark as seen" ended the visit). */ visit: string | null; endVisit: () => void } | null;
   signedIn: boolean;
+  /** "Hide ratings" (spoiler-free): no Score pill, no score sorts. The server already ignores score params and sorts for this user. */
+  hideRatings: boolean;
   /** My saved services (profile defaults; empty when signed out, where only the browser's cookie can hold them). */
   savedServices: string[];
   /** Signed in with saved services: the big "My services" tile row gives way to the compact Services pill in the filter bar. */
@@ -96,6 +98,7 @@ export function FiltersProvider({
   total,
   otherLanguages,
   signedIn,
+  hideRatings = false,
   views = NO_VIEWS,
   viewSummaries = NO_MAP,
   viewFresh = NO_MAP,
@@ -111,6 +114,8 @@ export function FiltersProvider({
   total: number;
   otherLanguages: number;
   signedIn: boolean;
+  /** The signed-in user has "Hide ratings" on (Settings → Browsing). */
+  hideRatings?: boolean;
   views?: SavedView[];
   viewSummaries?: Record<string, string>;
   viewFresh?: Record<string, number>;
@@ -207,6 +212,7 @@ export function FiltersProvider({
       viewFresh,
       smartList: smartListView ? { view: smartListView, edited, visit, endVisit: () => setVisit(null) } : null,
       signedIn,
+      hideRatings,
       savedServices,
       compactServices: usesCompactServices(signedIn, savedServices),
       saveAsDefault: () => {
@@ -219,7 +225,7 @@ export function FiltersProvider({
         }
       },
     };
-  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, views, viewSummaries, viewFresh, smartListView, visit, keepReleased]);
+  }, [state, scope, options, total, otherLanguages, pending, pathname, router, setState, signedIn, hideRatings, views, viewSummaries, viewFresh, smartListView, visit, keepReleased]);
 
   return <FiltersCtx.Provider value={value}>{children}</FiltersCtx.Provider>;
 }

@@ -10,13 +10,13 @@ import { SmartListRows, type SmartListRow } from "./smart-list-rows";
 import { Section } from "./section";
 
 /** Library → Smart lists: every smart list across the pages, with its first posters, what it filters, how many titles match and how many are new. The one place to rename, reorder, pin and delete them. */
-export async function SmartListsSection({ userId, prefs }: { userId: string; prefs: Prefs }) {
+export async function SmartListsSection({ userId, prefs, hideRatings = false }: { userId: string; prefs: Prefs; hideRatings?: boolean }) {
   const [views, shared] = await Promise.all([listViews(db, userId), sharedWithMe(db, userId).catch(() => [])]);
   const none: Record<string, ViewPreview> = {};
-  const [names, previews] = views.length ? await Promise.all([loadSummaryNames(db), viewPreviews(db, userId, views, prefs.services ?? "")]) : [null, none];
+  const [names, previews] = views.length ? await Promise.all([loadSummaryNames(db), viewPreviews(db, userId, views, prefs.services ?? "", 3, hideRatings)]) : [null, none];
   const rows: SmartListRow[] = views.map((v) => ({
     view: v,
-    summary: names ? summarizeView(v.params, v.scope, namesFor(names, v.scope), prefs.services ?? "") : "",
+    summary: names ? summarizeView(v.params, v.scope, namesFor(names, v.scope), prefs.services ?? "", hideRatings) : "",
     n: previews[v.id]?.n ?? null,
     fresh: previews[v.id]?.fresh ?? null,
     posters: previews[v.id]?.posters ?? [],
@@ -52,7 +52,7 @@ export async function SmartListsSection({ userId, prefs }: { userId: string; pre
           {shared.length > 0 && (
             <div>
               <h3 className="mb-1 text-[15px] font-semibold text-[var(--heading)]">Shared with you</h3>
-              <SharedViewRows items={shared} showOwner />
+              <SharedViewRows items={shared} showOwner hideRatings={hideRatings} />
             </div>
           )}
         </div>

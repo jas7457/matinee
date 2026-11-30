@@ -1,6 +1,8 @@
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { loadHideRatings } from "./hide-ratings-load";
+import { isScoreSort } from "./hide-ratings";
 import type { ViewVisibility } from "./smart-list-access";
 import { canonicalParams, deleteViewInput, MAX_PINNED_PER_SCOPE, MAX_VIEWS_PER_SCOPE, moveViewInput, pinViewInput, renameViewInput, saveViewInput, seenViewInput, updateViewInput, viewId, type ViewScope } from "./view-params";
 
@@ -114,9 +116,16 @@ export async function updateViewParams(db: Db, userId: string, input: unknown, n
   const { id, params } = updateViewInput.parse(input);
   const [row] = await db.select().from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
   if (!row) return notFound;
+  let next = canonicalParams(params, row.scope as ViewScope);
+  // "Hide ratings": the page the owner edited never showed (or applied) the list's score rules and score sort, so saving the edit keeps them as they were.
+  if (await loadHideRatings(db, userId)) {
+    const old = row.params as Record<string, string>;
+    next = { ...next, ...Object.fromEntries((["rt", "pop", "imdb"] as const).flatMap((k) => (old[k] ? [[k, old[k]]] : []))) };
+    if (isScoreSort(old.sort) && next.sort === undefined) next.sort = old.sort;
+  }
   const [r] = await db
     .update(savedViews)
-    .set({ params: canonicalParams(params, row.scope as ViewScope), updatedAt: now })
+    .set({ params: next, updatedAt: now })
     .where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)))
     .returning();
   return r ? { ok: true, view: toView(r) } : notFound;

@@ -10,6 +10,7 @@ import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
 import { requestPushPrompt } from "@/lib/push-prompt";
 import { fromTitleKey } from "@/lib/title-key";
 import { CardLongPressHost } from "./card-long-press-host";
+import { setPreviewNoScores } from "./hover-preview/data";
 import { HoverPreviewHost } from "./hover-preview/host";
 
 export type ReviewVisibility = "private" | "friends" | "public";
@@ -31,6 +32,8 @@ export type ClientTitle = {
 
 type Ctx = {
   signedIn: boolean;
+  /** The signed-in user turned on "Hide ratings" (spoiler-free): no scores or other people's stars anywhere. */
+  hideRatings: boolean;
   get: (id: number) => ClientTitle | undefined;
   setStatus: (id: number, status: Shelf) => void;
   /** `clearProgress` (a show): also delete the episode watches, season ratings, episode ratings and reviews ("Also clear your episode progress, episode ratings and reviews?"). */
@@ -65,7 +68,7 @@ export const useTitles = () => useContext(TitlesCtx);
  * Pending actions travel through sign-in as `?do=status.watched.123.<nonce>`, `rate.17.123.<nonce>`, `review.0.123.<nonce>`, `ni.on.123.<nonce>` (a TV show's
  * key is negative: `…-123`). They are replayed only when this tab started the sign-in (the nonce, see `src/lib/pending-action.ts`).
  */
-export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, children }: { initial: Record<number, ClientTitle>; signedIn: boolean; /** Title keys the user marked "Not interested" (only the pages that show the marker pass them). */ notInterested?: number[]; children: ReactNode }) {
+export function TitlesProvider({ initial, signedIn, hideRatings = false, notInterested = NO_KEYS, children }: { initial: Record<number, ClientTitle>; signedIn: boolean; /** "Hide ratings" is on for this user: the hover preview asks for no scores. */ hideRatings?: boolean; /** Title keys the user marked "Not interested" (only the pages that show the marker pass them). */ notInterested?: number[]; children: ReactNode }) {
   const router = useRouter();
   const [state, setState] = useState({ base: initial, titles: initial });
   let titles = state.titles;
@@ -158,6 +161,7 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
     const blank = (status: Shelf): ClientTitle => ({ status, rating: null, review: null });
     const api: Ctx = {
       signedIn,
+      hideRatings,
       get: (id) => titles[id],
       setStatus: (id, status) => {
         // Wanting to watch it again ends "Not interested" (the server does the same); the mark comes back if the write fails.
@@ -217,7 +221,7 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
       signInFor,
     };
     return api;
-  }, [signedIn, titles, niKeys, mutate, patch, patchNi, setNotInterested, reviewRequest, signInFor]);
+  }, [signedIn, hideRatings, titles, niKeys, mutate, patch, patchNi, setNotInterested, reviewRequest, signInFor]);
 
   // Back from sign-in: finish what the visitor clicked (only if this tab started the sign-in, see pending-action.ts), then clean the URL.
   const ran = useRef(false);
@@ -235,6 +239,11 @@ export function TitlesProvider({ initial, signedIn, notInterested = NO_KEYS, chi
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacting to the URL (an external system), once
     else if (verb === "review") setReviewRequest({ id, n: 1 });
   }, [signedIn, api]);
+
+  // The hover preview asks its public routes for no scores while "Hide ratings" is on.
+  useEffect(() => {
+    setPreviewNoScores(hideRatings);
+  }, [hideRatings]);
 
   useEffect(() => {
     if (!toast) return;

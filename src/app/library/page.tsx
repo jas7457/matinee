@@ -17,6 +17,7 @@ import { ThisWeek } from "@/components/tv/this-week";
 import { legacyLibraryRedirect, parseLibraryParams } from "@/lib/library";
 import { getContinueWatching } from "@/lib/tv-ui-queries";
 import { getDefaults } from "@/lib/user-prefs";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 
 export const metadata: Metadata = { title: "Library · Matinee" };
 
@@ -40,7 +41,7 @@ export default function LibraryPage({ searchParams }: PageProps<"/library">) {
  */
 async function Library({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
-  const { prefs, user } = await getDefaults();
+  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
   if (!user) return <LibraryIntro />;
   const sp = await searchParams;
   // The old "Your ratings → see all" link is the Ratings shortcut of the shelves now.
@@ -61,13 +62,13 @@ async function Library({ searchParams }: { searchParams: Promise<Record<string, 
         <ThisWeek userId={user.id} />
       </Suspense>
       <Suspense fallback={<SectionSkeleton h="h-[320px]" />}>
-        <Shelves userId={user.id} prefs={prefs} params={params.activity} />
+        <Shelves userId={user.id} prefs={prefs} params={params.activity} hideRatings={hide} />
       </Suspense>
       <Suspense fallback={<SectionSkeleton />}>
         <ListsSection userId={user.id} all={params.allLists} openNew={openNew} />
       </Suspense>
       <Suspense fallback={<SectionSkeleton />}>
-        <SmartListsSection userId={user.id} prefs={prefs} />
+        <SmartListsSection userId={user.id} prefs={prefs} hideRatings={hide} />
       </Suspense>
       <Suspense fallback={<SectionSkeleton />}>
         <Reviews userId={user.id} kind={params.reviewKind} />

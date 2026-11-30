@@ -26,6 +26,9 @@ export type ScoreSpec = {
   fullCount: string;
 };
 
+/** "Hide ratings" is on for whoever this item was loaded for: nothing is drawn for its scores (not even "No scores yet"). */
+export const scoresHidden = (movie: Partial<ScoreMovie>): boolean => movie.tomatometer?.hidden === true;
+
 const countTail = (n: number | null, noun: string, bucketed = false) => (n === null ? "" : ` · ${fmtCount(n, noun, bucketed)}`);
 
 /** The three headline scores that exist for a movie, with everything needed to draw and explain them. */
@@ -128,6 +131,7 @@ export function tipAttrs(s: ScoreSpec) {
  * so all three always fit. Hover, focus or tap shows the full text.
  */
 export function PosterScores({ movie, sortKey }: { movie: ScoreMovie; sortKey?: string }) {
+  if (scoresHidden(movie)) return null;
   const specs = scoreSpecs(movie);
   if (!specs.length) return <span className="mx-auto py-0.5 text-xs text-fg-3">No scores yet</span>;
   return (

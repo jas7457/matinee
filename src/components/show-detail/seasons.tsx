@@ -36,6 +36,7 @@ import { fmtStars } from "@/lib/limits";
 import { Check, ChevronRight, Close, Eye, Pencil, StarFilled, StarOutline } from "../icons";
 import { StarInput } from "../star-rating";
 import { useTitles } from "../titles-provider";
+import { REVIEWS_HIDDEN_TEXT } from "@/lib/hide-ratings";
 import { EpisodeImdb, SeasonImdbAvg } from "./imdb-rating";
 import { TakePanel } from "./take-panel";
 
@@ -396,6 +397,7 @@ export function SeasonsSection({ initial, initialSeason, initialEpisodes, defaul
           </li>
         ))}
       </ul>
+      {titles?.hideRatings && <p className="mt-3 text-[13px] text-fg-3">{REVIEWS_HIDDEN_TEXT}</p>}
       {phone && openSeason && (
         <Sheet
           label={seasonLabel(openSeason.season)}

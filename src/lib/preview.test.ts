@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { friendsLine, parsePreviewId, summarizeFriends } from "./preview";
+import { friendsLine, parsePreviewId, previewUrl, summarizeFriends, wantsNoScores } from "./preview";
 
 describe("parsePreviewId", () => {
   it("accepts plain positive integers of up to 8 digits", () => {
@@ -38,5 +38,23 @@ describe("friends summary", () => {
     const f = summarizeFriends([{ ...e("Sarah Chen", "watched", 18), handle: "sarah", email: "s@x.example" } as never], null)!;
     expect(Object.keys(f).sort()).toEqual(["allWant", "average", "names", "ratedCount", "shelvedCount"]);
     expect(JSON.stringify(f)).not.toMatch(/sarah_|x\.example|Chen/);
+  });
+});
+
+describe("Hide ratings in the hover preview", () => {
+  it("a spoiler-free viewer asks the public routes for no scores (?s=0); the viewer's part never has the query", () => {
+    expect(previewUrl(550)).toBe("/api/movie-preview/550");
+    expect(previewUrl(550, "", true)).toBe("/api/movie-preview/550?s=0");
+    expect(previewUrl(-1396, "", true)).toBe("/api/show-preview/1396?s=0");
+    expect(previewUrl(550, "/me")).toBe("/api/movie-preview/550/me");
+    expect(wantsNoScores("http://localhost/api/movie-preview/550?s=0")).toBe(true);
+    expect(wantsNoScores("http://localhost/api/movie-preview/550")).toBe(false);
+    expect(wantsNoScores("http://localhost/api/movie-preview/550?s=1")).toBe(false);
+  });
+  it("friends are named by shelf, with no rating, when their stars aren't sent", () => {
+    // `getFriendsOnTitle(…, { hideRatings })` hands over entries with no rating and no average.
+    const f = summarizeFriends([{ name: "Sam Lee", status: "watched", rating: null }], null);
+    expect(f).toMatchObject({ ratedCount: 0, average: null });
+    expect(friendsLine(f)).toBe("Sam has it shelved");
   });
 });

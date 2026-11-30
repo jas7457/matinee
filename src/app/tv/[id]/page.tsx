@@ -21,6 +21,8 @@ import { listsWithMovie } from "@/lib/lists";
 import { getPrivacy } from "@/lib/profile";
 import { getFriendsOnTitle } from "@/lib/social-queries";
 import { parseShowFilters } from "@/lib/show-filters";
+import { applyHideRatings } from "@/lib/movie-filters";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 import { getShowDetail, getSimilarShows } from "@/lib/shows-query";
 import { keyStates, titleKey } from "@/lib/title-key";
 import { isNotInterested } from "@/lib/not-interested";
@@ -78,8 +80,9 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
   if (id <= 0) notFound();
 
   // Same review-count thresholds as the list (my defaults), so faded scores match.
-  const { prefs, user } = await getDefaults();
-  const f = parseShowFilters(prefs);
+  // Spoiler-free users ("Hide ratings"): no scores, no IMDb episode ratings, no other people's stars or reviews on this page.
+  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  const f = applyHideRatings(parseShowFilters(prefs), hide);
   // Any TMDB show opens: one we don't have yet is fetched now (a normal `shows` row; it is only *listed* if it passes the catalog rules).
   const known = (await db.select({ id: schema.shows.tmdbId }).from(schema.shows).where(eq(schema.shows.tmdbId, id))).length > 0;
   if (!known) {
@@ -105,7 +108,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
     });
   }
   // First view of a show with no scores at all: they arrive in a few seconds, so look again once.
-  const ratingsPending = !show.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
+  const ratingsPending = !hide && !show.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
   // Shows you can watch now: TMDB's recommendations that we list, then the closest by genre.
   const similar = await getSimilarShows(db, id, f, 8, user?.id).catch(() => []);
 
@@ -131,7 +134,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
   }
   // Friends who have this show, and my default review visibility (signed in only).
   const [social, privacy, skipped] = user
-    ? await Promise.all([getFriendsOnTitle(db, user.id, id, "tv").catch(() => null), getPrivacy(db, user.id).catch(() => null), isNotInterested(db, user.id, "tv", id).catch(() => false)])
+    ? await Promise.all([getFriendsOnTitle(db, user.id, id, "tv", { hideRatings: hide }).catch(() => null), getPrivacy(db, user.id).catch(() => null), isNotInterested(db, user.id, "tv", id).catch(() => false)])
     : [null, null, false];
   // Lists that hold this show and that I may see (mine, shared with me, friends', public).
   const withShow = await listsWithMovie(db, user?.id ?? null, id, 8, "tv").catch(() => []);
@@ -146,14 +149,14 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
       similar={similar}
       mine={(prefs.services ?? "").split(",").filter(Boolean)}
       ratingsPending={ratingsPending}
-      friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} /> : undefined}
+      friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} reviewsHidden={hide} /> : undefined}
       lists={<ListsWithMovie lists={withShow} />}
       friendsAverage={social?.average}
       defaultReviewVisibility={privacy?.defaultReviewVisibility}
       bell={authEnabled() ? <NotifyBell showId={id} initialMode={notifyMode} /> : undefined}
       seasons={
         <Suspense fallback={<div className="skeleton h-40 rounded-2xl" />}>
-          <Seasons showId={id} userId={user?.id ?? null} season={season} defaultVisibility={privacy?.defaultReviewVisibility} />
+          <Seasons showId={id} userId={user?.id ?? null} season={season} defaultVisibility={privacy?.defaultReviewVisibility} hideRatings={hide} />
         </Suspense>
       }
     />
@@ -163,7 +166,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
       <SiteHeader overlay accent={showThemeOf(show).vars["--accent"]} />
       <main>
         {authEnabled() ? (
-          <TitlesProvider initial={saved} signedIn={!!user} notInterested={skipped ? [titleKey("tv", id)] : undefined}>
+          <TitlesProvider initial={saved} signedIn={!!user} hideRatings={hide} notInterested={skipped ? [titleKey("tv", id)] : undefined}>
             {view}
           </TitlesProvider>
         ) : (

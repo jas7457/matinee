@@ -23,24 +23,26 @@ type Db = PgDatabase<any, typeof schema>;
 const NOBODY = "";
 
 /** The Seasons section's data: progress of the user (or of nobody) through the show; `ensure` fills / refreshes the episode cache first. */
-export async function getTrackingData(db: Db, userId: string | null, showId: number, opts: { ensure?: boolean; now?: Date } = {}): Promise<TrackingData> {
+export async function getTrackingData(db: Db, userId: string | null, showId: number, opts: { ensure?: boolean; now?: Date; /** "Hide ratings": no IMDb season averages, no friends' average, no counts of other people's reviews. */ hideRatings?: boolean } = {}): Promise<TrackingData> {
   const data = toTrackingData(await getShowProgress(db, userId ?? NOBODY, showId, opts));
   if (!userId) return data;
-  // The season rows' social side: my review, friends' average, how many reviews I may read.
-  const [mine, avg, counts] = await Promise.all([getMySeasonTakes(db, userId, showId), getSeasonFriendAverages(db, userId, showId), getSeasonReviewCounts(db, userId, showId)]);
+  // The season rows' social side: my review, friends' average, how many reviews I may read (none of the last two when ratings are hidden).
+  const hide = opts.hideRatings === true;
+  const [mine, avg, counts] = await Promise.all([getMySeasonTakes(db, userId, showId), hide ? Promise.resolve({} as Awaited<ReturnType<typeof getSeasonFriendAverages>>) : getSeasonFriendAverages(db, userId, showId), hide ? Promise.resolve({} as Awaited<ReturnType<typeof getSeasonReviewCounts>>) : getSeasonReviewCounts(db, userId, showId)]);
   const add = <T extends { season: number }>(s: T) => ({ ...s, review: mine[s.season]?.review ?? null, reviewVisibility: mine[s.season]?.visibility, friendAvg: avg[s.season] ?? null, reviews: counts[s.season] ?? null });
   return { ...data, seasons: data.seasons.map(add), specials: data.specials ? add(data.specials) : null };
 }
 
 /** One season's episodes for the browser; a show on Watched without episode watches reads as watched (see `toTrackingData`). */
-export async function getSeasonUI(db: Db, userId: string | null, showId: number, season: number, now = new Date()): Promise<EpisodeUI[]> {
+export async function getSeasonUI(db: Db, userId: string | null, showId: number, season: number, now = new Date(), opts: { hideRatings?: boolean } = {}): Promise<EpisodeUI[]> {
   const uid = userId ?? NOBODY;
+  const hide = opts.hideRatings === true;
   const [eps, [ut], [any], mine, counts] = await Promise.all([
-    getSeasonEpisodes(db, uid, showId, season, now),
+    getSeasonEpisodes(db, uid, showId, season, now, { hideRatings: hide }),
     db.select({ status: userTitles.status }).from(userTitles).where(and(eq(userTitles.userId, uid), eq(userTitles.mediaType, "tv"), eq(userTitles.tmdbId, showId))),
     db.select({ n: sql<number>`count(*)::int` }).from(userEpisodeWatches).where(and(eq(userEpisodeWatches.userId, uid), eq(userEpisodeWatches.showId, showId))),
     userId ? getMyEpisodeTakes(db, userId, showId, season) : Promise.resolve({}),
-    getEpisodeReviewCounts(db, userId, showId, season),
+    hide ? Promise.resolve({} as Awaited<ReturnType<typeof getEpisodeReviewCounts>>) : getEpisodeReviewCounts(db, userId, showId, season),
   ]);
   const assumed = ut?.status === "watched" && (any?.n ?? 0) === 0;
   return eps.map((e) => {

@@ -14,13 +14,15 @@ import { SiteHeader } from "@/components/site-header";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
-import { parseFilters, type RawParams } from "@/lib/movie-filters";
+import { applyHideRatings, parseFilters, type RawParams } from "@/lib/movie-filters";
+import { stripScoreParams } from "@/lib/hide-ratings";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { getViewForViewer } from "@/lib/shared-views";
 import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
 import { loadSummaryNames } from "@/lib/smart-list-data";
-import { sinceDay, smartListHeading } from "@/lib/smart-list";
+import { hasScoreRules, sinceDay, smartListHeading } from "@/lib/smart-list";
 import { loadSmartLists } from "@/lib/smart-list-page";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
@@ -63,7 +65,7 @@ export default function SmartListPage({ params, searchParams }: PageProps<"/v/[i
 async function Results({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<RawParams> }) {
   await connection();
   const { id } = await params;
-  const { prefs: mine, user } = await getDefaults();
+  const [{ prefs: mine, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
   // What this viewer may open: their own smart list, or one shared with them (friends / invited), or one anyone may open (link / public: signed out too).
   const found = await viewFor(user?.id ?? null, id);
   // Signed out and not something anyone may open: sign in and come back (the id is only echoed when it is a well-formed uuid), then decide.
@@ -71,18 +73,20 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
   // Someone else's private list, a list not shared with this viewer, a blocked owner, a deleted one and a malformed id all look the same.
   if (!found) notFound();
   if (!user || found.access.role !== "owner") return <SharedSmartList data={found} viewerId={user?.id ?? null} />;
-  const view = found.view;
+  // "Hide ratings": the list's score rules and score sort stay saved, but this user's page ignores them (and says so).
+  const view = hide ? { ...found.view, params: stripScoreParams(found.view.params, true) } : found.view;
+  const scoreRulesHidden = hide && hasScoreRules(found.view.params);
 
   const tv = view.scope === "tv";
   // TV: "Released" is the first-air year, not the movie default you set in Settings.
   const { released: keepReleased, ...tvDefaults } = mine;
   const defaults = tv ? tvDefaults : mine;
   // The URL holds nothing while the list is shown as saved, and the filters on screen plus `edit=1` once they are edited (even when editing left no filter at all).
-  const { url, since: visitDay } = readSmartListUrl(flattenParams(await searchParams), view.params, defaults, view.scope);
+  const { url, since: visitDay } = readSmartListUrl(flattenParams(await searchParams, hide), view.params, defaults, view.scope);
   const filterParams = effectiveParams(defaults, url);
   // What is new is measured from the visit's day: the last look when the page was opened (an edit keeps it in the URL, so the header and the chips agree).
   const since = visitDay ?? sinceDay(view.seenAt);
-  const smart = await loadSmartLists(user.id, view.scope, mine.services ?? "");
+  const smart = await loadSmartLists(user.id, view.scope, mine.services ?? "", hide);
 
   let fresh = 0;
   let total: number;
@@ -94,7 +98,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
   let sort: string;
 
   if (tv) {
-    const f = parseShowFilters(filterParams);
+    const f = applyHideRatings(parseShowFilters(filterParams), hide);
     soon = f.when === "soon";
     sort = f.sort;
     const scope = soon ? "soon" : "now";
@@ -114,7 +118,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
     saved = keyStates(st, "tv");
   } else {
     const scope = view.scope as "home" | "theaters";
-    const f = parseFilters(filterParams, scope);
+    const f = applyHideRatings(parseFilters(filterParams, scope), hide);
     soon = f.when === "soon";
     sort = f.sort;
     const [p, t, other, o, fr, st] = await Promise.all([
@@ -146,6 +150,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
       total={total}
       otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total}
       signedIn
+      hideRatings={hide}
       views={smart.views}
       viewSummaries={smart.summaries}
       viewFresh={smart.fresh}
@@ -154,7 +159,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
     >
       <SmartListProvider key={view.id} viewId={view.id}>
         <PosterGlow />
-        <SmartListHead fresh={fresh} />
+        <SmartListHead fresh={fresh} scoreRulesHidden={scoreRulesHidden} />
         <Controls />
         <EditedBar />
         <div className="wrap">
@@ -164,7 +169,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
     </FiltersProvider>
   );
   return authEnabled() ? (
-    <TitlesProvider initial={saved} signedIn>
+    <TitlesProvider initial={saved} signedIn hideRatings={hide}>
       {content}
     </TitlesProvider>
   ) : (

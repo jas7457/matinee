@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
-import { parsePreviewId } from "@/lib/preview";
+import { parsePreviewId, wantsNoScores } from "@/lib/preview";
 import { getShowPreviewPublic } from "@/lib/show-preview";
 
 /** The TV twin of `/api/movie-preview/[id]`: the same for everybody (cached, nothing about the viewer: that is `/me`), digits-only id, per-IP rate limit. */
@@ -15,7 +15,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/show-preview
   if (!limiter.hit(clientIp(request.headers))) return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "30" });
   try {
     const preview = await getShowPreviewPublic(id);
-    return preview ? json(preview) : json({ error: "Not found." }, 404);
+    // `?s=0` (spoiler-free viewers): the cached answer is trimmed here, so the scores never leave the server for them.
+    return preview ? json(wantsNoScores(request.url) ? { ...preview, scores: null } : preview) : json({ error: "Not found." }, 404);
   } catch (err) {
     console.error("show preview failed:", err instanceof Error ? err.message : err);
     return json({ error: "The preview is unavailable right now." }, 502);

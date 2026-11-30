@@ -104,6 +104,9 @@ export async function loadActivity(db: Db, viewerId: string, ownerId: string, t:
     .limit(opts.max ?? ACTIVITY_MAX);
 
   const self = access.relation === "self";
+  // "Hide ratings": no scores in any row; and somebody else's stars and review flags are not read into the rows at all (my own stay).
+  const hide = t.hideRatings === true;
+  const theirStarsHidden = hide && !self;
   const idsOf = (m: "movie" | "tv", pick: (r: (typeof rows)[number]) => boolean = () => true) => rows.filter((r) => r.mediaType === m && pick(r)).map((r) => r.tmdbId);
   const movieIds = idsOf("movie");
   const showIds = idsOf("tv");
@@ -118,7 +121,7 @@ export async function loadActivity(db: Db, viewerId: string, ownerId: string, t:
     showIds.length && opts.services ? loadShowGenresAndWhere(db as never, showIds).then((x) => x.whereFor) : null,
   ]);
   const keysOf = (where: ((id: number) => { services: { key: string }[] }[]) | null, id: number) => (where ? where(id).flatMap((g) => g.services.map((s) => s.key)) : null);
-  const counts = (v: number | null, n: number | null, min: number) => (v !== null && v !== undefined && (n ?? 0) >= min ? v : null);
+  const counts = (v: number | null, n: number | null, min: number) => (!hide && v !== null && v !== undefined && (n ?? 0) >= min ? v : null);
 
   return rows.map((r): ActivityTitle => {
     const tv = r.mediaType === "tv";
@@ -130,9 +133,9 @@ export async function loadActivity(db: Db, viewerId: string, ownerId: string, t:
       addedAt: r.addedAt,
       statusChangedAt: r.statusChangedAt,
       watchedAt: r.watchedAt,
-      rating: r.rating,
-      ratedAt: r.rating !== null ? r.ratedAt : null,
-      hasReview: r.hasReview && canSee(r.reviewVisibility, access.relation),
+      rating: theirStarsHidden ? null : r.rating,
+      ratedAt: r.rating !== null && !theirStarsHidden ? r.ratedAt : null,
+      hasReview: !theirStarsHidden && r.hasReview && canSee(r.reviewVisibility, access.relation),
     };
     if (tv) {
       return {

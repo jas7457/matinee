@@ -16,7 +16,8 @@ import { PosterGlow } from "@/components/poster-glow";
 import { HomeSections } from "@/components/home-sections/slot";
 import { CarouselSkeleton } from "@/components/home-sections/skeleton";
 import { loadSectionPrefs } from "@/lib/home-sections-prefs";
-import { parseFilters, type RawParams } from "@/lib/movie-filters";
+import { applyHideRatings, parseFilters, type RawParams } from "@/lib/movie-filters";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { getDefaults } from "@/lib/user-prefs";
 import { loadSmartLists } from "@/lib/smart-list-page";
@@ -48,11 +49,12 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   await connection();
   // What the URL explicitly says, on top of my defaults (profile if signed in, else the prefs cookie). Defaults never go into the URL.
   const raw = await searchParams;
-  const url = flattenParams(raw);
-  const { prefs: defaults, user } = await getDefaults();
+  // Spoiler-free users: score params and score sorts in the URL are ignored (flattenParams, applyHideRatings), the cards carry no scores.
+  const [hide, { prefs: defaults, user }] = await Promise.all([getHideRatings(), getDefaults()]);
+  const url = flattenParams(raw, hide);
   const params = effectiveParams(defaults, url);
-  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), loadSmartLists(user.id, "home", defaults.services ?? "")]) : [{}, undefined];
-  const filters = parseFilters(params);
+  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), loadSmartLists(user.id, "home", defaults.services ?? "", hide)]) : [{}, undefined];
+  const filters = applyHideRatings(parseFilters(params), hide);
   const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
 
@@ -67,7 +69,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const sectionPrefs = await sectionPrefsP;
 
   const content = (
-    <FiltersProvider options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} views={smart?.views} viewSummaries={smart?.summaries} viewFresh={smart?.fresh}>
+    <FiltersProvider options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} hideRatings={hide} views={smart?.views} viewSummaries={smart?.summaries} viewFresh={smart?.fresh}>
       <PosterGlow />
       <Controls between={<HomeSections page={{ scope: "home", filters }} prefs={sectionPrefs} userId={user?.id ?? null} soon={soon} />} />
       <div className="wrap">
@@ -83,7 +85,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     </FiltersProvider>
   );
   return authEnabled() ? (
-    <TitlesProvider initial={saved} signedIn={!!user}>
+    <TitlesProvider initial={saved} signedIn={!!user} hideRatings={hide}>
       {content}
     </TitlesProvider>
   ) : (

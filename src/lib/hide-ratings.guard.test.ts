@@ -1,0 +1,252 @@
+/**
+ * The guard test of "Hide ratings" (spoiler-free browsing): with the setting on, none of the score fields, other people's stars or their
+ * review text may come out of the data layer (so they can never be rendered or sent to the browser), whatever the URL, a saved default or
+ * a smart list asks for. Runs on PGlite with every kind of rating present, and checks the serialized result (what the RSC payload carries).
+ */
+import { beforeAll, describe, expect, it } from "vitest";
+import * as s from "../db/schema";
+import type { SyncDb } from "../sync/run";
+import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
+import { addDays, todayUS } from "./format";
+import { loadActivity, hydrateActivity } from "./activity";
+import { getHideRatings as _unused } from "./hide-ratings-db";
+import { loadHideRatings } from "./hide-ratings-load";
+import { getSimilarMovies, getMovieDetail, getMoviesByIds, queryMovies } from "./movies-query";
+import { applyHideRatings, DEFAULT_FILTERS, parseFilters } from "./movie-filters";
+import { listNotifications } from "./notifications";
+import { loadSections, getFriendsPicks } from "./home-sections-data";
+import { getActivity, getFriendsOnTitle } from "./social-queries";
+import { DEFAULT_SHOW_FILTERS, parseShowFilters } from "./show-filters";
+import { getShowDetail, getShowsByIds, queryShows } from "./shows-query";
+import { getSeasonUI, getTrackingData } from "./tv-ui-queries";
+import { getEpisodeReviews, getSeasonReviews } from "./tv-reviews";
+import { getSeasonEpisodes, getShowProgress } from "./tv-watch";
+import { saveSettings } from "./profile";
+import { updateViewParams, createView } from "./saved-views";
+import { eq } from "drizzle-orm";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+void _unused;
+
+const { movies, ratings, showRatings, userTitles, userSettings, friendships, notifications, userEpisodeRatings, userSeasonRatings, showEpisodes, savedViews } = s;
+const today = todayUS();
+const day = (n: number) => addDays(today, n);
+
+let db: SyncDb;
+const HIDE = true;
+
+/** Numbers that must never appear as a score in what a spoiler-free user is sent. */
+const dump = (x: unknown) => JSON.stringify(x);
+const noScoreFields = (x: unknown) => {
+  const j = dump(x);
+  // A ScoreView with a number in it, or the MDBList-only fields.
+  expect(j).not.toMatch(/"value":\d/);
+  expect(j).not.toMatch(/"imdbRating":\d/);
+  expect(j).not.toMatch(/"imdbAvg":\d/);
+  expect(j).not.toMatch(/"friendAvg":\{/);
+};
+
+beforeAll(async () => {
+  db = await makeDb("hide-ratings");
+  for (const u of ["me", "fr"]) {
+    await mkUser(db, u);
+    await db.insert(userSettings).values({ userId: u, handle: `h_${u}`, shelvesVisibility: "friends" }).onConflictDoNothing();
+  }
+  await db.update(userSettings).set({ hideRatings: true }).where(eq(userSettings.userId, "me"));
+  await db.insert(friendships).values({ requesterId: "me", addresseeId: "fr", status: "accepted" });
+  // Two movies with every kind of score; one listed, available show with scores and IMDb episode ratings.
+  for (const [id, rt, imdb] of [[10, 91, 8.7], [11, 55, 6.1], [12, 72, 7.2], [13, 63, 6.6]] as const) {
+    await db.insert(movies).values({ tmdbId: id, title: `Movie ${id}`, sortTitle: `movie ${id}`, homeReleaseDate: `2026-03-${id}`, firstUsReleaseDate: "2026-01-01", isListed: true, isAvailable: true, originalLanguage: "en", imdbId: "tt1234567" });
+    await db.insert(ratings).values({ movieId: id, rtCritic: rt, rtCriticCount: 200, rtAudience: rt - 5, rtAudienceCount: 9000, imdbRating: imdb, imdbVotes: 90000, metacritic: 77, metacriticCount: 30, letterboxd: 4.1, letterboxdVotes: 5000, rtUrl: "/m/secret" });
+  }
+  await mkShow(db, 20, { originalLanguage: "en", isListed: true, isAvailable: true, latestSeasonAirDate: day(-30), imdbId: "tt7654321" });
+  await db.insert(showRatings).values({ showId: 20, rtCritic: 93, rtCriticCount: 100, rtAudience: 80, rtAudienceCount: 4000, imdbRating: 8.9, imdbVotes: 70000, metacritic: 80, rtUrl: "/tv/secret" });
+  await seedSeasons(db, 20, { 1: [day(-100), day(-93), day(-86)] });
+  await db.update(showEpisodes).set({ imdbRating: 9.1, imdbId: "tt9999991" }).where(eq(showEpisodes.showId, 20));
+  // The friend's shelf, rating and review of each; the friend's episode / season ratings and a review.
+  const at = new Date();
+  await db.insert(userTitles).values([
+    { userId: "fr", mediaType: "movie", tmdbId: 10, status: "watched", rating: 19, ratedAt: at, review: "Loved the ending twist", reviewVisibility: "friends", reviewUpdatedAt: at, statusChangedAt: at, addedAt: at, watchedAt: at },
+    { userId: "fr", mediaType: "movie", tmdbId: 11, status: "watched", rating: 18, ratedAt: at, statusChangedAt: at, addedAt: at, watchedAt: at },
+    { userId: "fr", mediaType: "tv", tmdbId: 20, status: "watching", rating: 17, ratedAt: at, statusChangedAt: at, addedAt: at },
+    { userId: "me", mediaType: "movie", tmdbId: 10, status: "watched", rating: 15, ratedAt: at, review: "my own take", reviewVisibility: "private", reviewUpdatedAt: at, statusChangedAt: at, addedAt: at, watchedAt: at },
+  ]);
+  await db.insert(userEpisodeRatings).values({ userId: "fr", showId: 20, seasonNumber: 1, episodeNumber: 1, rating: 20, ratedAt: at, review: "Best episode ever", reviewVisibility: "friends", reviewUpdatedAt: at });
+  await db.insert(userSeasonRatings).values({ userId: "fr", showId: 20, seasonNumber: 1, rating: 19, ratedAt: at });
+});
+
+describe("Hide ratings: the data layer never returns a score", () => {
+  it("setting: off by default, saved with the Browsing page's fields, read back", async () => {
+    expect(await loadHideRatings(db as never, "fr")).toBe(false);
+    expect(await loadHideRatings(db as never, "me")).toBe(true);
+    expect(await loadHideRatings(db as never, "nobody")).toBe(false);
+    expect((await saveSettings(db as never, "fr", { hideRatings: true })).ok).toBe(true);
+    expect(await loadHideRatings(db as never, "fr")).toBe(true);
+    // Saving another page's fields leaves it alone; false turns it off.
+    expect((await saveSettings(db as never, "fr", { services: ["netflix"] })).ok).toBe(true);
+    expect(await loadHideRatings(db as never, "fr")).toBe(true);
+    expect((await saveSettings(db as never, "fr", { hideRatings: false })).ok).toBe(true);
+    expect(await loadHideRatings(db as never, "fr")).toBe(false);
+    expect((await saveSettings(db as never, "fr", { hideRatings: "yes" })).ok).toBe(false);
+  });
+
+  it("browse lists: cards carry no score, even when the URL asks for a score sort and a minimum; the list is still full", async () => {
+    const asked = parseFilters({ sort: "tomatometer", rt: "95", imdb: "9" });
+    const open = await queryMovies(db as never, asked);
+    expect(open.items.map((m) => m.tmdbId)).toEqual([]); // the minimums do filter when ratings are visible
+    const f = applyHideRatings(asked, HIDE);
+    const page = await queryMovies(db as never, f);
+    expect(page.items.map((m) => m.tmdbId)).toEqual([13, 12, 11, 10]); // newest first (the score sort fell back), nobody filtered out
+    for (const m of page.items) expect([m.tomatometer.hidden, m.popcornmeter.hidden, m.imdb.hidden]).toEqual([true, true, true]);
+    noScoreFields(page);
+    // control: with ratings visible the same query does carry them
+    expect(dump(await queryMovies(db as never, DEFAULT_FILTERS))).toMatch(/"value":91/);
+  });
+
+  it("by ids (series, lists, library, person pages, similar): hidden too", async () => {
+    const f = applyHideRatings(DEFAULT_FILTERS, HIDE);
+    noScoreFields(await getMoviesByIds(db as never, [10, 11], f));
+    noScoreFields(await getSimilarMovies(db as never, { tmdbId: 10, originalLanguage: "en", genreIds: [] }, { recommended: [11], similar: [] }, f));
+  });
+
+  it("the movie page: scores, Metacritic, Letterboxd and the Rotten Tomatoes link are gone", async () => {
+    const d = await getMovieDetail(db as never, 10, applyHideRatings(DEFAULT_FILTERS, HIDE));
+    expect(d).toMatchObject({ metacritic: { value: null, count: null }, letterboxd: { value: null, count: null }, rtUrl: null });
+    noScoreFields(d);
+    expect(dump(d)).not.toContain("/m/secret");
+    expect(dump(d)).not.toMatch(/"(value|count)":(77|4\.1|30|5000)/);
+    expect(dump(await getMovieDetail(db as never, 10, DEFAULT_FILTERS))).toContain("/m/secret");
+  });
+
+  it("TV: list, detail and by-ids carry no score either", async () => {
+    const f = applyHideRatings(parseShowFilters({ sort: "imdb", imdb: "9.5" }), HIDE);
+    const page = await queryShows(db as never, f, "now", 1, {});
+    expect(page.items.map((x) => x.tmdbId)).toEqual([20]);
+    noScoreFields(page);
+    const d = await getShowDetail(db as never, 20, applyHideRatings(DEFAULT_SHOW_FILTERS, HIDE), { fetchIfMissing: false });
+    noScoreFields(d);
+    expect(d).toMatchObject({ metacritic: { value: null, count: null }, rtUrl: null });
+    noScoreFields(await getShowsByIds(db as never, [20], applyHideRatings(DEFAULT_SHOW_FILTERS, HIDE)));
+    expect(dump(await getShowDetail(db as never, 20, DEFAULT_SHOW_FILTERS, { fetchIfMissing: false }))).toMatch(/"value":93/);
+  });
+
+  it("episode ratings and season averages: gone from the progress, the seasons and every episode", async () => {
+    const shown = await getShowProgress(db as never, "me", 20, { hideRatings: false });
+    expect(shown.seasons[0].imdbAvg).toBe(9.1);
+    const p = await getShowProgress(db as never, "me", 20, { hideRatings: true });
+    expect(p.seasons.every((x) => x.imdbAvg === null)).toBe(true);
+    const eps = await getSeasonEpisodes(db as never, "me", 20, 1, new Date(), { hideRatings: true });
+    expect(eps.every((e) => e.imdbRating === null && e.imdbId === null)).toBe(true);
+    expect((await getSeasonEpisodes(db as never, "me", 20, 1))[0].imdbRating).toBe(9.1);
+    const data = await getTrackingData(db as never, "me", 20, { hideRatings: true });
+    noScoreFields(data);
+    expect(data.seasons[0].friendAvg ?? null).toBeNull();
+    expect(data.seasons[0].reviews ?? null).toBeNull();
+    const ui = await getSeasonUI(db as never, "me", 20, 1, new Date(), { hideRatings: true });
+    noScoreFields(ui);
+    expect(ui.every((e) => !e.reviews)).toBe(true);
+    // the friend's season rating / episode review exist and are visible without the setting
+    expect((await getEpisodeReviews(db as never, "me", 20, 1, 1)).length).toBe(1);
+    expect((await getSeasonReviews(db as never, "me", 20, 1)).length).toBe(0);
+  });
+});
+
+describe("Hide ratings: other people's stars and reviews", () => {
+  it("the movie / show page's Friends: who has it and on which shelf, no stars, no review, no average", async () => {
+    const open = await getFriendsOnTitle(db as never, "me", 10);
+    expect(open.entries[0]).toMatchObject({ rating: 19, review: "Loved the ending twist" });
+    const r = await getFriendsOnTitle(db as never, "me", 10, "movie", { hideRatings: true });
+    expect(r.entries).toHaveLength(1);
+    expect(r.entries[0]).toMatchObject({ handle: "h_fr", status: "watched", rating: null, review: null, reviewAt: null });
+    expect(r.average).toBeNull();
+    expect(dump(r)).not.toContain("ending twist");
+    const tv = await getFriendsOnTitle(db as never, "me", 20, "tv", { hideRatings: true });
+    expect(tv.entries[0]).toMatchObject({ status: "watching", rating: null });
+  });
+
+  it("the friends' activity feed: shelf moves only (no rating, review, season or episode event)", async () => {
+    const open = await getActivity(db as never, "me");
+    expect(open.items.some((i) => i.review || i.rating || i.scope !== "title")).toBe(true);
+    const { items } = await getActivity(db as never, "me", 1, new Date(), { hideRatings: true });
+    expect(items.length).toBeGreaterThan(0);
+    for (const i of items) {
+      expect(i).toMatchObject({ kind: "shelf", scope: "title", rating: null, review: null });
+    }
+    expect(dump(items)).not.toContain("Best episode ever");
+    expect(dump(items)).not.toContain("ending twist");
+  });
+
+  it("a friend's shelves (profile) carry no stars or review flags to a spoiler-free viewer; mine keep my own", async () => {
+    const f = applyHideRatings(DEFAULT_FILTERS, HIDE);
+    const theirs = await loadActivity(db as never, "me", "fr", f);
+    expect(theirs.length).toBe(3);
+    for (const r of theirs) expect([r.rating, r.ratedAt, r.hasReview, r.tomatometer, r.popcornmeter, r.imdb]).toEqual([null, null, false, null, null, null]);
+    const mine = await loadActivity(db as never, "me", "me", f);
+    expect(mine[0]).toMatchObject({ rating: 15, hasReview: true, tomatometer: null, imdb: null });
+    // control: ratings visible → the friend's stars and the scores are there
+    const open = await loadActivity(db as never, "me", "fr", DEFAULT_FILTERS);
+    expect(open.find((r) => r.tmdbId === 10)).toMatchObject({ rating: 19, tomatometer: 91 });
+    // the hydrated cards (what is on screen) carry no score
+    noScoreFields(await hydrateActivity(db as never, mine, f));
+  });
+
+  it("the home carousel: no score chip, no star in the friends line, only shelf moves count", async () => {
+    const f = applyHideRatings(DEFAULT_FILTERS, HIDE);
+    const popular = await loadSections(db as never, { scope: "home", filters: f }, ["popular"], "me");
+    const items = popular.flatMap((x) => x.items);
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((i) => i.score === null)).toBe(true);
+    const picks = await getFriendsPicks(db as never, "me", "movie", new Date(), 40, { hideRatings: true });
+    expect(picks.map((p) => p.line)).toEqual(["fr watched it"]);
+    expect((await getFriendsPicks(db as never, "me", "movie"))[0].line).toContain("★");
+  });
+
+  it("notifications: a friend's review bell keeps the sentence but not the stars (bell and push read the same rows)", async () => {
+    await db.insert(notifications).values({
+      userId: "me", type: "friend_review", mediaType: "movie", tmdbId: 0, dedupeKey: today,
+      payload: { entries: [{ userId: "fr", kind: "movie", tmdbId: 10, rating: 19, at: new Date().toISOString() }] },
+    } as never);
+    const [open] = await listNotifications(db as never, "fr");
+    void open; // fr has the setting off: nothing addressed to them
+    // me has it on:
+    const mine = (await listNotifications(db as never, "me")).find((n) => n.type === "friend_review");
+    expect(mine && mine.type === "friend_review" && mine.entries[0].rating).toBeNull();
+    expect(mine && mine.type === "friend_review" && mine.entries[0].author.handle).toBe("h_fr");
+    // the same row for somebody with the setting off carries the stars
+    await db.update(userSettings).set({ hideRatings: false }).where(eq(userSettings.userId, "me"));
+    const off = (await listNotifications(db as never, "me")).find((n) => n.type === "friend_review");
+    expect(off && off.type === "friend_review" && off.entries[0].rating).toBe(19);
+    await db.update(userSettings).set({ hideRatings: true }).where(eq(userSettings.userId, "me"));
+  });
+});
+
+describe("Hide ratings: smart lists", () => {
+  it("saving an edit of a list while ratings are hidden keeps the list's score rules and score sort", async () => {
+    const made = await createView(db as never, "me", { scope: "home", name: "Great ones", params: { rt: "80", sort: "tomatometer", genres: "27" } });
+    expect(made.ok).toBe(true);
+    if (!made.ok) return;
+    // the page the owner edited never showed the score rules: it sends the filters it had (no rt, default sort)
+    const r = await updateViewParams(db as never, "me", { id: made.view.id, params: { genres: "27", lang: "en", released: "all" } });
+    expect(r.ok).toBe(true);
+    const [row] = await db.select().from(savedViews).where(eq(savedViews.id, made.view.id));
+    expect(row.params).toMatchObject({ rt: "80", sort: "tomatometer", genres: "27" });
+    // somebody with the setting off really changes them
+    await db.update(userSettings).set({ hideRatings: false }).where(eq(userSettings.userId, "me"));
+    await updateViewParams(db as never, "me", { id: made.view.id, params: { genres: "27", lang: "en", released: "all" } });
+    const [row2] = await db.select().from(savedViews).where(eq(savedViews.id, made.view.id));
+    expect(row2.params.rt).toBeUndefined();
+    await db.update(userSettings).set({ hideRatings: true }).where(eq(userSettings.userId, "me"));
+  });
+});
+
+describe("Hide ratings: every page hands the setting to its TitlesProvider", () => {
+  // The hover preview asks the public (cached, shared) routes for `?s=0` only when its provider knows the setting, so no page may forget it.
+  const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : /\.tsx$/.test(f) && !/\.test\./.test(f) ? [join(dir, f)] : []));
+  it("each <TitlesProvider …> in the app passes hideRatings", () => {
+    const missing: string[] = [];
+    for (const f of [...files("src/app"), ...files("src/components")]) {
+      for (const m of readFileSync(f, "utf8").matchAll(/<TitlesProvider\b[^>]*>/g)) if (!/hideRatings/.test(m[0])) missing.push(`${f}: ${m[0]}`);
+    }
+    expect(missing).toEqual([]);
+  });
+});

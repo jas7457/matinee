@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { SCORE_FILTER_HIDDEN_TEXT } from "@/lib/hide-ratings";
 import type { SavedView } from "@/lib/saved-views";
 import { SCOPE_LABEL, shortDay } from "@/lib/smart-list";
 import { MAX_VIEW_NAME } from "@/lib/view-params";
@@ -86,7 +87,7 @@ export function SmartListProvider({ viewId, children }: { viewId: string; childr
 const unit = (scope: string, n: number) => (scope === "tv" ? (n === 1 ? "show" : "shows") : n === 1 ? "movie" : "movies");
 
 /** Title, "419 titles · 2 new since Nov 15", and the "…" menu. The filter bar under it is the editor. */
-export function SmartListHead({ fresh }: { fresh: number }) {
+export function SmartListHead({ fresh, scoreRulesHidden = false }: { fresh: number; /** "Hide ratings" is on and the list has a score rule: it is ignored here. */ scoreRulesHidden?: boolean }) {
   const f = useFilters();
   const router = useRouter();
   const { saved, view, since, clearNew } = useSmartList();
@@ -149,6 +150,7 @@ export function SmartListHead({ fresh }: { fresh: number }) {
               <b className="num font-semibold text-fg-2">{f.total}</b> {unit(f.scope, f.total)}
             </span>
             {view.visibility !== "private" && <span className="text-[13px]"><VisibilityBadge v={view.visibility} /></span>}
+            {scoreRulesHidden && <span className="text-[13px]">{SCORE_FILTER_HIDDEN_TEXT}</span>}
             {fresh > 0 && since && (
               <>
                 <span className="num rounded-full bg-accent-2/[0.16] px-2.5 py-[3px] text-[12px] font-bold leading-none text-accent-2">

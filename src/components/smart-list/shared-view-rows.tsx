@@ -10,7 +10,7 @@ import { VisibilityIcon, VISIBILITY_LABEL } from "../lists/list-ui";
  * Smart lists somebody shared with the reader (Library → Smart lists "Shared with you", a profile's Smart lists): a row each, linking to
  * `/v/<id>`: name, page tag, who (when `showOwner`) and what it filters (the owner's services spelled out). Read only: nothing to manage.
  */
-export async function SharedViewRows({ items, showOwner = false }: { items: SharedView[]; showOwner?: boolean }) {
+export async function SharedViewRows({ items, showOwner = false, hideRatings = false }: { items: SharedView[]; showOwner?: boolean; /** "Hide ratings": the lists' score rules are not spelled out. */ hideRatings?: boolean }) {
   const names = await loadSummaryNames(db);
   return (
     <ul className="divide-y divide-line border-y border-line">
@@ -27,7 +27,7 @@ export async function SharedViewRows({ items, showOwner = false }: { items: Shar
               </span>
               <span className="mt-1 block truncate text-[13px] text-fg-3">
                 {showOwner && <>by {owner.name} · </>}
-                {summarizeView(resolveViewParams(view.params, ownerServices), view.scope, namesFor(names, view.scope))}
+                {summarizeView(resolveViewParams(view.params, ownerServices), view.scope, namesFor(names, view.scope), undefined, hideRatings)}
               </span>
             </span>
             {view.visibility === "friends" || view.visibility === "public" ? (

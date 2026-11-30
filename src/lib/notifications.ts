@@ -5,6 +5,7 @@ import * as schema from "@/db/schema";
 
 import { serviceLabel } from "./departures";
 import { entryLabel } from "./friend-review";
+import { loadHideRatings } from "./hide-ratings-load";
 import { canSee, safeImage, type Visibility } from "./social";
 import { UNKNOWN_SHOW_NAME, type TvResolved } from "./tv-tracking";
 
@@ -139,6 +140,8 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
   // Titles: the CURRENT name and poster, looked up by id (one batched query per media type). Notifications store no TMDB data; old rows still have a copy, used only when the title is gone.
   const movieTypes = (t: string) => t === "now_streaming" || t === "now_in_theaters";
   const tvTypes = (t: string) => t === "tv_new_episodes" || t === "tv_season_premiere" || t === "tv_season_announced" || t === "tv_on_your_services";
+  // "Hide ratings": a friend's review stays a notification ("Sam reviewed Dune") but its stars are never put in it (the stored bundle keeps them, nothing here shows them).
+  const hideStars = rows.some((r) => r.type === "friend_review") && (await loadHideRatings(db, userId).catch(() => true));
   const reviewEntries = rows.flatMap((r) => (r.type === "friend_review" ? ((r.payload as schema.FriendReviewPayload).entries ?? []) : []));
   const departure = (r: { type: string; tmdbId: number | null; mediaType: string }, media: schema.MediaType) => r.type === "departure_soon" && r.mediaType === media && r.tmdbId;
   const movieIds = new Set<number>(rows.filter((r) => (movieTypes(r.type) && r.tmdbId) || departure(r, "movie")).map((r) => r.tmdbId!));
@@ -188,7 +191,7 @@ export async function listNotifications(db: Db, userId: string, limit = 50, ids?
         const href = e.kind === "movie" ? `/movie/${e.tmdbId}` : e.kind === "tv" ? `/tv/${e.tmdbId}` : `/tv/${e.tmdbId}?season=${e.season ?? 1}#seasons`;
         const now = (e.kind === "movie" ? movieNow : showNow).get(e.tmdbId);
         const cur = now ? { title: now.name as string | null, posterPath: now.posterPath } : { title: e.title ?? null, posterPath: e.posterPath ?? null };
-        return [{ kind: e.kind, ...cur, label: entryLabel(e) ?? (e.kind === "season" || e.kind === "episode" ? (e.label ?? null) : null), rating: canSee(a.shelves, "friend") ? e.rating : null, href, author: { handle: a.handle, name: a.name, image: a.image } }];
+        return [{ kind: e.kind, ...cur, label: entryLabel(e) ?? (e.kind === "season" || e.kind === "episode" ? (e.label ?? null) : null), rating: !hideStars && canSee(a.shelves, "friend") ? e.rating : null, href, author: { handle: a.handle, name: a.name, image: a.image } }];
       });
       if (entries.length === 0) return [];
       const authors: FriendActor[] = [];

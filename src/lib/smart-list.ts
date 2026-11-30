@@ -10,6 +10,7 @@
  * would flag everything that arrived today right after "Mark as seen").
  */
 import { usDay } from "./format";
+import { isScoreSort } from "./hide-ratings";
 import { lengthLabel, parseReleased, releasedLabel, WATCH_TYPES } from "./movie-filters";
 import { SHOW_STATUSES } from "./show-filters";
 import { SERVICES_MINE, type ViewScope } from "./view-params";
@@ -47,8 +48,11 @@ const SORT_NAMES: Record<string, string> = {
   theatrical: "by theatrical date",
 };
 
-/** "Horror · Under 100 min · Tomatometer 60+": what a list filters, one line, for the menu and Library. `mineServices`: my saved services (comma list) when known. */
-export function summarizeView(params: Record<string, string>, scope: ViewScope, names: SummaryNames, mineServices?: string): string {
+/** Does the list filter by a score (Tomatometer, Popcornmeter or IMDb minimum)? "Hide ratings" ignores those rules and says so on the list's page. */
+export const hasScoreRules = (params: Record<string, string>): boolean => (["rt", "pop", "imdb"] as const).some((k) => Number(params[k]) > 0);
+
+/** "Horror · Under 100 min · Tomatometer 60+": what a list filters, one line, for the menu and Library. `mineServices`: my saved services (comma list) when known. `hideRatings`: no score rules and no score sort in the line. */
+export function summarizeView(params: Record<string, string>, scope: ViewScope, names: SummaryNames, mineServices?: string, hideRatings = false): string {
   const parts: string[] = [];
   if (params.when === "soon") parts.push("Coming soon");
   // `mineServices` = my saved services when known: a list that follows them while none are saved filters by no service at all.
@@ -61,13 +65,13 @@ export function summarizeView(params: Record<string, string>, scope: ViewScope, 
   if (genres.length) parts.push(genres.slice(0, 2).map((g) => names.genreName(g) ?? "Genre").join(", ") + (genres.length > 2 ? ` +${genres.length - 2}` : ""));
   if (params.status) parts.push(SHOW_STATUSES.find((s) => s.key === params.status)?.label ?? params.status);
   if (params.len && Number(params.len) > 0) parts.push(lengthLabel(Number(params.len)));
-  for (const k of ["rt", "pop", "imdb"] as const) if (Number(params[k]) > 0) parts.push(`${SCORE_NAMES[k]} ${params[k]}+`);
+  for (const k of ["rt", "pop", "imdb"] as const) if (!hideRatings && Number(params[k]) > 0) parts.push(`${SCORE_NAMES[k]} ${params[k]}+`);
   if (params.types) parts.push(params.types.split(",").map((t) => WATCH_TYPES.find((w) => w.key === t)?.label ?? t).join(", "));
   if (params.released && params.released !== "all" && scope !== "theaters" && params.when !== "soon") parts.push(releasedLabel(parseReleased(params.released)));
   const lang = params.lang;
   if (lang === "all") parts.push("Any language");
   else if (lang && lang !== "en") parts.push(lang.split(",").map(langName).join(", "));
-  if (params.sort && params.sort !== "newest" && SORT_NAMES[params.sort]) parts.push(SORT_NAMES[params.sort]);
+  if (params.sort && params.sort !== "newest" && SORT_NAMES[params.sort] && !(hideRatings && isScoreSort(params.sort))) parts.push(SORT_NAMES[params.sort]);
   return parts.length ? parts.join(" · ") : "Everything";
 }
 

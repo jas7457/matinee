@@ -14,6 +14,7 @@ import { arrivalDay } from "./smart-list";
 import { brandColorFor, FREE_SERVICE_KEYS } from "./services";
 import { pickWatchUrl } from "./watch-links";
 import { notInterestedCond } from "./not-interested";
+import { HIDDEN_SCORE } from "./hide-ratings";
 
 const { movies, ratings, availability, providers, services, genres, movieGenres, watchLinks } = schema;
 
@@ -26,6 +27,8 @@ export type ScoreView = {
   count: number | null;
   /** Has a score, but its count is under the threshold: show faded, treat as no score. */
   faded: boolean;
+  /** "Hide ratings": this user sees no scores at all (not even "No scores yet"); the cards draw nothing. */
+  hidden?: true;
 };
 
 export type WhereGroup = {
@@ -95,12 +98,14 @@ function effective(score: AnyColumn, count: AnyColumn, min: number) {
   return sql<number | null>`case when coalesce(${count}, 0) >= ${min} then ${score} end`;
 }
 
-function scoreView(value: number | null, count: number | null, min: number): ScoreView {
+export function scoreView(value: number | null | undefined, count: number | null | undefined, min: number, hide = false): ScoreView {
+  // Spoiler-free: the number never leaves the query layer.
+  if (hide) return HIDDEN_SCORE;
   if (value === null || value === undefined) return { value: null, count: count ?? null, faded: false };
   return { value, count: count ?? null, faded: (count ?? 0) < min };
 }
 
-export type Thresholds = { minCritics: number; minAudience: number; minVotes: number };
+export type Thresholds = { minCritics: number; minAudience: number; minVotes: number; /** "Hide ratings": leave every score out of what is returned. */ hideRatings?: boolean };
 
 /** "How you watch" → the availability types in the DB. */
 function dbTypesOf(f: MovieFilters) {
@@ -289,9 +294,9 @@ export async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds, soon?: 
     theatersLabel: theatricalChip(r.usTheatricalDate, today).label,
     atHome: !!r.isAvailable,
     genres: genresBy.get(r.tmdbId) ?? [],
-    tomatometer: scoreView(r.rtCritic, r.rtCriticCount, t.minCritics),
-    popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, t.minAudience),
-    imdb: scoreView(r.imdbRating, r.imdbVotes, t.minVotes),
+    tomatometer: scoreView(r.rtCritic, r.rtCriticCount, t.minCritics, t.hideRatings),
+    popcornmeter: scoreView(r.rtAudience, r.rtAudienceCount, t.minAudience, t.hideRatings),
+    imdb: scoreView(r.imdbRating, r.imdbVotes, t.minVotes, t.hideRatings),
     where: whereFor(r.tmdbId),
     soon: soon ? soonInfo(soon, r, today, svcBy) : undefined,
   }));
@@ -472,7 +477,8 @@ export async function similarMovieIds(
       id: r.id,
       language: r.language,
       genreIds: r.genreIds,
-      score: (r.rtCriticCount ?? 0) >= t.minCritics ? r.rtCritic : null,
+      // Spoiler-free: the ranking doesn't lean on a score either.
+      score: !t.hideRatings && (r.rtCriticCount ?? 0) >= t.minCritics ? r.rtCritic : null,
     })),
     limit,
   });
@@ -691,7 +697,7 @@ export type MovieDetail = {
 export async function getMovieDetail(
   db: AnyDb,
   id: number,
-  t: { minCritics: number; minAudience: number; minVotes: number },
+  t: Thresholds,
 ): Promise<MovieDetail | null> {
   const [r] = await db
     .select({ m: movies, r: ratings })
@@ -731,12 +737,13 @@ export async function getMovieDetail(
     genres: genresBy.get(id) ?? [],
     genreIds,
     where: whereFor(id),
-    tomatometer: scoreView(rt?.rtCritic ?? null, rt?.rtCriticCount ?? null, t.minCritics),
-    popcornmeter: scoreView(rt?.rtAudience ?? null, rt?.rtAudienceCount ?? null, t.minAudience),
-    imdb: scoreView(rt?.imdbRating ?? null, rt?.imdbVotes ?? null, t.minVotes),
-    metacritic: { value: rt?.metacritic ?? null, count: rt?.metacriticCount ?? null },
-    letterboxd: { value: rt?.letterboxd ?? null, count: rt?.letterboxdVotes ?? null },
-    rtUrl: rt?.rtUrl ?? null,
+    tomatometer: scoreView(rt?.rtCritic ?? null, rt?.rtCriticCount ?? null, t.minCritics, t.hideRatings),
+    popcornmeter: scoreView(rt?.rtAudience ?? null, rt?.rtAudienceCount ?? null, t.minAudience, t.hideRatings),
+    imdb: scoreView(rt?.imdbRating ?? null, rt?.imdbVotes ?? null, t.minVotes, t.hideRatings),
+    metacritic: t.hideRatings ? { value: null, count: null } : { value: rt?.metacritic ?? null, count: rt?.metacriticCount ?? null },
+    letterboxd: t.hideRatings ? { value: null, count: null } : { value: rt?.letterboxd ?? null, count: rt?.letterboxdVotes ?? null },
+    // The RT page (a score link) is a spoiler link too.
+    rtUrl: t.hideRatings ? null : (rt?.rtUrl ?? null),
     ratingsFetchedAt: rt?.fetchedAt ?? null,
     ratingsNextRefreshAt: rt?.nextRefreshAt ?? null,
   };

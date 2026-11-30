@@ -403,12 +403,12 @@ export function HowPop() {
 }
 
 export function SortPop({ onPick }: { onPick: () => void }) {
-  const { params, set, scope, when } = useFilters();
+  const { params, set, scope, when, hideRatings } = useFilters();
   const current = params.sort ?? "newest";
   return (
     <PopBody className="!p-2">
       <div role="radiogroup" className="grid gap-0.5">
-        {(scope === "tv" ? showSortsFor(when) : sortsFor(scope, when)).map((s) => (
+        {(scope === "tv" ? showSortsFor(when, hideRatings) : sortsFor(scope, when, hideRatings)).map((s) => (
           <button
             key={s.key}
             type="button"

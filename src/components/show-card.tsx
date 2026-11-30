@@ -1,7 +1,7 @@
 import { fmtDate } from "@/lib/format";
 import type { ShowItem } from "@/lib/shows-query";
 import { PosterCard, ServiceLogos } from "./movie-card";
-import { PosterScores } from "./scores";
+import { PosterScores, scoresHidden } from "./scores";
 
 /** One TV show: the same poster card as movies (chip with the latest season's premiere, scores, service logos). Coming soon: the announced season. */
 export function ShowCard({
@@ -45,7 +45,7 @@ export function ShowCard({
       highlight={chip?.highlight}
       chipLabel={chip?.label ?? soon?.chip ?? show.chip}
       chipTitle={soon ? `Season ${soon.seasonNumber} ${soon.out ? "out" : "premieres"} ${fmtDate(soon.date)}` : show.years ? `${show.years}${show.status ? ` · ${show.status}` : ""}` : (show.status ?? "")}
-      scores={<PosterScores movie={show} sortKey={sort} />}
+      scores={scoresHidden(show) ? null : <PosterScores movie={show} sortKey={sort} />}
       sub={sub}
       year={(show.firstAirDate ?? show.years)?.slice(0, 4)}
       hideNotInterested={hideNotInterested}

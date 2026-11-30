@@ -14,10 +14,12 @@ import {
   SEEN_FILTERS,
   activityHref,
   filtersActive,
+  ratingFiltersFor,
   lenText,
   releasedText,
   sortsFor,
   type ActivityBase,
+  type ActivityGuard,
   type ActivityParams,
 } from "@/lib/activity-view";
 import { LENGTH_PRESETS } from "@/lib/movie-filters";
@@ -36,6 +38,8 @@ type Props = {
   unit: "titles" | "movies" | "shows";
   /** My own shelves: no "Seen by me" (it would only say "yes" about everything). */
   isSelf: boolean;
+  /** "Hide ratings": no score sorts; on somebody else's shelves also no Rating filter and no rating sorts. */
+  hideRatings?: boolean;
   /** The Media switch, repeated at the start of the pill row on a phone (a computer has it beside the shelves). */
   lead: ReactNode;
 };
@@ -46,7 +50,8 @@ const unitLabel = (n: number, unit: Props["unit"]) => (n === 1 ? unit.slice(0, -
  * Search, filter and sort a person's titles: the same pills for my Library and for a friend's profile (list pages share the pill / menu
  * parts). State lives in the URL (the server re-renders the grid), so a link keeps the view and Back works.
  */
-export function ActivityToolbar({ base, params, genres, total, size, unit, isSelf, lead }: Props) {
+export function ActivityToolbar({ base, params, genres, total, size, unit, isSelf, hideRatings = false, lead }: Props) {
+  const guard: ActivityGuard = { hideRatings, self: isSelf };
   const router = useRouter();
   const [pending, start] = useTransition();
   const menus = useToolbarMenus<MenuName>(WIDTH);
@@ -55,12 +60,13 @@ export function ActivityToolbar({ base, params, genres, total, size, unit, isSel
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const go = useCallback(
-    (patch: Partial<ActivityParams>) => start(() => router.replace(activityHref(base, params, patch), { scroll: false })),
-    [base, params, router],
+    (patch: Partial<ActivityParams>) => start(() => router.replace(activityHref(base, params, patch, { hideRatings, self: isSelf }), { scroll: false })),
+    [base, params, router, hideRatings, isSelf],
   );
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const sorts = sortsFor(params.shelf);
+  const sorts = sortsFor(params.shelf, guard);
+  const showRatingPill = ratingFiltersFor(guard).length > 0;
   const sortLabel = sorts.find((s) => s.key === params.sort)?.label ?? "Recently updated";
   const active = filtersActive(params);
   const ratingOn = params.rating !== "any" || params.review;
@@ -96,7 +102,7 @@ export function ActivityToolbar({ base, params, genres, total, size, unit, isSel
             />
           </label>
           {/* Not on Want to watch (nothing is rated there yet), unless a rating filter is on: it has to stay visible to be cleared. */}
-          {(params.shelf !== "want_to_watch" || ratingOn) && pill("rating", ratingOn, ratingLabel)}
+          {showRatingPill && (params.shelf !== "want_to_watch" || ratingOn) && pill("rating", ratingOn, ratingLabel)}
           {genres.length > 0 && pill("genre", params.genres.length > 0, pickedLabel(params.genres, "Genre"))}
           {pill("released", params.released !== "all", params.released === "all" ? "Released" : releasedText(params))}
           {pill("length", params.len !== null, params.len === null ? "Length" : lenText(params))}

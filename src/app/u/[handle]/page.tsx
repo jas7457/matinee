@@ -30,6 +30,8 @@ import { parseReviewKind, toRow, type ReviewKind } from "@/lib/review-rows";
 import { countVisibleReviews, getVisibleReviewsForUser } from "@/lib/tv-reviews";
 import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, type ProfileCounts, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
 import { getDefaults } from "@/lib/user-prefs";
+import { getHideRatings } from "@/lib/hide-ratings-db";
+import { REVIEWS_HIDDEN_TEXT } from "@/lib/hide-ratings";
 import { HANDLE_RE } from "@/lib/validation";
 
 // The handle is already in the URL, so the tab title shows nothing the page doesn't.
@@ -78,7 +80,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   const { handle: raw } = await params;
   const handle = decodeURIComponent(raw).toLowerCase();
   // Profiles are for signed-in people only (the invite link works: sign in, then you land back here).
-  const { prefs, user } = await getDefaults();
+  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
   if (!user) redirect(`/sign-in?next=${encodeURIComponent(`/u/${handle}`)}`);
   if (!HANDLE_RE.test(handle)) notFound();
   // Missing, or blocked either way: the same 404.
@@ -87,16 +89,18 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
 
   const sp = await searchParams;
   const self = profile.relation === "self";
+  // "Hide ratings": on somebody else's profile there are no stars and no reviews (their Reviews tab says so); mine stay mine.
+  const starsHidden = hide && !self;
   const visibleTabs = TABS.filter((t) => (t.id === "shelves" ? profile.shelvesVisible : t.id === "friends" ? profile.friendsVisible : true));
   // Old links: `?tab=watched` is Shelves on the Watched shelf, `?tab=ratings` the Ratings shortcut (Watched + Rated).
   const tab = profileTab(sp, visibleTabs.map((t) => t.id), profile.shelvesVisible);
-  const activity = profileActivityParams(sp, self);
+  const activity = profileActivityParams(sp, self, hide);
   // `n` is the friends list's page size only on the Friends tab (on Shelves it is the activity browser's own `n`).
   const shown = tab === "friends" ? Math.min(FRIENDS_MAX, Math.max(FRIENDS_PAGE, Math.floor(Number(one(sp.n))) || FRIENDS_PAGE)) : FRIENDS_PAGE;
   const onShelves = tab === "shelves" && profile.shelvesVisible;
   // Shelves tab: ONE read of their titles feeds the header counts, the pills and the grid; other tabs count with the same rules in SQL.
   const [rows, headCounts, friends, listCount, reviewCounts] = await Promise.all([
-    onShelves ? loadShelves({ viewerId: user.id, ownerId: profile.id, prefs, params: activity }) : null,
+    onShelves ? loadShelves({ viewerId: user.id, ownerId: profile.id, prefs, params: activity, hideRatings: hide }) : null,
     !onShelves && profile.shelvesVisible ? getProfileCounts(db, profile) : null,
     getProfileFriends(db, user.id, profile, shown),
     // The Lists tab holds the lists and (for somebody else's profile; mine are in Library) their shared smart lists: the count is both.
@@ -107,7 +111,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   const muted = await mutedHandles(db, user.id);
   const tabHref = (id: TabId) => (id === "shelves" ? `/u/${profile.handle}` : `/u/${profile.handle}?tab=${id}`);
   const reviewKind = parseReviewKind(sp.kind);
-  const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "reviews" ? reviewCounts.all : null);
+  const count = (id: TabId) => (id === "lists" ? listCount : id === "friends" ? (friends.total ?? 0) : id === "reviews" ? (starsHidden ? null : reviewCounts.all) : null);
   const ratingsHref = profileRatingsHref(profile.handle);
   const shelfHref = (shelf: Shelf) => profileShelfHref(profile.handle, shelf);
 
@@ -134,7 +138,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
               <Link href={shelfHref("watched")} className="hover:text-fg"><b className="num font-semibold text-fg">{counts.shelves.watched}</b> watched</Link>
               <Link href={shelfHref("want_to_watch")} className="hover:text-fg"><b className="num font-semibold text-fg">{counts.shelves.want_to_watch}</b> want to watch</Link>
               {/* The Ratings shortcut: Watched + Rated by date rated, on any shelf, so this number is what that list holds. */}
-              <Link href={ratingsHref} className="hover:text-fg"><b className="num font-semibold text-fg">{counts.ratings}</b> {counts.ratings === 1 ? "rating" : "ratings"}</Link>
+              {!starsHidden && <Link href={ratingsHref} className="hover:text-fg"><b className="num font-semibold text-fg">{counts.ratings}</b> {counts.ratings === 1 ? "rating" : "ratings"}</Link>}
             </p>
           )}
         </div>
@@ -176,14 +180,14 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
       </nav>
 
       {tab === "lists" ? (
-        <ProfileLists profile={profile} />
+        <ProfileLists profile={profile} hideRatings={hide} />
       ) : tab === "friends" ? (
         <FriendsList profile={profile} friends={friends} shown={shown} muted={muted} />
       ) : tab === "reviews" ? (
-        <Reviews profile={profile} viewerId={user.id} kind={reviewKind} counts={reviewCounts} />
+        starsHidden ? <p className="max-w-[60ch] py-6 text-[15px] text-fg-3">{REVIEWS_HIDDEN_TEXT}</p> : <Reviews profile={profile} viewerId={user.id} kind={reviewKind} counts={reviewCounts} />
       ) : (
         // Authorization lives in getProfile (shelvesVisible), and again in loadActivity (it derives the relation itself): nothing is read unless allowed.
-        <ActivityBrowser rows={rows ?? []} ownerId={profile.id} ownerName={profile.name} viewerId={user.id} prefs={prefs} params={activity} base={profileBase(profile.handle)} />
+        <ActivityBrowser rows={rows ?? []} ownerId={profile.id} ownerName={profile.name} viewerId={user.id} prefs={prefs} params={activity} base={profileBase(profile.handle)} hideRatings={hide} />
       )}
     </>
   );
@@ -210,7 +214,7 @@ function Empty({ icon, title, text }: { icon: "bookmark" | "film"; title: string
 }
 
 /** Their lists that I may see: mine all; a friend's friends + public; anyone else's public. Link-only and private lists are never listed for others. */
-async function ProfileLists({ profile }: { profile: ProfileView }) {
+async function ProfileLists({ profile, hideRatings }: { profile: ProfileView; hideRatings: boolean }) {
   const rel = toRelation(profile.relation);
   // Smart lists they shared (public, and friends-only for friends) sit under their lists. On my own profile they are in Library → Smart lists.
   const [cards, smart] = await Promise.all([profileLists(db, profile.id, rel), rel === "self" ? Promise.resolve(null) : profileSmartLists(db, profile.id, rel)]);
@@ -227,7 +231,7 @@ async function ProfileLists({ profile }: { profile: ProfileView }) {
       {smart && smart.views.length > 0 && (
         <div>
           <h3 className="mb-1 text-[15px] font-semibold text-[var(--heading)]">Smart lists</h3>
-          <SharedViewRows items={smart.views.map((view) => ({ view, owner: { handle: profile.handle, name: profile.name, image: null }, ownerServices: smart.ownerServices }))} />
+          <SharedViewRows hideRatings={hideRatings} items={smart.views.map((view) => ({ view, owner: { handle: profile.handle, name: profile.name, image: null }, ownerServices: smart.ownerServices }))} />
         </div>
       )}
     </div>

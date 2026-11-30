@@ -391,9 +391,11 @@ export function selectRows(rows: FilmRow[], o: { role: Role; sort: FilmSort; app
 /** The scores a row shows: Tomatometer and IMDb, each only when its review count reaches the viewer's minimum (same rule as the cards). */
 export function rowScore(
   r: { rtCritic: number | null; rtCriticCount: number | null; imdbRating: number | null; imdbVotes: number | null },
-  t: { minCritics: number; minVotes: number },
+  t: { minCritics: number; minVotes: number; hideRatings?: boolean },
 ): RowScores {
   const out: RowScores = {};
+  // "Hide ratings": a filmography row shows no score at all.
+  if (t.hideRatings) return out;
   if (r.rtCritic !== null && (r.rtCriticCount ?? 0) >= t.minCritics) out.rt = r.rtCritic;
   if (r.imdbRating !== null && r.imdbRating > 0 && (r.imdbVotes ?? 0) >= t.minVotes) out.imdb = Math.round(r.imdbRating * 10) / 10;
   return out;

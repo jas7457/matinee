@@ -7,12 +7,14 @@ import { MovieList } from "@/components/movie-list";
 import { PosterGlow } from "@/components/poster-glow";
 import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
-import { parseFilters } from "@/lib/movie-filters";
+import { applyHideRatings, parseFilters } from "@/lib/movie-filters";
+import { SCORE_FILTER_HIDDEN_TEXT, stripScoreParams } from "@/lib/hide-ratings";
+import { loadHideRatings } from "@/lib/hide-ratings-db";
 import { countMovies, queryMovies } from "@/lib/movies-query";
 import { parseShowFilters } from "@/lib/show-filters";
 import { countShows, queryShows } from "@/lib/shows-query";
 import type { ViewForViewer } from "@/lib/shared-views";
-import { SCOPE_LABEL, smartListHeading, summarizeView } from "@/lib/smart-list";
+import { hasScoreRules, SCOPE_LABEL, smartListHeading, summarizeView } from "@/lib/smart-list";
 import { loadSummaryNames, namesFor } from "@/lib/smart-list-data";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
@@ -25,7 +27,9 @@ import { resolveViewParams } from "@/lib/view-params";
  */
 export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer; viewerId: string | null }) {
   const { view, owner, ownerServices } = data;
-  const params = resolveViewParams(view.params, ownerServices);
+  // "Hide ratings" is the VIEWER's setting: the owner's score rules and score sort are ignored for them (and said so below).
+  const hide = viewerId ? await loadHideRatings(db, viewerId).catch(() => true) : false;
+  const params = stripScoreParams(resolveViewParams(view.params, ownerServices), hide);
   const tv = view.scope === "tv";
   const soon = params.when === "soon";
 
@@ -34,7 +38,7 @@ export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer;
   let sort: string;
   let saved: Parameters<typeof TitlesProvider>[0]["initial"] = {};
   if (tv) {
-    const f = parseShowFilters(params);
+    const f = applyHideRatings(parseShowFilters(params), hide);
     sort = f.sort;
     const scope = soon ? "soon" : "now";
     const [p, t, st] = await Promise.all([queryShows(db, f, scope, 1, { userId: viewerId }), countShows(db, f, scope, viewerId), viewerId ? getTitleStates(db, viewerId, undefined, "tv").catch(() => ({})) : Promise.resolve({})]);
@@ -43,7 +47,7 @@ export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer;
     saved = keyStates(st, "tv");
   } else {
     const scope = view.scope as "home" | "theaters";
-    const f = parseFilters(params, scope);
+    const f = applyHideRatings(parseFilters(params, scope), hide);
     sort = f.sort;
     const [p, t, st] = await Promise.all([queryMovies(db, f, { scope, userId: viewerId }), countMovies(db, f, scope, viewerId), viewerId ? getTitleStates(db, viewerId).catch(() => ({})) : Promise.resolve({})]);
     page = p;
@@ -51,12 +55,12 @@ export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer;
     saved = st;
   }
   const names = await loadSummaryNames(db);
-  const summary = summarizeView(params, view.scope, namesFor(names, view.scope));
+  const summary = summarizeView(params, view.scope, namesFor(names, view.scope), undefined, hide);
   const unit = tv ? (total === 1 ? "show" : "shows") : total === 1 ? "movie" : "movies";
 
   const content = (
     // No filter bar here: the provider is only what the grid needs. The list's `when` is part of what it shows.
-    <FiltersProvider key={view.id} scope={view.scope} options={{ services: [], genres: [], languages: [] }} defaults={{}} url={soon ? { when: "soon" } : {}} total={total} otherLanguages={0} signedIn={!!viewerId}>
+    <FiltersProvider key={view.id} scope={view.scope} options={{ services: [], genres: [], languages: [] }} defaults={{}} url={soon ? { when: "soon" } : {}} total={total} otherLanguages={0} signedIn={!!viewerId} hideRatings={hide}>
       <PosterGlow />
       <div className="wrap pb-1 pt-4 min-[701px]:pt-5">
         <p className="text-[13px] text-fg-3">
@@ -84,6 +88,7 @@ export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer;
           </span>
         </p>
         <p className="mt-2 max-w-[68ch] break-words text-[14px] leading-snug text-fg-3">{summary}</p>
+        {hide && hasScoreRules(view.params) && <p className="mt-1 text-[13px] text-fg-3">{SCORE_FILTER_HIDDEN_TEXT}</p>}
       </div>
       <div className="wrap">
         <MovieList scope={view.scope} initialItems={page.items} initialHasMore={page.hasMore} params={params} heading={smartListHeading(view.scope, soon, sort)} count={total} readOnly />
@@ -91,7 +96,7 @@ export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer;
     </FiltersProvider>
   );
   return authEnabled() ? (
-    <TitlesProvider initial={saved} signedIn={!!viewerId}>
+    <TitlesProvider initial={saved} signedIn={!!viewerId} hideRatings={hide}>
       {content}
     </TitlesProvider>
   ) : (

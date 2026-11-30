@@ -10,6 +10,7 @@ import { tellFriendsAfter } from "@/lib/review-after";
 import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { checkRate, RateLimitError } from "@/lib/rate-limit";
 import { getSessionUser, type SessionUser } from "@/lib/session";
+import { loadHideRatings } from "@/lib/hide-ratings-db";
 import { getShowProgress, markEpisode, markSeason, rateSeason, TITLE_NOTIFY_MAX, TvError, type MarkResult, type ShowProgress } from "@/lib/tv-watch";
 import { clearShowProgress, getSeasonUI } from "@/lib/tv-ui-queries";
 import { getEpisodeReviews, getSeasonReviews, rateEpisode, reviewEpisode, reviewSeason, type ReviewCard, type SavedReview } from "@/lib/tv-reviews";
@@ -55,7 +56,7 @@ export async function markEpisodeAction(input: unknown): Promise<TvResult<Marked
     const i = markEpisodeInput.parse(input ?? {});
     await requireShow(i.showId);
     const r = await markEpisode(db, u.id, i);
-    return { ...r, progress: await getShowProgress(db, u.id, i.showId) };
+    return { ...r, progress: await getShowProgress(db, u.id, i.showId, { hideRatings: await hidden(u) }) };
   });
 }
 
@@ -65,7 +66,7 @@ export async function markSeasonAction(input: unknown): Promise<TvResult<Marked>
     const i = markSeasonInput.parse(input ?? {});
     await requireShow(i.showId);
     const r = await markSeason(db, u.id, i);
-    return { ...r, progress: await getShowProgress(db, u.id, i.showId) };
+    return { ...r, progress: await getShowProgress(db, u.id, i.showId, { hideRatings: await hidden(u) }) };
   });
 }
 
@@ -78,6 +79,9 @@ export async function rateSeasonAction(input: unknown): Promise<TvResult<{ ratin
   });
 }
 
+/** "Hide ratings" for the acting user: the progress the actions send back carries no IMDb ratings or averages. Fails closed (hidden). */
+const hidden = (u: SessionUser) => loadHideRatings(db, u.id).catch(() => true);
+
 const NO_MARK = { changed: 0, shelf: null, shelfChanged: false } as const;
 
 /**
@@ -89,7 +93,7 @@ export async function rateEpisodeAction(input: unknown): Promise<TvResult<Marked
     const i = rateEpisodeInput.parse(input ?? {});
     await requireShow(i.showId);
     const r = await rateEpisode(db, u.id, i);
-    return { ...(r.mark ?? NO_MARK), rating: r.rating, progress: await getShowProgress(db, u.id, i.showId) };
+    return { ...(r.mark ?? NO_MARK), rating: r.rating, progress: await getShowProgress(db, u.id, i.showId, { hideRatings: await hidden(u) }) };
   });
 }
 
@@ -99,7 +103,7 @@ export async function reviewEpisodeAction(input: unknown): Promise<TvResult<Mark
     const i = reviewEpisodeInput.parse(input ?? {});
     await requireShow(i.showId);
     const r = await reviewEpisode(db, u.id, i, { afterWrite: tellFriendsAfter(db, u.id) });
-    return { ...(r.mark ?? NO_MARK), review: r.review, visibility: r.visibility, progress: await getShowProgress(db, u.id, i.showId) };
+    return { ...(r.mark ?? NO_MARK), review: r.review, visibility: r.visibility, progress: await getShowProgress(db, u.id, i.showId, { hideRatings: await hidden(u) }) };
   }, { review: true });
 }
 
@@ -124,6 +128,8 @@ export async function loadReviewsAction(input: unknown): Promise<{ ok: true; car
     const i = loadReviewsInput.parse(input ?? {});
     if (!reviewReads.hit(clientIp(await headers()))) return { ok: false, error: "Too many requests. Please wait a bit and try again." };
     const u = await getSessionUser();
+    // "Hide ratings": nobody else's review (or stars) is sent, whatever the browser asks for.
+    if (u && (await hidden(u))) return { ok: true, cards: [] };
     const cards = i.episode === undefined ? await getSeasonReviews(db, u?.id ?? null, i.showId, i.season) : await getEpisodeReviews(db, u?.id ?? null, i.showId, i.season, i.episode);
     return { ok: true, cards };
   } catch (e) {
@@ -194,7 +200,7 @@ export async function loadSeasonAction(input: unknown): Promise<{ ok: true; epis
     const i = loadSeasonInput.parse(input ?? {});
     if (!seasonReads.hit(clientIp(await headers()))) return { ok: false, error: "Too many requests. Please wait a bit and try again." };
     const u = await getSessionUser();
-    return { ok: true, episodes: await getSeasonUI(db, u?.id ?? null, i.showId, i.season) };
+    return { ok: true, episodes: await getSeasonUI(db, u?.id ?? null, i.showId, i.season, new Date(), { hideRatings: u ? await hidden(u) : false }) };
   } catch (e) {
     if (e instanceof ZodError) return { ok: false, error: "That doesn’t look right." };
     console.error("loadSeasonAction failed:", e instanceof Error ? e.message : e);

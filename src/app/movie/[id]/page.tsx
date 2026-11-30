@@ -14,7 +14,8 @@ import { authEnabled } from "@/lib/auth-config";
 import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { detailsStale, ensureMovieBudgeted, fetchRatingsOnDemand, ratingsWanted, runOnce } from "@/sync/ondemand";
 import { syncMovie } from "@/sync/run";
-import { parseFilters } from "@/lib/movie-filters";
+import { applyHideRatings, parseFilters } from "@/lib/movie-filters";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 import { getMovieDetail, getSimilarMovies } from "@/lib/movies-query";
 import { getMovieExtras } from "@/lib/tmdb-extras";
 import { getTmdbRelatedIds } from "@/lib/tmdb-similar";
@@ -78,8 +79,9 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   if (id <= 0) notFound();
 
   // Same review-count thresholds as the list (my defaults), so faded scores match.
-  const { prefs, user } = await getDefaults();
-  const f = parseFilters(prefs);
+  // Spoiler-free users ("Hide ratings"): no scores, no other people's stars or reviews anywhere on this page.
+  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  const f = applyHideRatings(parseFilters(prefs), hide);
   // Any TMDB movie opens: one we don't have yet is fetched now (a normal `movies` row; it is only *listed* if it passes the usual rules).
   const known = (await db.select({ id: schema.movies.tmdbId }).from(schema.movies).where(eq(schema.movies.tmdbId, id))).length > 0;
   if (!known) {
@@ -125,7 +127,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     after(() => runOnce(`collection:${cid}`, async () => void (await fetchAndStoreCollection(db, cid).catch(() => null))));
   }
   // First view of a movie with no scores at all: they arrive in a few seconds, so look again once.
-  const ratingsPending = !movie.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
+  const ratingsPending = !hide && !movie.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
   const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8, user?.id).catch(() => []);
 
@@ -148,7 +150,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // Also which parts of its series I marked Not interested (the series row keeps them, with the marker).
   const [social, privacy, skipped, skippedParts] = user
     ? await Promise.all([
-        getFriendsOnTitle(db, user.id, id).catch(() => null),
+        getFriendsOnTitle(db, user.id, id, "movie", { hideRatings: hide }).catch(() => null),
         getPrivacy(db, user.id).catch(() => null),
         isNotInterested(db, user.id, "movie", id).catch(() => false),
         searchNotInterested(user.id, series?.parts.map((p) => p.item.tmdbId) ?? [], []),
@@ -164,7 +166,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       similar={similar}
       mine={f.services}
       ratingsPending={ratingsPending}
-      friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} /> : undefined}
+      friends={social ? <FriendsOnTitle entries={social.entries} average={social.average} reviewsHidden={hide} /> : undefined}
       lists={<ListsWithMovie lists={withMovie} />}
       series={series ? <SeriesSection series={series} /> : undefined}
       seriesLine={series ? <SeriesLine series={series} /> : undefined}
@@ -177,7 +179,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       <SiteHeader overlay accent={movieThemeOf(movie).vars["--accent"]} />
       <main>
         {authEnabled() ? (
-          <TitlesProvider initial={saved} signedIn={!!user} notInterested={skipped ? [id, ...skippedParts] : skippedParts}>
+          <TitlesProvider initial={saved} signedIn={!!user} hideRatings={hide} notInterested={skipped ? [id, ...skippedParts] : skippedParts}>
             {view}
           </TitlesProvider>
         ) : (

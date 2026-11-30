@@ -145,8 +145,10 @@ const { userEpisodeRatings: epr, userSeasonReviews: sre, userSeasonRatings: sra,
  * rating / review ("Sarah reviewed The Bear S3 E7"). Only what I may see: shelf moves and ratings need their shelves visible to friends or
  * everyone; a review needs its own visibility to be friends or public. Never anyone who isn't my friend, never a friend I **muted**
  * (their activity and reviews are hidden; they stay friends). Friends' reviews are always included (subject to visibility, blocks and mutes). `page` starts at 1.
+ * `hideRatings` (spoiler-free): only shelf moves, never a star, a review or a season / episode rating or review (those events are not read at all).
  */
-export async function getActivity(db: Db, me: string, page = 1, now = new Date()): Promise<{ items: ActivityItem[]; hasMore: boolean }> {
+export async function getActivity(db: Db, me: string, page = 1, now = new Date(), opts: { hideRatings?: boolean } = {}): Promise<{ items: ActivityItem[]; hasMore: boolean }> {
+  const hide = opts.hideRatings === true;
   const since = new Date(now.getTime() - ACTIVITY_DAYS * 86_400_000).toISOString();
   const offset = (Math.max(1, Math.floor(page)) - 1) * ACTIVITY_PAGE;
   const want = offset + ACTIVITY_PAGE + 1;
@@ -156,7 +158,9 @@ export async function getActivity(db: Db, me: string, page = 1, now = new Date()
 
   /* titles (movies and shows) */
   const reviewOk = sql`(${ut.review} is not null and ${ut.reviewVisibility} in ('friends','public'))`;
-  const eventAt = sql`greatest(case when ${shelvesOk} then ${ut.statusChangedAt} end, case when ${shelvesOk} then ${ut.ratedAt} end, case when ${reviewOk} then ${ut.reviewUpdatedAt} end)`;
+  const eventAt = hide
+    ? sql`(case when ${shelvesOk} then ${ut.statusChangedAt} end)`
+    : sql`greatest(case when ${shelvesOk} then ${ut.statusChangedAt} end, case when ${shelvesOk} then ${ut.ratedAt} end, case when ${reviewOk} then ${ut.reviewUpdatedAt} end)`;
   const titleRows = await db
     .select({
       userId: ut.userId,
@@ -192,7 +196,7 @@ export async function getActivity(db: Db, me: string, page = 1, now = new Date()
     const at = Number(r.eventMs);
     // Moving to Watched, rating and reviewing within a minute of each other is one event: the most telling one names it.
     const near = (d: Date | null) => d !== null && at - d.getTime() < 60_000;
-    const kind: ActivityKind = review !== null && near(r.reviewUpdatedAt) ? "review" : shelf && near(r.ratedAt) ? "rating" : "shelf";
+    const kind: ActivityKind = hide ? "shelf" : review !== null && near(r.reviewUpdatedAt) ? "review" : shelf && near(r.ratedAt) ? "rating" : "shelf";
     return {
       who: { handle: r.handle!, name: r.name, image: safeImage(r.image) },
       kind,
@@ -204,7 +208,7 @@ export async function getActivity(db: Db, me: string, page = 1, now = new Date()
       href: `/${r.mediaType === "tv" ? "tv" : "movie"}/${r.tmdbId}`,
       posterPath: r.posterPath,
       status: shelf ? r.status : null,
-      rating: shelf ? r.rating : null,
+      rating: shelf && !hide ? r.rating : null,
       review: kind === "review" ? review : null,
       at: new Date(at),
     };
@@ -222,7 +226,8 @@ export async function getActivity(db: Db, me: string, page = 1, now = new Date()
     }
   };
   const sinceDate = new Date(since);
-  const [seasonRatings, seasonReviews, episodeRatings, episodeReviews] = await Promise.all([
+  // Spoiler-free: a season's or an episode's rating / review is a rating or a review, so none of it is read.
+  const [seasonRatings, seasonReviews, episodeRatings, episodeReviews] = hide ? [[], [], [], []] as never[][] : await Promise.all([
     db
       .select({ ...base, userId: sra.userId, showId: sra.showId, season: sra.seasonNumber, at: sra.ratedAt, rating: sra.rating })
       .from(sra)
@@ -304,7 +309,8 @@ export type FriendOnTitle = Person & { status: Shelf | null; rating: number | nu
  * My friends' entries for one movie (shelf, rating, review), each field only if I may see it, and "Friends' average" when at
  * least 2 friends' ratings are visible. Empty when I have no friends or none of them has it.
  */
-export async function getFriendsOnTitle(db: Db, me: string, tmdbId: number, mediaType: "movie" | "tv" = "movie"): Promise<{ entries: FriendOnTitle[]; average: { stars: number; count: number } | null }> {
+export async function getFriendsOnTitle(db: Db, me: string, tmdbId: number, mediaType: "movie" | "tv" = "movie", opts: { hideRatings?: boolean } = {}): Promise<{ entries: FriendOnTitle[]; average: { stars: number; count: number } | null }> {
+  const hide = opts.hideRatings === true;
   const rows = await db
     .select({
       status: ut.status,
@@ -330,6 +336,11 @@ export async function getFriendsOnTitle(db: Db, me: string, tmdbId: number, medi
   for (const r of rows) {
     const v = visibleEntry(r, r.shelvesVisibility, "friend");
     if (!v) continue;
+    // Spoiler-free: only who has it and on which shelf; no stars, no review, no average (and nobody who only rated or reviewed).
+    if (hide) {
+      if (v.shelf) entries.push({ handle: r.handle!, name: r.name, image: safeImage(r.image), status: r.status, rating: null, review: null, reviewAt: null });
+      continue;
+    }
     if (v.rating !== null) ratings.push(v.rating);
     entries.push({ handle: r.handle!, name: r.name, image: safeImage(r.image), status: v.shelf ? r.status : null, rating: v.rating, review: v.review, reviewAt: v.review !== null ? r.reviewUpdatedAt : null });
   }

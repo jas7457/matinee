@@ -1,5 +1,6 @@
 /** Filter/sort state for the TV pages (Streaming → Now / Coming soon). Shared by server and client (no server-only imports). Mirrors movie-filters.ts. */
 import { todayUS } from "./format";
+import { allowedSorts } from "./hide-ratings";
 import {
   ALL_LANGUAGES,
   DEFAULT_LANGUAGES,
@@ -37,7 +38,8 @@ export const SHOW_SOON_SORTS = [
 ] as const;
 
 export type ShowSortKey = (typeof SHOW_SORTS)[number]["key"];
-export const showSortsFor = (when: When = "now"): readonly { key: ShowSortKey; label: string }[] => (when === "soon" ? SHOW_SOON_SORTS : SHOW_SORTS);
+export const showSortsFor = (when: When = "now", hideRatings = false): readonly { key: ShowSortKey; label: string }[] =>
+  allowedSorts<{ key: ShowSortKey; label: string }>(when === "soon" ? SHOW_SOON_SORTS : SHOW_SORTS, hideRatings);
 
 /** "Status": still going (returning series, in production, planned, pilot) or finished (ended, canceled). Choosing both = any. */
 export const SHOW_STATUSES = [
@@ -74,6 +76,7 @@ export const DEFAULT_SHOW_FILTERS: ShowFilters = {
   sort: "newest",
   when: "now",
   status: [],
+  hideRatings: false,
 };
 
 /** Every URL key the TV filter bar understands: the movie keys (same meaning) plus `status`. `when` (Now / Coming soon) is the page's view, not a filter. */
@@ -124,5 +127,6 @@ export function parseShowFilters(raw: RawParams, thisYear: number = Number(today
     sort: showSortsFor(when).some((s) => s.key === sort) ? (sort as ShowSortKey) : "newest",
     when,
     status: [...new Set(statuses)],
+    hideRatings: false,
   };
 }

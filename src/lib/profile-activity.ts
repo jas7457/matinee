@@ -33,11 +33,11 @@ export function profileTab(sp: Raw, available: readonly ProfileTabId[], shelvesV
  * The Shelves browser's params of a profile. `?tab=watched` (any old shelf tab) is that shelf, `?tab=ratings` is the Ratings shortcut
  * (every rated title, by date rated); an explicit `shelf` wins. On my own profile `seen` means nothing (it would only say "yes"), so it is dropped.
  */
-export function profileActivityParams(sp: Raw, self = false): ActivityParams {
+export function profileActivityParams(sp: Raw, self = false, hideRatings = false): ActivityParams {
   const legacy = legacyOf(sp);
   const raw: Raw =
     legacy === "ratings" && !sp.shelf ? { ...sp, shelf: "all", rating: "rated", sort: "rated" } : legacy && legacy !== "ratings" && !sp.shelf ? { ...sp, shelf: LEGACY_SHELF[legacy] } : sp;
-  const p = parseActivityParams(raw, PROFILE_SHELF);
+  const p = parseActivityParams(raw, PROFILE_SHELF, { hideRatings, self });
   return self ? { ...p, seen: "any" } : p;
 }
 

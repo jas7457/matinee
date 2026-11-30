@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { ScrollFade } from "../scroll-fade";
 import { STUCK_BAR, STUCK_SENTINEL, useStuck } from "../use-stuck";
 import { pickedLabel } from "@/lib/filter-labels";
+import { allowedSorts } from "@/lib/hide-ratings";
 import { LIST_SORTS, LIST_PAGE, filtersActive, lenText, listQuery, releasedText, unitLabel, type ListViewParams, type WatchedFilter } from "@/lib/list-view";
 import { LENGTH_PRESETS } from "@/lib/movie-filters";
 import { Grid, Rows, Search } from "../icons";
@@ -30,10 +31,12 @@ type Props = {
   unit?: "movies" | "shows" | "titles";
   ranked: boolean;
   signedIn: boolean;
+  /** "Hide ratings": no score sorts in the menu. */
+  hideRatings?: boolean;
 };
 
 /** Search, filter and sort inside one list. State lives in the URL (the server re-renders the list), so a link keeps the view. */
-export function ListToolbar({ slug, k, params, genres, total, size, unit = "movies", ranked, signedIn }: Props) {
+export function ListToolbar({ slug, k, params, genres, total, size, unit = "movies", ranked, signedIn, hideRatings = false }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, start] = useTransition();
@@ -145,7 +148,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
           <>
             <PopHead title="Sort by" />
             <PopBody>
-              {LIST_SORTS.map((s) => (
+              {allowedSorts(LIST_SORTS, hideRatings).map((s) => (
                 <Radio key={s.key} on={params.sort === s.key} label={s.key === "list" && ranked ? "Rank" : s.label} onClick={() => { go({ sort: s.key }); close(); }} />
               ))}
             </PopBody>

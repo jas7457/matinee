@@ -9,6 +9,7 @@ import { getFriendsOnTitle } from "./social-queries";
 import { getMovie, TmdbError } from "./tmdb";
 import { getMovieExtras } from "./tmdb-extras";
 import { getDefaults } from "./user-prefs";
+import { loadHideRatings } from "./hide-ratings-db";
 
 /**
  * What the hover preview shows for a movie, the same for everybody (so it may be cached and shared): our own data for movies in
@@ -75,7 +76,9 @@ const yearOf = (d: string | null | undefined) => (d && /^\d{4}/.test(d) ? Number
 export async function getPreviewMe(id: number, mediaType: "movie" | "tv" = "movie"): Promise<PreviewMe> {
   const { prefs, user } = await getDefaults();
   const f = parseFilters(prefs);
-  const social = user ? await getFriendsOnTitle(db, user.id, id, mediaType).catch(() => null) : null;
+  // Spoiler-free: friends are named by shelf only, never by a rating.
+  const hide = user ? await loadHideRatings(db, user.id).catch(() => true) : false;
+  const social = user ? await getFriendsOnTitle(db, user.id, id, mediaType, { hideRatings: hide }).catch(() => null) : null;
   return {
     thresholds: { minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes },
     friends: social ? summarizeFriends(social.entries, social.average) : null,

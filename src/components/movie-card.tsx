@@ -8,7 +8,7 @@ import { CardActions } from "./card-actions";
 import { CardListButton } from "./lists/add-to-list";
 import { NotInterestedMark } from "./not-interested";
 import { CardShelfButton } from "./shelf-menu";
-import { PosterScores } from "./scores";
+import { PosterScores, scoresHidden } from "./scores";
 import { ServiceLogo } from "./service-logo";
 import { TrailerPlay } from "./trailer-play";
 import { titleKey } from "@/lib/title-key";
@@ -226,7 +226,7 @@ export function MovieCard({
       highlight={chip?.highlight}
       chipLabel={chip?.label ?? soon?.chip ?? (theaters ? movie.theatersLabel : movie.homeLabel)}
       chipTitle={soon ? (soon.outText ?? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}`) : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
-      scores={hideScores ? null : <PosterScores movie={movie} sortKey={sort} />}
+      scores={hideScores || scoresHidden(movie) ? null : <PosterScores movie={movie} sortKey={sort} />}
       sub={sub}
       year={(movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4)}
       hideNotInterested={hideNotInterested}

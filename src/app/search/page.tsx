@@ -13,6 +13,7 @@ import { TitlesProvider } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { searchUsers, USER_SEARCH_PAGE } from "@/lib/friends";
 import { toCards } from "@/lib/search-cards";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 import { MAX_PAGE, mergeTv, normalizeQuery, peopleOutrank, QUERY_MAX, tvOutranks, usersFirst } from "@/lib/search";
 import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-search";
 import { searchNotInterested } from "@/lib/search-not-interested";
@@ -78,7 +79,9 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
   } catch {
     return <Notice title="Search is unavailable">We couldn’t reach the movie database just now. Try again in a moment.</Notice>;
   }
-  const cards = await toCards(movies.results);
+  // Spoiler-free users ("Hide ratings") get cards without scores.
+  const hide = await getHideRatings();
+  const cards = await toCards(movies.results, hide);
   const tv = shows ? mergeTv(shows.results) : [];
   // Matinee users are for signed-in viewers (profiles need an account); a failing user search never takes the page down.
   const { user } = await getDefaults();
@@ -119,7 +122,7 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
         Results for <span className="text-fg-2">“{q}”</span>
       </h1>
       {authEnabled() ? (
-        <TitlesProvider initial={saved} signedIn={!!user} notInterested={skipped}>
+        <TitlesProvider initial={saved} signedIn={!!user} hideRatings={hide} notInterested={skipped}>
           {body}
         </TitlesProvider>
       ) : (

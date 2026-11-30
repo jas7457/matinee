@@ -98,10 +98,10 @@ export const FRIENDS_DAYS = 14;
 export type FriendPick = { tmdbId: number; line: string };
 
 /** "Sarah ★4.5", "Sarah is watching", "Sarah watched it", "Sarah + 2 friends". */
-export function friendLine(names: string[], one: { rating: number | null; status: string }): string {
+export function friendLine(names: string[], one: { rating: number | null; status: string }, hideRatings = false): string {
   if (names.length === 1) {
     const first = names[0];
-    if (one.rating !== null) return `${first} ★${one.rating / 4}`;
+    if (one.rating !== null && !hideRatings) return `${first} ★${one.rating / 4}`;
     return one.status === "watching" ? `${first} is watching` : `${first} watched it`;
   }
   return `${names[0]} + ${names.length - 1} friend${names.length === 2 ? "" : "s"}`;
@@ -112,9 +112,11 @@ export function friendLine(names: string[], one: { rating: number | null; status
  * or everyone, never a friend I muted (blocking removes the friendship), never a title I have on Watching / Watched / Stopped myself.
  * Most friends first, then the latest. Returns ids with the line to show under the poster (first names only).
  */
-export async function getFriendsPicks(db: Db, me: string, media: "movie" | "tv", now = new Date(), limit = 40): Promise<FriendPick[]> {
+export async function getFriendsPicks(db: Db, me: string, media: "movie" | "tv", now = new Date(), limit = 40, opts: { hideRatings?: boolean } = {}): Promise<FriendPick[]> {
+  const hide = opts.hideRatings === true;
   const since = new Date(now.getTime() - FRIENDS_DAYS * 86_400_000).toISOString();
-  const happened = sql`greatest(${ut.statusChangedAt}, ${ut.ratedAt})`;
+  // Spoiler-free: only shelf moves count (a friend who merely rated something isn't "watching" it for this row), and no star is printed.
+  const happened = hide ? sql`${ut.statusChangedAt}` : sql`greatest(${ut.statusChangedAt}, ${ut.ratedAt})`;
   // The friend ids first (two index lookups, one per direction), then only their shelf rows: no OR-join between user_titles and friendships.
   const friendIds = sql`select ${fs.addresseeId} from ${fs} where ${fs.requesterId} = ${me} and ${fs.status} = 'accepted' union select ${fs.requesterId} from ${fs} where ${fs.addresseeId} = ${me} and ${fs.status} = 'accepted'`;
   const rows = await db
@@ -151,7 +153,7 @@ export async function getFriendsPicks(db: Db, me: string, media: "movie" | "tv",
   return [...byTitle.entries()]
     .sort((a, b) => b[1].users.size - a[1].users.size || b[1].latest - a[1].latest)
     .slice(0, limit)
-    .map(([tmdbId, e]) => ({ tmdbId, line: friendLine(e.names, { rating: e.first.rating, status: e.first.status }) }));
+    .map(([tmdbId, e]) => ({ tmdbId, line: friendLine(e.names, { rating: e.first.rating, status: e.first.status }, hide) }));
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0]?.slice(0, 20) || "A friend";
@@ -208,7 +210,7 @@ const safe = async (p: Promise<Section>): Promise<Section> => p.catch((e) => (co
 type Deps = { similarIds?: (media: "movie" | "tv", seed: Seed, t: Thresholds) => Promise<number[]> };
 
 const FILTER_CAP = 100;
-const thresholdsOf = (f: Thresholds): Thresholds => ({ minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes });
+const thresholdsOf = (f: Thresholds): Thresholds => ({ minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes, hideRatings: f.hideRatings === true });
 
 type Page = { scope: Scope; filters: MovieFilters } | { scope: "tv"; filters: ShowFilters };
 
@@ -273,7 +275,7 @@ export async function loadSections(db: Db, page: Page, wanted: SectionKey[], use
 
   const friends = async (): Promise<Section> => {
     if (!userId) return null;
-    const picks = await getFriendsPicks(db, userId, media, now);
+    const picks = await getFriendsPicks(db, userId, media, now, 40, { hideRatings: page.filters.hideRatings });
     const line = new Map(picks.map((p) => [p.tmdbId, p.line]));
     const items = await filterTo(
       picks.map((p) => p.tmdbId),

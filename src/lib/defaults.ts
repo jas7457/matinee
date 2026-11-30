@@ -7,6 +7,7 @@
  * when that differs from their defaults), so a link you share carries your changes, not your settings.
  */
 import { BUILTIN_RELEASED, DEFAULT_THRESHOLDS, FILTER_KEYS, formatReleased, parseReleased, sameReleased, type RawParams } from "./movie-filters";
+import { stripScoreParams } from "./hide-ratings";
 import { PREF_KEYS, type Prefs } from "./prefs";
 
 type PrefKey = (typeof PREF_KEYS)[number];
@@ -69,14 +70,17 @@ export function resolveDefaults(profile: ProfilePrefs | null | undefined, cookie
   return profileIsEmpty(profile) ? cookie : profileToPrefs(profile!);
 }
 
-/** `searchParams` as plain strings (first value of each). */
-export function flattenParams(raw: RawParams): Record<string, string> {
+/**
+ * `searchParams` as plain strings (first value of each). `hideRatings` (the signed-in user's spoiler-free setting): score filters and
+ * score sorts in the URL are left out, so the page neither applies them nor shows a Reset for them.
+ */
+export function flattenParams(raw: RawParams, hideRatings = false): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
     const s = Array.isArray(v) ? v[0] : v;
     if (s !== undefined) out[k] = s;
   }
-  return out;
+  return stripScoreParams(out, hideRatings);
 }
 
 /** What the page filters by: my defaults, overridden by whatever the URL says. */

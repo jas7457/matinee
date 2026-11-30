@@ -270,7 +270,7 @@ export type ShowProgress = {
   };
 };
 
-const view = (e: EpisodeRow, today: string, watched: Map<string, Date>): EpisodeView => ({
+const view = (e: EpisodeRow, today: string, watched: Map<string, Date>, hideRatings = false): EpisodeView => ({
   season: e.seasonNumber,
   episode: e.episodeNumber,
   name: e.name,
@@ -281,15 +281,17 @@ const view = (e: EpisodeRow, today: string, watched: Map<string, Date>): Episode
   aired: isAired(e, today),
   watched: watched.has(epKey(e.seasonNumber, e.episodeNumber)),
   watchedAt: watched.get(epKey(e.seasonNumber, e.episodeNumber)) ?? null,
-  imdbRating: e.imdbRating ?? null,
-  imdbId: e.imdbId ?? null,
+  // "Hide ratings": IMDb's episode rating (and the link to its page) never leave the server.
+  imdbRating: hideRatings ? null : (e.imdbRating ?? null),
+  imdbId: hideRatings ? null : (e.imdbId ?? null),
 });
 
 /**
  * The user's progress through one show. Reads what is cached (`ensure: true` fills / refreshes it from TMDB first, the way a show page does).
  * A show shelved as Watched without any episode watches reports 0 % watched: the page may treat that as "everything watched".
  */
-export async function getShowProgress(db: Db, userId: string, showId: number, opts: { ensure?: boolean; now?: Date } = {}): Promise<ShowProgress> {
+export async function getShowProgress(db: Db, userId: string, showId: number, opts: { ensure?: boolean; now?: Date; /** "Hide ratings": no IMDb episode ratings and no season averages. */ hideRatings?: boolean } = {}): Promise<ShowProgress> {
+  const hide = opts.hideRatings === true;
   const now = opts.now ?? new Date();
   const today = todayUS(now);
   const data = opts.ensure ? await getShowSeasons(db as never, showId) : await readShowSeasons(db as never, showId);
@@ -312,7 +314,7 @@ export async function getShowProgress(db: Db, userId: string, showId: number, op
   const seasonView = (n: number, stats: SeasonProgress | undefined): SeasonView => {
     const row = seasonRows.get(n);
     const base: SeasonProgress = stats ?? { season: n, total: row?.episodeCount ?? 0, aired: 0, watched: 0, pct: 0, complete: false };
-    return { ...base, name: row?.name ?? null, airDate: row?.airDate ?? null, posterPath: row?.posterPath ?? null, upcoming: base.aired === 0, rating: rating.get(n) ?? null, imdbAvg: seasonImdbAverage(episodesBySeason.get(n) ?? [], today) };
+    return { ...base, name: row?.name ?? null, airDate: row?.airDate ?? null, posterPath: row?.posterPath ?? null, upcoming: base.aired === 0, rating: rating.get(n) ?? null, imdbAvg: hide ? null : seasonImdbAverage(episodesBySeason.get(n) ?? [], today) };
   };
   const seasonNumbers = [...new Set([...seasonRows.keys(), ...p.seasons.map((s) => s.season)])].filter((n) => n > 0).sort((a, b) => a - b);
   const statsBy = new Map(p.seasons.map((s) => [s.season, s]));
@@ -343,7 +345,7 @@ export async function getShowProgress(db: Db, userId: string, showId: number, op
     started: p.started,
     caughtUp: p.caughtUp,
     complete: p.complete,
-    upNext: nextEp ? view(nextEp, today, new Map(watches.map((w) => [epKey(w.s, w.e), w.at]))) : null,
+    upNext: nextEp ? view(nextEp, today, new Map(watches.map((w) => [epKey(w.s, w.e), w.at])), hide) : null,
     behind: p.behind,
     newEpisodes: sinceDay ? newEpisodesSince(eps, watchedKeys, sinceDay, today).length : 0,
     lastWatchedAt,
@@ -357,14 +359,14 @@ export async function getShowProgress(db: Db, userId: string, showId: number, op
 }
 
 /** One season's episodes with the user's watched flags (read from the cache; call `getShowSeasons` first on a page). */
-export async function getSeasonEpisodes(db: Db, userId: string, showId: number, season: number, now = new Date()): Promise<EpisodeView[]> {
+export async function getSeasonEpisodes(db: Db, userId: string, showId: number, season: number, now = new Date(), opts: { hideRatings?: boolean } = {}): Promise<EpisodeView[]> {
   const today = todayUS(now);
   const [eps, watches] = await Promise.all([
     db.select().from(schema.showEpisodes).where(and(eq(schema.showEpisodes.showId, showId), eq(schema.showEpisodes.seasonNumber, season))).orderBy(asc(schema.showEpisodes.episodeNumber)),
     db.select({ s: userEpisodeWatches.seasonNumber, e: userEpisodeWatches.episodeNumber, at: userEpisodeWatches.watchedAt }).from(userEpisodeWatches).where(and(eq(userEpisodeWatches.userId, userId), eq(userEpisodeWatches.showId, showId), eq(userEpisodeWatches.seasonNumber, season))),
   ]);
   const by = new Map(watches.map((w) => [epKey(w.s, w.e), w.at]));
-  return eps.map((e) => view(e, today, by));
+  return eps.map((e) => view(e, today, by, opts.hideRatings === true));
 }
 
 /* ───────────────────────── lists built from it ───────────────────────── */

@@ -1,5 +1,6 @@
 /** Filter/sort state for the Home page. Shared by server and client (no server-only imports). */
 import { todayUS } from "./format";
+import { allowedSorts, isScoreSort } from "./hide-ratings";
 
 export const SORTS = [
   { key: "newest", label: "Newest at home" },
@@ -32,8 +33,8 @@ export type SortKey = (typeof SORTS)[number]["key"] | (typeof THEATER_SORTS)[num
 
 /** Which page's list: "home" (At Home) or "theaters" (In Theaters). */
 export type Scope = "home" | "theaters";
-export const sortsFor = (scope: Scope, when: When = "now"): readonly { key: SortKey; label: string }[] =>
-  when === "soon" ? SOON_SORTS : scope === "theaters" ? THEATER_SORTS : SORTS;
+export const sortsFor = (scope: Scope, when: When = "now", hideRatings = false): readonly { key: SortKey; label: string }[] =>
+  allowedSorts<{ key: SortKey; label: string }>(when === "soon" ? SOON_SORTS : scope === "theaters" ? THEATER_SORTS : SORTS, hideRatings);
 
 /** Each page has two views of the same list: "now" (what's out) and "soon" (announced, not out yet). Only `soon` is ever written to the URL (`?when=soon`). */
 export type When = "now" | "soon";
@@ -176,7 +177,19 @@ export type MovieFilters = {
   sort: SortKey;
   /** Which view: what's out now (default) or coming soon. */
   when: When;
+  /** Spoiler-free: no scores in the results (`applyHideRatings` also drops the score filters and score sorts). */
+  hideRatings: boolean;
 };
+
+/**
+ * The filters of a spoiler-free user ("Hide ratings"): the Score filters are ignored (the URL or a saved default / smart list may still
+ * hold them), a score sort falls back to the default sort, and `hideRatings` tells the query layer to leave every score out of the cards.
+ * Everything else is untouched. Identity for everybody else.
+ */
+export function applyHideRatings<F extends Pick<MovieFilters, "minRt" | "minPop" | "minImdb" | "hideRatings"> & { sort: string }>(f: F, hide: boolean): F {
+  if (!hide) return f;
+  return { ...f, minRt: null, minPop: null, minImdb: null, hideRatings: true, sort: isScoreSort(f.sort) ? "newest" : f.sort };
+}
 
 export const DEFAULT_FILTERS: MovieFilters = {
   services: [],
@@ -193,6 +206,7 @@ export const DEFAULT_FILTERS: MovieFilters = {
   ...DEFAULT_THRESHOLDS,
   sort: "newest",
   when: "now",
+  hideRatings: false,
 };
 
 /** Plain-object view of search params (Next's `searchParams` or `Object.fromEntries(URLSearchParams)`). */
@@ -245,6 +259,7 @@ export function parseFilters(raw: RawParams, scope: Scope = "home", thisYear: nu
     minVotes: num(raw.votes, 0, 10000000) ?? DEFAULT_THRESHOLDS.minVotes,
     sort: sortsFor(scope, when).some((s) => s.key === sort) ? (sort as SortKey) : "newest",
     when,
+    hideRatings: false,
   };
 }
 

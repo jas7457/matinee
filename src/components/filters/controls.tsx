@@ -332,7 +332,7 @@ function Pill({ name, open, onOpen, active, children, label, className = "", tru
 
 function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; onOpen: (n: MenuName, el: HTMLElement) => void; activeView: SavedView | null; pinned: SavedView[] }) {
   const router = useRouter();
-  const { viewFresh, signedIn, smartList, scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed, compactServices } = useFilters();
+  const { viewFresh, signedIn, hideRatings, smartList, scope, when, options, params, csv, languages, total, reset, anyActive, canSaveDefaults, saveAsDefault, changed, compactServices } = useFilters();
   const servicesLabel = servicesPill(csv("services"), options.services);
   const soon = when === "soon";
   const tv = scope === "tv";
@@ -347,7 +347,7 @@ function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; 
   // Review-count minimums count as "changed" only when they differ from MY defaults (not the built-in ones).
   const customTrust = (["critics", "audience", "votes"] as const).some((k) => changed(k));
   const sortKey = params.sort ?? "newest";
-  const sortList = tv ? showSortsFor(when) : sortsFor(scope, when);
+  const sortList = tv ? showSortsFor(when, hideRatings) : sortsFor(scope, when, hideRatings);
   const sortLabel = sortKey === "newest" ? (soon ? "Soonest" : "Newest") : (sortList.find((s) => s.key === sortKey)?.label ?? "Newest");
   const typeLabels = types.map((t) => WATCH_TYPES.find((w) => w.key === t)?.label ?? t);
 
@@ -385,9 +385,11 @@ function Toolbar({ open, onOpen, activeView, pinned }: { open: MenuName | null; 
             <PinnedPill key={v.id} view={v} fresh={viewFresh[v.id] ?? 0} active={activeView?.id === v.id} />
           ))}
           {/* Pill order: Services · Score · Genres · Released · Length · (Status on TV) · Way · Language last. */}
-          <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
-            {scoresPillLabel(params, customTrust)}
-          </Pill>
+          {!hideRatings && (
+            <Pill name="scores" open={open} onOpen={onOpen} active={scoreMins || customTrust}>
+              {scoresPillLabel(params, customTrust)}
+            </Pill>
+          )}
           <Pill name="genre" open={open} onOpen={onOpen} active={genres.length > 0}>
             {pickedLabel(genreNames, "All genres")}
           </Pill>

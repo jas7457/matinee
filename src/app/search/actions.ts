@@ -9,6 +9,7 @@ import { normalizeQuery, mergeTv, MAX_PAGE, type SearchPerson, type SearchTv } f
 import { toCards, type SearchCard } from "@/lib/search-cards";
 import { searchLimiter, userSearchLimiter } from "@/lib/search-limit";
 import { getSessionUser } from "@/lib/session";
+import { loadHideRatings } from "@/lib/hide-ratings-db";
 import { searchMovies, searchPeople, searchTv } from "@/lib/tmdb-search";
 
 export type SearchMore = { movies: SearchCard[]; tv: SearchTv[]; people: SearchPerson[]; hasMore: boolean; /** Title keys of these results the signed-in viewer marked "Not interested" (for the card marker). */ notInterested?: number[] };
@@ -37,7 +38,9 @@ export async function loadMoreSearch(rawQ: string, type: "movie" | "tv" | "perso
       return { movies: [], tv, people: [], hasMore: r.page < Math.min(r.totalPages, MAX_PAGE), notInterested: await marked([], tv.map((t) => t.id)) };
     }
     const r = await searchMovies(q, page);
-    const movies = await toCards(r.results);
+    const me = await getSessionUser();
+    const hide = me ? await loadHideRatings(db, me.id).catch(() => true) : false;
+    const movies = await toCards(r.results, hide);
     return { movies, tv: [], people: [], hasMore: r.page < Math.min(r.totalPages, MAX_PAGE), notInterested: await marked(movies.map((c) => c.item.tmdbId), []) };
   } catch (err) {
     console.error("search load-more failed:", err instanceof Error ? err.message : err);

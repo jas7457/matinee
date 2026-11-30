@@ -18,6 +18,7 @@ import { getSessionUser } from "@/lib/session";
 import { ScrollToCurrent } from "@/components/scroll-to-current";
 import { ScrollFade } from "@/components/scroll-fade";
 import { getActivity } from "@/lib/social-queries";
+import { getHideRatings } from "@/lib/hide-ratings-db";
 
 export const metadata: Metadata = { title: "Friends · Matinee" };
 
@@ -121,7 +122,7 @@ function PeopleList({ people, state, empty, muted }: { people: Person[]; state: 
 }
 
 async function Activity({ userId, page, hasFriends }: { userId: string; page: number; hasFriends: boolean }) {
-  const { items, hasMore } = await getActivity(db, userId, page);
+  const { items, hasMore } = await getActivity(db, userId, page, new Date(), { hideRatings: await getHideRatings() });
   if (items.length === 0) {
     return (
       <div className="mx-auto max-w-[460px] px-5 pb-10 pt-8 text-center text-fg-2">

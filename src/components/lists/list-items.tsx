@@ -13,7 +13,7 @@ import { ArrowDown, ArrowUp, Ellipsis, Film, Grip, Pencil, Trash } from "../icon
 import { GRID, MovieCard, ServiceLogos } from "../movie-card";
 import { Poster } from "../poster";
 import { ShowCard } from "../show-card";
-import { PosterScores } from "../scores";
+import { PosterScores, scoresHidden } from "../scores";
 import { FloatingMenu, MENU_ROW } from "./floating-menu";
 
 const FINE_POINTER = "(hover: hover) and (pointer: fine)";
@@ -224,9 +224,11 @@ export function ListItems(p: Props) {
                 </h3>
                 <p className="mt-1 truncate text-[13px] text-fg-3">{[it.show ? "TV" : null, it.year, it.show ? it.show.sub.split(" · ")[0] : fmtRuntime(it.movie.runtime), it.movie.genres.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}</p>
                 <div className="@container/card mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
-                  <div className="flex items-center gap-4">
-                    <PosterScores movie={it.movie} />
-                  </div>
+                  {!scoresHidden(it.movie) && (
+                    <div className="flex items-center gap-4">
+                      <PosterScores movie={it.movie} />
+                    </div>
+                  )}
                   <ServiceLogos movie={it.movie} selected={p.selectedServices} className="relative" />
                 </div>
                 {footer(it, i)}

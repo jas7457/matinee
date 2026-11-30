@@ -38,7 +38,14 @@ function load<T>(cache: Map<number, Slot<T>>, id: number, url: string, ttl: numb
   return slot;
 }
 
-export const loadPublic = (id: number) => load(pub, id, previewUrl(id), Infinity);
+/** "Hide ratings": ask the public route to leave the scores out (so they are never sent). Set by TitlesProvider; changing it forgets what was loaded. */
+let noScores = false;
+export function setPreviewNoScores(on: boolean) {
+  if (on === noScores) return;
+  noScores = on;
+  pub.clear();
+}
+export const loadPublic = (id: number) => load(pub, id, previewUrl(id, "", noScores), Infinity);
 export const loadMe = (id: number) => load(me, id, previewUrl(id, "/me"), ME_TTL);
 
 /** What's already loaded (no request). */
