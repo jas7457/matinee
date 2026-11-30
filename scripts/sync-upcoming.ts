@@ -9,6 +9,10 @@ config({ path: ".env.local" });
 
 import { eq, sql } from "drizzle-orm";
 import { createDb } from "../src/db/client";
+import { REFERENCE_COUNTRY, parseCountry } from "../src/lib/countries";
+/** `--country=CA`: another country's step (default: the reference country). */
+const country = parseCountry(process.argv.find((a) => a.startsWith("--country="))?.split("=")[1]) ?? REFERENCE_COUNTRY;
+
 import { movies, syncState } from "../src/db/schema";
 import { soonCond } from "../src/lib/soon-sql";
 import { runRatings, syncMovie, type SyncDb } from "../src/sync/run";
@@ -17,9 +21,9 @@ import { runUpcomingSync } from "../src/sync/upcoming";
 async function main() {
   const db = createDb() as unknown as SyncDb;
   const t0 = Date.now();
-  if (process.argv.includes("--force")) await db.delete(syncState).where(eq(syncState.key, "upcoming"));
+  if (process.argv.includes("--force")) await db.delete(syncState).where(eq(syncState.key, country === REFERENCE_COUNTRY ? "upcoming" : `upcoming:${country}`));
   for (let i = 1; i <= 100; i++) {
-    const s = await runUpcomingSync(db, syncMovie, { deadline: Date.now() + 5 * 60_000, refetch: process.argv.includes("--force") });
+    const s = await runUpcomingSync(db, syncMovie, { deadline: Date.now() + 5 * 60_000, refetch: process.argv.includes("--force"), country });
     console.log(`upcoming run ${i}:`, JSON.stringify(s));
     if (s.done) break;
   }

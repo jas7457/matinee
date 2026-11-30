@@ -14,7 +14,7 @@ vi.mock("../lib/tmdb", async (orig) => ({
   getTv: vi.fn(),
   discoverTv: vi.fn(),
   getTvGenres: vi.fn(async () => [{ id: 18, name: "Drama" }, { id: 10764, name: "Reality" }, { id: 10767, name: "Talk" }]),
-  getUsTvProviders: vi.fn(async () => [{ provider_id: 8, provider_name: "Netflix", logo_path: "/n.png", display_priority: 1 }]),
+  getTvProviders: vi.fn(async () => [{ provider_id: 8, provider_name: "Netflix", logo_path: "/n.png", display_priority: 1 }]),
 }));
 vi.mock("../lib/mdblist", async (orig) => ({ ...(await orig<typeof import("../lib/mdblist")>()), fetchBatch: vi.fn() }));
 vi.mock("../lib/poster-color", async (orig) => ({ ...(await orig<typeof import("../lib/poster-color")>()), fetchPosterPalette: vi.fn(async () => null) }));

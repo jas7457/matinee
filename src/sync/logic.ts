@@ -1,5 +1,6 @@
 /** Pure sync logic (no I/O) so it can be unit-tested with fixtures. */
 import type { AvailabilityType } from "../db/schema";
+import { REFERENCE_COUNTRY, tmdbRegion, type CountryCode } from "../lib/countries";
 import type { TmdbMovieDetails, TmdbProvider, TmdbReleaseDatesCountry } from "../lib/tmdb";
 import { SYNC_CONFIG } from "./config";
 
@@ -15,9 +16,9 @@ const minDate = (dates: (string | null | undefined)[]): string | null => {
   return xs.length ? xs.reduce((a, b) => (a < b ? a : b)) : null;
 };
 
-/** Only US dates count (festival premieres elsewhere are ignored). */
-export function extractUsReleaseDates(results: TmdbReleaseDatesCountry[] | undefined): UsReleaseDates {
-  const us = results?.find((r) => r.iso_3166_1 === "US")?.release_dates ?? [];
+/** Only one country's dates count (festival premieres elsewhere are ignored). The field names say "us" for historical reasons: they hold that country's dates. */
+export function extractReleaseDates(results: TmdbReleaseDatesCountry[] | undefined, country: CountryCode = REFERENCE_COUNTRY): UsReleaseDates {
+  const us = results?.find((r) => r.iso_3166_1 === tmdbRegion(country))?.release_dates ?? [];
   const ofTypes = (...types: number[]) =>
     minDate(us.filter((r) => types.includes(r.type) && r.release_date).map((r) => day(r.release_date)));
   return { usTheatricalDate: ofTypes(2, 3), usDigitalDate: ofTypes(4), usPhysicalDate: ofTypes(5) };
@@ -98,12 +99,21 @@ export interface AvailabilityRow {
 
 const TYPES: AvailabilityType[] = ["flatrate", "free", "ads", "rent", "buy"];
 
-/** Flatten TMDB's US watch/providers into unique (provider, type) rows plus provider info. */
-export function extractAvailability(movie: Pick<TmdbMovieDetails, "watch/providers">): {
+/** The US dates (the reference country's). */
+export const extractUsReleaseDates = (results: TmdbReleaseDatesCountry[] | undefined): UsReleaseDates => extractReleaseDates(results, REFERENCE_COUNTRY);
+
+/** A movie's certification in a country ("R", "14A"): the first non-empty one TMDB lists, or null. */
+export function extractCertification(results: TmdbReleaseDatesCountry[] | undefined, country: CountryCode = REFERENCE_COUNTRY): string | null {
+  const entries = results?.find((r) => r.iso_3166_1 === tmdbRegion(country))?.release_dates ?? [];
+  return entries.map((r) => r.certification?.trim()).find((c) => !!c) || null;
+}
+
+/** Flatten TMDB's watch/providers of one country into unique (provider, type) rows plus provider info. */
+export function extractAvailability(movie: Pick<TmdbMovieDetails, "watch/providers">, country: CountryCode = REFERENCE_COUNTRY): {
   rows: AvailabilityRow[];
   providers: TmdbProvider[];
 } {
-  const us = movie["watch/providers"]?.results?.US;
+  const us = movie["watch/providers"]?.results?.[tmdbRegion(country)];
   const rows: AvailabilityRow[] = [];
   const providers = new Map<number, TmdbProvider>();
   const seen = new Set<string>();

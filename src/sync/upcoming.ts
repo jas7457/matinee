@@ -14,14 +14,15 @@
  * clean-up never shows a stale movie.
  */
 import { and, eq, gte, inArray, isNotNull, lt, lte, or } from "drizzle-orm";
-import { movies, syncState } from "../db/schema";
-import { todayUS } from "../lib/format";
+import { movies, syncState, titleCountry } from "../db/schema";
+import { REFERENCE_COUNTRY, todayIn, type CountryCode } from "../lib/countries";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import type { SyncDb } from "./run";
 import { shiftDay } from "./upcoming-logic";
 
-const KEY = "upcoming";
+/** The reference country keeps the original key; every other country has its own state. */
+const keyOf = (country: CountryCode) => (country === REFERENCE_COUNTRY ? "upcoming" : `upcoming:${country}`);
 
 interface UpcomingState {
   startedAt: string;
@@ -61,10 +62,10 @@ export async function readList(
 }
 
 /** Candidate ids from TMDB: theatrical openings and digital releases ahead. */
-export async function collectCandidates(today: string, cfg = CFG.upcoming): Promise<{ theatrical: number[]; home: number[]; calls: number }> {
+export async function collectCandidates(today: string, cfg = CFG.upcoming, country: CountryCode = REFERENCE_COUNTRY): Promise<{ theatrical: number[]; home: number[]; calls: number }> {
   const from = shiftDay(today, 1);
-  const theatrical = await readList((p) => tmdb.discoverUpcoming({ page: p, releaseTypes: "2|3", from, to: shiftDay(today, cfg.theatricalWindowDays) }), cfg);
-  const home = await readList((p) => tmdb.discoverUpcoming({ page: p, releaseTypes: "4", from, to: shiftDay(today, cfg.homeWindowDays) }), cfg);
+  const theatrical = await readList((p) => tmdb.discoverUpcoming({ page: p, releaseTypes: "2|3", from, to: shiftDay(today, cfg.theatricalWindowDays), country }), cfg);
+  const home = await readList((p) => tmdb.discoverUpcoming({ page: p, releaseTypes: "4", from, to: shiftDay(today, cfg.homeWindowDays), country }), cfg);
   return { theatrical: theatrical.ids, home: home.ids, calls: theatrical.calls + home.calls };
 }
 
@@ -89,20 +90,35 @@ export async function mdblistCandidates(db: SyncDb, today: string, cfg = CFG.upc
   return rows.map((r) => r.id);
 }
 
-async function getState(db: SyncDb): Promise<UpcomingState | null> {
-  const [row] = await db.select().from(syncState).where(eq(syncState.key, KEY));
+async function getState(db: SyncDb, country: CountryCode): Promise<UpcomingState | null> {
+  const [row] = await db.select().from(syncState).where(eq(syncState.key, keyOf(country)));
   return (row?.value as UpcomingState | undefined) ?? null;
 }
-async function setState(db: SyncDb, value: UpcomingState) {
+async function setState(db: SyncDb, country: CountryCode, value: UpcomingState) {
   await db
     .insert(syncState)
-    .values({ key: KEY, value })
+    .values({ key: keyOf(country), value })
     .onConflictDoUpdate({ target: syncState.key, set: { value, updatedAt: new Date() } });
 }
 
 /** Clear upcoming dates whose grace period is over (more than `arrivalGraceDays` ago). Returns how many movies changed. */
-export async function clearPassed(db: SyncDb, today: string): Promise<number> {
+export async function clearPassed(db: SyncDb, today: string, country: CountryCode = REFERENCE_COUNTRY): Promise<number> {
   const cutoff = shiftDay(today, -CFG.upcoming.arrivalGraceDays);
+  if (country !== REFERENCE_COUNTRY) {
+    const rows = await db
+      .select({ id: titleCountry.tmdbId, t: titleCountry.upcomingTheatricalDate, h: titleCountry.upcomingHomeDate })
+      .from(titleCountry)
+      .where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.country, country), or(and(isNotNull(titleCountry.upcomingTheatricalDate), lt(titleCountry.upcomingTheatricalDate, cutoff)), and(isNotNull(titleCountry.upcomingHomeDate), lt(titleCountry.upcomingHomeDate, cutoff)))));
+    for (const r of rows) {
+      const t = r.t && r.t < cutoff;
+      const h = r.h && r.h < cutoff;
+      await db
+        .update(titleCountry)
+        .set({ ...(t ? { upcomingTheatricalDate: null } : {}), ...(h ? { upcomingHomeDate: null, upcomingHomeService: null, upcomingHomeFallback: false } : {}) })
+        .where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, r.id), eq(titleCountry.country, country)));
+    }
+    return rows.length;
+  }
   const rows = await db
     .select({ id: movies.tmdbId, t: movies.upcomingTheatricalDate, h: movies.upcomingHomeDate })
     .from(movies)
@@ -124,20 +140,25 @@ export async function clearPassed(db: SyncDb, today: string): Promise<number> {
 export async function runUpcomingSync(
   db: SyncDb,
   sync: (db: SyncDb, id: number) => Promise<void>,
-  opts: { deadline: number; now?: Date; collect?: typeof collectCandidates; /** Re-fetch every candidate even if its details are fresh (first run after a deploy). */ refetch?: boolean },
+  opts: { deadline: number; now?: Date; collect?: typeof collectCandidates; /** Re-fetch every candidate even if its details are fresh (first run after a deploy). */ refetch?: boolean; /** Whose announced dates (default: the reference country). */ country?: CountryCode },
 ): Promise<UpcomingSummary> {
+  const country = opts.country ?? REFERENCE_COUNTRY;
   const now = opts.now ?? new Date();
-  const today = todayUS(now);
-  let st = await getState(db);
+  const today = todayIn(country, now);
+  let st = await getState(db, country);
   const age = st ? now.getTime() - new Date(st.startedAt).getTime() : Infinity;
   if (!st || (st.done && age > CFG.upcoming.recheckGapMs) || (!st.done && age > 2 * 86_400_000)) {
-    const c = await (opts.collect ?? collectCandidates)(today);
+    const c = await (opts.collect ?? collectCandidates)(today, undefined, country);
     // Movies we already show as upcoming are re-checked too: TMDB may have moved or removed their date.
-    const known = await db
-      .select({ id: movies.tmdbId })
-      .from(movies)
-      .where(or(isNotNull(movies.upcomingTheatricalDate), isNotNull(movies.upcomingHomeDate)));
-    const ids = [...new Set([...c.theatrical, ...c.home, ...known.map((k) => k.id), ...(await mdblistCandidates(db, today))])];
+    const known =
+      country === REFERENCE_COUNTRY
+        ? await db.select({ id: movies.tmdbId }).from(movies).where(or(isNotNull(movies.upcomingTheatricalDate), isNotNull(movies.upcomingHomeDate)))
+        : await db
+            .select({ id: titleCountry.tmdbId })
+            .from(titleCountry)
+            .where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.country, country), or(isNotNull(titleCountry.upcomingTheatricalDate), isNotNull(titleCountry.upcomingHomeDate))));
+    // MDBList's digital date is reference-country data: its candidates are found by that country's step.
+    const ids = [...new Set([...c.theatrical, ...c.home, ...known.map((k) => k.id), ...(country === REFERENCE_COUNTRY ? await mdblistCandidates(db, today) : [])])];
     st = {
       startedAt: now.toISOString(),
       ids,
@@ -145,7 +166,7 @@ export async function runUpcomingSync(
       done: false,
       stats: { collected: ids.length, synced: 0, failed: 0, cleared: 0, tmdbCalls: c.calls ?? 0 },
     };
-    await setState(db, st);
+    await setState(db, country, st);
   }
   const summary = (): UpcomingSummary => ({ ...st!.stats, remaining: st!.queue.length, done: st!.done });
   if (st.done) return summary();
@@ -166,12 +187,12 @@ export async function runUpcomingSync(
         console.error(`upcoming details failed for ${chunk[i]}:`, r.reason instanceof Error ? r.reason.message : r.reason);
       }
     });
-    if (++chunks % 5 === 0) await setState(db, st);
+    if (++chunks % 5 === 0) await setState(db, country, st);
   }
   if (st.queue.length === 0) {
-    st.stats.cleared = await clearPassed(db, today);
+    st.stats.cleared = await clearPassed(db, today, country);
     st.done = true;
   }
-  await setState(db, st);
+  await setState(db, country, st);
   return summary();
 }

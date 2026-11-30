@@ -22,6 +22,7 @@
     "sync:upcoming": "tsx scripts/sync-upcoming.ts",
     "sync:backfill": "tsx scripts/sync-backfill.ts",
     "verify:country": "tsx scripts/verify-country.ts",
+    "sync:country-bootstrap": "tsx scripts/sync-country-bootstrap.ts",
     "backfill:colors": "tsx scripts/backfill-colors.ts",
     "backfill:trailers": "tsx scripts/backfill-trailers.ts",
     "backfill:collections": "tsx scripts/backfill-collections.ts",

@@ -8,6 +8,7 @@
  *     then upcoming, then 2024+), with a plain `/movie/{id}` per movie. Everything else is filled by the normal tiered re-check.
  * No notifications: "new part of a series" alerts were removed (old `series_*` rows are hidden by `listNotifications`).
  */
+import { movieFirstReleaseAnywhere, movieInTheatersAnywhere, movieListedAnywhere, movieUpcomingAheadAnywhere } from "./country-sql";
 import { and, asc, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { collections, movies, type CollectionPart } from "../db/schema";
 import { mergeParts, parseCollection, type RawCollection } from "../lib/collections";
@@ -87,9 +88,9 @@ export async function uncheckedMovies(db: SyncDb, limit: number, tiers: ("shelve
   const today = todayUS();
   const tier = sql<number>`case
     when exists (select 1 from user_titles ut where ut.tmdb_id = ${movies.tmdbId} and ut.media_type = 'movie') then 0
-    when ${movies.inTheaters} or ${movies.upcomingTheatricalDate} > ${today} or ${movies.upcomingHomeDate} > ${today} then 1
-    when ${movies.firstUsReleaseDate} >= '2024-01-01' and ${movies.isListed} then 2
-    when ${movies.isListed} then 3
+    when ${movies.inTheaters} or ${movieInTheatersAnywhere} or ${movieUpcomingAheadAnywhere(today)} or ${movies.upcomingTheatricalDate} > ${today} or ${movies.upcomingHomeDate} > ${today} then 1
+    when ${movieFirstReleaseAnywhere} >= '2024-01-01' and ${movieListedAnywhere} then 2
+    when ${movieListedAnywhere} then 3
     else 4 end`;
   const wanted = tiers.map((t) => ({ shelved: 0, upcoming: 1, recent: 2, listed: 3 })[t]);
   const rows = await db

@@ -7,30 +7,29 @@
 import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
-import { availability, genres, movieGenres, movies, providers, ratings, services, syncState } from "../db/schema";
+import { availability, genres, movieGenres, movies, providers, ratings, services, syncState, titleCountry } from "../db/schema";
 import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
 import { todayUS } from "../lib/format";
-import { soonCond } from "../lib/soon-sql";
+import { soonCondCountry } from "../lib/soon-sql";
 import { pickTrailerKey } from "../lib/trailer";
 import { fetchLogoColor, fetchPosterPalette } from "../lib/poster-color";
 import { BRAND_COLORS, mapProvider, primaryProviderId } from "../lib/services";
 import * as tmdb from "../lib/tmdb";
+import { REFERENCE_COUNTRY, syncCountries, type CountryCode } from "../lib/countries";
 import { SYNC_CONFIG as CFG } from "./config";
+import { countryFacts, type CountryFacts } from "./country-facts";
 import { runBackfillSync } from "./backfill";
 import { runCollectionsSync } from "./collections";
 import { runDeparturesSync } from "./departures";
 import { runLinksSync } from "./links";
-import { reflagTheaters, runTheatersSync, theatersPendingCond } from "./theaters";
+import { anyMovieRow, movieHomeAnywhere, movieInTheatersAnywhere } from "./country-sql";
+import { reflagTheaters, runTheatersSync, theatersPendingCondCountry } from "./theaters";
 import { runUpcomingSync } from "./upcoming";
-import { extractUsReleases, upcomingFields } from "./upcoming-logic";
 import { runWatchlistSync } from "./watchlist";
 import {
   detailsEveryDays,
-  extractAvailability,
-  extractUsReleaseDates,
   firstUsRelease,
   homeReleaseDate,
-  looksLikePreorder,
   isListed,
   nextRefreshAt,
   sortTitle,
@@ -100,9 +99,29 @@ async function trackingStarted(db: SyncDb): Promise<string> {
   return t;
 }
 
+/** `sync_state` keys of a country's own tracking start and "its first collection is done" mark (the reference country predates both). */
+export const trackingKey = (c: CountryCode) => (c === REFERENCE_COUNTRY ? "tracking_started" : `tracking_started:${c}`);
+export const readyKey = (c: CountryCode) => `country_ready:${c}`;
+
+/** Per country: the day tracking started (null: not yet) and whether its first collection is still running. The reference country is always ready. */
+async function countryTracking(db: SyncDb, countries: CountryCode[]): Promise<Map<CountryCode, { trackingStarted: string | null; bootstrapping: boolean }>> {
+  const out = new Map<CountryCode, { trackingStarted: string | null; bootstrapping: boolean }>();
+  for (const c of countries) {
+    if (c === REFERENCE_COUNTRY) out.set(c, { trackingStarted: await trackingStarted(db), bootstrapping: false });
+    else {
+      const [started, ready] = await Promise.all([getState<string>(db, trackingKey(c)), getState<unknown>(db, readyKey(c))]);
+      out.set(c, { trackingStarted: started, bootstrapping: !ready });
+    }
+  }
+  return out;
+}
+
 // ── a. genres + providers/services ──────────────────────────────────────────
 export async function refreshMeta(db: SyncDb) {
-  const [genreList, providerList] = await Promise.all([tmdb.getGenres(), tmdb.getUsProviders()]);
+  // The watch providers of every synced country (one call each), merged by id: services are shared, so a provider Canada has and the US doesn't is just another service.
+  const countries = [...new Set([REFERENCE_COUNTRY, ...syncCountries()])];
+  const [genreList, perCountry] = await Promise.all([tmdb.getGenres(), Promise.all(countries.map((c) => tmdb.getProviders(c)))]);
+  const providerList = [...new Map(perCountry.flat().map((p) => [p.provider_id, p])).values()];
   if (genreList.length) {
     await db
       .insert(genres)
@@ -194,15 +213,17 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     if (err instanceof tmdb.TmdbError && err.status === 404) {
       await db.update(movies).set({ isAvailable: false, isListed: false, upcomingTheatricalDate: null, upcomingHomeDate: null, upcomingHomeService: null, updatedAt: new Date() }).where(eq(movies.tmdbId, id));
       await db.delete(availability).where(eq(availability.movieId, id));
+      await db
+        .update(titleCountry)
+        .set({ isAvailable: false, isListed: false, inTheaters: false, upcomingTheatricalDate: null, upcomingHomeDate: null, upcomingHomeService: null, upcomingHomeFallback: false, updatedAt: new Date() })
+        .where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, id), sql`${titleCountry.country} <> ${REFERENCE_COUNTRY}`));
       return;
     }
     throw err;
   }
   const now = new Date();
-  const dates = extractUsReleaseDates(m.release_dates?.results);
-  const { rows, providers: provs } = extractAvailability(m);
-  const preorder = looksLikePreorder({ ...dates, types: rows.map((r) => r.type) }, today());
-  const isAvailable = rows.length > 0 && !preorder;
+  const countries = [...new Set([REFERENCE_COUNTRY, ...syncCountries()])];
+  const tracking = await countryTracking(db, countries);
 
   const [existing] = await db
     .select({
@@ -217,27 +238,28 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(eq(movies.tmdbId, id));
-  const firstSeenAvailable = existing?.firstSeen ?? (isAvailable ? today() : null);
-  const home = homeReleaseDate({
-    ...dates, firstSeenAvailable, mdblistDigitalDate: existing?.mdblistDigitalDate ?? null, trackingStarted: await trackingStarted(db),
-  });
-  const runtime = m.runtime && m.runtime > 0 ? m.runtime : null;
-  const listed = isListed({
-    adult: !!m.adult, runtime, isAvailable, ...dates,
-    tmdbVoteCount: m.vote_count ?? null, imdbVotes: existing?.imdbVotes ?? null,
-  });
-
-  // "Coming soon": announced future US dates (real ones only), for movies notable enough to list.
-  const usr = extractUsReleases(m.release_dates?.results);
-  const onServices = [...new Set(rows.filter((r) => r.type !== "rent" && r.type !== "buy").map((r) => mapProvider(provs.find((p) => p.provider_id === r.providerId)!).key))];
-  const upcoming = upcomingFields(
-    {
-      adult: !!m.adult, runtime, posterPath: m.poster_path ?? null, popularity: m.popularity ?? null, voteCount: m.vote_count ?? null,
-      hasCertification: usr.hasCertification, ...dates, releases: usr.releases, isAvailable, onServices,
-      imdbVotes: existing?.imdbVotes ?? null, mdblistDigitalDate: existing?.mdblistDigitalDate ?? null,
-    },
-    todayUS(now),
+  const storedRows = new Map(
+    (await db.select({ country: titleCountry.country, firstSeen: titleCountry.firstSeenAvailable }).from(titleCountry).where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, id)))).map((r) => [r.country, r.firstSeen]),
   );
+  const runtime = m.runtime && m.runtime > 0 ? m.runtime : null;
+
+  // One set of facts per country from the same details call (every country's release dates and providers are in it). The reference country
+  // (US) is also written to the legacy columns of `movies`, which a trigger mirrors into its `title_country` row.
+  const facts = countries.map((c) =>
+    countryFacts({
+      country: c,
+      movie: m,
+      runtime,
+      imdbVotes: existing?.imdbVotes ?? null,
+      mdblistDigitalDate: existing?.mdblistDigitalDate ?? null,
+      firstSeenAvailable: (c === REFERENCE_COUNTRY ? existing?.firstSeen : storedRows.get(c)) ?? null,
+      trackingStarted: tracking.get(c)!.trackingStarted,
+      bootstrapping: tracking.get(c)!.bootstrapping,
+      now,
+    }),
+  );
+  const us = facts.find((f) => f.country === REFERENCE_COUNTRY)!;
+  const provs = [...new Map(facts.flatMap((f) => f.providers).map((p) => [p.provider_id, p])).values()];
 
   // Poster palette (dominant / accent / shadow): only (re)computed for new movies, when the poster changed, or when we have none yet.
   // A failed fetch keeps whatever we had.
@@ -266,16 +288,18 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     tmdbPopularity: m.popularity ?? null,
     tmdbVoteAverage: m.vote_average ?? null,
     tmdbVoteCount: m.vote_count ?? null,
-    ...dates,
-    firstUsReleaseDate: firstUsRelease(dates),
-    firstSeenAvailable,
-    homeReleaseDate: home,
-    upcomingTheatricalDate: upcoming.theatricalDate,
-    upcomingHomeDate: upcoming.homeDate,
-    upcomingHomeService: upcoming.homeService,
+    usTheatricalDate: us.theatricalDate,
+    usDigitalDate: us.digitalDate,
+    usPhysicalDate: us.physicalDate,
+    firstUsReleaseDate: us.firstReleaseDate,
+    firstSeenAvailable: us.firstSeenAvailable,
+    homeReleaseDate: us.homeReleaseDate,
+    upcomingTheatricalDate: us.upcomingTheatricalDate,
+    upcomingHomeDate: us.upcomingHomeDate,
+    upcomingHomeService: us.upcomingHomeService,
     upcomingCheckedAt: now,
-    isAvailable,
-    isListed: listed,
+    isAvailable: us.isAvailable,
+    isListed: us.isListed,
     detailsFetchedAt: now,
     updatedAt: now,
   };
@@ -292,10 +316,52 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     await tx.insert(movies).values({ tmdbId: id, ...values }).onConflictDoUpdate({ target: movies.tmdbId, set: values });
     await tx.delete(movieGenres).where(eq(movieGenres.movieId, id));
     if (m.genres?.length) await tx.insert(movieGenres).values(m.genres.map((g) => ({ movieId: id, genreId: g.id })));
-    // Replace availability: refresh rows we still see, drop the rest.
+    // Replace availability (every country): refresh rows we still see, drop the rest.
     await tx.delete(availability).where(eq(availability.movieId, id));
-    if (rows.length) await tx.insert(availability).values(rows.map((r) => ({ movieId: id, providerId: r.providerId, type: r.type, lastSeenAt: now })));
+    const offers = facts.flatMap((f) => f.rows.map((r) => ({ movieId: id, country: f.country, providerId: r.providerId, type: r.type, lastSeenAt: now })));
+    if (offers.length) await tx.insert(availability).values(offers);
+    await writeCountryRows(tx as unknown as SyncDb, id, facts, storedRows, now);
   });
+}
+
+/**
+ * One `title_country` row per country the title matters in. The reference country's row is kept by the trigger on `movies` (from the legacy
+ * columns), so only its certification is set here; other countries are written in full, but only when the title matters there (it is on a
+ * service, has a release date there, or already has a row): a title nobody in Canada can watch gets no Canadian row. The theaters flags are
+ * written by the theaters step, never here.
+ */
+async function writeCountryRows(db: SyncDb, id: number, facts: CountryFacts[], stored: Map<string, string | null>, now: Date) {
+  for (const f of facts) {
+    if (f.country === REFERENCE_COUNTRY) {
+      await db.update(titleCountry).set({ certification: f.certification }).where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, id), eq(titleCountry.country, f.country)));
+      continue;
+    }
+    // (Its own theatrical date or an announced date; the digital / physical dates may be borrowed from the US and say nothing about this country.)
+    const matters = f.rows.length > 0 || stored.has(f.country) || f.theatricalDate !== null || f.upcomingTheatricalDate !== null || f.upcomingHomeDate !== null;
+    if (!matters) continue;
+    const set = {
+      isAvailable: f.isAvailable,
+      isListed: f.isListed,
+      firstSeenAvailable: f.firstSeenAvailable,
+      certification: f.certification,
+      theatricalDate: f.theatricalDate,
+      digitalDate: f.digitalDate,
+      physicalDate: f.physicalDate,
+      firstReleaseDate: f.firstReleaseDate,
+      homeReleaseDate: f.homeReleaseDate,
+      homeDateFallback: f.homeDateFallback,
+      upcomingTheatricalDate: f.upcomingTheatricalDate,
+      upcomingHomeDate: f.upcomingHomeDate,
+      upcomingHomeService: f.upcomingHomeService,
+      upcomingHomeFallback: f.upcomingHomeFallback,
+      upcomingCheckedAt: now,
+      updatedAt: now,
+    };
+    await db
+      .insert(titleCountry)
+      .values({ mediaType: "movie", tmdbId: id, country: f.country, ...set })
+      .onConflictDoUpdate({ target: [titleCountry.mediaType, titleCountry.tmdbId, titleCountry.country], set });
+  }
 }
 
 // ── e. ratings ──────────────────────────────────────────────────────────────
@@ -315,16 +381,18 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersO
   const now = new Date();
   const todayET = todayUS(now);
   const cutoff = CFG.releaseCutoff;
-  // New releases at home (first US release on / after the cutoff).
-  const home = and(eq(movies.isAvailable, true), sql`${movies.firstUsReleaseDate} >= ${cutoff}`);
-  // The back catalog (listed, first US release before the cutoff): its own, capped queue (see runRatings), most notable first.
-  const catalog = and(eq(movies.isListed, true), eq(movies.isAvailable, true), sql`${movies.firstUsReleaseDate} < ${cutoff}`);
+  // All of this in ANY synced country (a movie only Canada can watch is rated like any other; scores are global).
+  // New releases at home (first release on / after the cutoff).
+  const home = anyMovieRow(sql`title_country.is_available and title_country.first_release_date >= ${cutoff}`);
+  // The back catalog (listed, first release before the cutoff): its own, capped queue (see runRatings), most notable first.
+  const catalog = anyMovieRow(sql`title_country.is_listed and title_country.is_available and title_country.first_release_date < ${cutoff}`);
   // An announced theatrical or home date that still counts (ahead, or released but not arrived: the same rule as the Coming soon lists).
-  const upcoming = or(soonCond("theaters", todayET), soonCond("home", todayET));
+  const upcoming = anyMovieRow(or(soonCondCountry("theaters", todayET), soonCondCountry("home", todayET))!);
   // Theater candidates that aren't flagged yet (they may only lack IMDb votes: the rating decides, see isInTheaters).
-  const theaterPending = theatersPendingCond(todayET, now);
+  const theaterPending = anyMovieRow(theatersPendingCondCountry(todayET, now));
+  const inTheaters = movieInTheatersAnywhere;
   return db
-    .select({ id: movies.tmdbId, home: movies.homeReleaseDate, inTheaters: movies.inTheaters, upcoming: sql<boolean>`coalesce(${upcoming}, false)` })
+    .select({ id: movies.tmdbId, home: movieHomeAnywhere, inTheaters: sql<boolean>`coalesce(${inTheaters}, false)`, upcoming: sql<boolean>`coalesce(${upcoming}, false)` })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(
@@ -334,14 +402,14 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersO
         // (festival / press screenings give early scores). `theatersOnly` is the in-theaters step's own pass.
         opts.backfillOnly
           ? catalog
-          : opts.theatersOnly ? or(eq(movies.inTheaters, true), theaterPending) : opts.upcomingOnly ? upcoming : or(home, eq(movies.inTheaters, true), theaterPending, upcoming),
+          : opts.theatersOnly ? or(inTheaters, theaterPending) : opts.upcomingOnly ? upcoming : or(home, inTheaters, theaterPending, upcoming),
         or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
       ),
     )
     // In-theater movies first (their scores move fastest), then newest at home. The back catalog: the most voted (best known) first.
     .orderBy(...(opts.backfillOnly
       ? [sql`${movies.tmdbVoteCount} desc nulls last`, desc(movies.tmdbId)]
-      : [desc(movies.inTheaters), sql`${movies.homeReleaseDate} desc nulls last`, desc(movies.tmdbId)]))
+      : [sql`${inTheaters} desc`, sql`${movieHomeAnywhere} desc nulls last`, desc(movies.tmdbId)]))
     .limit(limit);
 }
 
@@ -403,7 +471,7 @@ export async function runRatings(db: SyncDb, deadline: number, opts: { theatersO
     }
     await relist(db, batch.map((b) => b.id));
     // IMDb votes just arrived: a movie in theaters that only lacked them is flagged now (not on tomorrow's run).
-    await reflagTheaters(db, batch.map((b) => b.id));
+    for (const country of syncCountries()) await reflagTheaters(db, batch.map((b) => b.id), new Date(), country);
   }
   return { fetched, calls, moreDue: true };
 }
@@ -422,6 +490,28 @@ export async function relist(db: SyncDb, ids: number[]) {
     const firstUs = firstUsRelease(m);
     if (listed !== m.isListed || home !== m.homeReleaseDate || firstUs !== m.firstUsReleaseDate) {
       await db.update(movies).set({ isListed: listed, homeReleaseDate: home, firstUsReleaseDate: firstUs }).where(eq(movies.tmdbId, m.tmdbId));
+    }
+  }
+  await relistCountries(db, ids);
+}
+
+/**
+ * Re-evaluate `is_listed` in every other synced country (after the IMDb votes changed: a title with few TMDB votes but many IMDb votes
+ * qualifies). Only the listing: the dates of such a row come from `syncMovie`, which knows which of them are the country's own.
+ */
+export async function relistCountries(db: SyncDb, ids: number[]) {
+  for (const country of syncCountries()) {
+    if (country === REFERENCE_COUNTRY) continue;
+    const rows = await db
+      .select({ m: movies, c: titleCountry, imdbVotes: ratings.imdbVotes })
+      .from(movies)
+      .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, movies.tmdbId), eq(titleCountry.country, country)))
+      .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+      .where(inArray(movies.tmdbId, ids));
+    for (const { m, c, imdbVotes } of rows) {
+      // The row's first release date stands in as the one date (what the catalog floor and the era look at).
+      const listed = isListed({ adult: m.adult, runtime: m.runtime, isAvailable: c.isAvailable, usTheatricalDate: c.firstReleaseDate, usDigitalDate: null, usPhysicalDate: null, tmdbVoteCount: m.tmdbVoteCount, imdbVotes });
+      if (listed !== c.isListed) await db.update(titleCountry).set({ isListed: listed }).where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, m.tmdbId), eq(titleCountry.country, country)));
     }
   }
 }
@@ -444,10 +534,16 @@ export async function relistAll(db: SyncDb): Promise<number> {
 }
 
 // ── b. discovery ────────────────────────────────────────────────────────────
-function discoverPasses() {
-  const passes: { releaseTypes: string; monetization: string }[] = [];
+type DiscoverPass = { country: CountryCode; /** Release types (the reference country only: other countries have too few dates for that). */ releaseTypes?: string; monetization: string };
+export function discoverPasses(): DiscoverPass[] {
+  const passes: DiscoverPass[] = [];
   for (const releaseTypes of CFG.discover.releaseTypes)
-    for (const monetization of CFG.discover.monetization) passes.push({ releaseTypes, monetization });
+    for (const monetization of CFG.discover.monetization) passes.push({ country: REFERENCE_COUNTRY, releaseTypes, monetization });
+  // Every other synced country: what can be watched there (new releases), whatever TMDB's release dates there say.
+  for (const country of syncCountries()) {
+    if (country === REFERENCE_COUNTRY) continue;
+    for (const monetization of CFG.discover.monetization) passes.push({ country, monetization });
+  }
   return passes;
 }
 
@@ -465,7 +561,9 @@ async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
   let pages = 0;
   while (c.passIdx < passes.length && Date.now() < deadline) {
     const pass = passes[c.passIdx];
-    const res = await tmdb.discoverMovies({ ...pass, page: c.page, releaseDateGte: CFG.releaseCutoff });
+    const res = pass.releaseTypes
+      ? await tmdb.discoverMovies({ releaseTypes: pass.releaseTypes, monetization: pass.monetization, page: c.page, releaseDateGte: CFG.releaseCutoff })
+      : await tmdb.discoverWatchable({ country: pass.country, monetization: pass.monetization, page: c.page, releaseDateGte: CFG.releaseCutoff, minVotes: CFG.discover.watchableMinVotes });
     for (const r of res.results) seen.add(r.id);
     if (c.page >= Math.min(res.total_pages, CFG.discover.maxPages)) {
       c.passIdx++;
@@ -483,10 +581,11 @@ async function runDiscover(db: SyncDb, c: Cursor, deadline: number) {
   if (c.passIdx < passes.length) return;
   // Also re-check movies we already know are available, so ones that left every service get hidden. New releases every cycle;
   // the back catalog (an old film's availability rarely changes) by era: every few days / weekly (SYNC_CONFIG.eras).
+  // (available in any synced country; the tier follows the earliest first release we know of anywhere)
   const known = await db
-    .select({ id: movies.tmdbId, firstUs: movies.firstUsReleaseDate, fetched: movies.detailsFetchedAt })
+    .select({ id: movies.tmdbId, firstUs: sql<string | null>`coalesce(${movies.firstUsReleaseDate}, (select min(c.first_release_date) from title_country c where c.media_type = 'movie' and c.tmdb_id = ${movies.tmdbId}))`, fetched: movies.detailsFetchedAt })
     .from(movies)
-    .where(eq(movies.isAvailable, true));
+    .where(sql`(${movies.isAvailable} or exists (select 1 from title_country c where c.media_type = 'movie' and c.tmdb_id = ${movies.tmdbId} and c.is_available))`);
   const now = Date.now();
   for (const k of known) if (detailsDue(k.firstUs, k.fetched, now)) seen.add(k.id);
   c.queue = [...seen];
@@ -541,8 +640,10 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
   // to digital is seen as available in time for "now streaming" notifications. A failure never breaks the sync.
   let theatersRemaining = 0;
   try {
-    const th = await runTheatersSync(db, syncMovie, { deadline: t0 + budget * CFG.theatersBudgetShare });
-    theatersRemaining = th.remaining;
+    for (const country of syncCountries()) {
+      const th = await runTheatersSync(db, syncMovie, { deadline: t0 + budget * CFG.theatersBudgetShare, country });
+      theatersRemaining += th.remaining;
+    }
   } catch (err) {
     console.error("theaters step failed:", err instanceof Error ? err.message : err);
   }
@@ -550,8 +651,10 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
   // "Coming soon": movies with announced future US dates (TMDB only; resumable). A failure never breaks the sync.
   let upcomingRemaining = 0;
   try {
-    const up = await runUpcomingSync(db, syncMovie, { deadline: t0 + budget * CFG.upcoming.budgetShare });
-    upcomingRemaining = up.remaining;
+    for (const country of syncCountries()) {
+      const up = await runUpcomingSync(db, syncMovie, { deadline: t0 + budget * CFG.upcoming.budgetShare, country });
+      upcomingRemaining += up.remaining;
+    }
   } catch (err) {
     console.error("upcoming step failed:", err instanceof Error ? err.message : err);
   }
@@ -588,8 +691,12 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
   let backfillMoreDue = false;
   if (Date.now() < deadline) {
     try {
-      const b = await runBackfillSync(db, syncMovie, { deadline: t0 + budget * CFG.backfill.budgetShare, relistAll });
-      backfillState = { done: b.done, year: b.year, yearsDone: b.yearsDone, yearsTotal: b.yearsTotal, fetched: b.fetched };
+      // The reference country's back catalog is the summary's; every other country has its own scan, which only has to be done too.
+      for (const country of syncCountries()) {
+        const b = await runBackfillSync(db, syncMovie, { deadline: t0 + budget * CFG.backfill.budgetShare, relistAll, country });
+        if (country === REFERENCE_COUNTRY) backfillState = { done: b.done && backfillState.done, year: b.year, yearsDone: b.yearsDone, yearsTotal: b.yearsTotal, fetched: b.fetched };
+        else backfillState.done = backfillState.done && b.done;
+      }
     } catch (err) {
       console.error("backfill step failed:", err instanceof Error ? err.message : err);
     }

@@ -23,6 +23,7 @@
  * `pruneDepartures` (same step) deletes the streaming-departure rows whose day has passed.
  */
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { movieInTheatersAnywhere, movieListedAnywhere, movieUpcomingAnywhere, showListedAnywhere } from "./country-sql";
 import { collections, movies, notifications, showEpisodes, shows, showSeasons, titleDepartures } from "../db/schema";
 import { todayUS } from "../lib/format";
 import { SYNC_CONFIG } from "./config";
@@ -49,7 +50,7 @@ export interface Stale {
 
 // ── who needs a row ─────────────────────────────────────────────────────────
 /** A movie that must stay (and so be refreshed): listed, in theaters, announced, or on someone's shelf / list / notifications. */
-const movieKept = sql`(${movies.isListed} or ${movies.inTheaters} or ${movies.upcomingTheatricalDate} is not null or ${movies.upcomingHomeDate} is not null
+const movieKept = sql`(${movieListedAnywhere} or ${movieInTheatersAnywhere} or ${movieUpcomingAnywhere} or ${movies.isListed} or ${movies.inTheaters} or ${movies.upcomingTheatricalDate} is not null or ${movies.upcomingHomeDate} is not null
   or exists (select 1 from user_titles x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
   or exists (select 1 from list_items x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
   or exists (select 1 from notifications x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId})
@@ -57,7 +58,7 @@ const movieKept = sql`(${movies.isListed} or ${movies.inTheaters} or ${movies.up
   or exists (select 1 from user_not_interested x where x.media_type = 'movie' and x.tmdb_id = ${movies.tmdbId}))`;
 
 /** A show that must stay: listed, or on a shelf / list / notification, watched, rated, reviewed or given a notification choice. */
-const showKept = sql`(${shows.isListed}
+const showKept = sql`(${shows.isListed} or ${showListedAnywhere}
   or exists (select 1 from user_titles x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
   or exists (select 1 from list_items x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})
   or exists (select 1 from notifications x where x.media_type = 'tv' and x.tmdb_id = ${shows.tmdbId})

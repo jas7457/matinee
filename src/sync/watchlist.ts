@@ -11,11 +11,12 @@
  *     later; `user_titles.notified_at` is only for "now streaming" and is not touched.
  */
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
-import { availability, movies, notifications, providers, services, userTitles, type NowInTheatersPayload, type NowStreamingPayload } from "../db/schema";
+import { availability, movies, notifications, providers, services, syncState, titleCountry, userSettings, userTitles, type NowInTheatersPayload, type NowStreamingPayload } from "../db/schema";
+import { DEFAULT_COUNTRY, REFERENCE_COUNTRY, allCountries, type CountryCode } from "../lib/countries";
 import { addDays, todayUS } from "../lib/format";
 import { enabledRows } from "../lib/notification-prefs";
 import { SYNC_CONFIG as CFG } from "./config";
-import type { SyncDb } from "./run";
+import { readyKey, type SyncDb } from "./run";
 
 /** Someone is waiting for it: on "want to watch", not streamable when added, not announced yet (movies only, for now). */
 const WAITING = and(
@@ -27,16 +28,33 @@ const WAITING = and(
 
 export const WATCHLIST_RECHECK_MS = 20 * 3_600_000;
 
-/** Saved movies (that someone still waits for) which are not available as of our last look and are due for a re-check. */
+/** The person's country (their setting; none = the default). */
+const userCountry = sql<string>`coalesce(${userSettings.country}, ${DEFAULT_COUNTRY})`;
+
+/**
+ * Countries whose notifications may be sent: the reference country always, the others once their first collection is done (until then
+ * every title would look like a new arrival).
+ */
+export async function readyCountries(db: SyncDb): Promise<Set<CountryCode>> {
+  const ready = new Set<CountryCode>([REFERENCE_COUNTRY]);
+  for (const c of allCountries()) {
+    if (c !== REFERENCE_COUNTRY && (await db.select().from(syncState).where(eq(syncState.key, readyKey(c)))).length) ready.add(c);
+  }
+  return ready;
+}
+
+/** Saved movies (that someone still waits for) which are not available as of our last look (in their own country) and are due for a re-check. */
 export async function dueWatchlistMovies(db: SyncDb, now = new Date(), limit = 500): Promise<number[]> {
   const rows = await db
     .selectDistinct({ id: userTitles.tmdbId, checked: movies.detailsFetchedAt })
     .from(userTitles)
     .leftJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
+    .leftJoin(userSettings, eq(userSettings.userId, userTitles.userId))
+    .leftJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry}`))
     .where(
       and(
         WAITING,
-        or(isNull(movies.tmdbId), eq(movies.isAvailable, false)),
+        or(isNull(movies.tmdbId), sql`coalesce(${titleCountry.isAvailable}, false) = false`),
         or(isNull(movies.detailsFetchedAt), lt(movies.detailsFetchedAt, new Date(now.getTime() - WATCHLIST_RECHECK_MS))),
       ),
     )
@@ -66,25 +84,31 @@ export async function refreshWatchlistMovies(db: SyncDb, sync: (db: SyncDb, id: 
 
 /** Create the notifications. Returns how many were created. */
 export async function notifyNowStreaming(db: SyncDb): Promise<number> {
-  const due = await db
-    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId })
+  const ready = await readyCountries(db);
+  // Available in the person's own country (their services there), and only once that country's first collection is done.
+  const dueAll = await db
+    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, country: userCountry })
     .from(userTitles)
     .innerJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
-    .where(and(WAITING, eq(movies.isAvailable, true)));
+    .leftJoin(userSettings, eq(userSettings.userId, userTitles.userId))
+    .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry}`))
+    .where(and(WAITING, eq(titleCountry.isAvailable, true)));
+  const due = dueAll.filter((d) => ready.has(d.country as CountryCode));
   if (!due.length) return 0;
 
   // Where it can be watched: subscription / free first, then rent / buy.
   const ids = [...new Set(due.map((d) => d.tmdbId))];
   const offers = await db
-    .select({ movieId: availability.movieId, type: availability.type, name: sql<string>`coalesce(${services.name}, ${providers.name})`, order: sql<number>`coalesce(${services.sortOrder}, 1000)` })
+    .select({ movieId: availability.movieId, country: availability.country, type: availability.type, name: sql<string>`coalesce(${services.name}, ${providers.name})`, order: sql<number>`coalesce(${services.sortOrder}, 1000)` })
     .from(availability)
     .innerJoin(providers, eq(providers.id, availability.providerId))
     .leftJoin(services, eq(services.key, providers.serviceKey))
-    .where(inArray(availability.movieId, ids));
+    .where(and(inArray(availability.movieId, ids), inArray(availability.country, [...new Set(due.map((d) => d.country))])));
   const rank = (t: string) => (t === "flatrate" ? 0 : t === "free" || t === "ads" ? 1 : t === "rent" ? 2 : 3);
-  const servicesBy = new Map<number, string[]>();
+  const servicesBy = new Map<string, string[]>(); // `${movie}|${country}`
   for (const o of [...offers].sort((a, b) => rank(a.type) - rank(b.type) || a.order - b.order || a.name.localeCompare(b.name))) {
-    const list = servicesBy.get(o.movieId) ?? servicesBy.set(o.movieId, []).get(o.movieId)!;
+    const key = `${o.movieId}|${o.country}`;
+    const list = servicesBy.get(key) ?? servicesBy.set(key, []).get(key)!;
     if (!list.includes(o.name)) list.push(o.name);
   }
 
@@ -95,7 +119,7 @@ export async function notifyNowStreaming(db: SyncDb): Promise<number> {
     userId: d.userId,
     type: "now_streaming" as const,
     tmdbId: d.tmdbId,
-    payload: { services: (servicesBy.get(d.tmdbId) ?? []).slice(0, 6) } satisfies NowStreamingPayload,
+    payload: { services: (servicesBy.get(`${d.tmdbId}|${d.country}`) ?? []).slice(0, 6) } satisfies NowStreamingPayload,
     createdAt: now,
   }));
   await db.transaction(async (tx) => {
@@ -116,23 +140,28 @@ export const IN_THEATERS_NOTIFY_DAYS = 7;
 /** Create the "now in theaters" notifications for Want-to-watch movies whose US theatrical date has arrived. Returns how many were created. */
 export async function notifyNowInTheaters(db: SyncDb, now = new Date()): Promise<number> {
   const today = todayUS(now);
-  const due = await db
-    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId })
+  const ready = await readyCountries(db);
+  // The person's own country: its theatrical date (its own TMDB date; never borrowed from another country) has arrived.
+  const dueAll = await db
+    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, country: userCountry })
     .from(userTitles)
     .innerJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
+    .leftJoin(userSettings, eq(userSettings.userId, userTitles.userId))
+    .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry}`))
     .where(
       and(
         eq(userTitles.mediaType, "movie"),
         eq(userTitles.status, "want_to_watch"),
         eq(movies.adult, false),
-        lte(movies.usTheatricalDate, today),
-        gte(movies.usTheatricalDate, addDays(today, -IN_THEATERS_NOTIFY_DAYS)),
+        lte(titleCountry.theatricalDate, today),
+        gte(titleCountry.theatricalDate, addDays(today, -IN_THEATERS_NOTIFY_DAYS)),
         // Saved before opening day (adding a movie that is already in theaters needs no announcement).
-        sql`(${userTitles.statusChangedAt} at time zone 'America/New_York')::date < ${movies.usTheatricalDate}`,
+        sql`(${userTitles.statusChangedAt} at time zone 'America/New_York')::date < ${titleCountry.theatricalDate}`,
         // Day-and-date releases get the "now streaming" notification instead.
-        eq(movies.isAvailable, false),
+        eq(titleCountry.isAvailable, false),
       ),
     );
+  const due = dueAll.filter((d) => ready.has(d.country as CountryCode));
   const wanted = await enabledRows(db, due, "now_in_theaters"); // the user's global toggle
   if (!wanted.length) return 0;
   const created = await db

@@ -1,5 +1,6 @@
 /** Pure TV sync logic (no I/O) so it can be unit-tested with fixtures. Rules: PLAN.md → TV shows. */
 import type { ShowNetwork, ShowSeason } from "../db/schema";
+import { REFERENCE_COUNTRY, tmdbRegion, type CountryCode } from "../lib/countries";
 import { addDays, daysBetween } from "../lib/format";
 import { knownServiceKey } from "../lib/services";
 import type { TmdbTvDetails } from "../lib/tmdb";
@@ -81,10 +82,13 @@ export function episodeRunTime(d: Pick<TmdbTvDetails, "episode_run_time" | "last
   return v && v > 0 ? v : null;
 }
 
-/** US content rating ("TV-MA"), or null. */
-export function usContentRating(d: Pick<TmdbTvDetails, "content_ratings">): string | null {
-  return d.content_ratings?.results?.find((r) => r.iso_3166_1 === "US")?.rating?.trim() || null;
+/** A country's content rating ("TV-MA", "18+"), or null. */
+export function contentRating(d: Pick<TmdbTvDetails, "content_ratings">, country: CountryCode = REFERENCE_COUNTRY): string | null {
+  return d.content_ratings?.results?.find((r) => r.iso_3166_1 === tmdbRegion(country))?.rating?.trim() || null;
 }
+
+/** The US content rating (the reference country's). */
+export const usContentRating = (d: Pick<TmdbTvDetails, "content_ratings">): string | null => contentRating(d, REFERENCE_COUNTRY);
 
 /** Network names that are stores, not services a show is "on" (a network called "YouTube" is not the rental store). */
 const NOT_NETWORK_SERVICES = new Set(["apple-tv-store", "amazon-video", "fandango-at-home", "google-play", "youtube"]);

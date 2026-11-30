@@ -3,6 +3,7 @@
  * scores up on MDBList once. The MDBList part has its own small daily budget, counted in the same `mdblist_usage` sync_state
  * row the daily sync uses, so page views can never use up the 1,000 calls/day.
  */
+import { movieHomeAnywhere, movieUpcomingAheadAnywhere } from "./country-sql";
 import { eq, sql } from "drizzle-orm";
 import { collections, movies, ratings, syncState } from "../db/schema";
 import { COLLECTION_REFRESH_DAYS, fetchAndStoreCollection, type CollectionRow } from "./collections";
@@ -97,7 +98,7 @@ export async function fetchRatingsOnDemand(db: SyncDb, id: number, opts: { reser
     return "failed";
   }
   const [m] = await db
-    .select({ home: movies.homeReleaseDate, upcoming: sql<boolean>`coalesce(${movies.upcomingTheatricalDate} > ${todayUS()} or ${movies.upcomingHomeDate} > ${todayUS()}, false)` })
+    .select({ home: movieHomeAnywhere, upcoming: sql<boolean>`coalesce(${movies.upcomingTheatricalDate} > ${todayUS()} or ${movies.upcomingHomeDate} > ${todayUS()} or ${movieUpcomingAheadAnywhere(todayUS())}, false)` })
     .from(movies)
     .where(eq(movies.tmdbId, id));
   if (!m) return "failed";

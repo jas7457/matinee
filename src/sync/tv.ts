@@ -9,15 +9,16 @@
  * Runs as its own step after the movie sync (`pnpm sync:tv`, a separate job in .github/workflows/sync.yml), so it never starves movies.
  */
 import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
-import { providers, shows, showAvailability, showGenres, showRatings, syncState, tvGenres } from "../db/schema";
+import { providers, shows, showAvailability, showGenres, showRatings, syncState, titleCountry, tvGenres } from "../db/schema";
 import { addDays, todayUS } from "../lib/format";
 import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
 import { fetchPosterPalette } from "../lib/poster-color";
 import { pickTrailerKey } from "../lib/trailer";
 import * as tmdb from "../lib/tmdb";
+import { REFERENCE_COUNTRY, syncCountries, type CountryCode } from "../lib/countries";
 import { SYNC_CONFIG as CFG } from "./config";
 import { extractAvailability, sortTitle } from "./logic";
-import { upsertProviders, type SyncDb } from "./run";
+import { readyKey, upsertProviders, type SyncDb } from "./run";
 import {
   compactNetworks,
   episodeRunTime,
@@ -26,7 +27,7 @@ import {
   seasonDates,
   showDetailsDue,
   showEraFor,
-  usContentRating,
+  contentRating,
 } from "./tv-logic";
 
 const TV = CFG.tv;
@@ -47,7 +48,9 @@ const utcToday = () => new Date().toISOString().slice(0, 10);
 // ── meta ────────────────────────────────────────────────────────────────────
 /** TV genres (they differ from the movie ones) and the US providers TMDB lists for TV (merged into the shared services). */
 export async function refreshTvMeta(db: SyncDb) {
-  const [genreList, providerList] = await Promise.all([tmdb.getTvGenres(), tmdb.getUsTvProviders()]);
+  const countries = [...new Set([REFERENCE_COUNTRY, ...syncCountries()])];
+  const [genreList, perCountry] = await Promise.all([tmdb.getTvGenres(), Promise.all(countries.map((c) => tmdb.getTvProviders(c)))]);
+  const providerList = [...new Map(perCountry.flat().map((p) => [p.provider_id, p])).values()];
   if (genreList.length) {
     await db
       .insert(tvGenres)
@@ -67,13 +70,20 @@ export async function syncShow(db: SyncDb, id: number, now = new Date()): Promis
     if (err instanceof tmdb.TmdbError && err.status === 404) {
       await db.update(shows).set({ isAvailable: false, isListed: false, nextSeasonNumber: null, nextSeasonAirDate: null, nextEpisodeAirDate: null, updatedAt: now }).where(eq(shows.tmdbId, id));
       await db.delete(showAvailability).where(eq(showAvailability.showId, id));
+      await db
+        .update(titleCountry)
+        .set({ isAvailable: false, isListed: false, updatedAt: now })
+        .where(and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, id), sql`${titleCountry.country} <> ${REFERENCE_COUNTRY}`));
       return;
     }
     throw err;
   }
   const today = todayUS(now);
   const dates = seasonDates(d, today);
-  const { rows, providers: provs } = extractAvailability({ "watch/providers": d["watch/providers"] });
+  const countries = [...new Set([REFERENCE_COUNTRY, ...syncCountries()])];
+  const countryOffers = new Map(countries.map((c) => [c, extractAvailability({ "watch/providers": d["watch/providers"] }, c)]));
+  const { rows } = countryOffers.get(REFERENCE_COUNTRY)!;
+  const allProvs = [...new Map([...countryOffers.values()].flatMap((o) => o.providers).map((p) => [p.provider_id, p])).values()];
   const isAvailable = rows.length > 0;
 
   const [existing] = await db
@@ -101,6 +111,31 @@ export async function syncShow(db: SyncDb, id: number, now = new Date()): Promis
     today,
   );
 
+  // The other countries' rows: availability, listing (the same catalog rules on that country's own availability), first seen, certification.
+  // Season and episode dates are the same everywhere (TMDB has none per country).
+  const stored = new Map((await db.select({ country: titleCountry.country, firstSeen: titleCountry.firstSeenAvailable }).from(titleCountry).where(and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, id)))).map((r) => [r.country, r.firstSeen]));
+  const otherRows: { country: CountryCode; isAvailable: boolean; isListed: boolean; firstSeenAvailable: string | null; certification: string | null }[] = [];
+  for (const c of countries) {
+    if (c === REFERENCE_COUNTRY) continue;
+    const avail = countryOffers.get(c)!.rows.length > 0;
+    if (!avail && !stored.has(c)) continue; // a show nobody there can watch gets no row
+    const ready = !!(await getState(db, readyKey(c)));
+    otherRows.push({
+      country: c,
+      isAvailable: avail,
+      isListed: isShowListed(
+        {
+          adult: !!d.adult, genreIds, isAvailable: avail, firstAirDate, lastAirDate,
+          latestSeasonAirDate: dates.latest?.airDate ?? null, nextSeasonAirDate: dates.next?.airDate ?? null,
+          tmdbVoteCount: d.vote_count ?? null, tmdbPopularity: d.popularity ?? null, imdbVotes: existing?.imdbVotes ?? null,
+        },
+        today,
+      ),
+      firstSeenAvailable: stored.get(c) ?? (avail && ready ? utcToday() : null),
+      certification: contentRating(d, c),
+    });
+  }
+
   // Poster palette: only for new shows, a changed poster, or when we have none yet (a failed fetch keeps what we had).
   const posterPath = d.poster_path ?? null;
   const fresh = existing?.posterPalette && existing.posterColor && existing.posterPath === posterPath ? null : await fetchPosterPalette(posterPath);
@@ -120,7 +155,7 @@ export async function syncShow(db: SyncDb, id: number, now = new Date()): Promis
     numberOfSeasons: dates.numberOfSeasons,
     numberOfEpisodes: dates.numberOfEpisodes,
     episodeRunTime: episodeRunTime(d),
-    contentRating: usContentRating(d),
+    contentRating: contentRating(d, REFERENCE_COUNTRY),
     networks: compactNetworks(d),
     createdBy: (d.created_by ?? []).map((c) => ({ id: c.id, name: c.name })),
     originCountry: d.origin_country ?? [],
@@ -150,16 +185,21 @@ export async function syncShow(db: SyncDb, id: number, now = new Date()): Promis
 
   await db.transaction(async (tx) => {
     if (d.genres?.length) await tx.insert(tvGenres).values(d.genres.map((g) => ({ id: g.id, name: g.name }))).onConflictDoNothing();
-    if (provs.length) {
-      const known = new Set((await tx.select({ id: providers.id }).from(providers).where(inArray(providers.id, provs.map((p) => p.provider_id)))).map((r) => r.id));
-      const unknown = provs.filter((p) => !known.has(p.provider_id));
+    if (allProvs.length) {
+      const known = new Set((await tx.select({ id: providers.id }).from(providers).where(inArray(providers.id, allProvs.map((p) => p.provider_id)))).map((r) => r.id));
+      const unknown = allProvs.filter((p) => !known.has(p.provider_id));
       if (unknown.length) await upsertProviders(tx as unknown as SyncDb, unknown);
     }
     await tx.insert(shows).values({ tmdbId: id, ...values }).onConflictDoUpdate({ target: shows.tmdbId, set: values });
     await tx.delete(showGenres).where(eq(showGenres.showId, id));
     if (d.genres?.length) await tx.insert(showGenres).values(d.genres.map((g) => ({ showId: id, genreId: g.id })));
     await tx.delete(showAvailability).where(eq(showAvailability.showId, id));
-    if (rows.length) await tx.insert(showAvailability).values(rows.map((r) => ({ showId: id, providerId: r.providerId, type: r.type, lastSeenAt: now })));
+    const offers = countries.flatMap((c) => countryOffers.get(c)!.rows.map((r) => ({ showId: id, country: c, providerId: r.providerId, type: r.type, lastSeenAt: now })));
+    if (offers.length) await tx.insert(showAvailability).values(offers);
+    for (const r of otherRows) {
+      const set = { isAvailable: r.isAvailable, isListed: r.isListed, firstSeenAvailable: r.firstSeenAvailable, certification: r.certification, updatedAt: now };
+      await tx.insert(titleCountry).values({ mediaType: "tv", tmdbId: id, country: r.country, ...set }).onConflictDoUpdate({ target: [titleCountry.mediaType, titleCountry.tmdbId, titleCountry.country], set });
+    }
   });
 }
 
@@ -179,37 +219,42 @@ export type TvPass = {
 export function tvPasses(today: string, cfg = CFG): TvPass[] {
   const tv = cfg.tv;
   const withoutGenres = tv.excludedGenres;
-  const watchable = { monetization: tv.discover.monetization, withoutGenres };
   const passes: TvPass[] = [
     {
+      // Announced premieres have no providers yet (no watch region), so this pass is the same for every country and runs once.
       kind: "upcoming",
       params: { watchable: false, firstAirFrom: today, firstAirTo: addDays(today, tv.discover.upcomingDays), sortBy: "popularity.desc", withoutGenres },
       maxPages: tv.discover.upcomingMaxPages,
       stopBelowPopularity: tv.discover.stopBelowPopularity,
       minPopularity: tv.upcomingMinPopularity,
     },
-    {
+  ];
+  const floor = Number(tv.listFrom.slice(0, 4));
+  // The reference country first (its params carry no `country`), then every other synced country's own watch providers.
+  const countries = [REFERENCE_COUNTRY, ...syncCountries().filter((c) => c !== REFERENCE_COUNTRY)];
+  for (const country of countries) {
+    const watchable = { monetization: tv.discover.monetization, withoutGenres, ...(country === REFERENCE_COUNTRY ? {} : { country }) };
+    passes.push({
       kind: "recent",
       params: { ...watchable, firstAirFrom: addDays(today, -tv.discover.recentDays), firstAirTo: today, sortBy: "popularity.desc" },
       maxPages: tv.discover.recentMaxPages,
       stopBelowPopularity: tv.discover.stopBelowPopularity,
-    },
-  ];
-  const floor = Number(tv.listFrom.slice(0, 4));
-  for (let year = Number(today.slice(0, 4)); year >= floor; year--) {
+    });
+    for (let year = Number(today.slice(0, 4)); year >= floor; year--) {
+      passes.push({
+        kind: "year",
+        year,
+        params: { ...watchable, firstAirFrom: `${year}-01-01`, firstAirTo: `${year}-12-31`, minVotes: showEraFor(`${year}-06-30`, cfg).minTmdbVotes, sortBy: "vote_count.desc" },
+        maxPages: tv.discover.maxPages,
+      });
+    }
+    // Shows that began before the floor but kept airing since (long-running).
     passes.push({
-      kind: "year",
-      year,
-      params: { ...watchable, firstAirFrom: `${year}-01-01`, firstAirTo: `${year}-12-31`, minVotes: showEraFor(`${year}-06-30`, cfg).minTmdbVotes, sortBy: "vote_count.desc" },
+      kind: "legacy",
+      params: { ...watchable, firstAirTo: addDays(tv.listFrom, -1), airDateGte: tv.listFrom, minVotes: showEraFor(null, cfg).minTmdbVotes, sortBy: "vote_count.desc" },
       maxPages: tv.discover.maxPages,
     });
   }
-  // Shows that began before the floor but kept airing since (long-running).
-  passes.push({
-    kind: "legacy",
-    params: { ...watchable, firstAirTo: addDays(tv.listFrom, -1), airDateGte: tv.listFrom, minVotes: showEraFor(null, cfg).minTmdbVotes, sortBy: "vote_count.desc" },
-    maxPages: tv.discover.maxPages,
-  });
   return passes;
 }
 
@@ -374,6 +419,14 @@ export async function relistShows(db: SyncDb, ids: number[], now = new Date()) {
   for (const { s, imdbVotes, genreIds } of rows) {
     const listed = isShowListed({ ...s, genreIds, imdbVotes, latestSeasonAirDate: s.latestSeasonAirDate, nextSeasonAirDate: s.nextSeasonAirDate }, today);
     if (listed !== s.isListed) await db.update(shows).set({ isListed: listed }).where(eq(shows.tmdbId, s.tmdbId));
+    // Every other synced country: the same rules on that country's own availability.
+    for (const c of syncCountries()) {
+      if (c === REFERENCE_COUNTRY) continue;
+      const [row] = await db.select().from(titleCountry).where(and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, s.tmdbId), eq(titleCountry.country, c)));
+      if (!row) continue;
+      const here = isShowListed({ ...s, genreIds, imdbVotes, isAvailable: row.isAvailable }, today);
+      if (here !== row.isListed) await db.update(titleCountry).set({ isListed: here }).where(and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, s.tmdbId), eq(titleCountry.country, c)));
+    }
   }
 }
 

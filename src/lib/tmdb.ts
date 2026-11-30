@@ -48,6 +48,7 @@ export interface TmdbWatchRegion {
   rent?: TmdbProvider[];
   buy?: TmdbProvider[];
 }
+import { REFERENCE_COUNTRY, tmdbRegion, type CountryCode } from "./countries";
 import type { TmdbVideo } from "./trailer";
 
 export interface TmdbMovieDetails {
@@ -162,14 +163,14 @@ export function getMovieWatchProviders(id: number) {
 }
 
 /** TMDB's US "now playing" list (one page; ~20 movies). */
-export function nowPlayingMovies(page: number) {
-  return get<TmdbDiscoverPage>("/movie/now_playing", { region: "US", language: "en-US", page: Math.min(page, 500) });
+export function nowPlayingMovies(page: number, country: CountryCode = REFERENCE_COUNTRY) {
+  return get<TmdbDiscoverPage>("/movie/now_playing", { region: tmdbRegion(country), language: "en-US", page: Math.min(page, 500) });
 }
 
 /** US movies with a theatrical or limited release between two dates (catches wide and limited releases now_playing misses). */
-export function discoverTheatrical(p: { page: number; from: string; to: string }) {
+export function discoverTheatrical(p: { page: number; from: string; to: string; country?: CountryCode }) {
   return get<TmdbDiscoverPage>("/discover/movie", {
-    region: "US",
+    region: tmdbRegion(p.country ?? REFERENCE_COUNTRY),
     with_release_type: "2|3",
     "release_date.gte": p.from,
     "release_date.lte": p.to,
@@ -183,9 +184,9 @@ export function discoverTheatrical(p: { page: number; from: string; to: string }
  * US movies with a release of these types ("2|3" theatrical / limited, "4" digital) between two dates, most popular first.
  * (TMDB matches ANY of the movie's US dates in the range, so callers still check the movie's own dates.)
  */
-export function discoverUpcoming(p: { page: number; releaseTypes: string; from: string; to: string }) {
+export function discoverUpcoming(p: { page: number; releaseTypes: string; from: string; to: string; country?: CountryCode }) {
   return get<TmdbDiscoverPage>("/discover/movie", {
-    region: "US",
+    region: tmdbRegion(p.country ?? REFERENCE_COUNTRY),
     with_release_type: p.releaseTypes,
     "release_date.gte": p.from,
     "release_date.lte": p.to,
@@ -200,16 +201,37 @@ export function discoverUpcoming(p: { page: number; releaseTypes: string; from: 
  * on a US service now (subscription, free, rent or buy) and have at least `minVotes` TMDB votes, most voted first (so a page cap
  * cuts the least notable tail). TMDB matches ANY of a movie's US dates in the year, so callers still check the movie's own dates.
  */
-export function discoverYear(p: { page: number; year: number; minVotes: number }) {
+export function discoverYear(p: { page: number; year: number; minVotes: number; country?: CountryCode }) {
+  const country = p.country ?? REFERENCE_COUNTRY;
+  // Another country: TMDB's release dates there are sparse (most titles have none), so the year is the title's primary release date
+  // and the only country condition is where it can be watched. The reference country keeps its release-type rule.
+  const byCountry =
+    country === REFERENCE_COUNTRY
+      ? { region: tmdbRegion(country), with_release_type: "2|3|4|5", "release_date.gte": `${p.year}-01-01`, "release_date.lte": `${p.year}-12-31` }
+      : { "primary_release_date.gte": `${p.year}-01-01`, "primary_release_date.lte": `${p.year}-12-31` };
   return get<TmdbDiscoverPage>("/discover/movie", {
-    region: "US",
-    watch_region: "US",
+    watch_region: tmdbRegion(country),
     with_watch_monetization_types: "flatrate|free|ads|rent|buy",
-    with_release_type: "2|3|4|5",
-    "release_date.gte": `${p.year}-01-01`,
-    "release_date.lte": `${p.year}-12-31`,
+    ...byCountry,
     "vote_count.gte": p.minVotes,
     sort_by: "vote_count.desc",
+    include_adult: "false",
+    page: Math.min(p.page, 500),
+  });
+}
+
+/**
+ * New releases that can be watched in another country (its watch providers, any monetization): primary release date from `releaseDateGte`
+ * and at least `minVotes` TMDB votes (brand-new titles have few; the reference country's own passes catch the rest). The reference
+ * country uses `discoverMovies` (release types), which relies on dates TMDB does not have for most other countries.
+ */
+export function discoverWatchable(p: { page: number; country: CountryCode; monetization: string; releaseDateGte: string; minVotes?: number }) {
+  return get<TmdbDiscoverPage>("/discover/movie", {
+    watch_region: tmdbRegion(p.country),
+    with_watch_monetization_types: p.monetization,
+    "primary_release_date.gte": p.releaseDateGte,
+    "vote_count.gte": p.minVotes,
+    sort_by: "primary_release_date.asc",
     include_adult: "false",
     page: Math.min(p.page, 500),
   });
@@ -241,9 +263,10 @@ export async function getGenres() {
   return (await get<{ genres: TmdbGenre[] }>("/genre/movie/list", { language: "en-US" })).genres;
 }
 
-export async function getUsProviders() {
-  return (await get<{ results: TmdbProvider[] }>("/watch/providers/movie", { watch_region: "US" })).results;
+export async function getProviders(country: CountryCode = REFERENCE_COUNTRY) {
+  return (await get<{ results: TmdbProvider[] }>("/watch/providers/movie", { watch_region: tmdbRegion(country) })).results;
 }
+export const getUsProviders = () => getProviders(REFERENCE_COUNTRY);
 
 /* ───────────────────────── TV ───────────────────────── */
 
@@ -330,9 +353,11 @@ export function discoverTv(p: {
   minVotes?: number;
   sortBy?: string;
   withoutGenres?: readonly number[];
+  /** Whose watch providers (default: the reference country). */
+  country?: CountryCode;
 }) {
   return get<TmdbTvDiscoverPage>("/discover/tv", {
-    watch_region: p.watchable === false ? undefined : "US",
+    watch_region: p.watchable === false ? undefined : tmdbRegion(p.country ?? REFERENCE_COUNTRY),
     with_watch_monetization_types: p.watchable === false ? undefined : p.monetization,
     "first_air_date.gte": p.firstAirFrom,
     "first_air_date.lte": p.firstAirTo,
@@ -383,6 +408,7 @@ export async function getTvGenres() {
   return (await get<{ genres: TmdbGenre[] }>("/genre/tv/list", { language: "en-US" })).genres;
 }
 
-export async function getUsTvProviders() {
-  return (await get<{ results: TmdbProvider[] }>("/watch/providers/tv", { watch_region: "US" })).results;
+export async function getTvProviders(country: CountryCode = REFERENCE_COUNTRY) {
+  return (await get<{ results: TmdbProvider[] }>("/watch/providers/tv", { watch_region: tmdbRegion(country) })).results;
 }
+export const getUsTvProviders = () => getTvProviders(REFERENCE_COUNTRY);

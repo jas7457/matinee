@@ -10,14 +10,16 @@
  *
  * Old movies are never "new at home": their home date is their real (historical) one, see `homeReleaseDate` in logic.ts.
  */
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { movies, syncState } from "../db/schema";
+import { REFERENCE_COUNTRY, type CountryCode } from "../lib/countries";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import { eraFor } from "./logic";
 import type { SyncDb } from "./run";
 
-const KEY = "backfill";
+/** The reference country keeps the original key; every other country has its own cursor. */
+const keyOf = (country: CountryCode) => (country === REFERENCE_COUNTRY ? "backfill" : `backfill:${country}`);
 const DAY_MS = 86_400_000;
 
 interface BackfillState {
@@ -85,12 +87,12 @@ export function toFetch(
   return { fetch: out, skipped: ids.length - out.length };
 }
 
-async function load(db: SyncDb): Promise<BackfillState | null> {
-  const [row] = await db.select().from(syncState).where(eq(syncState.key, KEY));
+async function load(db: SyncDb, key: string): Promise<BackfillState | null> {
+  const [row] = await db.select().from(syncState).where(eq(syncState.key, key));
   return (row?.value as BackfillState | undefined) ?? null;
 }
-async function save(db: SyncDb, st: BackfillState) {
-  await db.insert(syncState).values({ key: KEY, value: st }).onConflictDoUpdate({ target: syncState.key, set: { value: st, updatedAt: new Date() } });
+async function save(db: SyncDb, key: string, st: BackfillState) {
+  await db.insert(syncState).values({ key, value: st }).onConflictDoUpdate({ target: syncState.key, set: { value: st, updatedAt: new Date() } });
 }
 
 const fresh = (cfg = CFG): BackfillState => ({
@@ -108,12 +110,15 @@ const fresh = (cfg = CFG): BackfillState => ({
 export async function runBackfillSync(
   db: SyncDb,
   sync: (db: SyncDb, id: number) => Promise<void>,
-  opts: { deadline: number; /** the one-time re-list of existing rows */ relistAll: (db: SyncDb) => Promise<number>; force?: boolean },
+  opts: { deadline: number; /** the one-time re-list of existing rows */ relistAll: (db: SyncDb) => Promise<number>; force?: boolean; /** Whose catalog: its watch providers decide what is discovered (default: the reference country). */ country?: CountryCode },
   cfg = CFG,
 ): Promise<BackfillSummary> {
-  let st = await load(db);
+  const country = opts.country ?? REFERENCE_COUNTRY;
+  const KEY = keyOf(country);
+  let st = await load(db, KEY);
   const due = !st || (st.finishedAt !== null && (opts.force || Date.now() - new Date(st.finishedAt).getTime() >= cfg.backfill.rescanEveryDays * DAY_MS));
-  if (!st || due) st = { ...fresh(cfg), relisted: st?.relisted ?? false };
+  // The one-time re-list is about the reference country's old rules; other countries have nothing to re-list.
+  if (!st || due) st = { ...fresh(cfg), relisted: country !== REFERENCE_COUNTRY || (st?.relisted ?? false) };
   const cur = st;
   const summary = (): BackfillSummary => ({
     done: cur.finishedAt !== null,
@@ -131,7 +136,7 @@ export async function runBackfillSync(
     const changed = await opts.relistAll(db);
     console.log(`[backfill] re-listed existing movies: ${changed} changed`);
     st.relisted = true;
-    await save(db, st);
+    await save(db, KEY, st);
   }
 
   while (st.year >= cfg.backfill.fromYear && Date.now() < opts.deadline) {
@@ -140,21 +145,22 @@ export async function runBackfillSync(
       const minVotes = minVotesForYear(st.year, cfg);
       let pages = 0;
       while (!st.collected && Date.now() < opts.deadline) {
-        const res = await tmdb.discoverYear({ page: st.page, year: st.year, minVotes });
+        const res = await tmdb.discoverYear({ page: st.page, year: st.year, minVotes, country });
         const seen = new Set(st.ids);
         for (const id of wantedCandidates(res.results, cfg)) seen.add(id);
         st.ids = [...seen];
         if (st.page >= Math.min(res.total_pages, cfg.backfill.maxPagesPerYear)) st.collected = true;
         else st.page++;
-        if (++pages % 5 === 0) await save(db, st);
+        if (++pages % 5 === 0) await save(db, KEY, st);
       }
       if (!st.collected) {
-        await save(db, st);
+        await save(db, KEY, st);
         break;
       }
       const known = st.ids.length
         ? await db
-            .select({ id: movies.tmdbId, isAvailable: movies.isAvailable, detailsFetchedAt: movies.detailsFetchedAt })
+            // "Available" anywhere: the main sync re-checks a title available in any synced country.
+            .select({ id: movies.tmdbId, isAvailable: sql<boolean>`(${movies.isAvailable} or exists (select 1 from title_country c where c.media_type = 'movie' and c.tmdb_id = ${movies.tmdbId} and c.is_available))`, detailsFetchedAt: movies.detailsFetchedAt })
             .from(movies)
             .where(inArray(movies.tmdbId, st.ids))
         : [];
@@ -163,7 +169,7 @@ export async function runBackfillSync(
       st.stats.skippedKnown += pick.skipped;
       st.queue = pick.fetch;
       st.ids = [];
-      await save(db, st);
+      await save(db, KEY, st);
       console.log(`[backfill] ${st.year}: ${st.queue.length} to fetch (${pick.skipped} already known)`);
     }
 
@@ -179,10 +185,10 @@ export async function runBackfillSync(
           console.error(`[backfill] details failed for ${chunk[i]}:`, r.reason instanceof Error ? r.reason.message : r.reason);
         }
       });
-      if (++chunks % 5 === 0) await save(db, st);
+      if (++chunks % 5 === 0) await save(db, KEY, st);
     }
     if (st.queue.length) {
-      await save(db, st);
+      await save(db, KEY, st);
       break;
     }
     // 3. next year.
@@ -190,10 +196,10 @@ export async function runBackfillSync(
     st.year--;
     st.page = 1;
     st.collected = false;
-    await save(db, st);
+    await save(db, KEY, st);
   }
 
   if (st.year < cfg.backfill.fromYear) st.finishedAt = new Date().toISOString();
-  await save(db, st);
+  await save(db, KEY, st);
   return summary();
 }

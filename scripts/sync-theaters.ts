@@ -7,6 +7,10 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { createDb } from "../src/db/client";
+import { REFERENCE_COUNTRY, parseCountry } from "../src/lib/countries";
+/** `--country=CA`: another country's step (default: the reference country). */
+const country = parseCountry(process.argv.find((a) => a.startsWith("--country="))?.split("=")[1]) ?? REFERENCE_COUNTRY;
+
 import { mdbState } from "../src/lib/mdblist";
 import { runRatings, syncMovie, type SyncDb } from "../src/sync/run";
 import { runTheatersSync } from "../src/sync/theaters";
@@ -16,9 +20,9 @@ import { eq, sql } from "drizzle-orm";
 async function main() {
   const db = createDb() as unknown as SyncDb;
   const t0 = Date.now();
-  if (process.argv.includes("--force")) await db.delete(syncState).where(eq(syncState.key, "theaters"));
+  if (process.argv.includes("--force")) await db.delete(syncState).where(eq(syncState.key, country === REFERENCE_COUNTRY ? "theaters" : `theaters:${country}`));
   for (let i = 1; i <= 100; i++) {
-    const s = await runTheatersSync(db, syncMovie, { deadline: Date.now() + 5 * 60_000 });
+    const s = await runTheatersSync(db, syncMovie, { deadline: Date.now() + 5 * 60_000, country });
     console.log(`theaters run ${i}:`, JSON.stringify(s));
     if (s.done) break;
   }

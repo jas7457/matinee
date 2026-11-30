@@ -7,6 +7,10 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { createDb } from "../src/db/client";
+import { REFERENCE_COUNTRY, parseCountry } from "../src/lib/countries";
+/** `--country=CA`: another country's step (default: the reference country). */
+const country = parseCountry(process.argv.find((a) => a.startsWith("--country="))?.split("=")[1]) ?? REFERENCE_COUNTRY;
+
 import { mdbState } from "../src/lib/mdblist";
 import { SYNC_CONFIG } from "../src/sync/config";
 import { runBackfillSync } from "../src/sync/backfill";
@@ -22,7 +26,7 @@ async function main() {
   const callsBefore = mdbState.requests;
   for (let i = 1; i <= maxRuns; i++) {
     const t0 = Date.now();
-    const b = await runBackfillSync(db, syncMovie, { deadline: t0 + 5 * 60_000, relistAll, force: force && i === 1 });
+    const b = await runBackfillSync(db, syncMovie, { deadline: t0 + 5 * 60_000, relistAll, force: force && i === 1, country });
     console.log(`run ${i}:`, JSON.stringify(b), `${Math.round((Date.now() - t0) / 1000)}s`);
     if (b.done) break;
   }

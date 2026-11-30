@@ -14,12 +14,14 @@
  *  4. autoCompleteShows: a show on Watching that has ended and is fully watched moves to Watched.
  */
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import { notifications, providers, services, showAvailability, showEpisodes, shows, showSeasons, titleNotify, userEpisodeWatches, userSettings, userTitles, type TvDropPayload, type TvSeasonPayload, type TvServicesPayload } from "../db/schema";
+import { notifications, providers, services, showAvailability, showEpisodes, shows, showSeasons, titleCountry, titleNotify, userEpisodeWatches, userSettings, userTitles, type TvDropPayload, type TvSeasonPayload, type TvServicesPayload } from "../db/schema";
+import { DEFAULT_COUNTRY, type CountryCode } from "../lib/countries";
 import { addDays, todayUS, usDay } from "../lib/format";
 import { disabledTypes, titleModes } from "../lib/notification-prefs";
 import { computeProgress, dropKey, epKey, isEndedStatus, seasonKey, shouldAutoComplete, showDrops, wantsTvNotification, type TvNotifyType } from "../lib/tv-tracking";
 import type * as tmdb from "../lib/tmdb";
 import type { SyncDb } from "./run";
+import { readyCountries } from "./watchlist";
 import { pruneSeasonCache, planRefresh, refreshShowSeasons, trackedShowIds } from "./tv-seasons";
 
 /** A missed daily run still announces a release day for this many days (never before the user added the show). */
@@ -223,28 +225,32 @@ export async function notifyDrops(db: SyncDb, now = new Date()): Promise<number>
 
 /** "tv_on_your_services": Want-to-watch shows that weren't available when saved and now are on one of the user's saved services. */
 export async function notifyOnYourServices(db: SyncDb, now = new Date()): Promise<number> {
+  // Available in the person's own country, once that country's first collection is done.
+  const ready = await readyCountries(db);
+  const country = sql<string>`coalesce(${userSettings.country}, ${DEFAULT_COUNTRY})`;
   const waiting = await db
-    .select({ userId: userTitles.userId, showId: userTitles.tmdbId, mine: userSettings.services })
+    .select({ userId: userTitles.userId, showId: userTitles.tmdbId, mine: userSettings.services, country })
     .from(userTitles)
     .innerJoin(shows, eq(shows.tmdbId, userTitles.tmdbId))
     .innerJoin(userSettings, eq(userSettings.userId, userTitles.userId))
-    .where(and(eq(userTitles.mediaType, "tv"), eq(userTitles.status, "want_to_watch"), eq(userTitles.availableAtAdd, false), isNull(userTitles.notifiedAt), eq(shows.isAvailable, true)));
-  const eligible = waiting.filter((w) => w.mine && w.mine.length);
+    .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${country}`))
+    .where(and(eq(userTitles.mediaType, "tv"), eq(userTitles.status, "want_to_watch"), eq(userTitles.availableAtAdd, false), isNull(userTitles.notifiedAt), eq(titleCountry.isAvailable, true)));
+  const eligible = waiting.filter((w) => w.mine && w.mine.length && ready.has(w.country as CountryCode));
   if (!eligible.length) return 0;
   const showIds = [...new Set(eligible.map((w) => w.showId))];
   const offers = await db
-    .select({ showId: showAvailability.showId, key: providers.serviceKey, name: services.name, order: services.sortOrder })
+    .select({ showId: showAvailability.showId, country: showAvailability.country, key: providers.serviceKey, name: services.name, order: services.sortOrder })
     .from(showAvailability)
     .innerJoin(providers, eq(providers.id, showAvailability.providerId))
     .innerJoin(services, eq(services.key, providers.serviceKey))
-    .where(and(inArray(showAvailability.showId, showIds), inArray(showAvailability.type, ["flatrate", "free", "ads"])));
-  const offersBy = Map.groupBy(offers, (o) => o.showId);
+    .where(and(inArray(showAvailability.showId, showIds), inArray(showAvailability.country, [...new Set(eligible.map((w) => w.country))]), inArray(showAvailability.type, ["flatrate", "free", "ads"])));
+  const offersBy = Map.groupBy(offers, (o) => `${o.showId}|${o.country}`);
   const userIds = eligible.map((w) => w.userId);
   const [off, modes] = await Promise.all([disabledTypes(db, userIds, ["tv_on_your_services"]), titleModes(db, userIds, showIds)]);
   const rows: NewNotification[] = [];
   const consume: { userId: string; showId: number }[] = [];
   for (const w of eligible) {
-    const names = [...new Map((offersBy.get(w.showId) ?? []).filter((o) => w.mine!.includes(o.key!)).sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000)).map((o) => [o.key, o.name])).values()];
+    const names = [...new Map((offersBy.get(`${w.showId}|${w.country}`) ?? []).filter((o) => w.mine!.includes(o.key!)).sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000)).map((o) => [o.key, o.name])).values()];
     if (!names.length) continue; // not on one of their services (yet)
     consume.push({ userId: w.userId, showId: w.showId });
     if (!wantsTvNotification({ type: "tv_on_your_services", shelf: "want_to_watch", mode: modes.get(`${w.userId}|${w.showId}`), globalEnabled: !off.get(w.userId)?.has("tv_on_your_services") })) continue;

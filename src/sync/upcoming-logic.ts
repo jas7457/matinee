@@ -17,6 +17,7 @@
  *  - Notable: unreleased movies have no votes, so popularity decides (a US certification or a service premiere lowers the bar);
  *    IMDb votes at the newest era's bar (SYNC_CONFIG.eras, 2025+) count like TMDB votes do for a listed movie.
  */
+import { REFERENCE_COUNTRY, tmdbRegion, type CountryCode } from "../lib/countries";
 import type { TmdbReleaseDatesCountry } from "../lib/tmdb";
 import { SYNC_CONFIG } from "./config";
 import { newReleaseImdbVotes } from "./logic";
@@ -40,6 +41,7 @@ const NOTE_SERVICES: [key: string, re: RegExp][] = [
   ["mubi", /\bmubi\b/],
   ["criterion-channel", /\bcriterion\s+channel\b/],
   ["tubi", /\btubi\b/],
+  ["crave", /\bcrave\b/],
   ["pluto-tv", /\bpluto\s+tv\b/],
   ["roku-channel", /\broku\s+channel\b/],
 ];
@@ -63,14 +65,17 @@ export interface UsRelease {
   note: string;
 }
 
-/** Every US release entry from TMDB's release_dates (date as "YYYY-MM-DD"), plus whether any carries a certification. */
-export function extractUsReleases(results: TmdbReleaseDatesCountry[] | undefined): { releases: UsRelease[]; hasCertification: boolean } {
-  const us = results?.find((r) => r.iso_3166_1 === "US")?.release_dates ?? [];
+/** Every release entry of one country (default: the US) from TMDB's release_dates (date as "YYYY-MM-DD"), plus whether any carries a certification. */
+export function extractReleases(results: TmdbReleaseDatesCountry[] | undefined, country: CountryCode = REFERENCE_COUNTRY): { releases: UsRelease[]; hasCertification: boolean } {
+  const us = results?.find((r) => r.iso_3166_1 === tmdbRegion(country))?.release_dates ?? [];
   return {
     releases: us.filter((r) => r.release_date).map((r) => ({ type: r.type, date: r.release_date.slice(0, 10), note: r.note ?? "" })),
     hasCertification: us.some((r) => !!r.certification),
   };
 }
+
+/** The US entries (the reference country's). */
+export const extractUsReleases = (results: TmdbReleaseDatesCountry[] | undefined) => extractReleases(results, REFERENCE_COUNTRY);
 
 export interface UpcomingInput {
   adult: boolean;

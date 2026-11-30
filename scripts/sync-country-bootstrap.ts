@@ -1,0 +1,44 @@
+/**
+ * Bring a country online: `pnpm sync:country-bootstrap CA` re-reads every movie and show we hold once (resumable, run it again to
+ * continue); `--finish` marks the country ready when its discovery has run too (see src/sync/country-bootstrap.ts for the sequence);
+ * `--status` only prints where it stands.
+ */
+import { config } from "dotenv";
+config({ path: ".env.local" });
+import { sql } from "drizzle-orm";
+import { createDb } from "../src/db/client";
+import { COUNTRIES, parseCountry } from "../src/lib/countries";
+import { finishCountryBootstrap, runCountryBootstrap } from "../src/sync/country-bootstrap";
+import { syncMovie, type SyncDb } from "../src/sync/run";
+import { syncShow } from "../src/sync/tv";
+
+async function main() {
+  const args = process.argv.slice(2);
+  const country = parseCountry(args.find((a) => !a.startsWith("--")));
+  if (!country) throw new Error(`Usage: pnpm sync:country-bootstrap <${Object.keys(COUNTRIES).join("|")}> [--finish|--status]`);
+  const db = createDb() as unknown as SyncDb;
+  const counts = async () =>
+    (await db.execute(sql`select media_type, count(*) filter (where is_available) as available, count(*) filter (where is_listed) as listed, count(*) as rows from title_country where country = ${country} group by media_type`)) as unknown;
+  if (args.includes("--status")) {
+    console.log(JSON.stringify(await counts()));
+    process.exit(0);
+  }
+  if (args.includes("--finish")) {
+    console.log("finish:", JSON.stringify(await finishCountryBootstrap(db, country)));
+    for (const t of ["availability", "show_availability", "title_country"]) await db.execute(sql.raw(`analyze ${t}`));
+    console.log("rows:", JSON.stringify(await counts()));
+    process.exit(0);
+  }
+  const t0 = Date.now();
+  for (let i = 1; i <= 200; i++) {
+    const s = await runCountryBootstrap(db, country, syncMovie, { deadline: Date.now() + 5 * 60_000, syncShowFn: (d, id) => syncShow(d, id) });
+    console.log(`run ${i}:`, JSON.stringify(s), `${Math.round((Date.now() - t0) / 1000)}s`);
+    if (s.done) break;
+  }
+  console.log("rows:", JSON.stringify(await counts()));
+  process.exit(0);
+}
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

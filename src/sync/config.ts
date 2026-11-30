@@ -303,5 +303,10 @@ export const SYNC_CONFIG = {
     releaseTypes: ["2|3", "4", "5"],
     monetization: ["flatrate|free|ads", "rent|buy"],
     maxPages: 500,
+    /**
+     * Other countries' new-release passes (their watch providers, primary release date from `releaseCutoff`): only titles with this many TMDB
+     * votes (TMDB's date data there is sparse; the reference country's own passes already cover everything that is also on sale there).
+     */
+    watchableMinVotes: 3,
   },
 } as const;

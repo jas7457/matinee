@@ -11,14 +11,17 @@
  * can be in theaters AND at home).
  */
 import { and, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm";
-import { movies, ratings, syncState } from "../db/schema";
+import { movies, ratings, syncState, titleCountry } from "../db/schema";
+import { REFERENCE_COUNTRY, todayIn, type CountryCode } from "../lib/countries";
 import { addDays } from "../lib/format";
+import { tcOn } from "../lib/title-country-sql";
 import * as tmdb from "../lib/tmdb";
 import { SYNC_CONFIG as CFG } from "./config";
 import { newReleaseImdbVotes } from "./logic";
 import type { SyncDb } from "./run";
 
-const KEY = "theaters";
+/** The reference country keeps the original key; every other country has its own state. */
+const keyOf = (country: CountryCode) => (country === REFERENCE_COUNTRY ? "theaters" : `theaters:${country}`);
 
 interface TheatersState {
   startedAt: string;
@@ -44,7 +47,6 @@ export interface TheatersSummary {
 
 const dayNumber = (d: string) => Date.parse(d + "T00:00:00Z") / 86_400_000;
 const daysAgo = (d: string, today: string) => Math.round(dayNumber(today) - dayNumber(d));
-const todayStr = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now);
 const shift = (d: string, n: number) => new Date((dayNumber(d) + n) * 86_400_000).toISOString().slice(0, 10);
 
 export interface TheatersInput {
@@ -88,7 +90,7 @@ export function isInTheaters(
 }
 
 /** Candidate ids from TMDB: [now playing, discover]. Pages are read in order, so a failure part-way throws. */
-export async function collectCandidates(today: string, cfg = CFG.theaters): Promise<{ nowPlaying: number[]; discover: number[] }> {
+export async function collectCandidates(today: string, cfg = CFG.theaters, country: CountryCode = REFERENCE_COUNTRY): Promise<{ nowPlaying: number[]; discover: number[] }> {
   const readAll = async (page: (n: number) => Promise<tmdb.TmdbDiscoverPage>) => {
     const ids: number[] = [];
     for (let p = 1; p <= cfg.maxPages; p++) {
@@ -99,38 +101,60 @@ export async function collectCandidates(today: string, cfg = CFG.theaters): Prom
     return ids;
   };
   const from = shift(today, -cfg.discoverWindowDays);
-  const nowPlaying = await readAll((p) => tmdb.nowPlayingMovies(p));
-  const discover = await readAll((p) => tmdb.discoverTheatrical({ page: p, from, to: today }));
+  const nowPlaying = await readAll((p) => tmdb.nowPlayingMovies(p, country));
+  const discover = await readAll((p) => tmdb.discoverTheatrical({ page: p, from, to: today, country }));
   return { nowPlaying, discover };
 }
 
-async function getState(db: SyncDb): Promise<TheatersState | null> {
-  const [row] = await db.select().from(syncState).where(eq(syncState.key, KEY));
+async function getState(db: SyncDb, country: CountryCode): Promise<TheatersState | null> {
+  const [row] = await db.select().from(syncState).where(eq(syncState.key, keyOf(country)));
   return (row?.value as TheatersState | undefined) ?? null;
 }
-async function setState(db: SyncDb, value: TheatersState) {
+async function setState(db: SyncDb, country: CountryCode, value: TheatersState) {
   await db
     .insert(syncState)
-    .values({ key: KEY, value })
+    .values({ key: keyOf(country), value })
     .onConflictDoUpdate({ target: syncState.key, set: { value, updatedAt: new Date() } });
 }
 
-/** Set / clear the flag for these movies (which must have rows). Returns how many ended up flagged. */
-export async function applyFlags(db: SyncDb, ids: number[], nowPlaying: Set<number>, today: string, now = new Date()): Promise<number> {
+/**
+ * Set / clear the flag for these movies (which must have rows) in one country. The reference country's flag lives on `movies` (its
+ * `title_country` row mirrors it); another country's is its own row, which `syncMovie` writes when the title has a date or an offer there
+ * (a candidate without a row there cannot be in its theaters). Returns how many ended up flagged.
+ */
+export async function applyFlags(db: SyncDb, ids: number[], nowPlaying: Set<number>, today: string, now = new Date(), country: CountryCode = REFERENCE_COUNTRY): Promise<number> {
   if (!ids.length) return 0;
+  let flagged = 0;
+  if (country === REFERENCE_COUNTRY) {
+    const found = await db
+      .select({ m: movies, imdbVotes: ratings.imdbVotes })
+      .from(movies)
+      .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+      .where(inArray(movies.tmdbId, ids));
+    for (const { m, imdbVotes } of found) {
+      const on = isInTheaters({ ...m, imdbVotes }, { nowPlaying: nowPlaying.has(m.tmdbId), discover: true }, today);
+      if (on) flagged++;
+      await db
+        .update(movies)
+        .set({ inTheaters: on, inTheatersSince: on ? (m.inTheatersSince ?? today) : null, inTheatersCheckedAt: now })
+        .where(eq(movies.tmdbId, m.tmdbId));
+    }
+    return flagged;
+  }
   const found = await db
-    .select({ m: movies, imdbVotes: ratings.imdbVotes })
+    .select({ m: movies, c: titleCountry, imdbVotes: ratings.imdbVotes })
     .from(movies)
+    .innerJoin(titleCountry, tcOn("movie", movies.tmdbId, country))
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(inArray(movies.tmdbId, ids));
-  let flagged = 0;
-  for (const { m, imdbVotes } of found) {
-    const on = isInTheaters({ ...m, imdbVotes }, { nowPlaying: nowPlaying.has(m.tmdbId), discover: true }, today);
+  for (const { m, c, imdbVotes } of found) {
+    const input = { ...m, imdbVotes, usTheatricalDate: c.theatricalDate, usDigitalDate: c.digitalDate, usPhysicalDate: c.physicalDate, isAvailable: c.isAvailable };
+    const on = isInTheaters(input, { nowPlaying: nowPlaying.has(m.tmdbId), discover: true }, today);
     if (on) flagged++;
     await db
-      .update(movies)
-      .set({ inTheaters: on, inTheatersSince: on ? (m.inTheatersSince ?? today) : null, inTheatersCheckedAt: now })
-      .where(eq(movies.tmdbId, m.tmdbId));
+      .update(titleCountry)
+      .set({ inTheaters: on, inTheatersSince: on ? (c.inTheatersSince ?? today) : null, inTheatersCheckedAt: now })
+      .where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, m.tmdbId), eq(titleCountry.country, country)));
   }
   return flagged;
 }
@@ -139,14 +163,17 @@ export async function applyFlags(db: SyncDb, ids: number[], nowPlaying: Set<numb
  * Re-evaluate the flag of movies from the current candidate lists that aren't flagged yet, after their ratings arrived (IMDb votes
  * can make a small release notable). Returns how many are flagged now.
  */
-export async function reflagTheaters(db: SyncDb, ids: number[], now = new Date()): Promise<number> {
+export async function reflagTheaters(db: SyncDb, ids: number[], now = new Date(), country: CountryCode = REFERENCE_COUNTRY): Promise<number> {
   if (!ids.length) return 0;
-  const st = await getState(db);
+  const st = await getState(db, country);
   if (!st) return 0;
   const inLists = new Set(st.ids);
-  const off = await db.select({ id: movies.tmdbId }).from(movies).where(and(inArray(movies.tmdbId, ids), eq(movies.inTheaters, false)));
+  const off =
+    country === REFERENCE_COUNTRY
+      ? await db.select({ id: movies.tmdbId }).from(movies).where(and(inArray(movies.tmdbId, ids), eq(movies.inTheaters, false)))
+      : await db.select({ id: titleCountry.tmdbId }).from(titleCountry).where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.country, country), inArray(titleCountry.tmdbId, ids), eq(titleCountry.inTheaters, false)));
   const todo = off.map((r) => r.id).filter((id) => inLists.has(id));
-  return applyFlags(db, todo, new Set(st.nowPlaying), todayStr(now), now);
+  return applyFlags(db, todo, new Set(st.nowPlaying), todayIn(country, now), now, country);
 }
 
 /**
@@ -165,8 +192,28 @@ export function theatersPendingCond(today: string, now = new Date(), cfg = CFG.t
   );
 }
 
+/** `theatersPendingCond` for one country's `title_country` row (joined by the caller's EXISTS), with the global movie conditions on `movies`. */
+export function theatersPendingCondCountry(today: string, now = new Date(), cfg = CFG.theaters) {
+  return and(
+    eq(titleCountry.inTheaters, false),
+    eq(movies.adult, false),
+    or(isNull(movies.runtime), eq(movies.runtime, 0), gte(movies.runtime, cfg.minRuntime)),
+    gte(titleCountry.inTheatersCheckedAt, new Date(now.getTime() - 3 * 86_400_000)),
+    gte(titleCountry.theatricalDate, addDays(today, -cfg.windowDays)),
+    lte(titleCountry.theatricalDate, today),
+  )!;
+}
+
 /** Clear the flag on movies that were in theaters but are no longer in any candidate list. Returns how many. */
-export async function clearDropped(db: SyncDb, ids: number[]): Promise<number> {
+export async function clearDropped(db: SyncDb, ids: number[], country: CountryCode = REFERENCE_COUNTRY): Promise<number> {
+  if (country !== REFERENCE_COUNTRY) {
+    const gone = await db
+      .update(titleCountry)
+      .set({ inTheaters: false, inTheatersSince: null, inTheatersCheckedAt: new Date() })
+      .where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.country, country), eq(titleCountry.inTheaters, true), ids.length ? notInArray(titleCountry.tmdbId, ids) : undefined))
+      .returning({ id: titleCountry.tmdbId });
+    return gone.length;
+  }
   const cleared = await db
     .update(movies)
     .set({ inTheaters: false, inTheatersSince: null, inTheatersCheckedAt: new Date() })
@@ -178,14 +225,15 @@ export async function clearDropped(db: SyncDb, ids: number[]): Promise<number> {
 export async function runTheatersSync(
   db: SyncDb,
   sync: (db: SyncDb, id: number) => Promise<void>,
-  opts: { deadline: number; now?: Date; collect?: typeof collectCandidates },
+  opts: { deadline: number; now?: Date; collect?: typeof collectCandidates; /** Whose theaters (default: the reference country). */ country?: CountryCode },
 ): Promise<TheatersSummary> {
+  const country = opts.country ?? REFERENCE_COUNTRY;
   const now = opts.now ?? new Date();
-  const today = todayStr(now);
-  let st = await getState(db);
+  const today = todayIn(country, now);
+  let st = await getState(db, country);
   const age = st ? now.getTime() - new Date(st.startedAt).getTime() : Infinity;
   if (!st || (st.done && age > CFG.theaters.recheckGapMs) || (!st.done && age > 2 * 86_400_000)) {
-    const c = await (opts.collect ?? collectCandidates)(today);
+    const c = await (opts.collect ?? collectCandidates)(today, undefined, country);
     const ids = [...new Set([...c.nowPlaying, ...c.discover])];
     st = {
       startedAt: now.toISOString(),
@@ -195,7 +243,7 @@ export async function runTheatersSync(
       done: false,
       stats: { collected: ids.length, synced: 0, failed: 0, flagged: 0, cleared: 0 },
     };
-    await setState(db, st);
+    await setState(db, country, st);
   }
   const summary = (): TheatersSummary => ({ ...st!.stats, remaining: st!.queue.length, done: st!.done });
   if (st.done) return summary();
@@ -219,13 +267,13 @@ export async function runTheatersSync(
         console.error(`theaters details failed for ${chunk[i]}:`, r.reason instanceof Error ? r.reason.message : r.reason);
       }
     });
-    st.stats.flagged += await applyFlags(db, ok, nowPlaying, today, now);
-    if (++chunks % 5 === 0) await setState(db, st);
+    st.stats.flagged += await applyFlags(db, ok, nowPlaying, today, now, country);
+    if (++chunks % 5 === 0) await setState(db, country, st);
   }
   if (st.queue.length === 0) {
-    st.stats.cleared = await clearDropped(db, st.ids);
+    st.stats.cleared = await clearDropped(db, st.ids, country);
     st.done = true;
   }
-  await setState(db, st);
+  await setState(db, country, st);
   return summary();
 }
