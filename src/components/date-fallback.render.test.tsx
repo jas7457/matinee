@@ -83,6 +83,9 @@ describe("the footnote and the movie page", () => {
     const m = { homeReleaseDate: "2026-03-01", usTheatricalDate: "2026-01-10", inTheaters: false, isAvailable: true, metacritic: { value: null, count: null }, letterboxd: { value: null, count: null }, imdbId: null };
     expect(renderToStaticMarkup(createElement(SideRest, { movie: { ...m, homeDateFallback: true } }))).toContain("US date");
     expect(renderToStaticMarkup(createElement(SideRest, { movie: { ...m, homeDateFallback: false } }))).not.toContain("US date");
+    // No theatrical date of its own and a borrowed home date: nothing claims "Straight to streaming".
+    expect(renderToStaticMarkup(createElement(SideRest, { movie: { ...m, usTheatricalDate: null, homeDateFallback: true } }))).not.toContain("Straight to streaming");
+    expect(renderToStaticMarkup(createElement(SideRest, { movie: { ...m, usTheatricalDate: null, homeDateFallback: false } }))).toContain("Straight to streaming");
   });
 });
 

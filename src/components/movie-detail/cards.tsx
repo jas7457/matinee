@@ -96,7 +96,8 @@ function Release({ theatrical, home, homeFallback, first }: { theatrical: string
           </div>
         ))}
       </div>
-      {note && <p className="mt-2.5 text-[13px] text-fg-3">{note}</p>}
+      {/* A borrowed home date with no theatrical date of this country's own says nothing about "straight to streaming" or "N days later". */}
+      {note && !homeFallback && <p className="mt-2.5 text-[13px] text-fg-3">{note}</p>}
     </Section>
   );
 }
