@@ -1,6 +1,6 @@
 import { comingLine } from "@/lib/coming-soon";
 import { metaItems } from "@/lib/detail-layout";
-import { todayIn, type CountryCode } from "@/lib/countries";
+import { REFERENCE_COUNTRY, todayIn, type CountryCode } from "@/lib/countries";
 import { fallbackSuffix } from "@/lib/date-fallback";
 import { fmtDate, fmtRuntime, fmtUsd, langName, todayUS } from "@/lib/format";
 import { releaseStatus, type ReleaseStatus } from "@/lib/movie-status";
@@ -95,6 +95,8 @@ export function MovieDetailView({
       : status.kind === "coming"
         ? soonDates.length ? `Not out yet. ${soonDates.join(" · ")}.` : `Not out yet. Coming ${fmtDate(status.date)}.`
         : undefined;
+  // The rating board of the viewer's country (the stored one, else TMDB's live answer; the reference country's is the fallback only for itself).
+  const certification = extras?.certifications?.[country] ?? movie.certification ?? (country === REFERENCE_COUNTRY ? extras?.certification : null) ?? null;
   const lang = extras?.originalLanguage ?? movie.originalLanguage;
   const metaBits = metaItems({ year, runtime, genres: movie.genres });
 
@@ -119,10 +121,10 @@ export function MovieDetailView({
       top={ratingsPending ? <RatingsRefresh /> : null}
       metaLine={
         <>
-          {extras?.certification && (
+          {certification && (
             <li>
-              <span title="MPA rating" className="inline-block rounded-[4px] border border-fg-3 px-1.5 py-1 align-[1px] text-xs font-semibold leading-none text-fg-2">
-                {extras.certification}
+              <span title={country === "US" ? "MPA rating" : "Rating"} className="inline-block rounded-[4px] border border-fg-3 px-1.5 py-1 align-[1px] text-xs font-semibold leading-none text-fg-2">
+                {certification}
               </span>
             </li>
           )}

@@ -694,6 +694,8 @@ export type MovieDetail = {
   usTheatricalDate: string | null;
   homeReleaseDate: string | null;
   isListed: boolean;
+  /** The rating board's certification in this country ("R", "14A"), as stored by the sync. */
+  certification: string | null;
   adult: boolean;
   /** TMDB collection (series) id, when we've read it. */
   collectionId: number | null;
@@ -758,6 +760,7 @@ export async function getMovieDetail(
     homeReleaseDate: c?.homeReleaseDate ?? null,
     homeDateFallback: !!c?.homeDateFallback,
     isListed: c?.isListed ?? false,
+    certification: c?.certification ?? null,
     adult: m.adult,
     collectionId: m.collectionId,
     usDigitalDate: c?.digitalDate ?? null,

@@ -31,7 +31,7 @@ async function main() {
   }
   const t0 = Date.now();
   for (let i = 1; i <= 200; i++) {
-    const s = await runCountryBootstrap(db, country, syncMovie, { deadline: Date.now() + 5 * 60_000, syncShowFn: (d, id) => syncShow(d, id) });
+    const s = await runCountryBootstrap(db, country, syncMovie, { deadline: Date.now() + 5 * 60_000, chunk: 12, syncShowFn: (d, id) => syncShow(d, id) });
     console.log(`run ${i}:`, JSON.stringify(s), `${Math.round((Date.now() - t0) / 1000)}s`);
     if (s.done) break;
   }

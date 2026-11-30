@@ -1,11 +1,14 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { allCountries, tmdbRegion } from "./countries";
 import { pickTrailerKey } from "./trailer";
 
 /** Extra details for the movie page, fetched live from TMDB and cached for a day (not stored in our DB). */
 export type MovieExtras = {
   tagline: string | null;
   certification: string | null; // US rating, e.g. "PG-13"
+  /** The same for every country we know ("US": "PG-13", "CA": "14A"), so one cached entry per movie serves every viewer; the page picks theirs. */
+  certifications: Record<string, string>;
   directors: { id: number; name: string }[];
   writers: { id: number; name: string }[];
   cast: { id: number; name: string; character: string | null; profilePath: string | null }[];
@@ -56,9 +59,15 @@ export async function getMovieExtras(id: number): Promise<MovieExtras | null> {
   const person = (c: { id: number; name: string }) => ({ id: c.id, name: c.name });
   const us = m.release_dates?.results?.find((r) => r.iso_3166_1 === "US")?.release_dates ?? [];
   const certification = us.map((r) => r.certification?.trim()).find((c) => !!c) ?? null;
+  const certifications: Record<string, string> = {};
+  for (const c of allCountries()) {
+    const cert = m.release_dates?.results?.find((r) => r.iso_3166_1 === tmdbRegion(c))?.release_dates?.map((r) => r.certification?.trim()).find((x) => !!x);
+    if (cert) certifications[c] = cert;
+  }
   return {
     tagline: m.tagline?.trim() || null,
     certification,
+    certifications,
     directors: uniq(crew.filter((c) => c.job === "Director").map(person)),
     writers: uniq(crew.filter((c) => c.department === "Writing").map(person)).slice(0, 4),
     cast: (m.credits?.cast ?? [])
