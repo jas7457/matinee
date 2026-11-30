@@ -128,6 +128,9 @@ describe("matchSeason", () => {
     expect(pairs(t, o)).toEqual(t.map((_, i) => `${i + 1}→${i + 1}(4)`));
     // IMDb dates missing: still the same number of aired episodes
     expect(pairs(t, o.map((e) => ({ ...e, released: null })))).toEqual(t.map((_, i) => `${i + 1}→${i + 1}(4)`));
+    // The Witness: IMDb has no date (and no rating) for E1 and the same day for the rest
+    const witness = [O(1, "Episode #1.1", null, null), O(2, "Episode #1.2", "2025-03-06", 6.6), O(3, "Episode #1.3", "2025-03-06", 6.9)];
+    expect(pairs(t.slice(0, 3), witness)).toEqual(["1→1(4)", "2→2(4)", "3→3(4)"]);
     // a day off (time zone): fine
     expect(pairs(t, o.map((e) => ({ ...e, released: "2025-03-07" })))).toHaveLength(8);
   });
@@ -137,6 +140,8 @@ describe("matchSeason", () => {
     const o = (n: number, d = "2025-03-06") => Array.from({ length: n }, (_, i) => O(i + 1, `Episode #1.${i + 1}`, d));
     expect(pairs(t, o(9))).toEqual([]); // 9 vs 8 aired
     expect(pairs(t, o(8, "2025-03-20"))).toEqual([]); // dates far apart
+    // Cunk on Cinema: IMDb dated all three on one day, TMDB weekly → the dates disagree by days, no rating rather than a guess
+    expect(pairs([T(1, "Episode 1", "2025-11-12"), T(2, "Episode 2", "2025-11-19"), T(3, "Episode 3", "2025-11-26")], [O(1, "Episode #1.1", "2025-11-15"), O(2, "Real", "2025-11-15"), O(3, "Episode #1.3", "2025-11-15")])).toEqual([]);
     // one pair found by title with a different number → the numbering can't be trusted for the rest
     const shifted = o(8);
     shifted[2] = O(3, "Real 5", "2025-03-06");

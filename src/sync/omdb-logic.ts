@@ -182,7 +182,7 @@ export function matchSeason(tmdb: TmdbEpisodeLite[], omdb: OmdbEpisode[], today:
   // 4. Same number: only when everything agrees the numbering is the same.
   {
     const airedT = tmdb.filter((t) => t.airDate && t.airDate <= today).length;
-    const airedO = omdb.filter((o) => (o.released ? o.released <= today : o.rating !== null)).length;
+    const airedO = omdb.filter((o) => !o.released || o.released <= today).length; // an entry without a date counts: its date can't contradict TMDB's
     const sameNumbering = airedT > 0 && airedT === airedO && pairs.every((p) => p.omdb.episode === p.tmdb);
     if (sameNumbering) {
       const go = groupBy(omdb, (o) => (o.episode === null ? null : String(o.episode)));
