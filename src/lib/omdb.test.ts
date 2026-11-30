@@ -52,13 +52,13 @@ describe("parseOmdbSeason", () => {
 });
 
 describe("fetchOmdbSeason", () => {
-  const reply = (status: number, body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+  const reply = (status: number, body: unknown) => vi.fn(async (_url: string) => new Response(JSON.stringify(body), { status }));
 
   it("asks for the show's season by IMDb id with the key", async () => {
     const f = reply(200, season([{ Episode: "1", imdbRating: "9.0", imdbID: "tt1234567" }]));
     const r = await fetchOmdbSeason("tt11280740", 2, "SECRET", f as unknown as typeof fetch);
     expect(r).toEqual({ kind: "ok", episodes: [{ episode: 1, rating: 9, imdbId: "tt1234567" }] });
-    const url = new URL(String(f.mock.calls[0][0] as unknown as string));
+    const url = new URL(f.mock.calls[0][0]);
     expect(url.origin + url.pathname).toBe("https://www.omdbapi.com/");
     expect(Object.fromEntries(url.searchParams)).toEqual({ apikey: "SECRET", i: "tt11280740", Season: "2" });
   });
