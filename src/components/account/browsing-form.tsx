@@ -100,7 +100,7 @@ function ReleasedChoice({ value, onChange }: { value: string; onChange: (v: stri
 }
 
 /** Settings → Browsing: where every browse page starts (services, original language, released, score trust). Saves only these fields. */
-export function BrowsingForm({ title, initial, options }: { title: string; initial: BrowsingValues; options: FilterOptions }) {
+export function BrowsingForm({ title, initial, options, top }: { title: string; initial: BrowsingValues; options: FilterOptions; /** A section above the services that saves on its own (the Country choice). */ top?: React.ReactNode }) {
   const [v, setV] = useState(initial);
   const [q, setQ] = useState("");
   const [allServices, setAllServices] = useState(false);
@@ -148,6 +148,7 @@ export function BrowsingForm({ title, initial, options }: { title: string; initi
   return (
     <>
     <SettingsHead title={title} formId={FORM_ID} save={save} />
+    {top}
     <form id={FORM_ID} onSubmit={save.onSubmit}>
       <Section title="My services" hint="The services you pay for. Movies on them are what you see first, every time you open Matinee. You can still change the filters on any page; this is just where you start.">
         <label className="relative mb-3 block max-w-[380px]">

@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { BrowsingForm } from "@/components/account/browsing-form";
+import { CountryField } from "@/components/account/country-field";
+import { countryName, selectableCountries } from "@/lib/countries";
 import { parseFilters } from "@/lib/movie-filters";
 import { getFilterOptions } from "@/lib/movies-query";
 import { settingsTitle } from "@/lib/page-title";
@@ -30,7 +32,7 @@ async function Content() {
   const [options, hideRatings] = await Promise.all([getFilterOptions(db, country), loadHideRatings(db, user.id)]);
   return (
     <>
-      <BrowsingForm title="Browsing" initial={{ services: f.services, languages: f.languages, released: f.released, minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes, hideRatings }} options={options} />
+      <BrowsingForm title="Browsing" initial={{ services: f.services, languages: f.languages, released: f.released, minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes, hideRatings }} options={options} top={<CountryField value={country} countries={selectableCountries().map((code) => ({ code, name: countryName(code) }))} />} />
     </>
   );
 }

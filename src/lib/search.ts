@@ -130,6 +130,8 @@ export type KnownMovie = {
   mdblistDigitalDate: string | null;
   /** The announced home date the Coming soon sync stored (also for a movie out today that isn't on a service yet). */
   upcomingHomeDate?: string | null;
+  /** That announced home date is the reference country's. */
+  upcomingHomeFallback?: boolean;
   inTheaters: boolean;
   isListed: boolean;
 };
@@ -144,6 +146,8 @@ export type SearchMovie = {
   status: ReleaseStatus;
   /** "In theaters" / "Coming Mar 6" / "" (services are shown as logos instead). */
   label: string;
+  /** The date in `label` is the reference country's (shown as "(US date)"). */
+  labelFallback: boolean;
   services: { key: string; name: string; logoPath: string | null }[];
 };
 /** A TV show in the results: poster, name, first-air year; links to `/tv/<id>`. */
@@ -161,7 +165,8 @@ function statusOf(hit: TmdbMovieHit, known: KnownMovie | undefined, today: strin
     usPhysicalDate: known.usPhysicalDate,
     mdblistDigitalDate: known.mdblistDigitalDate,
     inTheaters: known.inTheaters,
-    upcomingHome: known.upcomingHomeDate ? { date: known.upcomingHomeDate, serviceName: null } : null,
+    upcomingHome: known.upcomingHomeDate ? { date: known.upcomingHomeDate, serviceName: null, fallback: !!known.upcomingHomeFallback } : null,
+    homeFallback: known.item.homeFallback,
     tmdbReleaseDate: hit.releaseDate,
     today,
   });
@@ -187,6 +192,7 @@ export function mergeMovies(hits: TmdbMovieHit[], known: Map<number, KnownMovie>
       posterPath: hit.posterPath ?? k?.item.posterPath ?? null,
       status,
       label: statusLabel(status, today),
+      labelFallback: status.kind === "coming" && !!status.fallback,
       services,
     });
   }
@@ -216,7 +222,9 @@ export function toCardItem(hit: TmdbMovieHit, known: KnownMovie | undefined, tod
   };
   // The poster chip says where you stand: our home-release chip when it's streaming, else "In theaters" / "Coming …" / the year.
   const chip = m.status.kind === "streaming" ? base.homeLabel : m.label || m.year || "Not streaming";
-  return { item: { ...base, title: hit.title, posterPath: hit.posterPath ?? base.posterPath, homeLabel: chip }, note: chip === m.year ? "" : (m.year ?? "") };
+  // The chip is our home chip when it is streaming (its date may be borrowed), else the status text (whose date may be).
+  const homeFallback = m.status.kind === "streaming" ? base.homeFallback : m.labelFallback;
+  return { item: { ...base, title: hit.title, posterPath: hit.posterPath ?? base.posterPath, homeLabel: chip, homeFallback }, note: chip === m.year ? "" : (m.year ?? "") };
 }
 
 export type SearchResponse = {

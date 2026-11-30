@@ -145,6 +145,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
   const notifyMode = user ? await getShowNotifyMode(db, user.id, id).catch(() => null) : null;
   const view = (
     <ShowDetailView
+      country={country}
       show={show}
       extras={extras}
       similar={similar}

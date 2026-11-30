@@ -159,7 +159,7 @@ const NO_SCORE = { value: null, count: null, faded: false };
 export function streamingItem(m: StreamingMovie, known: MovieItem | undefined, logos: Map<string, { name: string; logoPath: string | null }>, country: CountryCode = REFERENCE_COUNTRY): MovieItem {
   const year = m.releaseDate?.slice(0, 4) ?? "TBA";
   const live = offersToWhere(m.offers, m.id, logos, country);
-  if (known) return { ...known, homeLabel: year, where: hasStreaming(known) ? known.where.filter((g) => g.type === "stream" || g.type === "free") : live };
+  if (known) return { ...known, homeLabel: year, homeFallback: false, where: hasStreaming(known) ? known.where.filter((g) => g.type === "stream" || g.type === "free") : live };
   return {
     tmdbId: m.id,
     title: m.title,

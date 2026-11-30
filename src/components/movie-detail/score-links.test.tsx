@@ -9,6 +9,7 @@ const view = (value: number | null, count = 500) => ({ value, count, faded: fals
 const base = { tomatometer: view(92), popcornmeter: view(88), imdb: view(8.1), rtUrl: "/m/jaws", imdbId: "tt0073195" };
 const side = {
   homeReleaseDate: "2026-01-02",
+  homeDateFallback: false,
   usTheatricalDate: "2025-12-01",
   inTheaters: false,
   isAvailable: true,

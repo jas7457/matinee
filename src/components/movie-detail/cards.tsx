@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { letterboxdUrl } from "@/lib/outbound-links";
-import { fmtCount, fmtDate, releaseCells, releaseTimeline, todayUS } from "@/lib/format";
+import { REFERENCE_COUNTRY, countryShort, todayIn, type CountryCode } from "@/lib/countries";
+import { fallbackLabel, fallbackSuffix } from "@/lib/date-fallback";
+import { fmtCount, fmtDate, releaseCells, releaseTimeline } from "@/lib/format";
 import type { MovieDetail, WhereGroup } from "@/lib/movies-query";
 import { theatersLine } from "@/lib/movie-status";
 import { mergeOffers } from "@/lib/offers";
@@ -29,14 +31,14 @@ export const CREDIT = (
  * One row per service (rent and buy folded together), the whole row a link: straight to the service when we have its page,
  * else TMDB's watch page. Services picked in "My services" come first with a "Your service" label.
  */
-export function WhereToWatch({ where, homeDate, mine = [], first = true, credit = false, theaters = null, emptyNote }: { where: WhereGroup[]; homeDate: string | null; mine?: string[]; first?: boolean; credit?: boolean; theaters?: { inTheaters: boolean; usTheatricalDate: string | null } | null; emptyNote?: string }) {
+export function WhereToWatch({ where, homeDate, homeFallback = false, country = REFERENCE_COUNTRY, mine = [], first = true, credit = false, theaters = null, emptyNote }: { where: WhereGroup[]; homeDate: string | null; /** The home date is the reference country's (marked "(US date)"). */ homeFallback?: boolean; country?: CountryCode; mine?: string[]; first?: boolean; credit?: boolean; theaters?: { inTheaters: boolean; usTheatricalDate: string | null } | null; emptyNote?: string }) {
   const offers = mergeOffers(where, mine);
   const inTheaters = theaters ? theatersLine(theaters) : null;
   return (
     <Section title="Where to watch" first={first}>
       {inTheaters && <p className={`text-sm font-medium text-accent ${offers.length ? "mb-3" : ""}`}>{inTheaters}</p>}
       {offers.length === 0 ? (
-        <p className={`text-sm text-fg-3 ${inTheaters ? "mt-1" : ""}`}>{inTheaters ? "Not at home yet." : emptyNote ?? (homeDate && homeDate > todayUS() ? `Coming to home on ${fmtDate(homeDate)}.` : "Not available on any US service right now.")}</p>
+        <p className={`text-sm text-fg-3 ${inTheaters ? "mt-1" : ""}`}>{inTheaters ? "Not at home yet." : emptyNote ?? (homeDate && homeDate > todayIn(country) ? `Coming to home on ${fmtDate(homeDate)}${homeFallback ? fallbackSuffix() : ""}.` : `Not available on any service in ${countryShort(country)} right now.`)}</p>
       ) : (
         <ul className="-mx-2.5 -my-1">
           {offers.map((s) => (
@@ -66,11 +68,11 @@ export function WhereToWatch({ where, homeDate, mine = [], first = true, credit 
 }
 
 /** Release and ratings (the rest of the sidebar), then the JustWatch credit. */
-export function SideRest({ movie, first = false, credit = true }: { movie: Pick<MovieDetail, "homeReleaseDate" | "usTheatricalDate" | "inTheaters" | "isAvailable" | "metacritic" | "letterboxd" | "imdbId">; first?: boolean; credit?: boolean }) {
+export function SideRest({ movie, first = false, credit = true }: { movie: Pick<MovieDetail, "homeDateFallback" | "homeReleaseDate" | "usTheatricalDate" | "inTheaters" | "isAvailable" | "metacritic" | "letterboxd" | "imdbId">; first?: boolean; credit?: boolean }) {
   return (
     <>
       {/* In theaters and not at home yet: our "home date" is only a guess (the theatrical date), so don't show it. */}
-      <Release theatrical={movie.usTheatricalDate} home={movie.inTheaters && !movie.isAvailable ? null : movie.homeReleaseDate} first={first} />
+      <Release theatrical={movie.usTheatricalDate} home={movie.inTheaters && !movie.isAvailable ? null : movie.homeReleaseDate} homeFallback={movie.homeDateFallback} first={first} />
       <Ratings movie={movie} />
       {credit && <p className="mt-8 border-t border-line pt-6 text-xs text-fg-3 max-[1179px]:hidden">{CREDIT}</p>}
     </>
@@ -78,7 +80,7 @@ export function SideRest({ movie, first = false, credit = true }: { movie: Pick<
 }
 
 /** US theatrical date, then home release date: always in that order. */
-function Release({ theatrical, home, first }: { theatrical: string | null; home: string | null; first: boolean }) {
+function Release({ theatrical, home, homeFallback, first }: { theatrical: string | null; home: string | null; homeFallback: boolean; first: boolean }) {
   const timeline = releaseCells(releaseTimeline(theatrical, home));
   // Only a theatrical date (still in theaters): show just that.
   const { cells, note } = !home && theatrical ? { cells: [{ label: "In theaters", date: theatrical }], note: null } : timeline;
@@ -90,6 +92,7 @@ function Release({ theatrical, home, first }: { theatrical: string | null; home:
           <div key={c.label} className="leading-snug">
             <small className="block text-xs text-fg-3">{c.label}</small>
             <b className="num text-[15px] font-medium">{fmtDate(c.date)}</b>
+            {homeFallback && c.label === "At home" && <small className="mt-0.5 block text-xs text-fg-3">{fallbackLabel()}</small>}
           </div>
         ))}
       </div>

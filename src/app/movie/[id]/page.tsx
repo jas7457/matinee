@@ -162,6 +162,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // "My services" (my defaults) sort first in Where to watch.
   const view = (
     <MovieDetailView
+      country={country}
       movie={movie}
       extras={extras}
       similar={similar}

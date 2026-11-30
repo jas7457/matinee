@@ -1,10 +1,11 @@
+import type { CountryCode } from "@/lib/countries";
 import { heroStatusText, type ReleaseStatus } from "@/lib/movie-status";
 import type { WhereGroup } from "@/lib/movies-query";
 import { uniqueServices } from "../movie-card";
 
 /** One line under the meta row: where this movie stands right now (streaming on …, in theaters, coming <date>, not streaming). */
-export function HeroStatus({ status, where }: { status: ReleaseStatus; where: WhereGroup[] }) {
-  let text = heroStatusText(status);
+export function HeroStatus({ status, where, country }: { status: ReleaseStatus; where: WhereGroup[]; country: CountryCode }) {
+  let text = heroStatusText(status, country);
   if (status.kind === "streaming") {
     const groups = where.filter((g) => (status.rentBuyOnly ? g.type === "rent" || g.type === "buy" : g.type === "stream" || g.type === "free"));
     const names = uniqueServices({ where: groups }).map((s) => s.name);

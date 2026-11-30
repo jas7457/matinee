@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { selectableCountries } from "@/lib/countries";
+import { FooterCountry } from "./footer-country";
 import { Wordmark } from "./wordmark";
 
 const link = "hit press text-fg-3 transition-colors hover:text-fg";
@@ -22,6 +25,11 @@ export function SiteFooter() {
           Terms
         </Link>
       </nav>
+      {selectableCountries().length > 1 && (
+        <Suspense fallback={null}>
+          <FooterCountry />
+        </Suspense>
+      )}
       <p className="basis-full text-[12px] text-fg-3">
         Streaming data provided by{" "}
         <a href="https://www.justwatch.com" target="_blank" rel="noopener noreferrer" className={link}>

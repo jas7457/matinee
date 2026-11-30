@@ -13,16 +13,16 @@ const COPY: Record<HeadScope, { side: Side; section: string; now: string; soon: 
   theaters: {
     side: "movies",
     section: "theaters",
-    now: "What’s playing in US theaters now, with real scores. No showtimes.",
-    soon: "Opening in US theaters in the coming months, soonest first. Trailers and early scores.",
-    quiet: { now: "What’s playing in US theaters now. No showtimes.", soon: "Opening in US theaters in the coming months, soonest first." },
+    now: "What’s playing in theaters now, with real scores. No showtimes.",
+    soon: "Opening in theaters in the coming months, soonest first. Trailers and early scores.",
+    quiet: { now: "What’s playing in theaters now. No showtimes.", soon: "Opening in theaters in the coming months, soonest first." },
   },
   home: {
     side: "movies",
     section: "home",
     now: "New movies you can watch tonight, with real scores.",
-    soon: "Announced US home dates only: streaming premieres and digital releases, with early scores.",
-    quiet: { now: "New movies you can watch tonight.", soon: "Announced US home dates only: streaming premieres and digital releases." },
+    soon: "Announced home dates only: streaming premieres and digital releases, with early scores.",
+    quiet: { now: "New movies you can watch tonight.", soon: "Announced home dates only: streaming premieres and digital releases." },
   },
   tv: {
     side: "tv",

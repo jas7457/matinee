@@ -1,6 +1,6 @@
 /**
  * Where a movie stands right now, for the movie page (one place, so every page words it the same way).
- *   theaters: in US theaters (flag set by the daily theaters step), not streaming yet
+ *   theaters: in theaters in the viewer's country (flag set by the daily theaters step), not streaming yet
  *   theaters+home: in theaters and also available at home
  *   home: available at home, not in theaters
  *   upcoming: a home date is announced and still ahead
@@ -8,6 +8,8 @@
  */
 import { SYNC_CONFIG } from "../sync/config";
 import { comingLine, outLabel } from "./coming-soon";
+import { REFERENCE_COUNTRY, countryShort, type CountryCode } from "./countries";
+import { fallbackSuffix } from "./date-fallback";
 import { addDays, daysBetween, fmtDate, fmtShort, todayUS } from "./format";
 
 export type MovieStatus = "theaters" | "theaters+home" | "home" | "upcoming" | "none";
@@ -38,7 +40,7 @@ export type ReleaseStatus =
    * `via`: what the date is, when we know: "theaters" (US theatrical opening), "home" (a US digital date; `service` = the service
    * when TMDB names one for it, e.g. "Netflix"). No `via` = TMDB's own release date only.
    */
-  | { kind: "coming"; date: string; via?: "theaters" | "home"; service?: string | null; /** The announced date is today or just past and it isn't on a service yet (release-day gap): "Out today". */ out?: boolean; /** "Out today" / "Out Nov 24 · arriving on services", with `out`. */ outText?: string }
+  | { kind: "coming"; date: string; via?: "theaters" | "home"; service?: string | null; /** The announced date is today or just past and it isn't on a service yet (release-day gap): "Out today". */ out?: boolean; /** "Out today" / "Out Nov 24 · arriving on services", with `out`. */ outText?: string; /** The date is the reference country's (none announced in the viewer's country): marked in the UI. */ fallback?: boolean }
   | { kind: "none" };
 
 /** A US theatrical run older than this, with no sign of a home release, is treated as over ("Not streaming in the US"). */
@@ -56,7 +58,9 @@ export type StatusInput = {
   /** Our daily theaters step flagged it as playing in US theaters. */
   inTheaters?: boolean;
   /** The announced home date the Coming soon sync stored (with the service's name for a streaming premiere), when it is the one in `usDigitalDate`. */
-  upcomingHome?: { date: string; serviceName: string | null } | null;
+  upcomingHome?: { date: string; serviceName: string | null; fallback?: boolean } | null;
+  /** The digital / physical dates above are the reference country's (this country has none). */
+  homeFallback?: boolean;
   today: string;
 };
 
@@ -75,13 +79,14 @@ export function releaseStatus(i: StatusInput): ReleaseStatus {
     date,
     // A digital date (TMDB's, or MDBList's one the Coming soon sync stored; not a physical one) is "Digital Dec 9"; the service is only known for the date the sync stored.
     ...(date === i.usDigitalDate || i.upcomingHome?.date === date ? { via: "home" as const, service: i.upcomingHome?.date === date ? i.upcomingHome.serviceName : null } : {}),
+    ...((i.upcomingHome?.date === date ? i.upcomingHome.fallback : i.homeFallback) ? { fallback: true } : {}),
   });
   if (theatrical && theatrical > today) return { kind: "coming", date: theatrical, via: "theaters" };
   if (i.inTheaters) return { kind: "theaters" };
   // Release-day gap: the announced home date has come (within the grace period) but nothing is streaming / for rent yet.
   const held = i.upcomingHome;
   if (held && held.date <= today && held.date >= addDays(today, -SYNC_CONFIG.upcoming.arrivalGraceDays)) {
-    return { kind: "coming", date: held.date, via: "home", service: held.serviceName, out: true, outText: outLabel(held.date, today, "home") };
+    return { kind: "coming", date: held.date, via: "home", service: held.serviceName, out: true, outText: outLabel(held.date, today, "home"), ...(held.fallback ? { fallback: true } : {}) };
   }
   if (theatrical) {
     const atHome = !!home && home <= today;
@@ -107,7 +112,7 @@ export function statusLabel(s: ReleaseStatus, today: string): string {
 }
 
 /** The movie page's hero line. Streaming service names are added by the caller. */
-export function heroStatusText(s: ReleaseStatus): string {
+export function heroStatusText(s: ReleaseStatus, country: CountryCode = REFERENCE_COUNTRY): string {
   switch (s.kind) {
     case "streaming":
       return s.rentBuyOnly ? "Available to rent or buy" : "Streaming";
@@ -115,10 +120,10 @@ export function heroStatusText(s: ReleaseStatus): string {
       return "In theaters";
     case "coming":
       // "In theaters Dec 5" / "On Netflix Dec 12" / "Digital Dec 9" when we know what the date is; "Out today" once it has come.
-      if (s.out && s.outText) return s.outText;
-      return s.via ? comingLine(s.via, s.date, s.service ?? null) : `Coming ${fmtDate(s.date)}`;
+      if (s.out && s.outText) return s.outText + (s.fallback ? fallbackSuffix() : "");
+      return (s.via ? comingLine(s.via, s.date, s.service ?? null) : `Coming ${fmtDate(s.date)}`) + (s.fallback ? fallbackSuffix() : "");
     default:
-      return "Not streaming in the US";
+      return `Not streaming in ${countryShort(country)}`;
   }
 }
 

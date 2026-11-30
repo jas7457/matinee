@@ -36,6 +36,7 @@ export async function getKnownMovies(db: AnyDb, ids: number[], t: Thresholds, co
       usPhysicalDate: r.usPhysicalDate,
       mdblistDigitalDate: r.mdblistDigitalDate,
       upcomingHomeDate: r.upcomingHomeDate,
+      upcomingHomeFallback: !!r.upcomingHomeFallback,
       inTheaters: !!r.inTheaters,
       isListed: !!r.isListed,
     });

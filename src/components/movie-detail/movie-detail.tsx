@@ -1,5 +1,7 @@
 import { comingLine } from "@/lib/coming-soon";
 import { metaItems } from "@/lib/detail-layout";
+import { todayIn, type CountryCode } from "@/lib/countries";
+import { fallbackSuffix } from "@/lib/date-fallback";
 import { fmtDate, fmtRuntime, fmtUsd, langName, todayUS } from "@/lib/format";
 import { releaseStatus, type ReleaseStatus } from "@/lib/movie-status";
 import type { MovieDetail, MovieItem } from "@/lib/movies-query";
@@ -34,6 +36,7 @@ export function releaseStatusOf(movie: MovieDetail, extras: MovieExtras | null, 
     mdblistDigitalDate: movie.mdblistDigitalDate,
     inTheaters: movie.inTheaters,
     upcomingHome: movie.upcomingHome,
+    homeFallback: movie.homeDateFallback,
     tmdbReleaseDate: extras?.releaseDate ?? null,
     today,
   });
@@ -51,7 +54,9 @@ export function MovieDetailView({
   friendsAverage,
   defaultReviewVisibility,
   ratingsPending = false,
+  country,
 }: {
+  country: CountryCode;
   movie: MovieDetail;
   extras: MovieExtras | null;
   similar: MovieItem[];
@@ -71,7 +76,7 @@ export function MovieDetailView({
   // One date format in "More like this" (cards otherwise say "Jul 25" for this year and "Apr 8, 2025" for older ones).
   const similar = similarRaw.map((m) => ({ ...m, homeLabel: m.homeReleaseDate ? fmtDate(m.homeReleaseDate) : m.homeLabel }));
   const runtime = fmtRuntime(movie.runtime);
-  const today = todayUS();
+  const today = todayIn(country);
   const status = releaseStatusOf(movie, extras, today);
   const year = (movie.usTheatricalDate ?? movie.homeReleaseDate ?? extras?.releaseDate)?.slice(0, 4);
   // "At home" is our best guess (it falls back to the theatrical date): only show it for a movie that is, or is dated to be, at home.
@@ -80,7 +85,7 @@ export function MovieDetailView({
   // Coming soon: the announced dates we know, e.g. "In theaters Dec 4 · On Netflix Dec 18".
   const soonDates = [
     movie.usTheatricalDate && movie.usTheatricalDate > today ? comingLine("theaters", movie.usTheatricalDate, null) : null,
-    movie.upcomingHome && movie.upcomingHome.date > today ? comingLine("home", movie.upcomingHome.date, movie.upcomingHome.serviceName) : null,
+    movie.upcomingHome && movie.upcomingHome.date > today ? comingLine("home", movie.upcomingHome.date, movie.upcomingHome.serviceName) + (movie.upcomingHome.fallback ? fallbackSuffix() : "") : null,
   ].filter(Boolean);
   const whereEmpty =
     status.kind === "theaters"
@@ -130,7 +135,7 @@ export function MovieDetailView({
       }
       status={
         <>
-          <HeroStatus status={status} where={movie.where} />
+          <HeroStatus status={status} where={movie.where} country={country} />
           {seriesLine}
           <NotInterestedLine tmdbId={movie.tmdbId} />
         </>
@@ -151,7 +156,7 @@ export function MovieDetailView({
           </div>
         </>
       }
-      whereCompact={<WhereToWatch where={movie.where} homeDate={homeDate} mine={mine} credit theaters={movie} emptyNote={whereEmpty} />}
+      whereCompact={<WhereToWatch where={movie.where} homeDate={homeDate} homeFallback={movie.homeDateFallback} country={country} mine={mine} credit theaters={movie} emptyNote={whereEmpty} />}
       main={
         <>
           <MyReview tmdbId={movie.tmdbId} defaultVisibility={defaultReviewVisibility} />
@@ -173,7 +178,7 @@ export function MovieDetailView({
       side={
         <>
           <div className="max-[1179px]:hidden">
-            <WhereToWatch where={movie.where} homeDate={homeDate} mine={mine} theaters={movie} emptyNote={whereEmpty} />
+            <WhereToWatch where={movie.where} homeDate={homeDate} homeFallback={movie.homeDateFallback} country={country} mine={mine} theaters={movie} emptyNote={whereEmpty} />
           </div>
           <SideRest movie={{ ...movie, homeReleaseDate: homeDate }} />
         </>

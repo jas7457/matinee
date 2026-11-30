@@ -1,4 +1,5 @@
 /** The show page's hero status line ("Streaming on Hulu, Disney+"), pure and tested. The run line under it is `showRunLine` (show-format.ts). */
+import { REFERENCE_COUNTRY, countryShort, type CountryCode } from "./countries";
 import { fmtDate } from "./format";
 import type { ShowSoon } from "./show-format";
 
@@ -8,12 +9,12 @@ export type ShowStatusKind = "streaming" | "rentbuy" | "soon" | "none";
  * `streamNames`: services that stream or give it free (subscription / free); `rentNames`: services to rent or buy it. Shown at most 3 with
  * a "+N". With no offers: a show with an announced date ahead isn't "not streaming", it just isn't out ("Not streaming yet").
  */
-export function showStatusLine(o: { streamNames: string[]; rentNames: string[]; soon: ShowSoon | null }): { kind: ShowStatusKind; text: string } {
+export function showStatusLine(o: { streamNames: string[]; rentNames: string[]; soon: ShowSoon | null; country?: CountryCode }): { kind: ShowStatusKind; text: string } {
   const list = (names: string[]) => names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
   if (o.streamNames.length) return { kind: "streaming", text: `Streaming on ${list(o.streamNames)}` };
   if (o.rentNames.length) return { kind: "rentbuy", text: `Rent or buy on ${list(o.rentNames)}` };
   if (o.soon && !o.soon.out) return { kind: "soon", text: "Not streaming yet" };
-  return { kind: "none", text: "Not streaming in the US" };
+  return { kind: "none", text: `Not streaming in ${countryShort(o.country ?? REFERENCE_COUNTRY)}` };
 }
 
 /** Episode count for the meta line and facts: "46 episodes". */

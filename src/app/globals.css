@@ -1149,3 +1149,12 @@ body:has(.poster-glow) {
     display: grid;
   }
 }
+
+/* The footnote for dates borrowed from another country ("* US date: no Canadian date announced yet"): in the footer on every page for viewers
+   outside the reference country, but only visible while a card on the page carries a `data-date-fallback` marker (src/lib/date-fallback.ts). */
+.date-fallback-note {
+  display: none;
+}
+body:has([data-date-fallback]) .date-fallback-note {
+  display: block;
+}

@@ -1,5 +1,6 @@
 import { metaItems } from "@/lib/detail-layout";
 import { fmtDate, langName, todayUS } from "@/lib/format";
+import type { CountryCode } from "@/lib/countries";
 import { airDates, episodesLabel, heroRunLine, showStatusLine, statusLabel } from "@/lib/show-status";
 import type { ShowDetail, ShowItem } from "@/lib/shows-query";
 import type { ShowExtras } from "@/lib/tmdb-show-extras";
@@ -21,12 +22,13 @@ import type { WhereGroup } from "@/lib/movies-query";
 export const showThemeOf = (show: Pick<ShowDetail, "posterPalette" | "posterColor">) => themeOf(show);
 
 /** Hero line 1: the service names that stream / rent it, from the offers we hold. */
-function HeroStatus({ show }: { show: Pick<ShowDetail, "where" | "soon"> }) {
+function HeroStatus({ show, country }: { show: Pick<ShowDetail, "where" | "soon">; country: CountryCode }) {
   const names = (groups: WhereGroup[]) => uniqueServices({ where: groups }).map((s) => s.name);
   const line = showStatusLine({
     streamNames: names(show.where.filter((g) => g.type === "stream" || g.type === "free")),
     rentNames: names(show.where.filter((g) => g.type === "rent" || g.type === "buy")),
     soon: show.soon,
+    country,
   });
   return (
     <p data-status={line.kind} className="mt-2.5 flex items-center gap-2 text-[15px] font-medium text-fg [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]">
@@ -51,7 +53,7 @@ function AirDates({ show }: { show: ShowDetail }) {
           </div>
         ))}
       </div>
-      {show.nextEpisodeAirDate && show.nextEpisodeAirDate >= today && <p className="mt-2.5 text-[13px] text-fg-3">Dates are US air dates; streaming services can post episodes earlier.</p>}
+      {show.nextEpisodeAirDate && show.nextEpisodeAirDate >= today && <p className="mt-2.5 text-[13px] text-fg-3">Air dates are the original ones; streaming services can post episodes earlier.</p>}
     </Section>
   );
 }
@@ -80,7 +82,9 @@ export function ShowDetailView({
   ratingsPending = false,
   seasons,
   bell,
+  country,
 }: {
+  country: CountryCode;
   show: ShowDetail;
   extras: ShowExtras | null;
   similar: ShowItem[];
@@ -145,7 +149,7 @@ export function ShowDetailView({
       }
       status={
         <>
-          <HeroStatus show={show} />
+          <HeroStatus show={show} country={country} />
           {/* Where the show is in its run: the TV counterpart of the movie page's "Part 2 of the X series" line. */}
           <NotInterestedLine tmdbId={show.tmdbId} media="tv" />
           {run && <p data-run className="mt-2 text-[15px] font-medium leading-snug text-fg-2 [text-shadow:0_1px_12px_rgb(0_0_0/0.6)]">{run}</p>}

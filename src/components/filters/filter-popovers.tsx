@@ -195,7 +195,7 @@ export function ReleasedPop() {
     <>
       <PopHead title="Released" clearLabel="Reset" onClear={changed("released") ? () => clear(["released"]) : undefined} />
       <PopBody>
-        <p className="mb-2.5 text-[13px] leading-snug text-fg-3">{scope === "tv" ? "The year a show first aired." : "The year of a movie’s first US release (in theaters, or digital / physical when it skipped theaters)."}</p>
+        <p className="mb-2.5 text-[13px] leading-snug text-fg-3">{scope === "tv" ? "The year a show first aired." : "The year of a movie’s first release in your country (in theaters, or digital / physical when it skipped theaters)."}</p>
         <div role="radiogroup" aria-label="Released" className="grid gap-0.5">
           {rows.map((p) => {
             const on = spec.kind === p.key;

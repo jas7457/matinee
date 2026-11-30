@@ -1,5 +1,6 @@
 "use client";
 
+import { fallbackSuffix } from "@/lib/date-fallback";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -171,7 +172,7 @@ function Results({ c, large = false }: { c: ReturnType<typeof useCombobox>; larg
               <b className="block truncate text-[15px] font-medium">{m.title}</b>
               <span className="mt-0.5 flex items-center gap-1.5 truncate text-[13px] text-fg-3">
                 {mixed && <KindChip>Movie</KindChip>}
-                <span className="truncate">{[m.year, m.label].filter(Boolean).join(" · ")}</span>
+                <span className="truncate">{[m.year, m.label && m.labelFallback ? m.label + fallbackSuffix() : m.label].filter(Boolean).join(" · ")}</span>
               </span>
             </span>
             {m.services.length > 0 && (

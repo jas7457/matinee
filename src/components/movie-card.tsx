@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { homeSoonText } from "@/lib/coming-soon";
+import { cardUsesFallback, fallbackSuffix } from "@/lib/date-fallback";
 import { fmtDate, fmtRuntime, fmtShort } from "@/lib/format";
 import type { Scope } from "@/lib/movie-filters";
 import type { MovieItem } from "@/lib/movies-query";
@@ -95,6 +96,7 @@ export function PosterCard({
   priority = false,
   chipLabel,
   chipTitle,
+  chipFallback = false,
   highlight = false,
   scores,
   sub,
@@ -113,11 +115,13 @@ export function PosterCard({
   priority?: boolean;
   chipLabel: string;
   chipTitle: string;
+  /** The chip's date is the reference country's (none announced here): an asterisk, and `(US date)` for screen readers. The page footnote explains it. */
+  chipFallback?: boolean;
   /** Fill the chip with the accent (watchlist: "Now streaming"). */
   highlight?: boolean;
   /** The score strip's content, or null for none. */
   scores: React.ReactNode;
-  sub?: string | null;
+  sub?: React.ReactNode;
   /** The release year, for the quick-actions sheet's header. */
   year?: string | null;
   /** In a discovery grid that drops a title when it is marked "Not interested" (the grid does the dropping; this hands focus on to the next card). Default: the card stays, with its marker. */
@@ -139,7 +143,15 @@ export function PosterCard({
           className={`pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1.5 rounded-lg border py-[5px] pl-2 pr-2.5 text-xs font-semibold leading-none [@media(hover:hover)_and_(pointer:fine)]:@max-[199px]/card:group-hover/card:max-w-[calc(100%-104px)] [@media(hover:hover)_and_(pointer:fine)]:@max-[199px]/card:group-focus-within/card:max-w-[calc(100%-104px)] ${highlight ? "border-transparent bg-accent text-on-accent" : "border-line-2 bg-bg/85 text-fg"}`}
         >
           <i aria-hidden className={`size-1.5 rounded-full ${highlight ? "bg-on-accent" : "bg-[var(--tone,#8f9bb3)]"}`} />
-          <span className="min-w-0 truncate">{chipLabel}</span>
+          <span className="min-w-0 truncate" {...(chipFallback ? { "data-date-fallback": "" } : null)}>
+            {chipLabel}
+            {chipFallback && (
+              <>
+                <span aria-hidden>*</span>
+                <span className="sr-only">{fallbackSuffix()}</span>
+              </>
+            )}
+          </span>
         </span>
 
         {/* scores: three spread across the strip; one or two sit side by side from the left */}
@@ -213,7 +225,9 @@ export function MovieCard({
   const meta = [runtime, movie.genres[0]].filter(Boolean).join(" · ");
   // Out already (release-day gap): a past day says it is still arriving; "Out today" is the chip, so the line keeps the date.
   const soonHome = soon?.kind === "home" ? (soon.out && soon.outText !== "Out today" ? "Arriving on services" : homeSoonText(soon.date, soon.service?.name ?? null)) : null;
-  const sub = note ?? soonHome ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
+  const usesFallback = cardUsesFallback(movie, scope);
+  const soonHomeNode: React.ReactNode = soonHome && soon?.fallback ? <span data-date-fallback="">{soonHome}<span aria-hidden>*</span><span className="sr-only">{fallbackSuffix()}</span></span> : soonHome;
+  const sub: React.ReactNode = note ?? soonHomeNode ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
   return (
     <PosterCard
       id={movie.tmdbId}
@@ -225,6 +239,7 @@ export function MovieCard({
       priority={priority}
       highlight={chip?.highlight}
       chipLabel={chip?.label ?? soon?.chip ?? (theaters ? movie.theatersLabel : movie.homeLabel)}
+      chipFallback={!chip && usesFallback}
       chipTitle={soon ? (soon.outText ?? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}`) : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
       scores={hideScores || scoresHidden(movie) ? null : <PosterScores movie={movie} sortKey={sort} />}
       sub={sub}
