@@ -55,18 +55,20 @@ export async function loadCandidates(db: SyncDb, now = new Date()): Promise<Seas
   return rows.map((r) => ({ showId: r.showId, imdbId: r.imdbId as string, season: r.season, tracked: t.has(r.showId), latestAired: r.latestAired, fetchedAt: r.fetchedAt }));
 }
 
-/** Store one season's ratings on the cached episodes (episodes OMDb doesn't list lose theirs) and stamp the season. Returns how many got a rating. */
+/** Store one season's ratings on the cached episodes (episodes OMDb doesn't list lose theirs; an empty answer changes nothing) and stamp the season. Returns how many got a rating. */
 export async function storeSeasonRatings(db: SyncDb, showId: number, season: number, episodes: OmdbEpisode[], now = new Date()): Promise<number> {
   await db.transaction(async (tx) => {
     if (episodes.length) {
       const values = sql.join(episodes.map((e) => sql`(${e.episode}::int, ${e.rating}::real, ${e.imdbId}::text)`), sql`, `);
       await tx.execute(sql`update show_episodes as t set imdb_rating = v.rating, imdb_id = v.imdb_id from (values ${values}) as v(episode, rating, imdb_id) where t.show_id = ${showId} and t.season_number = ${season} and t.episode_number = v.episode`);
     }
-    const listed = episodes.map((e) => e.episode);
-    await tx
-      .update(showEpisodes)
-      .set({ imdbRating: null, imdbId: null })
-      .where(and(eq(showEpisodes.showId, showId), eq(showEpisodes.seasonNumber, season), ...(listed.length ? [notInArray(showEpisodes.episodeNumber, listed)] : []), sql`(${showEpisodes.imdbRating} is not null or ${showEpisodes.imdbId} is not null)`));
+    // An empty answer (a transient glitch looks the same) keeps what we have; otherwise episodes OMDb doesn't list lose their rating.
+    if (episodes.length) {
+      await tx
+        .update(showEpisodes)
+        .set({ imdbRating: null, imdbId: null })
+        .where(and(eq(showEpisodes.showId, showId), eq(showEpisodes.seasonNumber, season), notInArray(showEpisodes.episodeNumber, episodes.map((e) => e.episode)), sql`(${showEpisodes.imdbRating} is not null or ${showEpisodes.imdbId} is not null)`));
+    }
     await tx.update(showSeasons).set({ ratingsFetchedAt: now }).where(and(eq(showSeasons.showId, showId), eq(showSeasons.seasonNumber, season)));
   });
   return episodes.filter((e) => e.rating !== null).length;

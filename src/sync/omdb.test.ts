@@ -53,12 +53,13 @@ describe("storeSeasonRatings", () => {
     expect((await season(1, 1)).ratingsFetchedAt).toBeInstanceOf(Date);
     expect((await season(1, 2)).ratingsFetchedAt).toBeNull();
   });
-  it("an empty answer clears the season's ratings", async () => {
+  it("an empty answer keeps the ratings (and stamps the season)", async () => {
     await mkShow(db, 1, { imdbId: "tt1000001" });
     await seedSeasons(db, 1, { 1: [day(-30)] });
     await db.update(showEpisodes).set({ imdbRating: 5 }).where(eq(showEpisodes.showId, 1));
     await storeSeasonRatings(db, 1, 1, []);
-    expect((await eps(1, 1))[0].imdbRating).toBeNull();
+    expect((await eps(1, 1))[0].imdbRating).toBe(5);
+    expect((await season(1, 1)).ratingsFetchedAt).toBeInstanceOf(Date);
   });
   it("a TMDB season refresh keeps the ratings (the episode upsert leaves them alone)", async () => {
     await mkShow(db, 1, { imdbId: "tt1000001" });
