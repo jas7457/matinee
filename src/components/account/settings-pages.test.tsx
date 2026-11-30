@@ -31,7 +31,7 @@ describe("each Settings page renders its own sections", () => {
   });
 
   it("Browsing: My services, Original language, Released, score minimums; no profile or privacy", () => {
-    const m = renderToStaticMarkup(<BrowsingForm title="Browsing" initial={{ services: ["netflix"], languages: ["en"], released: "all", minCritics: 20, minAudience: 500, minVotes: 1000 }} options={options} />);
+    const m = renderToStaticMarkup(<BrowsingForm title="Browsing" initial={{ services: ["netflix"], languages: ["en"], released: "all", minCritics: 20, minAudience: 500, minVotes: 1000, hideRatings: false }} options={options} />);
     for (const t of ["My services", "Original language", "Released", "Only trust scores with at least", "Save changes"]) expect(m).toContain(t);
     for (const other of ["Display name", "Who can see my shelves", "Delete account"]) expect(m).not.toContain(other);
   });

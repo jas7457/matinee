@@ -7,6 +7,7 @@ import { parseFilters } from "@/lib/movie-filters";
 import { getFilterOptions } from "@/lib/movies-query";
 import { settingsTitle } from "@/lib/page-title";
 import { getDefaults } from "@/lib/user-prefs";
+import { loadHideRatings } from "@/lib/hide-ratings-db";
 import { SettingsPageBody } from "../_shared";
 
 export const metadata: Metadata = { title: settingsTitle("browsing") };
@@ -24,10 +25,11 @@ async function Content() {
   const { prefs, user } = await getDefaults();
   if (!user) redirect("/sign-in?next=/settings/browsing");
   const f = parseFilters(prefs);
-  const options = await getFilterOptions(db);
+  // The real value, not the page accessor (which answers "hidden" when the lookup fails): a failure here must not show the switch as on and let Save persist it.
+  const [options, hideRatings] = await Promise.all([getFilterOptions(db), loadHideRatings(db, user.id)]);
   return (
     <>
-      <BrowsingForm title="Browsing" initial={{ services: f.services, languages: f.languages, released: f.released, minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes }} options={options} />
+      <BrowsingForm title="Browsing" initial={{ services: f.services, languages: f.languages, released: f.released, minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes, hideRatings }} options={options} />
     </>
   );
 }

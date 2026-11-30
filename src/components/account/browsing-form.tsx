@@ -10,6 +10,7 @@ import { Check, Search } from "../icons";
 import { ImdbIcon, PopcornIcon, TomatoIcon } from "../score-icons";
 import { ServiceLogo } from "../service-logo";
 import { Section } from "./settings-section";
+import { Switch } from "./switch";
 import { SettingsHead, useSettingsSave } from "./settings-save";
 import { MoreToggle } from "./show-more";
 
@@ -22,6 +23,8 @@ export type BrowsingValues = {
   minCritics: number;
   minAudience: number;
   minVotes: number;
+  /** Spoiler-free browsing: no scores, star ratings or reviews of other people anywhere. */
+  hideRatings: boolean;
 };
 
 const TRUST = [
@@ -146,6 +149,15 @@ export function BrowsingForm({ title, initial, options }: { title: string; initi
     <>
     <SettingsHead title={title} formId={FORM_ID} save={save} />
     <form id={FORM_ID} onSubmit={save.onSubmit}>
+      <Section title="Hide ratings and reviews" hint="For spoiler-free browsing: no scores, star ratings or reviews anywhere. Your own ratings still save.">
+        <div className="flex max-w-[560px] items-center justify-between gap-4">
+          <label htmlFor="hide-ratings" className="min-w-0 text-[15px] text-fg-2">
+            {v.hideRatings ? "On: scores, stars and reviews are hidden" : "Off: scores, stars and reviews are shown"}
+          </label>
+          <Switch id="hide-ratings" on={v.hideRatings} busy={false} label="Hide ratings and reviews" onChange={(hideRatings) => change({ hideRatings })} />
+        </div>
+      </Section>
+
       <Section title="My services" hint="The services you pay for. Movies on them are what you see first, every time you open Matinee. You can still change the filters on any page; this is just where you start.">
         <label className="relative mb-3 block max-w-[380px]">
           <Search className="absolute left-3 top-1/2 size-[15px] -translate-y-1/2 text-fg-3" />
@@ -216,6 +228,7 @@ export function BrowsingForm({ title, initial, options }: { title: string; initi
         <ReleasedChoice value={v.released} onChange={(released) => change({ released })} />
       </Section>
 
+      {!v.hideRatings && (
       <Section title="Only trust scores with at least" hint="Scores with fewer reviews are dimmed, and skipped when you filter or sort by score.">
         <div className="grid max-w-[560px] gap-5">
           {TRUST.map((t) => (
@@ -229,6 +242,7 @@ export function BrowsingForm({ title, initial, options }: { title: string; initi
           ))}
         </div>
       </Section>
+      )}
     </form>
     </>
   );

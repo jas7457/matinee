@@ -122,7 +122,7 @@ export type SaveSettingsResult = { ok: true } | { ok: false; errors: Record<stri
 export async function saveSettings(db: Db, userId: string, raw: unknown): Promise<SaveSettingsResult> {
   const parsed = settingsInput.safeParse(raw);
   if (!parsed.success) return { ok: false, errors: issuesToErrors(parsed.error.issues) };
-  const { name, handle, services, languages, released, minCritics, minAudience, minVotes, shelvesVisibility, friendsVisibility, defaultReviewVisibility } = parsed.data;
+  const { name, handle, services, languages, released, minCritics, minAudience, minVotes, hideRatings, shelvesVisibility, friendsVisibility, defaultReviewVisibility } = parsed.data;
   if (handle !== undefined) {
     const c = await checkHandle(db, userId, handle);
     if ("message" in c) return { ok: false, errors: { handle: c.message } };
@@ -135,6 +135,7 @@ export async function saveSettings(db: Db, userId: string, raw: unknown): Promis
     minCritics,
     minAudience,
     minVotes,
+    ...(hideRatings !== undefined ? { hideRatings } : {}),
     ...(handle !== undefined ? { handle, handleChosenAt: new Date() } : {}),
     ...(shelvesVisibility !== undefined ? { shelvesVisibility } : {}),
     ...(friendsVisibility !== undefined ? { friendsVisibility } : {}),

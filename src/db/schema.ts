@@ -352,6 +352,8 @@ export const userSettings = pgTable(
     pushEnabled: boolean("push_enabled").notNull().default(true),
     /** Home sections (backlog #2): the ENABLED keys among carousel | trending | popular | because | friends (src/lib/home-sections.ts). NULL = everything on (the built-in default); signed-out visitors keep the same choice in the `matinee_sections` cookie. */
     homeSections: text("home_sections").array(),
+    /** Spoiler-free browsing (Settings → Browsing): true = no scores, star ratings or reviews of other people anywhere, no score sorts or filters. The user's own ratings still save. See PLAN "Hide ratings (spoiler-free)". */
+    hideRatings: boolean("hide_ratings").notNull().default(false),
     /** UNUSED: the Activity feed always includes friends' reviews now (column kept; migrations stay additive). */
     feedFriendReviews: boolean("feed_friend_reviews").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

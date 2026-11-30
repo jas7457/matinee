@@ -113,6 +113,8 @@ export const settingsInput = z.object({
   minCritics: z.number().int().min(0).max(100_000).optional(),
   minAudience: z.number().int().min(0).max(10_000_000).optional(),
   minVotes: z.number().int().min(0).max(10_000_000).optional(),
+  /** Spoiler-free browsing ("Hide ratings and reviews", Settings → Browsing). Omitted = unchanged. */
+  hideRatings: z.boolean().optional(),
   /** Who may see my shelves and ratings. Omitted = unchanged. */
   shelvesVisibility: visibility.optional(),
   /** Who may see my friends list. Omitted = unchanged. */
