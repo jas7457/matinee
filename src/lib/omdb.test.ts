@@ -52,7 +52,7 @@ describe("parseOmdbSeason", () => {
 });
 
 describe("fetchOmdbSeason", () => {
-  const reply = (status: number, body: unknown) => vi.fn(async (_url: string) => new Response(JSON.stringify(body), { status }));
+  const reply = (status: number, body: unknown) => vi.fn((url: string) => Promise.resolve(url && new Response(JSON.stringify(body), { status })) as Promise<Response>);
 
   it("asks for the show's season by IMDb id with the key", async () => {
     const f = reply(200, season([{ Episode: "1", imdbRating: "9.0", imdbID: "tt1234567" }]));
