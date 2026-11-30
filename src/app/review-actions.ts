@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { z, ZodError } from "zod";
 import { db } from "@/db";
 import { findVisiblePerson } from "@/lib/friends";
+import { loadHideRatings } from "@/lib/hide-ratings-load";
 import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { toRow, type ReviewRowData } from "@/lib/review-rows";
 import { getSessionUser } from "@/lib/session";
@@ -34,6 +35,8 @@ export async function loadReviewsPageAction(raw: unknown): Promise<{ ok: true; i
     }
     const person = await findVisiblePerson(db, me.id, i.handle);
     if (!person) return { ok: false, error: "We couldn’t find that person." };
+    // Spoiler-free: somebody else's reviews are not sent (the profile shows a quiet line instead); my own stay.
+    if (person.id !== me.id && (await loadHideRatings(db, me.id).catch(() => true))) return { ok: true, items: [], hasMore: false };
     const r = person.id === me.id ? await getMyReviews(db, me.id, opts) : await getVisibleReviewsForUser(db, me.id, person.id, opts);
     return { ok: true, items: r.items.map(toRow), hasMore: r.hasMore };
   } catch (e) {

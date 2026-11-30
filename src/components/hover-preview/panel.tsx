@@ -36,8 +36,8 @@ function usePreviewData(id: number) {
 const score = (r: { value: number | null; count: number | null }, min: number) => ({ value: r.value, count: r.count, faded: r.value !== null && (r.count ?? 0) < min });
 
 /** One compact ratings line, like the poster strip: icon + number, no counts; dimmed below the viewer's review-count minimums. */
-function Scores({ pub, me }: { pub: PreviewPublic; me: PreviewMe | null | undefined }) {
-  const s = pub.scores;
+function Scores({ me }: { me: PreviewMe | null | undefined }) {
+  const s = me?.scores; // comes with the viewer's part: a spoiler-free account never receives it
   const t = me?.thresholds ?? { minCritics: 20, minAudience: 500, minVotes: 1000 };
   const specs = useMemo(() => (s ? scoreSpecs({ tomatometer: score(s.tomatometer, t.minCritics), popcornmeter: score(s.popcornmeter, t.minAudience), imdb: score(s.imdb, t.minVotes) }) : []), [s, t.minCritics, t.minAudience, t.minVotes]);
   if (!specs.length) return null;
@@ -144,7 +144,7 @@ export function PreviewPanel({ id, card, cardTitle, tone, via }: PanelProps) {
             {meta && <p className="text-[12.5px] leading-snug text-fg-3">{meta}</p>}
             {pub.overview && <p className="line-clamp-4 text-[13px] leading-[1.45] text-fg-2">{pub.overview}</p>}
           </div>
-          <Scores pub={pub} me={me} />
+          <Scores me={me} />
           <You id={id} me={me} />
         </div>
       )}

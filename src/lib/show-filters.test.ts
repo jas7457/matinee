@@ -21,7 +21,7 @@ describe("parseShowFilters", () => {
     expect(parseShowFilters({ when: "soon", sort: "popular" })).toMatchObject({ when: "soon", sort: "popular" });
     expect(showSortsFor("soon")[0].label).toBe("Soonest");
     expect(showSortsFor("now")[0].label).toBe("Newest");
-    expect(showSortsFor("now").map((s) => s.key)).toEqual(["newest", "tomatometer", "popcornmeter", "imdb", "title", "popular"]);
+    expect(showSortsFor("now").map((s) => s.key)).toEqual(["newest", "tomatometer", "popcornmeter", "imdb", "reviews", "title", "popular"]);
   });
   it("junk values fall back to defaults", () => {
     const f = parseShowFilters({ len: "9999", rt: "abc", lang: "xx1", status: "", released: "nonsense" }, 2026);

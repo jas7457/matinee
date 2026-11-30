@@ -4,10 +4,7 @@
  */
 
 /** The preview host's key for a card: the TMDB id of a movie, or minus the id of a show (see title-key.ts). */
-export const previewUrl = (key: number, part: "" | "/me" = "", noScores = false) => `${key < 0 ? `/api/show-preview/${-key}${part}` : `/api/movie-preview/${key}${part}`}${noScores ? "?s=0" : ""}`;
-
-/** `?s=0` on the public routes: leave the scores out of the answer (spoiler-free viewers: they never reach the browser). */
-export const wantsNoScores = (url: string): boolean => new URL(url).searchParams.get("s") === "0";
+export const previewUrl = (key: number, part: "" | "/me" = "") => (key < 0 ? `/api/show-preview/${-key}${part}` : `/api/movie-preview/${key}${part}`);
 
 /** Same rule as the movie page: digits only (no "1e3", signs or decimals), at most 8 of them, not zero. */
 export function parsePreviewId(raw: unknown): number | null {
@@ -18,7 +15,14 @@ export function parsePreviewId(raw: unknown): number | null {
 
 export type RawScore = { value: number | null; count: number | null };
 
-/** What the (small) hover preview shows: backdrop + title, one meta line, the description, one ratings line. Nothing else is sent. */
+/** The three score slots of the ratings line. Raw: the viewer's review-count minimums are applied in the browser (counts are never printed). */
+export type PreviewScores = { tomatometer: RawScore; popcornmeter: RawScore; imdb: RawScore };
+
+/**
+ * What the (small) hover preview shows: backdrop + title, one meta line, the description. Nothing else is sent. **No scores here**:
+ * this payload is the same for everybody and cached publicly, so the ratings line comes with the viewer's part (`PreviewMe.scores`,
+ * which leaves it out for a spoiler-free account).
+ */
 export type PreviewPublic = {
   /** The TMDB id (a show's too: `media` says which kind). */
   id: number;
@@ -31,9 +35,17 @@ export type PreviewPublic = {
   backdropPath: string | null;
   posterPath: string | null;
   posterColor: string | null;
-  /** null when we hold no ratings row (unknown movies). Raw: the viewer's review-count minimums are applied in the browser (counts are never printed). */
-  scores: null | { tomatometer: RawScore; popcornmeter: RawScore; imdb: RawScore };
 };
+
+/** The server-side shape that is cached: the public payload plus the scores (null when we hold no ratings row, e.g. unknown movies). Never sent as is. */
+export type PreviewFull = PreviewPublic & { scores: PreviewScores | null };
+
+/** Drop the scores from a full preview (what the public route sends). */
+export function toPublicPreview(full: PreviewFull): PreviewPublic {
+  const { scores, ...pub } = full;
+  void scores;
+  return pub;
+}
 
 export type FriendsSummary = {
   /** First names of up to two friends who rated it (most recent first); when none rated it, of those who shelved it. */
@@ -49,6 +61,8 @@ export type FriendsSummary = {
 };
 
 export type PreviewMe = {
+  /** The ratings line: null when we hold none, and always null when the viewer hides ratings (they are not even read for them). */
+  scores: PreviewScores | null;
   thresholds: { minCritics: number; minAudience: number; minVotes: number };
   friends: FriendsSummary | null;
 };

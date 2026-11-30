@@ -17,9 +17,6 @@ export const SCORE_PARAM_KEYS: readonly string[] = ["rt", "pop", "imdb", "critic
 /** Keep only the options that are allowed for this user (menus and the server agree: both call this). */
 export const allowedSorts = <T extends { key: string }>(sorts: readonly T[], hide: boolean): readonly T[] => (hide ? sorts.filter((s) => !isScoreSort(s.key)) : sorts);
 
-/** A sort value from the URL / a saved view: score sorts fall back to `fallback` for a spoiler-free user. */
-export const safeSort = <S extends string>(sort: S, fallback: S, hide: boolean): S => (hide && isScoreSort(sort) ? fallback : sort);
-
 /**
  * Params of a page with the score filters and score sorts taken out (a spoiler-free user's view of a URL, a saved default or a
  * smart list): the server ignores them, and the client never sees them, so no "Reset" appears for something that isn't applied.

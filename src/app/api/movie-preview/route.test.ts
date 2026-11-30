@@ -39,15 +39,6 @@ describe("GET /api/movie-preview/[id]", () => {
     expect(getPreviewMe).not.toHaveBeenCalled(); // the public route never looks at the viewer
   });
 
-  it("?s=0 (a spoiler-free viewer's browser) leaves the scores out of the answer; without it they are there", async () => {
-    const full = { id: 550, title: "Fight Club", scores: { tomatometer: { value: 79, count: 200 }, popcornmeter: { value: 96, count: 9000 }, imdb: { value: 8.8, count: 2000000 } } };
-    getPreviewPublic.mockResolvedValue(full);
-    const noScores = await getPublic(req("/api/movie-preview/550?s=0", "5.5.5.5"), { params: Promise.resolve({ id: "550" }) } as never);
-    expect(await noScores.json()).toEqual({ id: 550, title: "Fight Club", scores: null });
-    const plain = await getPublic(req("/api/movie-preview/550", "5.5.5.5"), { params: Promise.resolve({ id: "550" }) } as never);
-    expect(((await plain.json()) as typeof full).scores.imdb.value).toBe(8.8);
-  });
-
   it("404 for a movie that doesn't exist (not cached), 502 when the lookup fails", async () => {
     getPreviewPublic.mockResolvedValueOnce(null);
     const res = await pub("123", "2.2.2.2");
@@ -71,7 +62,7 @@ describe("GET /api/movie-preview/[id]", () => {
 
 describe("GET /api/movie-preview/[id]/me", () => {
   it("is private, never cached by anyone, and varies by cookie", async () => {
-    getPreviewMe.mockResolvedValue({ thresholds: { minCritics: 20, minAudience: 500, minVotes: 1000 }, friends: null });
+    getPreviewMe.mockResolvedValue({ scores: null, thresholds: { minCritics: 20, minAudience: 500, minVotes: 1000 }, friends: null });
     const res = await me("550", "5.5.5.5");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");

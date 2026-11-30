@@ -293,6 +293,8 @@ function showPlan(db: AnyDb, f: ShowFilters, scope: ShowScope, page: number, opt
   const byNewest = sql`${shows.latestSeasonAirDate} desc nulls last`;
   const byLastAired = sql`${shows.lastAirDate} desc nulls last`;
   const popular = sql`${shows.tmdbPopularity} desc nulls last`;
+  // "Most reviewed": how many people rated it (IMDb votes, else Rotten Tomatoes audience count). Not a score, so a spoiler-free user keeps it.
+  const reviewCount = sql`coalesce(${showRatings.imdbVotes}, ${showRatings.rtAudienceCount})`;
   const orderBy: SQL[] = (() => {
     if (soon) {
       const bySoonest = [asc(shows.nextSeasonAirDate), popular, tie];
@@ -310,6 +312,7 @@ function showPlan(db: AnyDb, f: ShowFilters, scope: ShowScope, page: number, opt
       case "tomatometer": return [sql`${critic} desc nulls last`, byNewest, byLastAired, tie];
       case "popcornmeter": return [sql`${audience} desc nulls last`, byNewest, byLastAired, tie];
       case "imdb": return [sql`${imdb} desc nulls last`, byNewest, byLastAired, tie];
+      case "reviews": return [sql`${reviewCount} desc nulls last`, byNewest, byLastAired, tie];
       case "title": return [asc(shows.sortName), asc(shows.tmdbId)];
       default: return [byNewest, byLastAired, tie]; // newest season premiere first
     }

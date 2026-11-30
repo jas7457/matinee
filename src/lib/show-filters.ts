@@ -17,12 +17,13 @@ import {
   type WatchType,
 } from "./movie-filters";
 
-/** Now: newest season first (default), by score, A–Z, or TMDB popularity. */
+/** Now: newest season first (default), by score, by number of reviews, A–Z, or TMDB popularity. */
 export const SHOW_SORTS = [
   { key: "newest", label: "Newest" },
   { key: "tomatometer", label: "Tomatometer" },
   { key: "popcornmeter", label: "Popcornmeter" },
   { key: "imdb", label: "IMDb rating" },
+  { key: "reviews", label: "Most reviewed" },
   { key: "title", label: "Title A–Z" },
   { key: "popular", label: "Most popular" },
 ] as const;

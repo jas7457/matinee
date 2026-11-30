@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 
@@ -63,23 +64,25 @@ describe("movie preview data (PGlite)", () => {
     const p = (await mod.getPreviewPublic(550))!;
     expect(p).toMatchObject({ id: 550, title: "Fight Club", overview: "An insomniac.", backdropPath: "/b.jpg", posterPath: "/p.jpg" });
     expect(p.meta).toEqual(["1999", "2h 19m", "R", "Drama, Mystery"]);
-    // Counts stay (the browser fades scores below the viewer's minimums); Metacritic / Letterboxd are not sent.
-    expect(p.scores).toEqual({ tomatometer: { value: 79, count: 200 }, popcornmeter: { value: 96, count: 250000 }, imdb: { value: 8.8, count: 2_300_000 } });
-    expect(Object.keys(p).sort()).toEqual(["backdropPath", "id", "meta", "overview", "posterColor", "posterPath", "scores", "title"]);
+    expect(Object.keys(p).sort()).toEqual(["backdropPath", "id", "meta", "overview", "posterColor", "posterPath", "title"]);
+    expect(JSON.stringify(p)).not.toMatch(/scores|tomatometer|2300000|250000/); // the public, cached payload has no scores at all
+    // They come with the viewer's part (signed out too): counts stay (the browser fades scores below the minimums); Metacritic / Letterboxd are not sent.
+    expect((await mod.getPreviewMe(550)).scores).toEqual({ tomatometer: { value: 79, count: 200 }, popcornmeter: { value: 96, count: 250000 }, imdb: { value: 8.8, count: 2_300_000 } });
     expect(JSON.stringify(p)).not.toMatch(/David Fincher|Actor 1|SUXWAEX2jlg|Netflix|Rules/); // no cast, director, trailer, services, tagline
   });
 
   it("an upcoming movie without ratings: no scores, no where-to-watch", async () => {
     await db.insert(movies).values({ tmdbId: 7, title: "Soon", sortTitle: "soon", usTheatricalDate: FUTURE });
     const p = (await mod.getPreviewPublic(7))!;
-    expect(p.scores).toBeNull();
+    expect((await mod.getPreviewMe(7)).scores).toBeNull();
     expect(p.meta[0]).toBe("2999");
   });
 
   it("a movie we don't hold: only what TMDB gives, no scores", async () => {
     h.tmdb = { id: 9, title: "Elsewhere", overview: "From TMDB.", poster_path: "/p.jpg", backdrop_path: "/b.jpg", runtime: 100, release_date: "2001-02-03", genres: [{ id: 1, name: "Drama" }], adult: false };
     const p = (await mod.getPreviewPublic(9))!;
-    expect(p).toMatchObject({ id: 9, title: "Elsewhere", overview: "From TMDB.", scores: null });
+    expect(p).toMatchObject({ id: 9, title: "Elsewhere", overview: "From TMDB." });
+    expect((await mod.getPreviewMe(9)).scores).toBeNull();
     expect(p.meta).toEqual(["2001", "1h 40m", "R", "Drama"]);
   });
 
@@ -114,7 +117,24 @@ describe("movie preview data (PGlite)", () => {
     const me = await mod.getPreviewMe(550);
     expect(me.friends).toBeNull();
     expect(me.thresholds.minCritics).toBe(5);
-    expect(Object.keys(me).sort()).toEqual(["friends", "thresholds"]);
+    expect(Object.keys(me).sort()).toEqual(["friends", "scores", "thresholds"]);
+  });
+
+  it("a spoiler-free account's viewer part has no scores (and its friends carry no stars); flipping the setting takes effect at once", async () => {
+    await addMovie();
+    for (const id of ["h", "f"]) {
+      await db.insert(user).values({ id, name: id === "h" ? "Hid" : "Fay Friend", email: `${id}@x.example` });
+      await db.insert(userSettings).values({ userId: id, handle: `${id}_user`, hideRatings: id === "h" });
+    }
+    await db.insert(friendships).values({ requesterId: "h", addresseeId: "f", status: "accepted" });
+    await db.insert(userTitles).values({ userId: "f", tmdbId: 550, status: "watched", rating: 18 });
+    h.defaults = { prefs: {}, user: { id: "h" } };
+    const me = await mod.getPreviewMe(550);
+    expect(me.scores).toBeNull();
+    expect(JSON.stringify(me)).not.toMatch(/2300000|250000|"value"|4\.5/);
+    expect(me.friends).toMatchObject({ ratedCount: 0, average: null });
+    await db.update(userSettings).set({ hideRatings: false }).where(eq(userSettings.userId, "h"));
+    expect((await mod.getPreviewMe(550)).scores?.imdb.value).toBe(8.8);
   });
 
   it("the viewer part: friends who rated it, each friend's own visibility respected", async () => {

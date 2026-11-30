@@ -8,6 +8,7 @@ export const SORTS = [
   { key: "tomatometer", label: "Tomatometer" },
   { key: "popcornmeter", label: "Popcornmeter" },
   { key: "imdb", label: "IMDb rating" },
+  { key: "reviews", label: "Most reviewed" },
   { key: "title", label: "Title A–Z" },
 ] as const;
 
@@ -17,6 +18,7 @@ export const THEATER_SORTS = [
   { key: "tomatometer", label: "Tomatometer" },
   { key: "popcornmeter", label: "Popcornmeter" },
   { key: "imdb", label: "IMDb rating" },
+  { key: "reviews", label: "Most reviewed" },
   { key: "title", label: "Title A–Z" },
   { key: "popular", label: "Most popular" },
 ] as const;

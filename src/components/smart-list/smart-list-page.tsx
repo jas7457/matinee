@@ -191,7 +191,8 @@ export function EditedBar() {
   if (!f.smartList?.edited) return null;
 
   async function save() {
-    const r = await saved.update(view.id, params);
+    // Spoiler-free: the sort on screen is what gets saved ("newest" written out, so choosing it moves a list off a score sort the owner can't see).
+    const r = await saved.update(view.id, f.hideRatings ? { ...params, sort: params.sort ?? "newest" } : params);
     if (!r.ok) return setError(r.error);
     setError(null);
     // The list now means something else: this visit's "New" flags end with the old meaning.

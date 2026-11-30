@@ -77,7 +77,8 @@ async function Resolved({ scope, searchParams }: { scope: HeadScope; searchParam
 /** The title shows at once (prerendered, "Now"); the switch settles on the URL's view as soon as the search params are known. */
 export function PageHeadSlot({ scope, searchParams }: { scope: HeadScope; searchParams: Promise<RawParams> }) {
   return (
-    <Suspense fallback={<PageHead scope={scope} when="now" />}>
+    // The fallback (prerendered, for everybody) uses the neutral lines: it can't know whether this visitor hides ratings, and "with real scores" must not flash for them.
+    <Suspense fallback={<PageHead scope={scope} when="now" hideRatings />}>
       <Resolved scope={scope} searchParams={searchParams} />
     </Suspense>
   );

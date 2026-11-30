@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { DEFAULT_THRESHOLDS } from "./movie-filters";
 import { episodesLabel, seasonsSummary } from "./show-status";
 import { getShowDetail } from "./shows-query";
-import type { PreviewPublic } from "./preview";
+import { toPublicPreview, type PreviewFull, type PreviewPublic } from "./preview";
 
 /**
  * What the hover preview shows for a TV show, the same for everybody (so it may be cached and shared): title, backdrop, overview, the
@@ -13,6 +13,12 @@ import type { PreviewPublic } from "./preview";
  * and no TMDB fetch.
  */
 export async function getShowPreviewPublic(id: number): Promise<PreviewPublic | null> {
+  const full = await getShowPreviewFull(id);
+  return full ? toPublicPreview(full) : null;
+}
+
+/** The cached full payload (scores included): read only by `getShowPreviewPublic` (cuts the scores) and `getPreviewMe` (adds them for viewers who may see them). */
+export async function getShowPreviewFull(id: number): Promise<PreviewFull | null> {
   "use cache";
   cacheLife({ stale: 120, revalidate: 600, expire: 3600 });
   const show = await getShowDetail(db, id, DEFAULT_THRESHOLDS, { fetchIfMissing: false });

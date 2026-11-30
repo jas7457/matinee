@@ -341,6 +341,8 @@ function moviePlan(db: AnyDb, f: MovieFilters, opts: QueryOpts) {
   if (opts.ids) conds.push(opts.ids.length ? inArray(movies.tmdbId, opts.ids.slice(0, 500)) : sql`false`);
 
   const byNewest = sql`${dateCol} desc nulls last`;
+  // "Most reviewed": how many people rated it (IMDb votes, else Rotten Tomatoes audience count). Not a score, so a spoiler-free user keeps it.
+  const reviewCount = sql`coalesce(${ratings.imdbVotes}, ${ratings.rtAudienceCount})`;
   const tie = desc(movies.tmdbId);
   const orderBy: SQL[] = (() => {
     // Coming soon: soonest first (then the most anticipated of a day), the most anticipated first, or by score (ties: soonest).
@@ -372,6 +374,8 @@ function moviePlan(db: AnyDb, f: MovieFilters, opts: QueryOpts) {
         return [sql`${audience} desc nulls last`, byNewest, tie];
       case "imdb":
         return [sql`${imdb} desc nulls last`, byNewest, tie];
+      case "reviews":
+        return [sql`${reviewCount} desc nulls last`, byNewest, tie];
       case "title":
         return [asc(movies.sortTitle), asc(movies.tmdbId)];
       default:

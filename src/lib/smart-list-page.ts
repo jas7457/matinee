@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { listViews, type SavedView } from "./saved-views";
 import { loadSummaryNames, namesFor, viewStats, type ViewStat } from "./smart-list-data";
+import { stripScoreParams } from "./hide-ratings";
 import { summarizeView } from "./smart-list";
 import type { ViewScope } from "./view-params";
 
@@ -13,7 +14,9 @@ export type SmartListsForPage = { views: SavedView[]; summaries: Record<string, 
  */
 export async function loadSmartLists(userId: string, scope: ViewScope, mineServices: string, hideRatings = false): Promise<SmartListsForPage> {
   try {
-    const views = await listViews(db, userId);
+    const all = await listViews(db, userId);
+    // "Hide ratings": the filter bar gets the lists without their score rules and score sort (what this user's pages apply), so a list that has them still reads as active on a page that shows the same filters, its own `/v` page included. They stay saved.
+    const views = hideRatings ? all.map((v) => ({ ...v, params: stripScoreParams(v.params, true) })) : all;
     if (!views.length) return { views, summaries: {}, fresh: {} };
     const pinned = views.filter((v) => v.pinned && v.scope === scope);
     const [names, stats] = await Promise.all([loadSummaryNames(db), pinned.length ? viewStats(db, userId, pinned, mineServices, 4, hideRatings) : Promise.resolve({} as Record<string, ViewStat>)]);

@@ -45,6 +45,7 @@ const SORT_NAMES: Record<string, string> = {
   imdb: "best IMDb first",
   title: "A–Z",
   popular: "most popular first",
+  reviews: "most reviewed first",
   theatrical: "by theatrical date",
 };
 

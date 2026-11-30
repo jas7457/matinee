@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACTIVITY_SORTS, OPEN, guardActivityParams, parseActivityParams, ratingFiltersFor, sortsFor as activitySorts } from "./activity-view";
 import { flattenParams } from "./defaults";
-import { SCORE_SORT_KEYS, allowedSorts, isScoreSort, safeSort, stripScoreParams } from "./hide-ratings";
+import { SCORE_SORT_KEYS, allowedSorts, isScoreSort, stripScoreParams } from "./hide-ratings";
 import { LIST_SORTS, parseListParams } from "./list-view";
 import { applyHideRatings, DEFAULT_FILTERS, parseFilters, SORTS, SOON_SORTS, sortsFor, THEATER_SORTS } from "./movie-filters";
 import { DEFAULT_SHOW_FILTERS, SHOW_SORTS, SHOW_SOON_SORTS, parseShowFilters, showSortsFor } from "./show-filters";
@@ -18,9 +18,7 @@ describe("Hide ratings: which sorts, filters and params are allowed", () => {
     for (const k of SCORE_KEYS) expect(isScoreSort(k)).toBe(true);
     for (const k of ["newest", "popular", "title", "theatrical", "rating", "rated", "added", "list", "short"]) expect(isScoreSort(k)).toBe(false);
     expect(SCORE_SORT_KEYS).toEqual(expect.arrayContaining(SCORE_KEYS));
-    expect(safeSort("imdb", "newest", true)).toBe("newest");
-    expect(safeSort("imdb", "newest", false)).toBe("imdb");
-    expect(safeSort("popular", "newest", true)).toBe("popular");
+    expect(isScoreSort("reviews")).toBe(false); // "Most reviewed" counts reviews, it shows no score: spoiler-free users keep it
   });
 
   it("every sort menu loses every score sort and keeps the rest (movies, theaters, soon, TV, lists, activity)", () => {
@@ -37,8 +35,9 @@ describe("Hide ratings: which sorts, filters and params are allowed", () => {
       expect(keys(hidden), name).toEqual(keys(all).filter((k) => !SCORE_KEYS.includes(k)));
     }
     // "Most popular" / "Most anticipated" (popularity) stay; so do the non-score sorts.
-    expect(keys(sortsFor("home", "now", true))).toEqual(["newest", "theatrical", "title"]);
-    expect(keys(showSortsFor("now", true))).toEqual(["newest", "title", "popular"]);
+    expect(keys(sortsFor("home", "now", true))).toEqual(["newest", "theatrical", "reviews", "title"]);
+    expect(keys(showSortsFor("now", true))).toEqual(["newest", "reviews", "title", "popular"]);
+    expect(keys(sortsFor("theaters", "now", true))).toEqual(["newest", "reviews", "title", "popular"]);
     expect(keys(showSortsFor("soon", true))).toEqual(["newest", "popular", "title"]);
     // Off = the full menus, unchanged.
     expect(keys(sortsFor("home", "now"))).toEqual(keys(SORTS));

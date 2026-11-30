@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { fmtRuntime } from "./format";
 import { DEFAULT_THRESHOLDS, parseFilters } from "./movie-filters";
 import { getMovieDetail } from "./movies-query";
-import { summarizeFriends, type PreviewMe, type PreviewPublic } from "./preview";
+import { summarizeFriends, toPublicPreview, type PreviewFull, type PreviewMe, type PreviewPublic } from "./preview";
+import { getShowPreviewFull } from "./show-preview";
 import { getFriendsOnTitle } from "./social-queries";
 import { getMovie, TmdbError } from "./tmdb";
 import { getMovieExtras } from "./tmdb-extras";
@@ -18,6 +19,12 @@ import { loadHideRatings } from "./hide-ratings-db";
  * No MDBList / Streaming Availability calls.
  */
 export async function getPreviewPublic(id: number): Promise<PreviewPublic | null> {
+  const full = await getPreviewFull(id);
+  return full ? toPublicPreview(full) : null;
+}
+
+/** The cached full payload (scores included): only `getPreviewPublic` (which cuts the scores) and `getPreviewMe` (which adds them for viewers who may see them) read it. */
+async function getPreviewFull(id: number): Promise<PreviewFull | null> {
   "use cache";
   cacheLife({ stale: 120, revalidate: 600, expire: 3600 });
   const [movie, extras] = await Promise.all([getMovieDetail(db, id, DEFAULT_THRESHOLDS), getMovieExtras(id).catch(() => null)]);
@@ -78,8 +85,11 @@ export async function getPreviewMe(id: number, mediaType: "movie" | "tv" = "movi
   const f = parseFilters(prefs);
   // Spoiler-free: friends are named by shelf only, never by a rating.
   const hide = user ? await loadHideRatings(db, user.id).catch(() => true) : false;
+  // The scores ride on this per-viewer answer (never on the public one): a spoiler-free account doesn't even read them.
+  const full = hide ? null : await (mediaType === "tv" ? getShowPreviewFull(id) : getPreviewFull(id)).catch(() => null);
   const social = user ? await getFriendsOnTitle(db, user.id, id, mediaType, { hideRatings: hide }).catch(() => null) : null;
   return {
+    scores: full?.scores ?? null,
     thresholds: { minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes },
     friends: social ? summarizeFriends(social.entries, social.average) : null,
   };

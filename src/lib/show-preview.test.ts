@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 import { friendsLine, previewUrl } from "./preview";
@@ -51,13 +52,15 @@ describe("show preview data (PGlite)", () => {
     if (onService) await db.insert(showAvailability).values({ showId: 136315, providerId: 15, type: "flatrate" });
   };
 
-  it("a show we hold: the TV meta line, overview and scores, nothing else", async () => {
+  it("a show we hold: the TV meta line and overview, nothing else (the scores come with the viewer's part)", async () => {
     await addShow();
     const p = (await mod.getShowPreviewPublic(136315))!;
     expect(p).toMatchObject({ id: 136315, media: "tv", title: "The Bear", overview: "A chef." });
     expect(p.meta).toEqual(["TV-MA", "2022–present", "4 seasons · 38 episodes"]);
-    expect(p.scores).toEqual({ tomatometer: { value: 93, count: 470 }, popcornmeter: { value: 79, count: 10000 }, imdb: { value: 8.5, count: 330000 } });
-    expect(Object.keys(p).sort()).toEqual(["backdropPath", "id", "media", "meta", "overview", "posterColor", "posterPath", "scores", "title"]);
+    expect(Object.keys(p).sort()).toEqual(["backdropPath", "id", "media", "meta", "overview", "posterColor", "posterPath", "title"]);
+    expect(JSON.stringify(p)).not.toMatch(/scores|tomatometer|470|330000/);
+    // Signed out: the viewer's part carries them (raw, counts included).
+    expect((await movieMod.getPreviewMe(136315, "tv")).scores).toEqual({ tomatometer: { value: 93, count: 470 }, popcornmeter: { value: 79, count: 10000 }, imdb: { value: 8.5, count: 330000 } });
     expect(JSON.stringify(p)).not.toMatch(/Storer|Actor 1|FX|Hulu|abcdefghijk|Back for seconds/); // no creators, cast, network, services, trailer, tagline
   });
 
@@ -89,6 +92,18 @@ describe("show preview data (PGlite)", () => {
     // Signed out: nothing of anyone.
     h.defaults = { prefs: {}, user: null };
     expect(await movieMod.getPreviewMe(136315, "tv")).toMatchObject({ friends: null });
+  });
+
+  it("a spoiler-free account's viewer part has no scores; the public payload never had them", async () => {
+    await addShow();
+    await db.insert(user).values({ id: "hid", name: "Hid", email: "hid@example.com" });
+    await db.insert(userSettings).values({ userId: "hid", handle: "hid_h", hideRatings: true });
+    h.defaults = { prefs: {}, user: { id: "hid" } };
+    const me = await movieMod.getPreviewMe(136315, "tv");
+    expect(me.scores).toBeNull();
+    expect(JSON.stringify(me)).not.toMatch(/470|330000|93/);
+    await db.update(userSettings).set({ hideRatings: false }).where(eq(userSettings.userId, "hid"));
+    expect((await movieMod.getPreviewMe(136315, "tv")).scores).not.toBeNull();
   });
 
   it("preview keys: a movie's id, or minus a show's, pick the route", () => {

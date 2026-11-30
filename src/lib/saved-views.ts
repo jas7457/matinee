@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { loadHideRatings } from "./hide-ratings-load";
-import { isScoreSort } from "./hide-ratings";
+import { isScoreSort, SCORE_PARAM_KEYS } from "./hide-ratings";
 import type { ViewVisibility } from "./smart-list-access";
 import { canonicalParams, deleteViewInput, MAX_PINNED_PER_SCOPE, MAX_VIEWS_PER_SCOPE, moveViewInput, pinViewInput, renameViewInput, saveViewInput, seenViewInput, updateViewInput, viewId, type ViewScope } from "./view-params";
 
@@ -117,11 +117,12 @@ export async function updateViewParams(db: Db, userId: string, input: unknown, n
   const [row] = await db.select().from(savedViews).where(and(eq(savedViews.id, id), eq(savedViews.userId, userId)));
   if (!row) return notFound;
   let next = canonicalParams(params, row.scope as ViewScope);
-  // "Hide ratings": the page the owner edited never showed (or applied) the list's score rules and score sort, so saving the edit keeps them as they were.
+  // "Hide ratings": the page the owner edited never showed (or applied) the list's score rules (the score minimums AND the review-count minimums that go with them), so saving the edit keeps them as they were.
   if (await loadHideRatings(db, userId)) {
     const old = row.params as Record<string, string>;
-    next = { ...next, ...Object.fromEntries((["rt", "pop", "imdb"] as const).flatMap((k) => (old[k] ? [[k, old[k]]] : []))) };
-    if (isScoreSort(old.sort) && next.sort === undefined) next.sort = old.sort;
+    next = { ...next, ...Object.fromEntries(SCORE_PARAM_KEYS.flatMap((k) => (old[k] !== undefined ? [[k, old[k]]] : []))) };
+    // The sort is a visible control (the page showed the fallback, "Newest"): a client that names a sort (the edit bar always does for a spoiler-free owner, "newest" included) is saved as it says; only a call that names none keeps the old score sort.
+    if (isScoreSort(old.sort) && params.sort === undefined) next.sort = old.sort;
   }
   const [r] = await db
     .update(savedViews)

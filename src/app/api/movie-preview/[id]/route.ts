@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { getPreviewPublic } from "@/lib/movie-preview";
-import { parsePreviewId, wantsNoScores } from "@/lib/preview";
+import { parsePreviewId } from "@/lib/preview";
 
 /**
  * The hover preview card's data: the same for everybody, so it is cached (a few minutes in the server cache, longer at the edge)
@@ -19,8 +19,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/movie-previe
   if (!limiter.hit(clientIp(request.headers))) return json({ error: "Too many requests. Try again in a minute." }, 429, { "retry-after": "30" });
   try {
     const preview = await getPreviewPublic(id);
-    // `?s=0` (spoiler-free viewers): the cached answer is trimmed here, so the scores never leave the server for them.
-    return preview ? json(wantsNoScores(request.url) ? { ...preview, scores: null } : preview) : json({ error: "Not found." }, 404);
+    return preview ? json(preview) : json({ error: "Not found." }, 404);
   } catch (err) {
     console.error("movie preview failed:", err instanceof Error ? err.message : err);
     return json({ error: "The preview is unavailable right now." }, 502);

@@ -9,7 +9,6 @@ import type { SyncDb } from "../sync/run";
 import { makeDb, mkShow, mkUser, seedSeasons } from "../test/tv-helpers";
 import { addDays, todayUS } from "./format";
 import { loadActivity, hydrateActivity } from "./activity";
-import { getHideRatings as _unused } from "./hide-ratings-db";
 import { loadHideRatings } from "./hide-ratings-load";
 import { getSimilarMovies, getMovieDetail, getMoviesByIds, queryMovies } from "./movies-query";
 import { applyHideRatings, DEFAULT_FILTERS, parseFilters } from "./movie-filters";
@@ -26,7 +25,6 @@ import { updateViewParams, createView } from "./saved-views";
 import { eq } from "drizzle-orm";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-void _unused;
 
 const { movies, ratings, showRatings, userTitles, userSettings, friendships, notifications, userEpisodeRatings, userSeasonRatings, showEpisodes, savedViews } = s;
 const today = todayUS();
@@ -44,6 +42,10 @@ const noScoreFields = (x: unknown) => {
   expect(j).not.toMatch(/"imdbRating":\d/);
   expect(j).not.toMatch(/"imdbAvg":\d/);
   expect(j).not.toMatch(/"friendAvg":\{/);
+  // Flat fields (a carousel / list row's `tomatometer: 91`), a person row's `{ rt, imdb }`, and the carousel chip's `score.text`.
+  expect(j).not.toMatch(/"tomatometer":\d/);
+  expect(j).not.toMatch(/"(rt|imdb)":\d/);
+  expect(j).not.toMatch(/"score":\{[^}]*"text"/);
 };
 
 beforeAll(async () => {
@@ -221,26 +223,57 @@ describe("Hide ratings: other people's stars and reviews", () => {
 });
 
 describe("Hide ratings: smart lists", () => {
-  it("saving an edit of a list while ratings are hidden keeps the list's score rules and score sort", async () => {
-    const made = await createView(db as never, "me", { scope: "home", name: "Great ones", params: { rt: "80", sort: "tomatometer", genres: "27" } });
+  const edit = { genres: "27", lang: "en", released: "all" };
+  const rowOf = async (id: string) => (await db.select().from(savedViews).where(eq(savedViews.id, id)))[0];
+
+  it("saving an edit of a list while ratings are hidden keeps the list's score rules (minimums AND review-count minimums) and, when the edit names no sort, its score sort", async () => {
+    const made = await createView(db as never, "me", { scope: "home", name: "Great ones", params: { rt: "80", pop: "70", imdb: "7", critics: "100", audience: "5000", votes: "20000", sort: "tomatometer", genres: "27" } });
     expect(made.ok).toBe(true);
     if (!made.ok) return;
-    // the page the owner edited never showed the score rules: it sends the filters it had (no rt, default sort)
-    const r = await updateViewParams(db as never, "me", { id: made.view.id, params: { genres: "27", lang: "en", released: "all" } });
-    expect(r.ok).toBe(true);
-    const [row] = await db.select().from(savedViews).where(eq(savedViews.id, made.view.id));
-    expect(row.params).toMatchObject({ rt: "80", sort: "tomatometer", genres: "27" });
+    // the page the owner edited never showed the score rules: it sends the filters it had (no score keys, default sort)
+    expect((await updateViewParams(db as never, "me", { id: made.view.id, params: edit })).ok).toBe(true);
+    expect((await rowOf(made.view.id)).params).toMatchObject({ rt: "80", pop: "70", imdb: "7", critics: "100", audience: "5000", votes: "20000", sort: "tomatometer", genres: "27" });
+    // the edit bar of a spoiler-free owner names the sort on screen: "newest" moves the list off the hidden score sort; the rules stay
+    expect((await updateViewParams(db as never, "me", { id: made.view.id, params: { ...edit, sort: "newest" } })).ok).toBe(true);
+    const moved = (await rowOf(made.view.id)).params;
+    expect(moved.sort).toBeUndefined();
+    expect(moved).toMatchObject({ rt: "80", critics: "100", votes: "20000" });
+    // and any other visible sort is saved as picked
+    await updateViewParams(db as never, "me", { id: made.view.id, params: { ...edit, sort: "reviews" } });
+    expect((await rowOf(made.view.id)).params).toMatchObject({ sort: "reviews", rt: "80", critics: "100" });
     // somebody with the setting off really changes them
     await db.update(userSettings).set({ hideRatings: false }).where(eq(userSettings.userId, "me"));
-    await updateViewParams(db as never, "me", { id: made.view.id, params: { genres: "27", lang: "en", released: "all" } });
-    const [row2] = await db.select().from(savedViews).where(eq(savedViews.id, made.view.id));
-    expect(row2.params.rt).toBeUndefined();
+    await updateViewParams(db as never, "me", { id: made.view.id, params: edit });
+    expect((await rowOf(made.view.id)).params.rt).toBeUndefined();
     await db.update(userSettings).set({ hideRatings: true }).where(eq(userSettings.userId, "me"));
+  });
+
+  it("the filter bar gets the lists without their score rules (so the list reads as active on a page that shows the same filters)", async () => {
+    const { matchesView } = await import("./view-params");
+    const { stripScoreParams } = await import("./hide-ratings");
+    const params = { rt: "80", critics: "100", sort: "tomatometer", genres: "27", lang: "en", released: "all" };
+    const page = { genres: "27", lang: "en", released: "all", critics: "20", audience: "500", votes: "1000" };
+    expect(matchesView(page, params, "home")).toBe(false);
+    expect(matchesView(page, stripScoreParams(params, true), "home")).toBe(true);
+  });
+});
+
+describe("Hide ratings: \"Most reviewed\" stays (it is a count, not a score)", () => {
+  it("a spoiler-free user can sort by it on every browse page, and the query orders by the review count", async () => {
+    const { sortsFor } = await import("./movie-filters");
+    const { showSortsFor } = await import("./show-filters");
+    for (const keys of [sortsFor("home", "now", true), sortsFor("theaters", "now", true), showSortsFor("now", true)]) expect(keys.map((k) => k.key)).toContain("reviews");
+    expect(parseFilters({ sort: "reviews" }, "home").sort).toBe("reviews");
+    expect(applyHideRatings(parseFilters({ sort: "reviews" }), HIDE).sort).toBe("reviews");
+    expect(applyHideRatings(parseShowFilters({ sort: "reviews" }), HIDE).sort).toBe("reviews");
+    const page = await queryMovies(db as never, applyHideRatings(parseFilters({ sort: "reviews" }), HIDE));
+    expect(page.items.length).toBeGreaterThan(0);
+    noScoreFields(page);
   });
 });
 
 describe("Hide ratings: every page hands the setting to its TitlesProvider", () => {
-  // The hover preview asks the public (cached, shared) routes for `?s=0` only when its provider knows the setting, so no page may forget it.
+  // The Seasons section prints the "Reviews hidden" line from its provider's flag, so no page may forget it.
   const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : /\.tsx$/.test(f) && !/\.test\./.test(f) ? [join(dir, f)] : []));
   it("each <TitlesProvider …> in the app passes hideRatings", () => {
     const missing: string[] = [];
@@ -248,5 +281,60 @@ describe("Hide ratings: every page hands the setting to its TitlesProvider", () 
       for (const m of readFileSync(f, "utf8").matchAll(/<TitlesProvider\b[^>]*>/g)) if (!/hideRatings/.test(m[0])) missing.push(`${f}: ${m[0]}`);
     }
     expect(missing).toEqual([]);
+  });
+});
+
+describe("Hide ratings: the data layer's flag is opt-in, so every call site must pass it (static scan of src/app and src/components)", () => {
+  const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : /\.tsx?$/.test(f) && !/\.test\./.test(f) ? [join(dir, f)] : []));
+  /** The text between the parentheses of the call that starts at `open` (balanced; strings and comments are not special-cased: good enough for our call sites). */
+  const argsAt = (src: string, open: number) => {
+    let depth = 0;
+    for (let i = open; i < src.length; i++) {
+      if (src[i] === "(") depth++;
+      else if (src[i] === ")" && --depth === 0) return src.slice(open + 1, i);
+    }
+    return src.slice(open + 1);
+  };
+  /** Calls that read the setting through their own arguments. */
+  const WITH_OPTION = ["getFriendsOnTitle", "getActivity", "getShowProgress", "getSeasonEpisodes", "getSeasonUI", "getTrackingData", "getFriendsPicks", "loadSmartLists", "viewPreviews", "viewStats", "toCards", "loadShelves"];
+  /** Parsers: their result must go straight through `applyHideRatings` (the page's one rule for score sorts and minimums). */
+  const PARSERS = ["parseFilters", "parseShowFilters"];
+  /** Calls that only need the thresholds or the services (no card, no score ever leaves them): reviewed, not spelled out. */
+  const NOT_SCORES = new Set(["src/app/settings/browsing/page.tsx", "src/app/settings/page.tsx", "src/app/api/search/route.ts"]);
+
+  const all = [...files("src/app"), ...files("src/components")];
+  it("scans something (the guard itself is not vacuous)", () => {
+    expect(all.length).toBeGreaterThan(50);
+    expect(all.some((f) => /src\/app\/page\.tsx$/.test(f))).toBe(true);
+  });
+
+  it("every option-taking call names hideRatings (or hide) in its arguments", () => {
+    const bad: string[] = [];
+    for (const f of all) {
+      const src = readFileSync(f, "utf8");
+      for (const fn of WITH_OPTION) {
+        for (const m of src.matchAll(new RegExp(`(?<![\\w.])${fn}\\(`, "g"))) {
+          // the definition itself and imports are not calls
+          if (/(function|import|\{)\s*$/.test(src.slice(Math.max(0, m.index! - 20), m.index!))) continue;
+          if (!/\bhide(Ratings)?\b/.test(argsAt(src, m.index! + m[0].length - 1))) bad.push(`${f}: ${fn}(…)`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("every parseFilters / parseShowFilters result goes through applyHideRatings", () => {
+    const bad: string[] = [];
+    for (const f of all) {
+      if (NOT_SCORES.has(f.replaceAll("\\", "/"))) continue;
+      const src = readFileSync(f, "utf8");
+      for (const fn of PARSERS) {
+        for (const m of src.matchAll(new RegExp(`(?<![\\w.])${fn}\\(`, "g"))) {
+          if (/(function|import|\{)\s*$/.test(src.slice(Math.max(0, m.index! - 20), m.index!))) continue;
+          if (!/applyHideRatings\(\s*$/.test(src.slice(Math.max(0, m.index! - 30), m.index!))) bad.push(`${f}: ${fn}(…)`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });
