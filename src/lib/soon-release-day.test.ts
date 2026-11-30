@@ -13,8 +13,8 @@ const today = todayUS();
 const day = (n: number) => addDays(today, n);
 const grace = SYNC_CONFIG.upcoming.arrivalGraceDays;
 const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], when: "soon", ...o });
-const theaters = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { scope: "theaters", limit: 100 })).items;
-const home = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { scope: "home", limit: 100 })).items;
+const theaters = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { country: "US", scope: "theaters", limit: 100 })).items;
+const home = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { country: "US", scope: "home", limit: 100 })).items;
 const ids = (items: { tmdbId: number }[]) => items.map((m) => m.tmdbId);
 const movie = (id: number, o: Partial<typeof s.movies.$inferInsert> = {}) =>
   db.insert(s.movies).values({ tmdbId: id, title: `Movie ${id}`, sortTitle: `movie ${id}`, originalLanguage: "en", tmdbPopularity: 1, ...o });
@@ -57,13 +57,13 @@ describe("In Theaters → Coming soon: release-day gap", () => {
     expect(items.map((m) => m.soon!.out)).toEqual([true, true, true, false]); // one run at the top
   });
   it("counts and the other sorts include them; Most anticipated is by popularity", async () => {
-    expect(await countMovies(db, f(), "theaters")).toBe(4);
+    expect(await countMovies(db, f(), "US", "theaters")).toBe(4);
     expect(ids(await theaters({ sort: "popular" }))).toEqual([2, 3, 5, 1]);
-    const o = await getFilterOptions(db, f(), "theaters");
+    const o = await getFilterOptions(db, "US", f(), "theaters");
     expect(o.languages.map((l) => [l.code, l.count])).toEqual([["en", 4]]);
   });
   it("the Now view is untouched", async () => {
-    const now = await queryMovies(db, { ...f(), when: "now" }, { scope: "theaters", limit: 100 });
+    const now = await queryMovies(db, { ...f(), when: "now" }, { country: "US", scope: "theaters", limit: 100 });
     expect(ids(now.items)).toEqual([4]);
   });
 });
@@ -88,14 +88,14 @@ describe("At Home → Coming soon: release-day gap", () => {
     expect(items.find((m) => m.tmdbId === 15)!.soon).toMatchObject({ out: true, service: { key: "netflix", name: "Netflix" } });
   });
   it("sorts and counts; services / how-you-watch filters apply as before", async () => {
-    expect(await countMovies(db, f(), "home")).toBe(4);
+    expect(await countMovies(db, f(), "US", "home")).toBe(4);
     expect(ids(await home({ sort: "popular" }))).toEqual([12, 13, 11, 15]);
     expect(ids(await home({ services: ["netflix"] }))).toEqual([13, 15, 12, 11]); // plain digital shows for everyone
     expect(ids(await home({ types: ["subscription"] }))).toEqual([15]);
     expect(ids(await home({ types: ["rent"] }))).toEqual([13, 12, 11]);
   });
   it("the movie page exposes the stored date (the status line words it)", async () => {
-    const d = await getMovieDetail(db, 12, { minCritics: 0, minAudience: 0, minVotes: 0 });
-    expect(d!.upcomingHome).toEqual({ date: day(0), serviceName: null });
+    const d = await getMovieDetail(db, 12, { minCritics: 0, minAudience: 0, minVotes: 0 }, "US");
+    expect(d!.upcomingHome).toEqual({ date: day(0), serviceName: null, fallback: false });
   });
 });

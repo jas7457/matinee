@@ -49,10 +49,10 @@ describe("loadActivity: one read of a person's titles, shaped for the viewer (PG
     ]);
   });
   /** Rows of the owner `o` as `viewer` reads them. */
-  const read = (viewer: string, opts: Parameters<typeof loadActivity>[4] = {}, t = T) => loadActivity(db, viewer, "o", t, opts);
+  const read = (viewer: string, opts: Partial<Parameters<typeof loadActivity>[4]> = {}, t = T) => loadActivity(db, viewer, "o", t, { ...opts, country: "US" });
 
   it("my own titles: every shelf, movies and shows apart (same id), every review flag, stars and dates", async () => {
-    const rows = await loadActivity(db, "o", "o", T);
+    const rows = await loadActivity(db, "o", "o", T, { country: "US" });
     expect(rows.map((r) => [r.mediaType, r.tmdbId, r.status])).toEqual([
       ["movie", 7, "want_to_watch"],
       ["movie", 6, "watched"],
@@ -64,7 +64,7 @@ describe("loadActivity: one read of a person's titles, shaped for the viewer (PG
     expect(rows.find((r) => r.mediaType === "tv")).toMatchObject({ rating: 12, title: "Show Five", streamDate: "2025-01-01", firstReleaseDate: "2021-01-01" });
     // light rows carry no card data; hydrating gives it (and the real show item)
     expect(rows.every((r) => !("movie" in r) && !("show" in r))).toBe(true);
-    const cards = await hydrateActivity(db, rows, T);
+    const cards = await hydrateActivity(db, rows, T, "US");
     expect(cards.map((c) => c.key)).toEqual([7, 6, 5, -5]);
     expect(cards.find((c) => c.mediaType === "tv")).toMatchObject({ show: { name: "Show Five" }, movie: { title: "Show Five" } });
   });
@@ -96,7 +96,7 @@ describe("loadActivity: one read of a person's titles, shaped for the viewer (PG
     expect(await activityAccess(db, "a", "o")).toEqual({ relation: "friend", visible: false });
     expect(await read("a")).toEqual([]);
     // the owner still sees all of it
-    expect(await loadActivity(db, "o", "o", T)).toHaveLength(4);
+    expect(await loadActivity(db, "o", "o", T, { country: "US" })).toHaveLength(4);
   });
 
   it("the relation is derived here, never trusted from the caller: a stranger can't read a friends-only shelf, a friend can", async () => {
@@ -119,11 +119,11 @@ describe("loadActivity: one read of a person's titles, shaped for the viewer (PG
   });
 
   it("reads only the owner's rows, caps the list, and counts follow media", async () => {
-    const mine = await loadActivity(db, "a", "a", T);
+    const mine = await loadActivity(db, "a", "a", T, { country: "US" });
     expect(mine.map((r) => [r.tmdbId, r.rating])).toEqual([[5, 4]]);
     // titles we hold no row for (movie 999) are left out in SQL, so they neither count nor eat the cap
-    expect((await loadActivity(db, "o", "o", T, { max: 3 })).map((r) => r.tmdbId)).toEqual([7, 6, 5]);
-    const rows = await loadActivity(db, "o", "o", T);
+    expect((await loadActivity(db, "o", "o", T, { country: "US", max: 3 })).map((r) => r.tmdbId)).toEqual([7, 6, 5]);
+    const rows = await loadActivity(db, "o", "o", T, { country: "US" });
     expect(activityCounts(rows, "all")).toMatchObject({ all: 4, rated: 3, shelves: { watched: 2, want_to_watch: 1, stopped: 1 } });
     expect(activityCounts(rows, "tv")).toMatchObject({ all: 1, rated: 1 });
     // the header counts (SQL, same rules, not capped) agree with the rows
@@ -138,19 +138,19 @@ describe("loadActivity: one read of a person's titles, shaped for the viewer (PG
       { userId: "o", mediaType: "tv", tmdbId: 6, status: "watching", statusChangedAt: new Date(2026, 0, 20) },
       { userId: "o", mediaType: "tv", tmdbId: 77, status: "watching", statusChangedAt: new Date(2026, 0, 21) },
     ]);
-    expect((await loadActivity(db, "o", "o", T)).map((r) => r.key)).toEqual([7, 6, 5, -5]);
+    expect((await loadActivity(db, "o", "o", T, { country: "US" })).map((r) => r.key)).toEqual([7, 6, 5, -5]);
     expect((await activityTotals(db, "o")).shelves.watching).toBe(0);
   });
 
   it("nowStreaming only for me: a Want-to-watch title that began streaming after it was added and is on a service now", async () => {
     await db.update(userTitles).set({ availableAtAdd: false, notifiedAt: new Date() }).where(eq(userTitles.userId, "o"));
     // no service row: nothing is streaming, so no chip
-    expect((await loadActivity(db, "o", "o", T)).some((r) => r.nowStreaming)).toBe(false);
+    expect((await loadActivity(db, "o", "o", T, { country: "US" })).some((r) => r.nowStreaming)).toBe(false);
     await db.insert(services).values({ key: "netflix", name: "Netflix" });
     await db.insert(providers).values({ id: 8, name: "Netflix", serviceKey: "netflix" });
     await db.insert(availability).values({ movieId: 7, providerId: 8, type: "flatrate" });
     // one qualifying row: mine true…
-    const mine = await loadActivity(db, "o", "o", T);
+    const mine = await loadActivity(db, "o", "o", T, { country: "US" });
     expect(mine.filter((r) => r.nowStreaming).map((r) => r.key)).toEqual([7]);
     // …a friend and a stranger (with public shelves) get false for the very same row
     expect((await read("a")).find((r) => r.key === 7)!.nowStreaming).toBe(false);
@@ -158,7 +158,7 @@ describe("loadActivity: one read of a person's titles, shaped for the viewer (PG
     expect((await read("s")).find((r) => r.key === 7)!.nowStreaming).toBe(false);
     // it was already available when added: no chip
     await db.update(userTitles).set({ availableAtAdd: true }).where(eq(userTitles.userId, "o"));
-    expect((await loadActivity(db, "o", "o", T)).some((r) => r.nowStreaming)).toBe(false);
+    expect((await loadActivity(db, "o", "o", T, { country: "US" })).some((r) => r.nowStreaming)).toBe(false);
   });
 });
 
@@ -219,11 +219,11 @@ describe("light rows == card data (equivalence of filtering and sorting)", () =>
     it(`every param set gives the same titles in the same order (my services: ${services.join(",") || "none"})`, async () => {
       for (const q of SETS) {
         const p = parseActivityParams(q, "watched");
-        const light = await loadActivity(db, "o", "o", TH, { services: p.mine });
+        const light = await loadActivity(db, "o", "o", TH, { country: "US", services: p.mine });
         const ctx = { myServices: services, seen: new Set<number>(), thisYear: 2026 };
         const got = applyActivityView(light, p, ctx).map((e) => e.key);
         // Reference: the old model, built from the full cards (title, genre names, runtime, services of `where`, scores that count).
-        const cards = await hydrateActivity(db, await loadActivity(db, "o", "o", TH), TH);
+        const cards = await hydrateActivity(db, await loadActivity(db, "o", "o", TH, { country: "US" }), TH, "US");
         const score = (s: { value: number | null; faded: boolean }) => (s.value !== null && !s.faded ? s.value : null);
         const asCards: ActivityTitle[] = cards.map((c) => ({
           ...c,
@@ -241,15 +241,15 @@ describe("light rows == card data (equivalence of filtering and sorting)", () =>
     });
   }
   it("covers something: the Philo-only show is dropped from Show A's services only when it is also on a real one", async () => {
-    const cards = await hydrateActivity(db, await loadActivity(db, "o", "o", TH), TH);
+    const cards = await hydrateActivity(db, await loadActivity(db, "o", "o", TH, { country: "US" }), TH, "US");
     expect(cards.find((c) => c.key === -1)!.movie.where.flatMap((g) => g.services.map((s) => s.key))).toEqual(["hulu"]);
-    const light = await loadActivity(db, "o", "o", TH, { services: true });
+    const light = await loadActivity(db, "o", "o", TH, { country: "US", services: true });
     expect(light.find((r) => r.key === -1)!.serviceKeys).toEqual(["hulu"]);
     expect(light.find((r) => r.key === -2)!.serviceKeys).toEqual(["philo"]);
     // scores only count with enough reviews
     expect(light.find((r) => r.key === 2)).toMatchObject({ tomatometer: null, popcornmeter: 60, imdb: null });
     expect(light.find((r) => r.key === 1)).toMatchObject({ tomatometer: 90, popcornmeter: 80, imdb: 8.1 });
     // services are read only when asked for
-    expect((await loadActivity(db, "o", "o", TH)).every((r) => r.serviceKeys === null)).toBe(true);
+    expect((await loadActivity(db, "o", "o", TH, { country: "US" })).every((r) => r.serviceKeys === null)).toBe(true);
   });
 });

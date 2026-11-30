@@ -6,14 +6,15 @@ import { SharedViewRows } from "../smart-list/shared-view-rows";
 import { loadSummaryNames, namesFor, viewPreviews, type ViewPreview } from "@/lib/smart-list-data";
 import { SCOPE_PATH, summarizeView } from "@/lib/smart-list";
 import type { Prefs } from "@/lib/prefs";
+import type { CountryCode } from "@/lib/countries";
 import { SmartListRows, type SmartListRow } from "./smart-list-rows";
 import { Section } from "./section";
 
 /** Library → Smart lists: every smart list across the pages, with its first posters, what it filters, how many titles match and how many are new. The one place to rename, reorder, pin and delete them. */
-export async function SmartListsSection({ userId, prefs, hideRatings = false }: { userId: string; prefs: Prefs; hideRatings?: boolean }) {
+export async function SmartListsSection({ userId, prefs, country, hideRatings = false }: { userId: string; prefs: Prefs; country: CountryCode; hideRatings?: boolean }) {
   const [views, shared] = await Promise.all([listViews(db, userId), sharedWithMe(db, userId).catch(() => [])]);
   const none: Record<string, ViewPreview> = {};
-  const [names, previews] = views.length ? await Promise.all([loadSummaryNames(db), viewPreviews(db, userId, views, prefs.services ?? "", 3, hideRatings)]) : [null, none];
+  const [names, previews] = views.length ? await Promise.all([loadSummaryNames(db), viewPreviews(db, userId, views, prefs.services ?? "", country, 3, hideRatings)]) : [null, none];
   const rows: SmartListRow[] = views.map((v) => ({
     view: v,
     summary: names ? summarizeView(v.params, v.scope, namesFor(names, v.scope), prefs.services ?? "", hideRatings) : "",

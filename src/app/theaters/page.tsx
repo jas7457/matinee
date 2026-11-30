@@ -18,6 +18,7 @@ import { HomeSections } from "@/components/home-sections/slot";
 import { CarouselSkeleton } from "@/components/home-sections/skeleton";
 import { loadSectionPrefs } from "@/lib/home-sections-prefs";
 import { applyHideRatings, parseFilters, type RawParams } from "@/lib/movie-filters";
+import { getCountry } from "@/lib/country-db";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { loadSmartLists } from "@/lib/smart-list-page";
@@ -48,10 +49,10 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   await connection();
   // The URL holds only what the visitor changed; my defaults (language, review-count minimums) come from the profile / cookie.
   const raw = await searchParams;
-  const [hide, { prefs: defaults, user }] = await Promise.all([getHideRatings(), getDefaults()]);
+  const [hide, { prefs: defaults, user }, country] = await Promise.all([getHideRatings(), getDefaults(), getCountry()]);
   const url = flattenParams(raw, hide);
   const params = effectiveParams(defaults, url);
-  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), loadSmartLists(user.id, "theaters", defaults.services ?? "", hide)]) : [{}, undefined];
+  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id).catch(() => ({})), loadSmartLists(user.id, "theaters", defaults.services ?? "", country, hide)]) : [{}, undefined];
   const filters = applyHideRatings(parseFilters(params, "theaters"), hide);
   const soon = filters.when === "soon";
   const newestFirst = filters.sort === "newest";
@@ -59,17 +60,17 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   // The home-sections switches load alongside the list queries (one small read), never after them.
   const sectionPrefsP = loadSectionPrefs(db, user?.id ?? null);
   const [page, total, withOtherLanguages, options] = await Promise.all([
-    queryMovies(db, filters, { scope: "theaters", userId: user?.id }),
-    countMovies(db, filters, "theaters", user?.id),
-    filters.languages.length ? countMovies(db, { ...filters, languages: [] }, "theaters", user?.id) : Promise.resolve(null),
-    getFilterOptions(db, filters, "theaters", user?.id),
+    queryMovies(db, filters, { country, scope: "theaters", userId: user?.id }),
+    countMovies(db, filters, country, "theaters", user?.id),
+    filters.languages.length ? countMovies(db, { ...filters, languages: [] }, country, "theaters", user?.id) : Promise.resolve(null),
+    getFilterOptions(db, country, filters, "theaters", user?.id),
   ]);
   const sectionPrefs = await sectionPrefsP;
 
   const content = (
     <FiltersProvider scope="theaters" options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} hideRatings={hide} views={smart?.views} viewSummaries={smart?.summaries} viewFresh={smart?.fresh}>
       <PosterGlow />
-      <Controls between={<HomeSections page={{ scope: "theaters", filters }} prefs={sectionPrefs} userId={user?.id ?? null} soon={soon} />} />
+      <Controls between={<HomeSections page={{ scope: "theaters", filters }} prefs={sectionPrefs} userId={user?.id ?? null} country={country} soon={soon} />} />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}

@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/db";
-import { todayUS } from "./format";
+import { todayIn, type CountryCode } from "./countries";
 import { HIDDEN_SCORE } from "./hide-ratings";
 import { applyHideRatings, parseFilters } from "./movie-filters";
 import type { MovieItem } from "./movies-query";
@@ -10,9 +10,9 @@ import { getKnownMovies } from "./search-db";
 export type SearchCard = { item: MovieItem; note: string };
 
 /** Poster cards for TMDB movie hits: our scores and services where we know the movie, TMDB's poster and year otherwise. `hideRatings`: no scores at all ("Hide ratings"). */
-export async function toCards(hits: TmdbMovieHit[], hideRatings = false): Promise<SearchCard[]> {
-  const known = await getKnownMovies(db, hits.map((h) => h.id), applyHideRatings(parseFilters({}), hideRatings));
-  const today = todayUS();
+export async function toCards(hits: TmdbMovieHit[], country: CountryCode, hideRatings = false): Promise<SearchCard[]> {
+  const known = await getKnownMovies(db, hits.map((h) => h.id), applyHideRatings(parseFilters({}), hideRatings), country);
+  const today = todayIn(country);
   const seen = new Set<number>();
   return hits
     .filter((h) => !seen.has(h.id) && seen.add(h.id))

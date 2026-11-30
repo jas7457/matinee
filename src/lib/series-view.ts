@@ -2,7 +2,7 @@ import "server-only";
 import { db as appDb } from "@/db";
 import { getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import { orderParts, partChip, partNumber, seenCount, seriesPhrase, seriesTitle } from "./collections";
-import { todayUS } from "./format";
+import { todayIn, type CountryCode } from "./countries";
 import type { Shelf } from "./shelves";
 import { getTitleStates } from "./titles";
 import { ensureCollection } from "@/sync/ondemand";
@@ -40,15 +40,15 @@ function tmdbOnlyItem(p: { id: number; title: string; poster: string | null }): 
   const none = { value: null, count: null, faded: false };
   return {
     tmdbId: p.id, title: p.title, posterPath: p.poster, backdropPath: null, posterColor: null, trailerKey: null, overview: null, runtime: null,
-    usTheatricalDate: null, homeReleaseDate: null, homeLabel: "", theatersLabel: "", atHome: false, genres: [],
+    usTheatricalDate: null, homeReleaseDate: null, homeFallback: false, homeLabel: "", theatersLabel: "", atHome: false, genres: [],
     tomatometer: none, popcornmeter: none, imdb: none, where: [],
   };
 }
 
 /** The series this movie belongs to, ready for the page: null when it has no collection, only one part, or the collection can't be had. */
-export async function getSeriesView(opts: { movieId: number; collectionId: number | null; userId: string | null; thresholds: Thresholds; today?: string }): Promise<SeriesView | null> {
+export async function getSeriesView(opts: { movieId: number; collectionId: number | null; userId: string | null; thresholds: Thresholds; country: CountryCode; today?: string }): Promise<SeriesView | null> {
   if (!opts.collectionId) return null;
-  const today = opts.today ?? todayUS();
+  const today = opts.today ?? todayIn(opts.country);
   const { row, stale } = await ensureCollection(appDb, opts.collectionId);
   if (!row) return null;
   const ordered = orderParts(row.parts);
@@ -56,7 +56,7 @@ export async function getSeriesView(opts: { movieId: number; collectionId: numbe
 
   const ids = ordered.map((p) => p.id);
   const [held, states] = await Promise.all([
-    getMoviesByIds(appDb, ids, opts.thresholds, { includeUnlisted: true }),
+    getMoviesByIds(appDb, ids, opts.thresholds, { country: opts.country, includeUnlisted: true }),
     opts.userId ? getTitleStates(appDb, opts.userId, ids).catch(() => ({})) : Promise.resolve({}),
   ]);
   const heldBy = new Map(held.map((m) => [m.tmdbId, m]));

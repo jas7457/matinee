@@ -94,7 +94,7 @@ describe("show data assembly + generalized cards (PGlite)", () => {
   const t = { minCritics: 20, minAudience: 500, minVotes: 1000 };
 
   it("the detail has everything the page prints", async () => {
-    const d = (await getShowDetail(db, 10, t, { fetchIfMissing: false }))!;
+    const d = (await getShowDetail(db, 10, t, "US", { fetchIfMissing: false }))!;
     expect(d).toMatchObject({ name: "Severance", seasons: 2, episodes: 19, contentRating: "TV-MA", status: "Returning Series", episodeRunTime: 50 });
     expect(d.createdBy).toEqual([{ id: 7, name: "Dan Erickson" }]);
     expect(d.seasonList).toHaveLength(3);
@@ -105,11 +105,11 @@ describe("show data assembly + generalized cards (PGlite)", () => {
     expect(heroRunLine(d)).toBe(d.runLine); // still going: the stored wording
     expect(airDates(d).map((c) => c.label)).toEqual(["Premiered", "Season 2", "Season 3 premieres"]);
     expect(showThemeOf(d).vars["--accent"]).toBeTruthy();
-    expect(await getShowDetail(db, 99999, t, { fetchIfMissing: false })).toBeNull();
+    expect(await getShowDetail(db, 99999, t, "US", { fetchIfMissing: false })).toBeNull();
   });
 
   it("a show renders on the same poster card as a movie (chip, scores, link to /tv/<id>), with the hover key of a show", async () => {
-    const [show] = await getShowsByIds(db, [10], t);
+    const [show] = await getShowsByIds(db, [10], t, { country: "US" });
     const html = renderToStaticMarkup(createElement(ShowCard, { show }));
     expect(html).toContain('href="/tv/10"');
     expect(html).toContain("S2 · Jan 17"); // the latest season's premiere is the chip
@@ -126,7 +126,7 @@ describe("show data assembly + generalized cards (PGlite)", () => {
   });
 
   it("the movie-shaped twin keeps what lists sort and filter by", async () => {
-    const [show] = await getShowsByIds(db, [10], t);
+    const [show] = await getShowsByIds(db, [10], t, { country: "US" });
     const m = showAsMovie(show as ShowItem);
     expect(m).toMatchObject({ title: "Severance", runtime: 50, homeReleaseDate: "2022-02-18", tomatometer: { value: 97 } });
   });

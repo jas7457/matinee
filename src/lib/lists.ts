@@ -1,3 +1,4 @@
+import type { CountryCode } from "./countries";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
@@ -629,12 +630,12 @@ export async function getListItems(db: Db, slugRaw: unknown, viewerId: string | 
 export type ListEntry = ListItemRow & { movie: MovieItem; show?: ShowItem };
 
 /** Items joined with their movies / shows (card data). Items whose row is gone are skipped. */
-export async function getListEntries(db: Db, slugRaw: unknown, viewerId: string | null, t: Thresholds): Promise<ListEntry[]> {
+export async function getListEntries(db: Db, slugRaw: unknown, viewerId: string | null, t: Thresholds, country: CountryCode): Promise<ListEntry[]> {
   const rows = await getListItems(db, slugRaw, viewerId);
   const ids = (mt: MediaType) => rows.filter((r) => r.mediaType === mt).map((r) => r.tmdbId);
   const [ms, ss] = await Promise.all([
-    getMoviesByIds(db as never, ids("movie"), t, { includeUnlisted: true }),
-    ids("tv").length ? getShowsByIds(db as never, ids("tv"), t, { includeUnlisted: true }) : Promise.resolve([]),
+    getMoviesByIds(db as never, ids("movie"), t, { country, includeUnlisted: true }),
+    ids("tv").length ? getShowsByIds(db as never, ids("tv"), t, { country, includeUnlisted: true }) : Promise.resolve([]),
   ]);
   const movieItems = new Map(ms.map((m) => [m.tmdbId, m]));
   const showItems = new Map(ss.map((m) => [m.tmdbId, m]));

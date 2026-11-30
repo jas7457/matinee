@@ -1,4 +1,5 @@
 /** "Watch tonight" on the person page (pure): which services to filter by, TMDB offers → the card's where-to-watch. */
+import { REFERENCE_COUNTRY, type CountryCode } from "./countries";
 import type { WhereGroup, MovieItem } from "./movies-query";
 import { isMeaningfulTv, rankWeight, type FilmographyEntry } from "./person";
 import { mapProvider, SERVICES } from "./services";
@@ -124,8 +125,8 @@ export function usStreamOffers(region: { flatrate?: Provider[]; free?: Provider[
 type Provider = { provider_id: number; provider_name: string; logo_path?: string | null };
 
 /** Offers → where-to-watch groups on OUR service keys and logos (`logos` from the services table; the TMDB logo otherwise). */
-export function offersToWhere(offers: StreamOffer[], movieId: number, logos: Map<string, { name: string; logoPath: string | null }> = new Map()): WhereGroup[] {
-  const url = tmdbWatchUrl(movieId);
+export function offersToWhere(offers: StreamOffer[], movieId: number, logos: Map<string, { name: string; logoPath: string | null }> = new Map(), country: CountryCode = REFERENCE_COUNTRY): WhereGroup[] {
+  const url = tmdbWatchUrl(movieId, country);
   const groups: { type: WhereGroup["type"]; list: Map<string, WhereGroup["services"][number] & { o: number }> }[] = [
     { type: "stream", list: new Map() },
     { type: "free", list: new Map() },
@@ -155,9 +156,9 @@ const NO_SCORE = { value: null, count: null, faded: false };
  * The card for one streaming movie. In our database: our data (scores, direct links), with TMDB's live offers filling in when
  * we don't list it on a streaming service (rent/buy logos are left out: this list is what you can stream). Not in our database: a plain TMDB card. The poster chip is the release year.
  */
-export function streamingItem(m: StreamingMovie, known: MovieItem | undefined, logos: Map<string, { name: string; logoPath: string | null }>): MovieItem {
+export function streamingItem(m: StreamingMovie, known: MovieItem | undefined, logos: Map<string, { name: string; logoPath: string | null }>, country: CountryCode = REFERENCE_COUNTRY): MovieItem {
   const year = m.releaseDate?.slice(0, 4) ?? "TBA";
-  const live = offersToWhere(m.offers, m.id, logos);
+  const live = offersToWhere(m.offers, m.id, logos, country);
   if (known) return { ...known, homeLabel: year, where: hasStreaming(known) ? known.where.filter((g) => g.type === "stream" || g.type === "free") : live };
   return {
     tmdbId: m.id,
@@ -170,6 +171,7 @@ export function streamingItem(m: StreamingMovie, known: MovieItem | undefined, l
     runtime: null,
     usTheatricalDate: null,
     homeReleaseDate: null,
+    homeFallback: false,
     homeLabel: year,
     theatersLabel: year,
     atHome: true,

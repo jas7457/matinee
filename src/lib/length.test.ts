@@ -63,7 +63,7 @@ describe("Length in the queries", () => {
   const db = drizzle("memory://", { schema: s });
   const today = todayUS();
   const ids = async (raw: Record<string, string>, scope: "home" | "theaters" = "home") =>
-    (await queryMovies(db, parseFilters(raw, scope), { scope, limit: 100 })).items.map((m) => m.tmdbId).sort((a, b) => a - b);
+    (await queryMovies(db, parseFilters(raw, scope), { country: "US", scope, limit: 100 })).items.map((m) => m.tmdbId).sort((a, b) => a - b);
 
   beforeAll(async () => {
     await migrate(db as never, { migrationsFolder: "./drizzle" });
@@ -87,7 +87,7 @@ describe("Length in the queries", () => {
     expect(await ids({ len: "104" })).toEqual([1]);
     expect(await ids({ len: "150" })).toEqual([1, 2, 3]);
     expect(await ids({ len: "bogus" })).toEqual([1, 2, 3, 4]); // junk = no filter
-    expect(await countMovies(db, parseFilters({ len: "105" }))).toBe(2);
+    expect(await countMovies(db, parseFilters({ len: "105" }), "US")).toBe(2);
   });
   it("works on In Theaters", async () => {
     expect(await ids({ len: "105" }, "theaters")).toEqual([1, 2]);
@@ -102,8 +102,8 @@ describe("Length in the queries", () => {
     await db.insert(s.services).values({ key: "netflix", name: "Netflix" });
     await db.insert(s.providers).values({ id: 1, name: "Netflix", serviceKey: "netflix" });
     await db.insert(s.availability).values([1, 2, 3, 4].map((id) => ({ movieId: id, providerId: 1, type: "flatrate" as const })));
-    const all = await getFilterOptions(db, parseFilters({}));
-    const short = await getFilterOptions(db, parseFilters({ len: "105" }));
+    const all = await getFilterOptions(db, "US", parseFilters({}));
+    const short = await getFilterOptions(db, "US", parseFilters({ len: "105" }));
     expect(all.services[0].matchCount).toBe(4);
     expect(short.services[0].matchCount).toBe(2);
   });

@@ -11,7 +11,7 @@ const db = drizzle("memory://", { schema: s });
 // Any language unless a test says otherwise (the real default is English only).
 const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], ...o });
 const ids = async (o: Partial<MovieFilters> = {}) =>
-  (await queryMovies(db, f(o), { scope: "theaters", limit: 100 })).items.map((m) => m.tmdbId);
+  (await queryMovies(db, f(o), { country: "US", scope: "theaters", limit: 100 })).items.map((m) => m.tmdbId);
 
 async function movie(
   id: number,
@@ -46,8 +46,8 @@ describe("Theaters page query", () => {
     expect(await ids()).toEqual([22, 20, 21, 23]);
   });
   it("counts the same set", async () => {
-    expect(await countMovies(db, f(), "theaters")).toBe(4);
-    expect(await countMovies(db, f({ languages: ["en"] }), "theaters")).toBe(3);
+    expect(await countMovies(db, f(), "US", "theaters")).toBe(4);
+    expect(await countMovies(db, f({ languages: ["en"] }), "US", "theaters")).toBe(3);
   });
   it("ignores services and 'how you watch' (they don't apply there)", async () => {
     expect(await ids({ services: ["netflix"], types: ["rent"] })).toEqual([22, 20, 21, 23]);
@@ -69,17 +69,17 @@ describe("Theaters page query", () => {
     expect(await ids({})).toEqual([22, 20, 21, 23]);
   });
   it("marks movies that are also at home, and has theatrical chip labels", async () => {
-    const { items } = await queryMovies(db, f(), { scope: "theaters", limit: 100 });
+    const { items } = await queryMovies(db, f(), { country: "US", scope: "theaters", limit: 100 });
     expect(items.find((m) => m.tmdbId === 21)!.atHome).toBe(true);
     expect(items.find((m) => m.tmdbId === 20)!.atHome).toBe(false);
     expect(items.find((m) => m.tmdbId === 23)!.theatersLabel).toBe("Date TBA");
   });
   it("the home list is unaffected: listed movies only, whether or not they're in theaters", async () => {
-    const home = (await queryMovies(db, f(), { limit: 100 })).items.map((m) => m.tmdbId).sort();
+    const home = (await queryMovies(db, f(), { country: "US", limit: 100 })).items.map((m) => m.tmdbId).sort();
     expect(home).toEqual([21, 24]);
   });
   it("filter options come from in-theater movies and have no services", async () => {
-    const o = await getFilterOptions(db, f(), "theaters");
+    const o = await getFilterOptions(db, "US", f(), "theaters");
     expect(o.services).toEqual([]);
     expect(o.genres.map((g) => [g.name, g.movieCount])).toEqual([["Comedy", 2], ["Horror", 2]]);
     expect(o.languages.map((l) => l.code).sort()).toEqual(["en", "fr"]);

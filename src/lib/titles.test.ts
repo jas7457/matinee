@@ -141,14 +141,14 @@ describe("shelves, ratings, reviews (PGlite)", () => {
 
     expect(await row("a", 1)).toEqual(before);
     expect(await getTitle(db, "b", 1)).toBeNull();
-    expect((await loadActivity(db, "b", "b", T)).filter((e) => e.status === "watched").length).toBe(0);
-    expect((await loadActivity(db, "a", "a", T)).filter((e) => e.status === "watched").length).toBe(1);
+    expect((await loadActivity(db, "b", "b", T, { country: "US" })).filter((e) => e.status === "watched").length).toBe(0);
+    expect((await loadActivity(db, "a", "a", T, { country: "US" })).filter((e) => e.status === "watched").length).toBe(1);
   });
 
   it("the shelf lists most recently moved first", async () => {
     await setStatus(db, "a", { tmdbId: 1, status: "watched" }, noFetch, new Date("2026-03-01T00:00:00Z"));
     await setStatus(db, "a", { tmdbId: 2, status: "watched" }, noFetch, new Date("2026-03-02T00:00:00Z"));
-    expect((await loadActivity(db, "a", "a", T)).filter((e) => e.status === "watched").map((e) => e.tmdbId)).toEqual([2, 1]);
+    expect((await loadActivity(db, "a", "a", T, { country: "US" })).filter((e) => e.status === "watched").map((e) => e.tmdbId)).toEqual([2, 1]);
   });
 
   it("deleting the user deletes shelves, ratings and reviews", async () => {

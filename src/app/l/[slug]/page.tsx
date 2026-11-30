@@ -21,6 +21,7 @@ import { canEditNote, canRemoveItem } from "@/lib/list-access";
 import { applyListView, filtersActive, genreCounts, listUnit, parseListParams, ranksOf, unitLabel, type ViewEntry } from "@/lib/list-view";
 import { getListEntries, getListView, watchedAmong, type ListEntry } from "@/lib/lists";
 import { applyHideRatings, parseFilters } from "@/lib/movie-filters";
+import { getCountry } from "@/lib/country-db";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { SLUG_RE } from "@/lib/list-validation";
 import { getSessionUser } from "@/lib/session";
@@ -95,7 +96,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
   const { slug } = await params;
   const sp = await searchParams;
   const kRaw = one(sp.k);
-  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  const [{ prefs, user }, hide, country] = await Promise.all([getDefaults(), getHideRatings(), getCountry()]);
   const view = SLUG_RE.test(slug) ? await getListView(db, user?.id ?? null, slug, kRaw) : null;
   if (!view) {
     // Signed out: it may be a friends-only list or a link they have to sign in for. Sign in first, then decide.
@@ -107,7 +108,7 @@ async function ListBody({ params, searchParams }: { params: Promise<{ slug: stri
   }
 
   const f = applyHideRatings(parseFilters(prefs), hide);
-  const entries: ListEntry[] = await getListEntries(db, slug, user?.id ?? null, f);
+  const entries: ListEntry[] = await getListEntries(db, slug, user?.id ?? null, f, country);
   const watched = user ? await watchedAmong(db, user.id, entries) : new Set<number>();
   const params2 = parseListParams(sp, hide);
   const thisYear = new Date().getFullYear();

@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
 
 const h = vi.hoisted(() => ({ ip: "9.9.9.9", db: null as unknown, session: null as null | { id: string; name: string; email: string; image: null }, hits: [] as unknown[] }));
+vi.mock("@/lib/country-db", () => ({ getCountry: async () => "US" }));
 vi.mock("@/db", () => ({ get db() { return h.db; } }));
 vi.mock("@/lib/session", () => ({ getSessionUser: async () => h.session }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": `${h.ip}` }) }));

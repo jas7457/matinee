@@ -30,6 +30,7 @@ import { parseReviewKind, toRow, type ReviewKind } from "@/lib/review-rows";
 import { countVisibleReviews, getVisibleReviewsForUser } from "@/lib/tv-reviews";
 import { FRIENDS_MAX, FRIENDS_PAGE, getProfile, getProfileCounts, getProfileFriends, type ProfileCounts, type ProfileFriends, type ProfileView } from "@/lib/social-queries";
 import { getDefaults } from "@/lib/user-prefs";
+import { getCountry } from "@/lib/country-db";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { REVIEWS_HIDDEN_TEXT } from "@/lib/hide-ratings";
 import { HANDLE_RE } from "@/lib/validation";
@@ -80,7 +81,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   const { handle: raw } = await params;
   const handle = decodeURIComponent(raw).toLowerCase();
   // Profiles are for signed-in people only (the invite link works: sign in, then you land back here).
-  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  const [{ prefs, user }, hide, country] = await Promise.all([getDefaults(), getHideRatings(), getCountry()]);
   if (!user) redirect(`/sign-in?next=${encodeURIComponent(`/u/${handle}`)}`);
   if (!HANDLE_RE.test(handle)) notFound();
   // Missing, or blocked either way: the same 404.
@@ -100,7 +101,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
   const onShelves = tab === "shelves" && profile.shelvesVisible;
   // Shelves tab: ONE read of their titles feeds the header counts, the pills and the grid; other tabs count with the same rules in SQL.
   const [rows, headCounts, friends, listCount, reviewCounts] = await Promise.all([
-    onShelves ? loadShelves({ viewerId: user.id, ownerId: profile.id, prefs, params: activity, hideRatings: hide }) : null,
+    onShelves ? loadShelves({ viewerId: user.id, ownerId: profile.id, prefs, params: activity, country, hideRatings: hide }) : null,
     !onShelves && profile.shelvesVisible ? getProfileCounts(db, profile) : null,
     getProfileFriends(db, user.id, profile, shown),
     // The Lists tab holds the lists and (for somebody else's profile; mine are in Library) their shared smart lists: the count is both.
@@ -187,7 +188,7 @@ async function Profile({ params, searchParams }: { params: Promise<{ handle: str
         starsHidden ? <p className="max-w-[60ch] py-6 text-[15px] text-fg-3">{REVIEWS_HIDDEN_TEXT}</p> : <Reviews profile={profile} viewerId={user.id} kind={reviewKind} counts={reviewCounts} />
       ) : (
         // Authorization lives in getProfile (shelvesVisible), and again in loadActivity (it derives the relation itself): nothing is read unless allowed.
-        <ActivityBrowser rows={rows ?? []} ownerId={profile.id} ownerName={profile.name} viewerId={user.id} prefs={prefs} params={activity} base={profileBase(profile.handle)} hideRatings={hide} />
+        <ActivityBrowser rows={rows ?? []} ownerId={profile.id} ownerName={profile.name} viewerId={user.id} prefs={prefs} params={activity} base={profileBase(profile.handle)} country={country} hideRatings={hide} />
       )}
     </>
   );

@@ -18,6 +18,8 @@ import { TitlesProvider, type ClientTitle } from "@/components/titles-provider";
 import { authEnabled } from "@/lib/auth-config";
 import { todayUS } from "@/lib/format";
 import { applyHideRatings, parseFilters } from "@/lib/movie-filters";
+import { getCountry } from "@/lib/country-db";
+import type { CountryCode } from "@/lib/countries";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { getMoviesByIds, type MovieItem } from "@/lib/movies-query";
 import { bioParagraphs, lifeText, parsePersonMedia, pickKnownFor, rankWeight, roleText, toRows, tracksDepartment } from "@/lib/person";
@@ -67,7 +69,7 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
   const person = await getPerson(id);
   if (!person) notFound();
 
-  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  const [{ prefs, user }, hide, country] = await Promise.all([getDefaults(), getHideRatings(), getCountry()]);
   // Spoiler-free users ("Hide ratings"): cards and filmography rows carry no scores.
   const f = applyHideRatings(parseFilters(prefs), hide);
   const sp = await searchParams;
@@ -87,7 +89,7 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
   const scope = resolveWatchScope(f.services, catalog.providers, all);
   const tvIds = person.filmography.filter((e) => e.media === "tv").map((e) => e.id);
   const [tonight, scores, showInfo] = await Promise.all([
-    hiddenP.then((hidden) => loadTonight(person, scope, f, catalog.logos, hidden)),
+    hiddenP.then((hidden) => loadTonight(person, scope, f, catalog.logos, hidden, country)),
     getRowScores(db, person.filmography.filter((e) => e.media === "movie").map((e) => e.id), f).catch(() => new Map()),
     getShowRowInfo(db, tvIds, f).catch(() => new Map()),
   ]);
@@ -240,30 +242,30 @@ type TonightCard =
  * don't hold is skipped). null: hide the section (nothing streams, or both lookups failed; the rest of the page doesn't depend on it).
  * No services match but the person streams elsewhere: an empty list with the "All services" toggle.
  */
-async function loadTonight(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, logos: Map<string, { name: string; logoPath: string | null }>, hidden: Hidden): Promise<{ items: TonightCard[] } | null> {
-  const [movies, shows] = await Promise.all([loadTonightMovies(person, scope, f, logos, hidden.movies), loadTonightShows(person, scope, f, hidden.shows)]);
+async function loadTonight(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, logos: Map<string, { name: string; logoPath: string | null }>, hidden: Hidden, country: CountryCode): Promise<{ items: TonightCard[] } | null> {
+  const [movies, shows] = await Promise.all([loadTonightMovies(person, scope, f, logos, hidden.movies, country), loadTonightShows(person, scope, f, hidden.shows, country)]);
   if (!movies && !shows) return null;
   return { items: mergeTonight(movies?.items ?? [], shows?.items ?? []) };
 }
 
-async function loadTonightMovies(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, logos: Map<string, { name: string; logoPath: string | null }>, hidden: Set<number>): Promise<{ items: TonightCard[] } | null> {
+async function loadTonightMovies(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, logos: Map<string, { name: string; logoPath: string | null }>, hidden: Set<number>, country: CountryCode): Promise<{ items: TonightCard[] } | null> {
   const strict = tracksDepartment(person.department);
   try {
     const filmography = person.filmography.filter((e) => e.media === "movie");
     // Not interested movies drop out before the picks, so the list is still full.
-    const discover = async (providers: string) => dropHidden(await getStreamingDiscover(person.id, providers), hidden);
+    const discover = async (providers: string) => dropHidden(await getStreamingDiscover(person.id, providers, country), hidden);
     const hits = pickTonight(await discover(scope.providerIds.join("|")), filmography, { strict });
     if (!hits.length) {
       const widerHasSome = scope.keys.length > 0 && pickTonight(await discover(""), filmography, { strict }).length > 0;
       return widerHasSome ? { items: [] } : null;
     }
-    const movies = await withOffers(hits);
-    const known = new Map((await getMoviesByIds(db, movies.map((m) => m.id), f, { includeUnlisted: true }).catch(() => [])).map((m) => [m.tmdbId, m]));
+    const movies = await withOffers(hits, country);
+    const known = new Map((await getMoviesByIds(db, movies.map((m) => m.id), f, { country, includeUnlisted: true }).catch(() => [])).map((m) => [m.tmdbId, m]));
     const credit = new Map(filmography.map((e) => [e.id, e]));
     return {
       items: movies.map((m): TonightCard => {
         const e = credit.get(m.id);
-        return { kind: "movie", weight: e ? rankWeight(e) : 0, item: streamingItem(m, known.get(m.id), logos), note: (e && roleText(e)) || undefined, known: known.has(m.id) };
+        return { kind: "movie", weight: e ? rankWeight(e) : 0, item: streamingItem(m, known.get(m.id), logos, country), note: (e && roleText(e)) || undefined, known: known.has(m.id) };
       }),
     };
   } catch (err) {
@@ -272,16 +274,16 @@ async function loadTonightMovies(person: Person, scope: WatchScope, f: ReturnTyp
   }
 }
 
-async function loadTonightShows(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, hidden: Set<number>): Promise<{ items: TonightCard[] } | null> {
+async function loadTonightShows(person: Person, scope: WatchScope, f: ReturnType<typeof parseFilters>, hidden: Set<number>, country: CountryCode): Promise<{ items: TonightCard[] } | null> {
   try {
     const candidates = tonightShowIds(person.filmography, hidden);
     if (!candidates.length) return null;
-    let picked = pickTonightShows(person.filmography, await getStreamingShowIds(db, candidates, scope.providerIds));
+    let picked = pickTonightShows(person.filmography, await getStreamingShowIds(db, candidates, country, scope.providerIds));
     if (!picked.length) {
-      const widerHasSome = scope.keys.length > 0 && pickTonightShows(person.filmography, await getStreamingShowIds(db, candidates)).length > 0;
+      const widerHasSome = scope.keys.length > 0 && pickTonightShows(person.filmography, await getStreamingShowIds(db, candidates, country)).length > 0;
       return widerHasSome ? { items: [] } : null;
     }
-    const held = new Map((await getShowsByIds(db, picked.map((e) => e.id), f, { includeUnlisted: true })).map((s) => [s.tmdbId, s]));
+    const held = new Map((await getShowsByIds(db, picked.map((e) => e.id), f, { country, includeUnlisted: true })).map((s) => [s.tmdbId, s]));
     picked = picked.filter((e) => held.has(e.id));
     return { items: picked.map((e): TonightCard => ({ kind: "show", weight: rankWeight(e), show: held.get(e.id)!, note: roleText(e) || undefined })) };
   } catch (err) {

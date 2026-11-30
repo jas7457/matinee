@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/country-db", () => ({ getCountry: async () => "US" }));
 vi.mock("@/db", () => ({ db: {} }));
 const searchMulti = vi.fn();
 const searchMovies = vi.fn();

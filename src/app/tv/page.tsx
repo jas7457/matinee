@@ -21,6 +21,7 @@ import { loadSectionPrefs } from "@/lib/home-sections-prefs";
 import type { RawParams } from "@/lib/movie-filters";
 import { parseShowFilters } from "@/lib/show-filters";
 import { applyHideRatings } from "@/lib/movie-filters";
+import { getCountry } from "@/lib/country-db";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { countShows, getShowFilterOptions, queryShows } from "@/lib/shows-query";
 import { keyStates } from "@/lib/title-key";
@@ -55,11 +56,11 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   // What the URL explicitly says, on top of my defaults (profile if signed in, else the prefs cookie). Defaults never go into the URL.
   // The movie default for "Released" is about movies: on TV that filter is the first-air year and starts at "any".
   const raw = await searchParams;
-  const [hide, { prefs: mine, user }] = await Promise.all([getHideRatings(), getDefaults()]);
+  const [hide, { prefs: mine, user }, country] = await Promise.all([getHideRatings(), getDefaults(), getCountry()]);
   const url = flattenParams(raw, hide);
   const { released: keepReleased, ...defaults } = mine;
   const params = effectiveParams(defaults, url);
-  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id, undefined, "tv").catch(() => ({})).then((x) => keyStates(x, "tv")), loadSmartLists(user.id, "tv", defaults.services ?? "", hide)]) : [{}, undefined];
+  const [saved, smart] = user ? await Promise.all([getTitleStates(db, user.id, undefined, "tv").catch(() => ({})).then((x) => keyStates(x, "tv")), loadSmartLists(user.id, "tv", defaults.services ?? "", country, hide)]) : [{}, undefined];
   const filters = applyHideRatings(parseShowFilters(params), hide);
   const soon = filters.when === "soon";
   const scope = soon ? "soon" : "now";
@@ -68,10 +69,10 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   // The home-sections switches load alongside the list queries (one small read), never after them.
   const sectionPrefsP = loadSectionPrefs(db, user?.id ?? null);
   const [page, total, withOtherLanguages, options, upNext] = await Promise.all([
-    queryShows(db, filters, scope, 1, { userId: user?.id }),
-    countShows(db, filters, scope, user?.id),
-    filters.languages.length ? countShows(db, { ...filters, languages: [] }, scope, user?.id) : Promise.resolve(null),
-    getShowFilterOptions(db, filters, scope, user?.id),
+    queryShows(db, filters, scope, 1, { country, userId: user?.id }),
+    countShows(db, filters, country, scope, user?.id),
+    filters.languages.length ? countShows(db, { ...filters, languages: [] }, country, scope, user?.id) : Promise.resolve(null),
+    getShowFilterOptions(db, country, filters, scope, user?.id),
     // "Continue watching" (signed in, only when something waits); a failure just leaves it out.
     user ? getContinueWatching(db, user.id, 12).catch(() => []) : Promise.resolve([]),
   ]);
@@ -94,7 +95,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     >
       <PosterGlow />
       {upNext.length > 0 && <ContinueWatching items={upNext} className="pb-2 pt-1.5" />}
-      <Controls between={<HomeSections page={{ scope: "tv", filters }} prefs={sectionPrefs} userId={user?.id ?? null} soon={soon} />} />
+      <Controls between={<HomeSections page={{ scope: "tv", filters }} prefs={sectionPrefs} userId={user?.id ?? null} country={country} soon={soon} />} />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}

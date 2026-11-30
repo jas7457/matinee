@@ -148,13 +148,13 @@ describe("watchlist + now-streaming notifications (PGlite)", () => {
     await addToWatchlist(db, "a", 40, noFetch);
     await new Promise((r) => setTimeout(r, 10));
     await addToWatchlist(db, "a", 41, noFetch);
-    expect((await loadActivity(db, "a", "a", { minCritics: 0, minAudience: 0, minVotes: 0 })).filter((e) => e.status === "want_to_watch").map((e) => e.tmdbId)).toEqual([41, 40]);
+    expect((await loadActivity(db, "a", "a", { minCritics: 0, minAudience: 0, minVotes: 0 }, { country: "US" })).filter((e) => e.status === "want_to_watch").map((e) => e.tmdbId)).toEqual([41, 40]);
 
     await becomesAvailable(40);
     await notifyNowStreaming(db);
     expect(await unreadCount(db, "a")).toBe(1);
     expect((await listNotifications(db, "a"))[0]).toMatchObject({ tmdbId: 40, read: false });
-    const wl = (await loadActivity(db, "a", "a", { minCritics: 0, minAudience: 0, minVotes: 0 })).filter((e) => e.status === "want_to_watch");
+    const wl = (await loadActivity(db, "a", "a", { minCritics: 0, minAudience: 0, minVotes: 0 }, { country: "US" })).filter((e) => e.status === "want_to_watch");
     expect(wl.find((e) => e.tmdbId === 40)!.nowStreaming).toBe(true);
     expect(wl.find((e) => e.tmdbId === 41)!.nowStreaming).toBe(false);
     await markAllRead(db, "a");

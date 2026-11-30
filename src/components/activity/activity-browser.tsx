@@ -26,7 +26,7 @@ import {
   type ActivityShelf,
   type ActivityTitle,
 } from "@/lib/activity-view";
-import { usDay } from "@/lib/format";
+import { todayIn, type CountryCode } from "@/lib/countries";
 import { watchedAmong } from "@/lib/lists";
 import { applyHideRatings, parseFilters } from "@/lib/movie-filters";
 import type { Prefs } from "@/lib/prefs";
@@ -52,8 +52,8 @@ const EMPTY: Record<Shelf, Copy> = {
 const unitOf = (media: ActivityParams["media"]) => (media === "movie" ? "movies" : media === "tv" ? "shows" : "titles");
 
 /** The light rows of a person's titles for the browser (what `params` needs: service keys only for "On my services"). */
-export function loadShelves({ viewerId, ownerId, prefs, params, hideRatings = false }: { viewerId: string; ownerId: string; prefs: Prefs; params: ActivityParams; /** "Hide ratings": no scores, and nobody else's stars. */ hideRatings?: boolean }): Promise<ActivityTitle[]> {
-  return loadActivity(db, viewerId, ownerId, applyHideRatings(parseFilters(prefs), hideRatings), { services: params.mine });
+export function loadShelves({ viewerId, ownerId, prefs, params, country, hideRatings = false }: { viewerId: string; ownerId: string; prefs: Prefs; params: ActivityParams; /** The viewer's country (availability and dates). */ country: CountryCode; /** "Hide ratings": no scores, and nobody else's stars. */ hideRatings?: boolean }): Promise<ActivityTitle[]> {
+  return loadActivity(db, viewerId, ownerId, applyHideRatings(parseFilters(prefs), hideRatings), { services: params.mine, country });
 }
 
 /**
@@ -62,7 +62,7 @@ export function loadShelves({ viewerId, ownerId, prefs, params, hideRatings = fa
  * `rows` are the light rows `loadShelves` read (only what the viewer may see), `applyActivityView` filters and orders them, and only the
  * titles on screen get card data (`hydrateActivity`). The URL holds the view.
  */
-export async function ActivityBrowser({ rows: all, ownerId, ownerName, viewerId, prefs, params: raw, base, hideRatings = false }: { rows: ActivityTitle[]; ownerId: string; ownerName: string; viewerId: string; prefs: Prefs; params: ActivityParams; base: ActivityBase; /** "Hide ratings": no scores, no score sorts, and on somebody else's shelves no stars and no rating sorts or filters. */ hideRatings?: boolean }) {
+export async function ActivityBrowser({ rows: all, ownerId, ownerName, viewerId, prefs, params: raw, base, country, hideRatings = false }: { country: CountryCode; rows: ActivityTitle[]; ownerId: string; ownerName: string; viewerId: string; prefs: Prefs; params: ActivityParams; base: ActivityBase; /** "Hide ratings": no scores, no score sorts, and on somebody else's shelves no stars and no rating sorts or filters. */ hideRatings?: boolean }) {
   const self = ownerId === viewerId;
   const guard: ActivityGuard = { hideRatings, self };
   // "Seen by me" says nothing on my own shelves: whatever the URL says, it is off there. A spoiler-free user's score sort (and a friend's rating sort / filters) is ignored.
@@ -74,11 +74,11 @@ export async function ActivityBrowser({ rows: all, ownerId, ownerName, viewerId,
   const filtered = applyActivityView(all, params, ctx);
   const shelfSize = params.shelf === "all" ? counts.all : counts.shelves[params.shelf];
   const genres = activityGenres(all, params);
-  const today = usDay(new Date());
+  const today = todayIn(country);
   const href = (patch: Partial<ActivityParams>) => activityHref(base, params, patch, guard);
 
   // Card data for the page that is shown only.
-  const rows = await hydrateActivity(db, filtered.slice(0, params.n), t);
+  const rows = await hydrateActivity(db, filtered.slice(0, params.n), t, country);
   const showIds = rows.filter((r) => r.mediaType === "tv").map((r) => r.tmdbId);
   // The bookmark on each card shows MY shelf for that title (the viewer's, also on a friend's profile): on my own shelves that is the row itself.
   const initial: Record<number, ClientTitle> = {};

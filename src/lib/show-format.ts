@@ -1,10 +1,11 @@
 /** Pure display helpers for TV (poster chips, years running, the run line). No clock except the `today` passed in. Shared by server and browser. */
 import { soonChip as movieSoonChip } from "./coming-soon";
+import { REFERENCE_COUNTRY, tmdbRegion, type CountryCode } from "./countries";
 import { daysBetween, fmtShort, todayUS } from "./format";
 import { ENDED_STATUSES } from "./show-filters";
 
 /** TMDB's JustWatch-powered "where to watch" page for a show: where every service logo links (no direct links for TV yet). */
-export const tmdbShowWatchUrl = (tmdbId: number) => `https://www.themoviedb.org/tv/${tmdbId}/watch?locale=US`;
+export const tmdbShowWatchUrl = (tmdbId: number, country: CountryCode = REFERENCE_COUNTRY) => `https://www.themoviedb.org/tv/${tmdbId}/watch?locale=${tmdbRegion(country)}`;
 
 export const isEndedStatus = (status: string | null | undefined): boolean => !!status && (ENDED_STATUSES as readonly string[]).includes(status);
 

@@ -58,37 +58,37 @@ beforeAll(async () => {
 describe("viewStat: how many match and how many are new", () => {
   it("movies at home: new = arrived strictly after the day of the last look", async () => {
     // Horror on Netflix: 1, 2, 3, 4 (7 is unlisted, 5 is Hulu). Last look Nov 20: 3 and 4 are new, 2 (same day) is not.
-    expect(await viewStat(db, "u", view("home", { genres: "27", services: "netflix" }), "")).toEqual({ n: 4, fresh: 2 });
-    expect(await viewStat(db, "u", view("home", { genres: "27" }), "")).toEqual({ n: 5, fresh: 3 });
+    expect(await viewStat(db, "u", view("home", { genres: "27", services: "netflix" }), "", "US")).toEqual({ n: 4, fresh: 2 });
+    expect(await viewStat(db, "u", view("home", { genres: "27" }), "", "US")).toEqual({ n: 5, fresh: 3 });
   });
   it("services=mine follows my saved services; none saved = any service", async () => {
     const v = view("home", { genres: "27", services: "mine" });
-    expect(await viewStat(db, "u", v, "hulu")).toEqual({ n: 1, fresh: 1 });
-    expect(await viewStat(db, "u", v, "netflix")).toEqual({ n: 4, fresh: 2 });
-    expect(await viewStat(db, "u", v, "")).toEqual({ n: 5, fresh: 3 });
+    expect(await viewStat(db, "u", v, "hulu", "US")).toEqual({ n: 1, fresh: 1 });
+    expect(await viewStat(db, "u", v, "netflix", "US")).toEqual({ n: 4, fresh: 2 });
+    expect(await viewStat(db, "u", v, "", "US")).toEqual({ n: 5, fresh: 3 });
   });
   it("other filters apply (score, length) and the same counts come from the page's own query", async () => {
-    expect(await viewStat(db, "u", view("home", { genres: "27", rt: "90" }), "")).toEqual({ n: 2, fresh: 1 });
-    expect(await viewStat(db, "u", view("home", { genres: "27", len: "85" }), "")).toEqual({ n: 1, fresh: 1 });
+    expect(await viewStat(db, "u", view("home", { genres: "27", rt: "90" }), "", "US")).toEqual({ n: 2, fresh: 1 });
+    expect(await viewStat(db, "u", view("home", { genres: "27", len: "85" }), "", "US")).toEqual({ n: 1, fresh: 1 });
   });
   it("a later last look means fewer new; a look today means none", async () => {
-    expect((await viewStat(db, "u", view("home", { genres: "27" }, "2026-11-24T15:00:00Z"), "")).fresh).toBe(2);
-    expect((await viewStat(db, "u", view("home", { genres: "27" }, "2026-12-30T15:00:00Z"), "")).fresh).toBe(0);
+    expect((await viewStat(db, "u", view("home", { genres: "27" }, "2026-11-24T15:00:00Z"), "", "US")).fresh).toBe(2);
+    expect((await viewStat(db, "u", view("home", { genres: "27" }, "2026-12-30T15:00:00Z"), "", "US")).fresh).toBe(0);
   });
   it("Theaters: by the theatrical date", async () => {
-    expect(await viewStat(db, "u", view("theaters", {}), "")).toEqual({ n: 2, fresh: 1 });
+    expect(await viewStat(db, "u", view("theaters", {}), "", "US")).toEqual({ n: 2, fresh: 1 });
   });
   it("TV: a season that premiered after the last look is new", async () => {
-    expect(await viewStat(db, "u", view("tv", { genres: "18" }), "")).toEqual({ n: 2, fresh: 1 });
-    expect(await viewStat(db, "u", view("tv", { services: "netflix" }), "")).toEqual({ n: 3, fresh: 2 });
+    expect(await viewStat(db, "u", view("tv", { genres: "18" }), "", "US")).toEqual({ n: 2, fresh: 1 });
+    expect(await viewStat(db, "u", view("tv", { services: "netflix" }), "", "US")).toEqual({ n: 3, fresh: 2 });
   });
   it("Coming soon lists have no 'new'", async () => {
-    expect((await viewStat(db, "u", view("home", { when: "soon" }), "")).fresh).toBeNull();
-    expect((await viewStat(db, "u", view("tv", { when: "soon" }), "")).fresh).toBeNull();
+    expect((await viewStat(db, "u", view("home", { when: "soon" }), "", "US")).fresh).toBeNull();
+    expect((await viewStat(db, "u", view("tv", { when: "soon" }), "", "US")).fresh).toBeNull();
   });
   it("my 'Not interested' titles are left out of both numbers", async () => {
     await db.insert(s.userNotInterested).values({ userId: "u", mediaType: "movie", tmdbId: 3 });
-    expect(await viewStat(db, "u", view("home", { genres: "27", services: "netflix" }), "")).toEqual({ n: 3, fresh: 1 });
+    expect(await viewStat(db, "u", view("home", { genres: "27", services: "netflix" }), "", "US")).toEqual({ n: 3, fresh: 1 });
     await db.delete(s.userNotInterested);
   });
 });
@@ -117,28 +117,28 @@ describe("'new' = the later of the release date and the day we first saw it ther
   });
   it("At Home: an old release that lands on a service after the look is new; one that landed before it, or on the day of it, is not", async () => {
     // 20 (landed 22nd) new, 21 (19th) not, 22 (home date 22nd) new, 23 (the 20th) not, 24 (first seen 21st, out the 18th) new
-    expect(await viewStat(db, "u", view("home", { genres: "99" }, seen), "")).toEqual({ n: 8, fresh: 3 }); // (25–27 are also at home, with no home date: never new there)
-    expect((await viewStat(db, "u", view("home", { genres: "99" }, "2026-11-22T15:00:00Z"), "")).fresh).toBe(0); // a look on the 22nd: nothing arrives after it
-    expect((await viewStat(db, "u", view("home", { genres: "99" }, "2026-11-21T15:00:00Z"), "")).fresh).toBe(2); // 20 and 22
+    expect(await viewStat(db, "u", view("home", { genres: "99" }, seen), "", "US")).toEqual({ n: 8, fresh: 3 }); // (25–27 are also at home, with no home date: never new there)
+    expect((await viewStat(db, "u", view("home", { genres: "99" }, "2026-11-22T15:00:00Z"), "", "US")).fresh).toBe(0); // a look on the 22nd: nothing arrives after it
+    expect((await viewStat(db, "u", view("home", { genres: "99" }, "2026-11-21T15:00:00Z"), "", "US")).fresh).toBe(2); // 20 and 22
   });
   it("Theaters: back in theaters after the look, or opened after it, is new; the day of the look is not", async () => {
-    expect(await viewStat(db, "u", view("theaters", { genres: "99" }, seen), "")).toEqual({ n: 3, fresh: 2 });
+    expect(await viewStat(db, "u", view("theaters", { genres: "99" }, seen), "", "US")).toEqual({ n: 3, fresh: 2 });
   });
   it("TV: a show that landed after the look is new even when its season is old", async () => {
-    expect(await viewStat(db, "u", view("tv", { genres: "99" }, seen), "")).toEqual({ n: 3, fresh: 2 });
+    expect(await viewStat(db, "u", view("tv", { genres: "99" }, seen), "", "US")).toEqual({ n: 3, fresh: 2 });
   });
   it("the cards flag exactly the titles the number counts (same rule on both sides)", async () => {
     for (const [scope, since] of [["home", seen], ["theaters", seen], ["home", "2026-11-21T15:00:00Z"]] as const) {
       const v = view(scope, { genres: "99" }, since);
       const f = parseFilters(v.params, scope);
-      const page = await queryMovies(db, f, { scope });
+      const page = await queryMovies(db, f, { country: "US", scope });
       const day = sinceDay(since);
       const flagged = page.items.filter((m) => isNewArrival(scope === "theaters" ? m.theatersArrival : m.homeArrival, day)).length;
-      expect(flagged).toBe((await viewStat(db, "u", v, "")).fresh);
+      expect(flagged).toBe((await viewStat(db, "u", v, "", "US")).fresh);
     }
     const tv = view("tv", { genres: "99" }, seen);
-    const shows = await queryShows(db, parseShowFilters(tv.params), "now", 1);
-    expect(shows.items.filter((x) => isNewArrival(x.arrival, sinceDay(seen))).length).toBe((await viewStat(db, "u", tv, "")).fresh);
+    const shows = await queryShows(db, parseShowFilters(tv.params), "now", 1, { country: "US" });
+    expect(shows.items.filter((x) => isNewArrival(x.arrival, sinceDay(seen))).length).toBe((await viewStat(db, "u", tv, "", "US")).fresh);
   });
 });
 
@@ -146,14 +146,14 @@ describe("what a list costs is paid once (kept for a few minutes)", () => {
   it("the same list is counted once, however many times it is asked for; a changed look or filter counts again", async () => {
     clearSmartListCaches();
     const v = view("home", { genres: "27" });
-    const first = await cachedViewStat(db, "u", v, "");
+    const first = await cachedViewStat(db, "u", v, "", "US");
     // the data changes underneath: a cached answer stays (for its TTL)…
     await movie(900, { home: "2026-11-30", genres: [27], rt: 50 });
-    expect(await cachedViewStat(db, "u", v, "")).toEqual(first);
+    expect(await cachedViewStat(db, "u", v, "", "US")).toEqual(first);
     // …but another look time, other filters, or another user is another list
-    expect((await cachedViewStat(db, "u", { ...v, seenAt: "2026-11-29T15:00:00Z" }, "")).fresh).toBe(1);
-    expect((await cachedViewStat(db, "u", { ...v, params: { ...v.params, genres: "27", rt: "80" } }, "")).n).toBeLessThan(first.n + 1);
-    expect(await cachedViewStat(db, "u", { ...v }, "")).toEqual(first);
+    expect((await cachedViewStat(db, "u", { ...v, seenAt: "2026-11-29T15:00:00Z" }, "", "US")).fresh).toBe(1);
+    expect((await cachedViewStat(db, "u", { ...v, params: { ...v.params, genres: "27", rt: "80" } }, "", "US")).n).toBeLessThan(first.n + 1);
+    expect(await cachedViewStat(db, "u", { ...v }, "", "US")).toEqual(first);
     await db.delete(s.movieGenres).where(eq(s.movieGenres.movieId, 900));
     await db.delete(s.movies).where(eq(s.movies.tmdbId, 900));
     clearSmartListCaches();
@@ -161,15 +161,15 @@ describe("what a list costs is paid once (kept for a few minutes)", () => {
   it("'My services' lists are kept apart by what my services are now", async () => {
     clearSmartListCaches();
     const v = view("home", { genres: "27", services: "mine" });
-    expect((await cachedViewStat(db, "u", v, "hulu")).n).toBe(1);
-    expect((await cachedViewStat(db, "u", v, "netflix")).n).toBe(4);
+    expect((await cachedViewStat(db, "u", v, "hulu", "US")).n).toBe(1);
+    expect((await cachedViewStat(db, "u", v, "netflix", "US")).n).toBe(4);
     clearSmartListCaches();
   });
   it("the Library preview shares the counts and caches the covers", async () => {
     clearSmartListCaches();
     const v = view("home", { genres: "27" });
-    const a = await viewPreview(db, "u", v, "");
-    const b = await viewPreview(db, "u", v, "");
+    const a = await viewPreview(db, "u", v, "", "US");
+    const b = await viewPreview(db, "u", v, "", "US");
     expect(b).toEqual(a);
     expect(a.posters).toHaveLength(4);
     clearSmartListCaches();
@@ -180,15 +180,15 @@ describe("viewStats / viewPreview", () => {
   it("stats for several lists at once, keyed by id (a failing list is just missing)", async () => {
     const a = view("home", { genres: "27" });
     const b = view("tv", { genres: "18" });
-    const out = await viewStats(db, "u", [a, b], "", 1);
+    const out = await viewStats(db, "u", [a, b], "", "US", 1);
     expect(out[a.id]).toEqual({ n: 5, fresh: 3 });
     expect(out[b.id]).toEqual({ n: 2, fresh: 1 });
   });
   it("preview: the counts and the first four posters in the list's order", async () => {
-    const p = await viewPreview(db, "u", view("home", { genres: "27" }), "");
+    const p = await viewPreview(db, "u", view("home", { genres: "27" }), "", "US");
     expect(p.n).toBe(5);
     expect(p.posters).toEqual(["/p5.jpg", "/p4.jpg", "/p3.jpg", "/p2.jpg"]); // newest home date first
-    const t = await viewPreview(db, "u", view("tv", {}), "");
+    const t = await viewPreview(db, "u", view("tv", {}), "", "US");
     expect(t.posters.slice(0, 2)).toEqual(["/s102.jpg", "/s101.jpg"]);
   });
   it("names for the summaries", async () => {

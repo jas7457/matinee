@@ -17,6 +17,7 @@ export function showAsMovie(s: ShowItem): MovieItem {
     runtime: s.episodeRunTime,
     usTheatricalDate: null,
     homeReleaseDate: s.firstAirDate,
+    homeFallback: false,
     homeLabel: s.chip,
     theatersLabel: s.chip,
     atHome: s.where.length > 0,

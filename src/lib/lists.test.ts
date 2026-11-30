@@ -283,7 +283,7 @@ describe("lists (PGlite)", () => {
       const { slug } = await mk();
       expect(await add("o", slug, [3, 1, 3])).toEqual({ added: 2, total: 2 });
       expect(await add("o", slug, [1, 2])).toEqual({ added: 1, total: 3 });
-      const entries = await getListEntries(db, slug, "o", T);
+      const entries = await getListEntries(db, slug, "o", T, "US");
       expect(entries.map((e) => e.tmdbId)).toEqual([3, 1, 2]);
       expect(entries.every((e) => e.mine)).toBe(true);
     });
@@ -300,7 +300,7 @@ describe("lists (PGlite)", () => {
       await add("c", slug, [3]);
       await removeItem(db, "o", { slug, tmdbId: 3 }); // owner removes the collaborator's
       await removeItem(db, "o", { slug, tmdbId: 3 }); // idempotent
-      expect((await getListEntries(db, slug, "o", T)).map((e) => e.tmdbId)).toEqual([1]);
+      expect((await getListEntries(db, slug, "o", T, "US")).map((e) => e.tmdbId)).toEqual([1]);
     });
     it("the owner can edit any note; empty clears it; notes are cleaned and limited to 500", async () => {
       const { slug, token } = await mk({ collaborative: true });
@@ -325,7 +325,7 @@ describe("lists (PGlite)", () => {
       const { slug, token } = await mk({ collaborative: true });
       await joinList(db, "c", { slug, token });
       await add("c", slug, [1]);
-      const [e] = await getListEntries(db, slug, "o", T);
+      const [e] = await getListEntries(db, slug, "o", T, "US");
       expect(e.addedBy).toEqual({ handle: "c_user", name: "User C", image: null });
       expect(e.mine).toBe(false);
     });
@@ -344,7 +344,7 @@ describe("lists (PGlite)", () => {
       };
       await expect(add("o", slug, [777], undefined, ensure)).resolves.toMatchObject({ added: 1 });
       expect(fetched).toEqual([777]);
-      expect((await getListEntries(db, slug, "o", T)).map((e) => e.movie.title)).toEqual(["New 777"]); // not listed in our catalog, still shown (includeUnlisted)
+      expect((await getListEntries(db, slug, "o", T, "US")).map((e) => e.movie.title)).toEqual(["New 777"]); // not listed in our catalog, still shown (includeUnlisted)
       await expect(add("o", slug, [1, 999], undefined, ensure)).rejects.toThrow(/couldn’t find/);
       await expect(add("o", slug, [998], undefined, ensure)).rejects.toThrow(/lot of new movies/);
       expect(await db.select().from(listItems)).toHaveLength(1);
@@ -368,7 +368,7 @@ describe("lists (PGlite)", () => {
       const { slug, token } = await mk({ ranked: true, collaborative: true });
       await joinList(db, "c", { slug, token });
       await add("o", slug, [1, 2, 3, 4, 5]);
-      const order = async () => (await getListEntries(db, slug, "o", T)).map((e) => e.tmdbId);
+      const order = async () => (await getListEntries(db, slug, "o", T, "US")).map((e) => e.tmdbId);
       await moveItem(db, "o", { slug, tmdbId: 5, to: 0 });
       expect(await order()).toEqual([5, 1, 2, 3, 4]);
       await moveItem(db, "o", { slug, tmdbId: 5, to: 2 });
@@ -387,7 +387,7 @@ describe("lists (PGlite)", () => {
       await moveItem(db, "o", { slug, tmdbId: 3, to: 0 });
       await removeItem(db, "o", { slug, tmdbId: 2 });
       await add("o", slug, [4]);
-      expect((await getListEntries(db, slug, "o", T)).map((e) => e.tmdbId)).toEqual([3, 1, 4]);
+      expect((await getListEntries(db, slug, "o", T, "US")).map((e) => e.tmdbId)).toEqual([3, 1, 4]);
     });
   });
 
@@ -419,7 +419,7 @@ describe("lists (PGlite)", () => {
       const v = (await view("s", copy.slug))!;
       expect(v.list).toMatchObject({ name: "Copy of Movie night", visibility: "private", collaborative: false, ranked: true, description: "d" });
       expect(v.access.role).toBe("owner");
-      const entries = await getListEntries(db, copy.slug, "s", T);
+      const entries = await getListEntries(db, copy.slug, "s", T, "US");
       expect(entries.map((e) => [e.tmdbId, e.note])).toEqual([[3, null], [1, "n"], [2, null]]);
       expect(entries.every((e) => e.mine)).toBe(true);
       const priv = await mk();

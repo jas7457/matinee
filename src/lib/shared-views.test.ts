@@ -275,11 +275,11 @@ describe("shared smart lists (PGlite)", () => {
       await setViewVisibility(db, "o", { id: r.view.id, visibility: "friends" });
       const v = await open("f", r.view.id);
       const f = parseFilters(resolveViewParams(v!.view.params, v!.ownerServices), "home");
-      const ids = async (u: string | null) => (await queryMovies(db, f, { scope: "home", userId: u })).items.map((m: { tmdbId: number }) => m.tmdbId).sort();
+      const ids = async (u: string | null) => (await queryMovies(db, f, { country: "US", scope: "home", userId: u })).items.map((m: { tmdbId: number }) => m.tmdbId).sort();
       expect(await ids("f")).toEqual([1, 3]); // the viewer's 2 is gone; the owner's 1 is still there for them
       expect(await ids("o")).toEqual([2, 3]);
       expect(await ids(null)).toEqual([1, 2, 3]);
-      expect(await countMovies(db, f, "home", "f")).toBe(2);
+      expect(await countMovies(db, f, "US", "home", "f")).toBe(2);
       await db.delete(userNotInterested);
     });
     it("'Follow my services' resolves to the owner's services, not the viewer's", async () => {
@@ -299,8 +299,8 @@ describe("shared smart lists (PGlite)", () => {
       const params = resolveViewParams(v!.view.params, v!.ownerServices);
       expect(params.services).toBe("netflix");
       const f = parseFilters(params, "home");
-      expect((await queryMovies(db, f, { scope: "home", userId: "f" })).items.map((m: { tmdbId: number }) => m.tmdbId)).toEqual([1]);
-      expect(await countMovies(db, f, "home", "f")).toBe(1);
+      expect((await queryMovies(db, f, { country: "US", scope: "home", userId: "f" })).items.map((m: { tmdbId: number }) => m.tmdbId)).toEqual([1]);
+      expect(await countMovies(db, f, "US", "home", "f")).toBe(1);
       // the owner changing their services changes what the friend sees, at once
       await db.update(userSettings).set({ services: ["hulu"] }).where(eq(userSettings.userId, "o"));
       expect((await open("f", r.view.id))?.ownerServices).toBe("hulu");

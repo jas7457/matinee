@@ -212,7 +212,7 @@ describe("limits and discovery gaps", () => {
     for (const id of [11, 12]) {
       await db.insert(s.movies).values({ tmdbId: id, title: `Soon ${id}`, sortTitle: `soon ${id}`, isListed: false, isAvailable: false, upcomingHomeDate: future, originalLanguage: "en" });
     }
-    const ids = async (userId?: string) => (await queryMovies(db, mf({ when: "soon" }), { limit: 100, scope: "home", userId })).items.map((m) => m.tmdbId).sort((x, y) => x - y);
+    const ids = async (userId?: string) => (await queryMovies(db, mf({ when: "soon" }), { country: "US", limit: 100, scope: "home", userId })).items.map((m) => m.tmdbId).sort((x, y) => x - y);
     expect(await ids()).toEqual([11, 12]);
     await setNotInterested(db, "a", { tmdbId: 11 });
     expect(await ids("a")).toEqual([12]);

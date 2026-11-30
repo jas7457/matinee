@@ -108,7 +108,7 @@ describe("TV accounts: shelves, ratings, reviews, lists (PGlite)", () => {
       await setStatus(db, "a", { tmdbId: 5, mediaType: "tv", status: "stopped" }, fetchTitle, new Date("2026-01-01"));
       await setStatus(db, "a", { tmdbId: 6, mediaType: "tv", status: "stopped" }, fetchTitle, new Date("2026-02-01"));
       await setStatus(db, "a", { tmdbId: 900, mediaType: "tv", status: "watching" }, fetchTitle);
-      const shelf = async (u: string, s: string) => await hydrateActivity(db, (await loadActivity(db, u, u, T)).filter((e) => e.mediaType === "tv" && e.status === s), T);
+      const shelf = async (u: string, s: string) => await hydrateActivity(db, (await loadActivity(db, u, u, T, { country: "US" })).filter((e) => e.mediaType === "tv" && e.status === s), T, "US");
       expect((await shelf("a", "stopped")).map((e) => [e.show!.tmdbId, e.show!.name])).toEqual([[6, "Show 6"], [5, "Show 5"]]);
       expect((await shelf("a", "watching")).map((e) => e.show!.tmdbId)).toEqual([900]);
       expect(await shelf("b", "stopped")).toEqual([]);
@@ -148,7 +148,7 @@ describe("TV accounts: shelves, ratings, reviews, lists (PGlite)", () => {
       const slug = await mk();
       await addItems(db, "a", { slug, tmdbIds: [5] }, ensure);
       await addItems(db, "a", { slug, tmdbIds: [5], mediaType: "tv" }, ensure);
-      const entries = await getListEntries(db, slug, "a", T);
+      const entries = await getListEntries(db, slug, "a", T, "US");
       expect(entries.map((e) => [e.mediaType, e.tmdbId, e.key])).toEqual([["movie", 5, 5], ["tv", 5, -5]]);
       expect(entries[1].show?.name).toBe("Show 5");
       expect(entries[1].movie.title).toBe("Show 5"); // movie-shaped twin for sorting / filtering
@@ -162,7 +162,7 @@ describe("TV accounts: shelves, ratings, reviews, lists (PGlite)", () => {
       await addShow(7, { adult: true });
       await expect(addItems(db, "a", { slug, tmdbIds: [7], mediaType: "tv" }, ensure)).rejects.toThrow(/couldn’t find that show/);
       await expect(addItems(db, "a", { slug, tmdbIds: [99] }, ensure)).rejects.toThrow(/couldn’t find that movie/);
-      expect(await getListEntries(db, slug, "a", T)).toEqual([]);
+      expect(await getListEntries(db, slug, "a", T, "US")).toEqual([]);
     });
 
     it("note, move and remove address an item by media type + id", async () => {
@@ -170,13 +170,13 @@ describe("TV accounts: shelves, ratings, reviews, lists (PGlite)", () => {
       await addItems(db, "a", { slug, tmdbIds: [5] }, ensure);
       await addItems(db, "a", { slug, tmdbIds: [5, 6], mediaType: "tv" }, ensure);
       await setNote(db, "a", { slug, tmdbId: 5, mediaType: "tv", note: "so good" });
-      let e = await getListEntries(db, slug, "a", T);
+      let e = await getListEntries(db, slug, "a", T, "US");
       expect(e.map((x) => [x.key, x.note])).toEqual([[5, null], [-5, "so good"], [-6, null]]);
       await moveItem(db, "a", { slug, tmdbId: 6, mediaType: "tv", to: 0 });
-      e = await getListEntries(db, slug, "a", T);
+      e = await getListEntries(db, slug, "a", T, "US");
       expect(e.map((x) => x.key)).toEqual([-6, 5, -5]);
       await removeItem(db, "a", { slug, tmdbId: 5, mediaType: "tv" });
-      expect((await getListEntries(db, slug, "a", T)).map((x) => x.key)).toEqual([-6, 5]); // the movie 5 stays
+      expect((await getListEntries(db, slug, "a", T, "US")).map((x) => x.key)).toEqual([-6, 5]); // the movie 5 stays
       await expect(setNote(db, "a", { slug, tmdbId: 5, mediaType: "tv", note: "x" })).rejects.toThrow(/isn’t on the list/);
     });
 

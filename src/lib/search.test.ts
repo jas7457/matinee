@@ -84,7 +84,7 @@ describe("splitMulti order", () => {
 const none = { value: null, count: null, faded: false };
 const item = (over: Partial<MovieItem> = {}): MovieItem => ({
   tmdbId: 10, title: "Known", posterPath: "/k.jpg", backdropPath: null, posterColor: null, trailerKey: null, overview: null, runtime: 100,
-  usTheatricalDate: "2026-09-01", homeReleaseDate: "2026-11-20", homeLabel: "3 days ago", theatersLabel: "", atHome: false, genres: [], tomatometer: none, popcornmeter: none, imdb: none, where: [], ...over,
+  usTheatricalDate: "2026-09-01", homeReleaseDate: "2026-11-20", homeFallback: false, homeLabel: "3 days ago", theatersLabel: "", atHome: false, genres: [], tomatometer: none, popcornmeter: none, imdb: none, where: [], ...over,
 });
 const known = (over: Partial<KnownMovie> = {}, itemOver: Partial<MovieItem> = {}): KnownMovie => ({
   item: item(itemOver), usDigitalDate: null, usPhysicalDate: null, mdblistDigitalDate: null, inTheaters: false, isListed: true, ...over,

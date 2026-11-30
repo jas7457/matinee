@@ -10,7 +10,7 @@ const db = drizzle("memory://", { schema: s });
 const today = todayUS();
 const day = (n: number) => addDays(today, n);
 const f = (o: Partial<ShowFilters> = {}): ShowFilters => ({ ...DEFAULT_SHOW_FILTERS, languages: [], ...o });
-const ids = async (o: Partial<ShowFilters> = {}, scope: ShowScope = "now") => (await queryShows(db, f(o), scope, 1, { limit: 100 })).items.map((i) => i.tmdbId);
+const ids = async (o: Partial<ShowFilters> = {}, scope: ShowScope = "now") => (await queryShows(db, f(o), scope, 1, { country: "US", limit: 100 })).items.map((i) => i.tmdbId);
 const t = { minCritics: 20, minAudience: 500, minVotes: 1000 };
 
 async function show(id: number, o: Partial<typeof s.shows.$inferInsert> & { genres?: number[]; providers?: [number, s.AvailabilityType][] } = {}) {
@@ -93,25 +93,25 @@ describe("Now", () => {
   it("newest first is one plain list: the latest season's premiere first, recent ones on top (no rail split)", async () => {
     const list = await ids();
     expect(list.slice(0, 2)).toEqual([1, 5]);
-    const { items } = await queryShows(db, f(), "now", 1);
+    const { items } = await queryShows(db, f(), "now", 1, { country: "US" });
     expect(items.map((i) => i.tmdbId)).toEqual(list);
     expect(items.filter((i) => i.recent).map((i) => i.tmdbId)).toEqual([1, 5]);
   });
   it("paginates (1-based) and counts", async () => {
-    const p1 = await queryShows(db, f(), "now", 1, { limit: 3 });
-    const p2 = await queryShows(db, f(), "now", 2, { limit: 3 });
-    const p3 = await queryShows(db, f(), "now", 3, { limit: 3 });
+    const p1 = await queryShows(db, f(), "now", 1, { country: "US", limit: 3 });
+    const p2 = await queryShows(db, f(), "now", 2, { country: "US", limit: 3 });
+    const p3 = await queryShows(db, f(), "now", 3, { country: "US", limit: 3 });
     expect([p1.items.length, p2.items.length, p3.items.length]).toEqual([3, 3, 1]);
     expect([p1.hasMore, p2.hasMore, p3.hasMore]).toEqual([true, true, false]);
     expect(new Set([...p1.items, ...p2.items, ...p3.items].map((i) => i.tmdbId)).size).toBe(7);
-    expect(await countShows(db, f())).toBe(7);
-    expect(await countShows(db, f({ services: ["hulu"] }))).toBe(2);
+    expect(await countShows(db, f(), "US")).toBe(7);
+    expect(await countShows(db, f({ services: ["hulu"] }), "US")).toBe(2);
   });
 });
 
 describe("ShowItem", () => {
   it("has chips, years, scores (faded below the minimums), where to watch with TMDB watch-page links", async () => {
-    const items = (await queryShows(db, f(), "now", 1, { limit: 100 })).items;
+    const items = (await queryShows(db, f(), "now", 1, { country: "US", limit: 100 })).items;
     const by = (id: number) => items.find((i) => i.tmdbId === id)!;
     expect(by(1)).toMatchObject({ name: "Show 1", chip: expect.stringMatching(/^New ep /), recent: true, years: "2020–present", seasons: 3, sub: "3 seasons · Drama", soon: null });
     expect(by(2).chip).toMatch(/^S5 · /);
@@ -124,8 +124,8 @@ describe("ShowItem", () => {
     expect(by(2).genres).toEqual(["Drama", "Sci-Fi & Fantasy"]);
   });
   it("getShowsByIds keeps the order and skips unlisted ones unless asked", async () => {
-    expect((await getShowsByIds(db, [3, 1, 6, 99], t)).map((i) => i.tmdbId)).toEqual([3, 1]);
-    expect((await getShowsByIds(db, [3, 6, 1], t, { includeUnlisted: true })).map((i) => i.tmdbId)).toEqual([3, 6, 1]);
+    expect((await getShowsByIds(db, [3, 1, 6, 99], t, { country: "US" })).map((i) => i.tmdbId)).toEqual([3, 1]);
+    expect((await getShowsByIds(db, [3, 6, 1], t, { country: "US", includeUnlisted: true })).map((i) => i.tmdbId)).toEqual([3, 6, 1]);
   });
 });
 
@@ -135,10 +135,10 @@ describe("live-TV bundles", () => {
     await db.insert(s.providers).values([{ id: 2383, name: "Philo", logoPath: "/p.png", serviceKey: "philo" }, { id: 2528, name: "YouTube TV", logoPath: "/y.png", serviceKey: "youtube-tv" }]);
     await show(60, { providers: [[8, "flatrate"], [2383, "flatrate"]], latestSeasonNumber: 1, latestSeasonAirDate: day(-2000) });
     await show(61, { providers: [[2528, "flatrate"]], latestSeasonNumber: 1, latestSeasonAirDate: day(-2001) });
-    const items = (await queryShows(db, f(), "now", 1, { limit: 100 })).items;
+    const items = (await queryShows(db, f(), "now", 1, { country: "US", limit: 100 })).items;
     expect(items.find((i) => i.tmdbId === 60)!.where[0].services.map((x) => x.key)).toEqual(["netflix"]);
     expect(items.find((i) => i.tmdbId === 61)!.where[0].services.map((x) => x.key)).toEqual(["youtube-tv"]);
-    expect((await getShowFilterOptions(db, f(), "now")).services.map((x) => x.key)).not.toContain("philo");
+    expect((await getShowFilterOptions(db, "US", f(), "now")).services.map((x) => x.key)).not.toContain("philo");
     // the filter itself still works for them
     expect(await ids({ services: ["philo"] })).toEqual([60]);
     await db.delete(s.shows).where((await import("drizzle-orm")).inArray(s.shows.tmdbId, [60, 61]));
@@ -150,7 +150,7 @@ describe("Coming soon", () => {
     expect(await ids({}, "soon")).toEqual([11, 9, 8]); // 11 "out" (3 days ago, not available), then 9 (day 10), 8 (day 40); 12's date came but it is on a service; 10 is 400 days away
   });
   it("items carry the soon info: chip, relative chip, week, kind", async () => {
-    const items = (await queryShows(db, f(), "soon", 1, { limit: 100 })).items;
+    const items = (await queryShows(db, f(), "soon", 1, { country: "US", limit: 100 })).items;
     const by = (id: number) => items.find((i) => i.tmdbId === id)!.soon!;
     expect(by(9)).toMatchObject({ seasonNumber: 3, kind: "season", out: false });
     expect(by(9).relative).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} \d+/);
@@ -171,21 +171,21 @@ describe("Coming soon", () => {
   it("genres, minimum scores and language filters work here too", async () => {
     expect(await ids({ genres: [18] }, "soon")).toEqual([8]);
     expect(await ids({ minRt: 80, minCritics: 20 }, "soon")).toEqual([9]);
-    expect(await countShows(db, f(), "soon")).toBe(3);
+    expect(await countShows(db, f(), "US", "soon")).toBe(3);
   });
 });
 
 describe("filter options", () => {
   it("Now: services with counts of the other filters, genres, languages", async () => {
-    const o = await getShowFilterOptions(db, f(), "now");
+    const o = await getShowFilterOptions(db, "US", f(), "now");
     expect(o.services.map((x) => [x.key, x.matchCount])).toEqual([["netflix", 4], ["hulu", 2], ["tubi", 1], ["apple-tv-store", 1]]);
     expect(o.genres.map((g) => [g.name, g.showCount])).toEqual([["Comedy", 1], ["Drama", 3], ["Reality", 1], ["Sci-Fi & Fantasy", 1]]);
     expect(o.languages).toEqual([{ code: "en", count: 6 }, { code: "fr", count: 1 }]);
-    const drama = await getShowFilterOptions(db, f({ genres: [18] }), "now");
+    const drama = await getShowFilterOptions(db, "US", f({ genres: [18] }), "now");
     expect(drama.services.map((x) => [x.key, x.matchCount])).toEqual([["netflix", 2], ["hulu", 1], ["tubi", 0], ["apple-tv-store", 0]]);
   });
   it("Coming soon: counts shows already on a service or on that network", async () => {
-    const o = await getShowFilterOptions(db, f(), "soon");
+    const o = await getShowFilterOptions(db, "US", f(), "soon");
     expect(Object.fromEntries(o.services.map((x) => [x.key, x.matchCount]))).toMatchObject({ netflix: 1, hulu: 1 });
     expect(o.genres.map((g) => g.name)).toEqual(["Drama"]);
   });
@@ -194,38 +194,38 @@ describe("filter options", () => {
 describe("getSimilarShows", () => {
   it("TMDB recommendations first (only shows we list), then shared genres", async () => {
     await db.update(s.shows).set({ recommendedIds: [3, 6, 4, 999] }).where((await import("drizzle-orm")).eq(s.shows.tmdbId, 1));
-    const sim = await getSimilarShows(db, 1, t, 4);
+    const sim = await getSimilarShows(db, 1, t, "US", 4);
     // recommended & listed & available: 3, 4 (6 unlisted, 999 unknown); then genre sharers (Drama): 2
     expect(sim.map((i) => i.tmdbId).slice(0, 3)).toEqual([3, 4, 2]);
     expect(sim.every((i) => i.tmdbId !== 1)).toBe(true);
-    expect(await getSimilarShows(db, 12345, t)).toEqual([]);
+    expect(await getSimilarShows(db, 12345, t, "US")).toEqual([]);
   });
 });
 
 describe("getShowDetail", () => {
   it("returns the row with scores, availability, genres, run line, seasons", async () => {
-    const d = (await getShowDetail(db, 9, t, { fetchIfMissing: false }))!;
+    const d = (await getShowDetail(db, 9, t, "US", { fetchIfMissing: false }))!;
     expect(d).toMatchObject({ tmdbId: 9, name: "Show 9", isListed: true, isAvailable: true, latestSeason: { number: 2, airDate: day(-300) }, nextSeason: { number: 3, airDate: day(10) } });
     expect(d.runLine).toMatch(/^Season 3 premieres /);
     expect(d.where[0].services[0]).toMatchObject({ key: "hulu", direct: false });
     expect(d.tomatometer).toEqual({ value: 85, count: 40, faded: false });
     expect(d.imdb).toEqual({ value: null, count: null, faded: false });
-    expect((await getShowDetail(db, 3, t, { fetchIfMissing: false }))!.runLine).toMatch(/^Ended · Latest season Apr 1, 2019$/);
-    expect((await getShowDetail(db, 424242, t, { fetchIfMissing: false }))).toBeNull();
+    expect((await getShowDetail(db, 3, t, "US", { fetchIfMissing: false }))!.runLine).toMatch(/^Ended · Latest season Apr 1, 2019$/);
+    expect((await getShowDetail(db, 424242, t, "US", { fetchIfMissing: false }))).toBeNull();
   });
   it("an unknown id is fetched from TMDB and stored (budgeted); a known id never calls TMDB", async () => {
     const ensure = vi.fn(async () => "missing" as const);
     vi.doMock("@/sync/tv-ondemand", () => ({ ensureShowBudgeted: ensure }));
     vi.resetModules();
     const mod = await import("./shows-query");
-    expect(await mod.getShowDetail(db, 777, t)).toBeNull();
+    expect(await mod.getShowDetail(db, 777, t, "US")).toBeNull();
     expect(ensure).toHaveBeenCalledTimes(1);
-    expect((await mod.getShowDetail(db, 9, t))!.tmdbId).toBe(9);
+    expect((await mod.getShowDetail(db, 9, t, "US"))!.tmdbId).toBe(9);
     expect(ensure).toHaveBeenCalledTimes(1);
     vi.doUnmock("@/sync/tv-ondemand");
   });
   it("adult shows are not found", async () => {
     await show(50, { adult: true, isListed: false });
-    expect(await getShowDetail(db, 50, t, { fetchIfMissing: false })).toBeNull();
+    expect(await getShowDetail(db, 50, t, "US", { fetchIfMissing: false })).toBeNull();
   });
 });

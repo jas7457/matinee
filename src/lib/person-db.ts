@@ -1,3 +1,4 @@
+import type { CountryCode } from "./countries";
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -57,11 +58,11 @@ export async function getShowRowInfo(db: Db, ids: number[], t: { minCritics: num
  * Which of these shows stream in the US (subscription, free or ad-supported; rent / buy don't count) according to OUR database, on
  * one of `providerIds` when given. Shows we don't hold are absent: Watch tonight never spends a TMDB request on them.
  */
-export async function getStreamingShowIds(db: Db, ids: number[], providerIds: number[] = []): Promise<Set<number>> {
+export async function getStreamingShowIds(db: Db, ids: number[], country: CountryCode, providerIds: number[] = []): Promise<Set<number>> {
   if (!ids.length) return new Set();
   const rows = await db
     .selectDistinct({ id: showAvailability.showId })
     .from(showAvailability)
-    .where(and(inArray(showAvailability.showId, ids), inArray(showAvailability.type, ["flatrate", "free", "ads"]), providerIds.length ? inArray(showAvailability.providerId, providerIds) : undefined));
+    .where(and(inArray(showAvailability.showId, ids), eq(showAvailability.country, country), inArray(showAvailability.type, ["flatrate", "free", "ads"]), providerIds.length ? inArray(showAvailability.providerId, providerIds) : undefined));
   return new Set(rows.map((r) => r.id));
 }

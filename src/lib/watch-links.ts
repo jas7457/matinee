@@ -2,6 +2,7 @@
  * Direct "watch it here" links from the Streaming Availability API (Movie of the Night, v4).
  * Pure helpers (no I/O): map their services onto OUR service keys, pick the best link per service, build URLs.
  */
+import { REFERENCE_COUNTRY, tmdbRegion, type CountryCode } from "./countries";
 import { mapProvider, slugify } from "./services";
 
 /** How we store a link's type (same vocabulary as `availability.type`, except TMDB's "ads" is plain "free"). */
@@ -118,8 +119,8 @@ export const COVERED_SERVICE_KEYS: string[] = [
 ];
 
 /** TMDB's JustWatch-powered "where to watch" page: the fallback when we have no direct link. */
-export function tmdbWatchUrl(tmdbId: number): string {
-  return `https://www.themoviedb.org/movie/${tmdbId}/watch?locale=US`;
+export function tmdbWatchUrl(tmdbId: number, country: CountryCode = REFERENCE_COUNTRY): string {
+  return `https://www.themoviedb.org/movie/${tmdbId}/watch?locale=${tmdbRegion(country)}`;
 }
 
 const TYPE_PREFERENCE: LinkType[] = ["flatrate", "free", "rent", "buy"];
@@ -132,11 +133,12 @@ export function pickWatchUrl(
   links: { type: string; link: string }[] | undefined,
   wanted: string,
   tmdbId: number,
+  country: CountryCode = REFERENCE_COUNTRY,
 ): { url: string; direct: boolean } {
   const want: LinkType = wanted === "ads" ? "free" : (wanted as LinkType);
   const exact = links?.find((l) => l.type === want);
   if (exact) return { url: exact.link, direct: true };
   const any = [...(links ?? [])].sort((a, b) => TYPE_PREFERENCE.indexOf(a.type as LinkType) - TYPE_PREFERENCE.indexOf(b.type as LinkType))[0];
   if (any) return { url: any.link, direct: true };
-  return { url: tmdbWatchUrl(tmdbId), direct: false };
+  return { url: tmdbWatchUrl(tmdbId, country), direct: false };
 }

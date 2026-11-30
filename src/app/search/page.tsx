@@ -18,6 +18,7 @@ import { MAX_PAGE, mergeTv, normalizeQuery, peopleOutrank, QUERY_MAX, tvOutranks
 import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-search";
 import { searchNotInterested } from "@/lib/search-not-interested";
 import { getTitleStates } from "@/lib/titles";
+import { getCountry } from "@/lib/country-db";
 import { getDefaults } from "@/lib/user-prefs";
 
 export async function generateMetadata({ searchParams }: PageProps<"/search">): Promise<Metadata> {
@@ -80,8 +81,8 @@ async function Results({ searchParams }: { searchParams: Promise<Record<string, 
     return <Notice title="Search is unavailable">We couldn’t reach the movie database just now. Try again in a moment.</Notice>;
   }
   // Spoiler-free users ("Hide ratings") get cards without scores.
-  const hide = await getHideRatings();
-  const cards = await toCards(movies.results, hide);
+  const [hide, country] = await Promise.all([getHideRatings(), getCountry()]);
+  const cards = await toCards(movies.results, country, hide);
   const tv = shows ? mergeTv(shows.results) : [];
   // Matinee users are for signed-in viewers (profiles need an account); a failing user search never takes the page down.
   const { user } = await getDefaults();

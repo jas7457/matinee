@@ -57,8 +57,8 @@ describe("TV on profiles and in the activity feed (PGlite)", () => {
     const p = await profileOf("a", "b");
     expect((await getProfileCounts(db, p)).shelves).toMatchObject({ watched: 1, watching: 1, stopped: 1 });
     expect((await getProfileCounts(db, p)).ratings).toBe(2);
-    const all = await loadActivity(db, "a", p.id, T);
-    expect((await hydrateActivity(db, all.filter((e) => e.status === "stopped"), T)).map((e) => e.show?.name)).toEqual(["Show Five"]);
+    const all = await loadActivity(db, "a", p.id, T, { country: "US" });
+    expect((await hydrateActivity(db, all.filter((e) => e.status === "stopped"), T, "US")).map((e) => e.show?.name)).toEqual(["Show Five"]);
     expect(all.filter((e) => e.status === "watched").map((e) => e.title)).toEqual(["Movie Five"]);
     expect(all.filter((e) => e.rating !== null).map((e) => [e.mediaType, e.title, e.rating]).sort()).toEqual([["movie", "Movie Five", 20], ["tv", "Show Five", 12]]);
     expect(new Set(all.map((e) => e.key)).size).toBe(3); // movie 5 and show 5 have different keys
@@ -73,7 +73,7 @@ describe("TV on profiles and in the activity feed (PGlite)", () => {
     expect((await reviewsOf("a", "b", "movie")).map((r) => [r.kind, r.title])).toEqual([["movie", "Movie Five"]]);
     expect((await countVisibleReviews(db, "a", p.id)).all).toBe(2);
     // The browser's "has review" only ever says yes for a review the viewer may read: the private one is invisible, not even a flag.
-    const viewed = await loadActivity(db, "a", p.id, T);
+    const viewed = await loadActivity(db, "a", p.id, T, { country: "US" });
     expect(viewed.filter((e) => e.hasReview).map((e) => e.title).sort()).toEqual(["Movie Five", "Show Five"]);
     expect(viewed.find((e) => e.tmdbId === 6)!.hasReview).toBe(false);
     // A stranger (not a friend) sees only public reviews: none for TV.

@@ -1,5 +1,6 @@
 "use server";
 
+import { getCountry } from "@/lib/country-db";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { searchUsers, USER_SEARCH_MAX_OFFSET, USER_SEARCH_PAGE, type Person, type RelState } from "@/lib/friends";
@@ -38,9 +39,9 @@ export async function loadMoreSearch(rawQ: string, type: "movie" | "tv" | "perso
       return { movies: [], tv, people: [], hasMore: r.page < Math.min(r.totalPages, MAX_PAGE), notInterested: await marked([], tv.map((t) => t.id)) };
     }
     const r = await searchMovies(q, page);
-    const me = await getSessionUser();
+    const [me, country] = await Promise.all([getSessionUser(), getCountry()]);
     const hide = me ? await loadHideRatings(db, me.id).catch(() => true) : false;
-    const movies = await toCards(r.results, hide);
+    const movies = await toCards(r.results, country, hide);
     return { movies, tv: [], people: [], hasMore: r.page < Math.min(r.totalPages, MAX_PAGE), notInterested: await marked(movies.map((c) => c.item.tmdbId), []) };
   } catch (err) {
     console.error("search load-more failed:", err instanceof Error ? err.message : err);

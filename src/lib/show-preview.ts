@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { REFERENCE_COUNTRY } from "./countries";
 import { db } from "@/db";
 import { DEFAULT_THRESHOLDS } from "./movie-filters";
 import { episodesLabel, seasonsSummary } from "./show-status";
@@ -21,7 +22,7 @@ export async function getShowPreviewPublic(id: number): Promise<PreviewPublic | 
 export async function getShowPreviewFull(id: number): Promise<PreviewFull | null> {
   "use cache";
   cacheLife({ stale: 120, revalidate: 600, expire: 3600 });
-  const show = await getShowDetail(db, id, DEFAULT_THRESHOLDS, { fetchIfMissing: false });
+  const show = await getShowDetail(db, id, DEFAULT_THRESHOLDS, REFERENCE_COUNTRY, { fetchIfMissing: false });
   if (!show || show.adult) return null;
   const hasScores = [show.tomatometer, show.popcornmeter, show.imdb].some((s) => s.value !== null);
   const seasons = seasonsSummary(show.seasons, show.episodes);

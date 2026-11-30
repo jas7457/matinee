@@ -15,6 +15,7 @@ import { clientIp, createLimiter } from "@/lib/ip-rate-limit";
 import { detailsStale, ensureMovieBudgeted, fetchRatingsOnDemand, ratingsWanted, runOnce } from "@/sync/ondemand";
 import { syncMovie } from "@/sync/run";
 import { applyHideRatings, parseFilters } from "@/lib/movie-filters";
+import { getCountry } from "@/lib/country-db";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { getMovieDetail, getSimilarMovies } from "@/lib/movies-query";
 import { getMovieExtras } from "@/lib/tmdb-extras";
@@ -80,7 +81,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
 
   // Same review-count thresholds as the list (my defaults), so faded scores match.
   // Spoiler-free users ("Hide ratings"): no scores, no other people's stars or reviews anywhere on this page.
-  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  const [{ prefs, user }, hide, country] = await Promise.all([getDefaults(), getHideRatings(), getCountry()]);
   const f = applyHideRatings(parseFilters(prefs), hide);
   // Any TMDB movie opens: one we don't have yet is fetched now (a normal `movies` row; it is only *listed* if it passes the usual rules).
   const known = (await db.select({ id: schema.movies.tmdbId }).from(schema.movies).where(eq(schema.movies.tmdbId, id))).length > 0;
@@ -91,7 +92,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     if (got === "budget") return <SlowDown busy />;
   }
   const [movie, extras, related] = await Promise.all([
-    getMovieDetail(db, id, f),
+    getMovieDetail(db, id, f, country),
     getMovieExtras(id).catch(() => null),
     getTmdbRelatedIds(id).catch(() => ({ recommended: [], similar: [] })),
   ]);
@@ -113,7 +114,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // The series it belongs to: TMDB's own answer (cached a day) beats our stored id, which is only filled as the sync re-checks movies.
   const liveCollection = extras && extras.collectionId !== undefined ? extras.collectionId : undefined;
   const collectionId = liveCollection !== undefined ? liveCollection : movie.collectionId;
-  const series = await getSeriesView({ movieId: id, collectionId, userId: user?.id ?? null, thresholds: f }).catch((err) => {
+  const series = await getSeriesView({ movieId: id, collectionId, userId: user?.id ?? null, thresholds: f, country }).catch((err) => {
     console.error(`series failed for movie ${id}:`, err instanceof Error ? err.message : err);
     return null;
   });
@@ -129,7 +130,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   // First view of a movie with no scores at all: they arrive in a few seconds, so look again once.
   const ratingsPending = !hide && !movie.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
   // Movies you can watch now: TMDB's picks that we list, then the closest by genre.
-  const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, 8, user?.id).catch(() => []);
+  const similar = await getSimilarMovies(db, { tmdbId: id, originalLanguage: movie.originalLanguage, genreIds: movie.genreIds }, related, f, country, 8, user?.id).catch(() => []);
 
   const saved: Record<number, ClientTitle> = {};
   if (user) {

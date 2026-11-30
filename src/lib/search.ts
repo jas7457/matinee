@@ -212,7 +212,7 @@ export function toCardItem(hit: TmdbMovieHit, known: KnownMovie | undefined, tod
   const none = { value: null, count: null, faded: false };
   const base: MovieItem = known?.item ?? {
     tmdbId: hit.id, title: hit.title, posterPath: hit.posterPath, backdropPath: null, posterColor: null, trailerKey: null, overview: null, runtime: null,
-    usTheatricalDate: null, homeReleaseDate: null, homeLabel: "", theatersLabel: "", atHome: false, genres: [], tomatometer: none, popcornmeter: none, imdb: none, where: [],
+    usTheatricalDate: null, homeReleaseDate: null, homeFallback: false, homeLabel: "", theatersLabel: "", atHome: false, genres: [], tomatometer: none, popcornmeter: none, imdb: none, where: [],
   };
   // The poster chip says where you stand: our home-release chip when it's streaming, else "In theaters" / "Coming …" / the year.
   const chip = m.status.kind === "streaming" ? base.homeLabel : m.label || m.year || "Not streaming";

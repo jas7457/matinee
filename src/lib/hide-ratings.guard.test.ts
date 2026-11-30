@@ -94,42 +94,42 @@ describe("Hide ratings: the data layer never returns a score", () => {
 
   it("browse lists: cards carry no score, even when the URL asks for a score sort and a minimum; the list is still full", async () => {
     const asked = parseFilters({ sort: "tomatometer", rt: "95", imdb: "9" });
-    const open = await queryMovies(db as never, asked);
+    const open = await queryMovies(db as never, asked, { country: "US" });
     expect(open.items.map((m) => m.tmdbId)).toEqual([]); // the minimums do filter when ratings are visible
     const f = applyHideRatings(asked, HIDE);
-    const page = await queryMovies(db as never, f);
+    const page = await queryMovies(db as never, f, { country: "US" });
     expect(page.items.map((m) => m.tmdbId)).toEqual([13, 12, 11, 10]); // newest first (the score sort fell back), nobody filtered out
     for (const m of page.items) expect([m.tomatometer.hidden, m.popcornmeter.hidden, m.imdb.hidden]).toEqual([true, true, true]);
     noScoreFields(page);
     // control: with ratings visible the same query does carry them
-    expect(dump(await queryMovies(db as never, DEFAULT_FILTERS))).toMatch(/"value":91/);
+    expect(dump(await queryMovies(db as never, DEFAULT_FILTERS, { country: "US" }))).toMatch(/"value":91/);
   });
 
   it("by ids (series, lists, library, person pages, similar): hidden too", async () => {
     const f = applyHideRatings(DEFAULT_FILTERS, HIDE);
-    noScoreFields(await getMoviesByIds(db as never, [10, 11], f));
-    noScoreFields(await getSimilarMovies(db as never, { tmdbId: 10, originalLanguage: "en", genreIds: [] }, { recommended: [11], similar: [] }, f));
+    noScoreFields(await getMoviesByIds(db as never, [10, 11], f, { country: "US" }));
+    noScoreFields(await getSimilarMovies(db as never, { tmdbId: 10, originalLanguage: "en", genreIds: [] }, { recommended: [11], similar: [] }, f, "US"));
   });
 
   it("the movie page: scores, Metacritic, Letterboxd and the Rotten Tomatoes link are gone", async () => {
-    const d = await getMovieDetail(db as never, 10, applyHideRatings(DEFAULT_FILTERS, HIDE));
+    const d = await getMovieDetail(db as never, 10, applyHideRatings(DEFAULT_FILTERS, HIDE), "US");
     expect(d).toMatchObject({ metacritic: { value: null, count: null }, letterboxd: { value: null, count: null }, rtUrl: null });
     noScoreFields(d);
     expect(dump(d)).not.toContain("/m/secret");
     expect(dump(d)).not.toMatch(/"(value|count)":(77|4\.1|30|5000)/);
-    expect(dump(await getMovieDetail(db as never, 10, DEFAULT_FILTERS))).toContain("/m/secret");
+    expect(dump(await getMovieDetail(db as never, 10, DEFAULT_FILTERS, "US"))).toContain("/m/secret");
   });
 
   it("TV: list, detail and by-ids carry no score either", async () => {
     const f = applyHideRatings(parseShowFilters({ sort: "imdb", imdb: "9.5" }), HIDE);
-    const page = await queryShows(db as never, f, "now", 1, {});
+    const page = await queryShows(db as never, f, "now", 1, { country: "US" });
     expect(page.items.map((x) => x.tmdbId)).toEqual([20]);
     noScoreFields(page);
-    const d = await getShowDetail(db as never, 20, applyHideRatings(DEFAULT_SHOW_FILTERS, HIDE), { fetchIfMissing: false });
+    const d = await getShowDetail(db as never, 20, applyHideRatings(DEFAULT_SHOW_FILTERS, HIDE), "US", { fetchIfMissing: false });
     noScoreFields(d);
     expect(d).toMatchObject({ metacritic: { value: null, count: null }, rtUrl: null });
-    noScoreFields(await getShowsByIds(db as never, [20], applyHideRatings(DEFAULT_SHOW_FILTERS, HIDE)));
-    expect(dump(await getShowDetail(db as never, 20, DEFAULT_SHOW_FILTERS, { fetchIfMissing: false }))).toMatch(/"value":93/);
+    noScoreFields(await getShowsByIds(db as never, [20], applyHideRatings(DEFAULT_SHOW_FILTERS, HIDE), { country: "US" }));
+    expect(dump(await getShowDetail(db as never, 20, DEFAULT_SHOW_FILTERS, "US", { fetchIfMissing: false }))).toMatch(/"value":93/);
   });
 
   it("episode ratings and season averages: gone from the progress, the seasons and every episode", async () => {
@@ -180,21 +180,21 @@ describe("Hide ratings: other people's stars and reviews", () => {
 
   it("a friend's shelves (profile) carry no stars or review flags to a spoiler-free viewer; mine keep my own", async () => {
     const f = applyHideRatings(DEFAULT_FILTERS, HIDE);
-    const theirs = await loadActivity(db as never, "me", "fr", f);
+    const theirs = await loadActivity(db as never, "me", "fr", f, { country: "US" });
     expect(theirs.length).toBe(3);
     for (const r of theirs) expect([r.rating, r.ratedAt, r.hasReview, r.tomatometer, r.popcornmeter, r.imdb]).toEqual([null, null, false, null, null, null]);
-    const mine = await loadActivity(db as never, "me", "me", f);
+    const mine = await loadActivity(db as never, "me", "me", f, { country: "US" });
     expect(mine[0]).toMatchObject({ rating: 15, hasReview: true, tomatometer: null, imdb: null });
     // control: ratings visible → the friend's stars and the scores are there
-    const open = await loadActivity(db as never, "me", "fr", DEFAULT_FILTERS);
+    const open = await loadActivity(db as never, "me", "fr", DEFAULT_FILTERS, { country: "US" });
     expect(open.find((r) => r.tmdbId === 10)).toMatchObject({ rating: 19, tomatometer: 91 });
     // the hydrated cards (what is on screen) carry no score
-    noScoreFields(await hydrateActivity(db as never, mine, f));
+    noScoreFields(await hydrateActivity(db as never, mine, f, "US"));
   });
 
   it("the home carousel: no score chip, no star in the friends line, only shelf moves count", async () => {
     const f = applyHideRatings(DEFAULT_FILTERS, HIDE);
-    const popular = await loadSections(db as never, { scope: "home", filters: f }, ["popular"], "me");
+    const popular = await loadSections(db as never, { scope: "home", country: "US", filters: f }, ["popular"], "me");
     const items = popular.flatMap((x) => x.items);
     expect(items.length).toBeGreaterThan(0);
     expect(items.every((i) => i.score === null)).toBe(true);
@@ -266,7 +266,7 @@ describe("Hide ratings: \"Most reviewed\" stays (it is a count, not a score)", (
     expect(parseFilters({ sort: "reviews" }, "home").sort).toBe("reviews");
     expect(applyHideRatings(parseFilters({ sort: "reviews" }), HIDE).sort).toBe("reviews");
     expect(applyHideRatings(parseShowFilters({ sort: "reviews" }), HIDE).sort).toBe("reviews");
-    const page = await queryMovies(db as never, applyHideRatings(parseFilters({ sort: "reviews" }), HIDE));
+    const page = await queryMovies(db as never, applyHideRatings(parseFilters({ sort: "reviews" }), HIDE), { country: "US" });
     expect(page.items.length).toBeGreaterThan(0);
     noScoreFields(page);
   });

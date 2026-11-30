@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { db } from "@/db";
+import { REFERENCE_COUNTRY } from "./countries";
 import { fmtRuntime } from "./format";
 import { DEFAULT_THRESHOLDS, parseFilters } from "./movie-filters";
 import { getMovieDetail } from "./movies-query";
@@ -27,7 +28,7 @@ export async function getPreviewPublic(id: number): Promise<PreviewPublic | null
 async function getPreviewFull(id: number): Promise<PreviewFull | null> {
   "use cache";
   cacheLife({ stale: 120, revalidate: 600, expire: 3600 });
-  const [movie, extras] = await Promise.all([getMovieDetail(db, id, DEFAULT_THRESHOLDS), getMovieExtras(id).catch(() => null)]);
+  const [movie, extras] = await Promise.all([getMovieDetail(db, id, DEFAULT_THRESHOLDS, REFERENCE_COUNTRY), getMovieExtras(id).catch(() => null)]);
 
   if (movie) {
     if (movie.adult) return null;

@@ -95,14 +95,14 @@ describe("the pages' own loading fallbacks", () => {
 describe("HomeSections (the slot between the services strip and the filter bar)", () => {
   const page = { scope: "home" as const, filters: DEFAULT_FILTERS };
   it("Coming soon never has it", () => {
-    expect(HomeSections({ page, prefs: ALL_ON, userId: "u", soon: true })).toBeNull();
+    expect(HomeSections({ page, prefs: ALL_ON, userId: "u", country: "US", soon: true })).toBeNull();
   });
   it("carousel switched off, or nothing that can apply, renders nothing at all (no skeleton)", () => {
-    expect(HomeSections({ page, prefs: { ...ALL_ON, carousel: false }, userId: "u", soon: false })).toBeNull();
-    expect(HomeSections({ page, prefs: { ...ALL_ON, trending: false, popular: false }, userId: null, soon: false })).toBeNull(); // signed out: only personal ones left
-    expect(isValidElement(HomeSections({ page, prefs: { ...ALL_ON, trending: false, popular: false }, userId: "u", soon: false }))).toBe(true);
+    expect(HomeSections({ page, prefs: { ...ALL_ON, carousel: false }, userId: "u", country: "US", soon: false })).toBeNull();
+    expect(HomeSections({ page, prefs: { ...ALL_ON, trending: false, popular: false }, userId: null, country: "US", soon: false })).toBeNull(); // signed out: only personal ones left
+    expect(isValidElement(HomeSections({ page, prefs: { ...ALL_ON, trending: false, popular: false }, userId: "u", country: "US", soon: false }))).toBe(true);
   });
   it("otherwise it is a Suspense boundary of its own", () => {
-    expect(isValidElement(HomeSections({ page, prefs: ALL_ON, userId: null, soon: false }))).toBe(true);
+    expect(isValidElement(HomeSections({ page, prefs: ALL_ON, userId: null, country: "US", soon: false }))).toBe(true);
   });
 });

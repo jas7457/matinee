@@ -63,7 +63,7 @@ const PROF = { path: "/u/sam", defaultShelf: "watched" as const };
 type Opts = { rows: ActivityTitle[]; ownerId?: string; q?: Record<string, string>; base?: typeof LIB | typeof PROF; params?: ActivityParams };
 async function html({ rows, ownerId = "me", q = {}, base = LIB, params }: Opts) {
   const p = params ?? parseActivityParams(q, base.defaultShelf);
-  const el = await ActivityBrowser({ rows, ownerId, ownerName: "Sam", viewerId: "me", prefs, params: p, base });
+  const el = await ActivityBrowser({ rows, ownerId, ownerName: "Sam", viewerId: "me", prefs, params: p, base, country: "US" });
   return renderToStaticMarkup(createElement("div", null, el));
 }
 

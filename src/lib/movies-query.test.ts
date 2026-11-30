@@ -8,7 +8,7 @@ import { DEFAULT_FILTERS, parseFilters, type MovieFilters } from "./movie-filter
 
 const db = drizzle("memory://", { schema: s });
 const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, ...o });
-const ids = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { limit: 100 })).items.map((m) => m.tmdbId);
+const ids = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { country: "US", limit: 100 })).items.map((m) => m.tmdbId);
 
 type R = Partial<typeof s.ratings.$inferInsert>;
 async function movie(
@@ -119,26 +119,26 @@ describe("queryMovies", () => {
   });
 
   it("returns card data: scores, faded flag, genres, grouped services", async () => {
-    const { items } = await queryMovies(db, f({ genres: [1] }), { limit: 100 });
+    const { items } = await queryMovies(db, f({ genres: [1] }), { country: "US", limit: 100 });
     const banana = items.find((m) => m.tmdbId === 12)!;
     expect(banana.genres).toEqual(["Comedy", "Horror"]);
     expect(banana.tomatometer).toEqual({ value: null, count: null, faded: false });
     // No "rent" link, so that tile falls back to any link for the service (the buy page).
     const amazon = { key: "amazon", name: "Amazon", logoPath: null, url: "https://www.amazon.com/gp/video/detail/BANANA", direct: true };
     expect(banana.where).toEqual([{ type: "rent", services: [amazon] }, { type: "buy", services: [amazon] }]);
-    const all2 = (await queryMovies(db, f(), { limit: 100 })).items;
+    const all2 = (await queryMovies(db, f(), { country: "US", limit: 100 })).items;
     // Direct link when we have one; TMDB's watch page when we don't.
     expect(all2.find((m) => m.tmdbId === 13)!.where[0].services[0]).toMatchObject({ key: "netflix", url: "https://www.netflix.com/title/13", direct: true });
     expect(all2.find((m) => m.tmdbId === 10)!.where[0].services[0]).toMatchObject({ key: "netflix", url: "https://www.themoviedb.org/movie/10/watch?locale=US", direct: false });
-    const { items: all } = await queryMovies(db, f(), { limit: 100 });
+    const { items: all } = await queryMovies(db, f(), { country: "US", limit: 100 });
     expect(all.find((m) => m.tmdbId === 11)!.tomatometer).toEqual({ value: 100, count: 2, faded: true });
     expect(all.find((m) => m.tmdbId === 10)!.tomatometer.faded).toBe(false);
   });
 
   it("paginates with offset without gaps or repeats", async () => {
-    const p1 = await queryMovies(db, f(), { limit: 2, offset: 0 });
-    const p2 = await queryMovies(db, f(), { limit: 2, offset: 2 });
-    const p3 = await queryMovies(db, f(), { limit: 2, offset: 4 });
+    const p1 = await queryMovies(db, f(), { country: "US", limit: 2, offset: 0 });
+    const p2 = await queryMovies(db, f(), { country: "US", limit: 2, offset: 2 });
+    const p3 = await queryMovies(db, f(), { country: "US", limit: 2, offset: 4 });
     expect(p1.hasMore).toBe(true);
     expect(p3.hasMore).toBe(false);
     expect([...p1.items, ...p2.items, ...p3.items].map((m) => m.tmdbId)).toEqual([11, 12, 13, 10, 15]);
@@ -148,13 +148,13 @@ describe("queryMovies", () => {
 describe("one plain list, totals", () => {
   it("newest first is one list (no rail split): newest home date first, undated last", async () => {
     // 11 (03-20), 12 (03-15), 13 + 10 (03-10), 15 (no date)
-    expect((await queryMovies(db, f())).items.map((m) => m.tmdbId)).toEqual([11, 12, 13, 10, 15]);
+    expect((await queryMovies(db, f(), { country: "US" })).items.map((m) => m.tmdbId)).toEqual([11, 12, 13, 10, 15]);
   });
 
   it("homeLabel is computed on the server; posterColor passes through only when valid", async () => {
     await db.update(s.movies).set({ posterColor: "#aabbcc" }).where(inArray(s.movies.tmdbId, [10]));
     await db.update(s.movies).set({ posterColor: "javascript:evil" }).where(inArray(s.movies.tmdbId, [11]));
-    const { items } = await queryMovies(db, f(), { limit: 100 });
+    const { items } = await queryMovies(db, f(), { country: "US", limit: 100 });
     expect(items.find((m) => m.tmdbId === 10)!.posterColor).toBe("#aabbcc");
     expect(items.find((m) => m.tmdbId === 11)!.posterColor).toBeNull();
     expect(items.find((m) => m.tmdbId === 15)!.homeLabel).toBe("Date TBA");
@@ -164,31 +164,31 @@ describe("one plain list, totals", () => {
   it("card data carries a valid trailer key, else null", async () => {
     await db.update(s.movies).set({ trailerKey: "dQw4w9WgXcQ" }).where(inArray(s.movies.tmdbId, [10]));
     await db.update(s.movies).set({ trailerKey: "bad key&x" }).where(inArray(s.movies.tmdbId, [11]));
-    const { items } = await queryMovies(db, f(), { limit: 100 });
+    const { items } = await queryMovies(db, f(), { country: "US", limit: 100 });
     expect(items.find((m) => m.tmdbId === 10)!.trailerKey).toBe("dQw4w9WgXcQ");
     expect(items.find((m) => m.tmdbId === 11)!.trailerKey).toBeNull();
     expect(items.find((m) => m.tmdbId === 12)!.trailerKey).toBeNull();
-    expect((await getMoviesByIds(db, [10], f()))[0].trailerKey).toBe("dQw4w9WgXcQ");
+    expect((await getMoviesByIds(db, [10], f(), { country: "US" }))[0].trailerKey).toBe("dQw4w9WgXcQ");
   });
 
   it("countMovies counts every match", async () => {
-    expect(await countMovies(db, f())).toBe(5);
-    expect(await countMovies(db, f({ genres: [1] }))).toBe(2);
-    expect(await countMovies(db, f({ minRt: 80 }))).toBe(1);
+    expect(await countMovies(db, f(), "US")).toBe(5);
+    expect(await countMovies(db, f({ genres: [1] }), "US")).toBe(2);
+    expect(await countMovies(db, f({ minRt: 80 }), "US")).toBe(1);
   });
 
   it("getMoviesByIds keeps the order given and skips unlisted movies", async () => {
-    const items = await getMoviesByIds(db, [13, 14, 10, 12], f());
+    const items = await getMoviesByIds(db, [13, 14, 10, 12], f(), { country: "US" });
     expect(items.map((m) => m.tmdbId)).toEqual([13, 10, 12]);
-    expect(await getMoviesByIds(db, [], f())).toEqual([]);
+    expect(await getMoviesByIds(db, [], f(), { country: "US" })).toEqual([]);
   });
 
   it("service counts honour the other filters but not the services filter", async () => {
-    const all = await getFilterOptions(db, f());
+    const all = await getFilterOptions(db, "US", f());
     expect(Object.fromEntries(all.services.map((x) => [x.key, x.matchCount]))).toEqual({ netflix: 3, tubi: 1, amazon: 1 });
-    const horror = await getFilterOptions(db, f({ genres: [1], services: ["tubi"] }));
+    const horror = await getFilterOptions(db, "US", f({ genres: [1], services: ["tubi"] }));
     expect(Object.fromEntries(horror.services.map((x) => [x.key, x.matchCount]))).toEqual({ netflix: 1, tubi: 0, amazon: 1 });
-    const rent = await getFilterOptions(db, f({ types: ["rent"] }));
+    const rent = await getFilterOptions(db, "US", f({ types: ["rent"] }));
     expect(Object.fromEntries(rent.services.map((x) => [x.key, x.matchCount]))).toEqual({ netflix: 0, tubi: 0, amazon: 1 });
   });
 });
@@ -196,10 +196,10 @@ describe("one plain list, totals", () => {
 describe("getSimilarMovies", () => {
   it("prefers TMDB's picks that we list, then shared genres; never itself or unlisted", async () => {
     const me = { tmdbId: 10, originalLanguage: "en", genreIds: [1] }; // Horror
-    const out = await getSimilarMovies(db, me, { recommended: [13, 14, 999], similar: [] }, f());
+    const out = await getSimilarMovies(db, me, { recommended: [13, 14, 999], similar: [] }, f(), "US");
     // 13 (Drama) is recommended so it leads; 14 is unlisted; then 12 shares Horror.
     expect(out.map((m) => m.tmdbId)).toEqual([13, 12]);
-    expect(await getSimilarMovies(db, { ...me, genreIds: [] }, { recommended: [], similar: [] }, f())).toEqual([]);
+    expect(await getSimilarMovies(db, { ...me, genreIds: [] }, { recommended: [], similar: [] }, f(), "US")).toEqual([]);
   });
 });
 

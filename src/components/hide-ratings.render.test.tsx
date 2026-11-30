@@ -33,7 +33,7 @@ import { TitlesProvider } from "./titles-provider";
 const live = (value: number, count = 900) => ({ value, count, faded: false });
 const hidden = HIDDEN_SCORE;
 const movie = (scores: "live" | "hidden"): MovieItem => ({
-  tmdbId: 1, title: "Dune", posterPath: null, backdropPath: null, posterColor: null, trailerKey: null, overview: null, runtime: 155, usTheatricalDate: "2026-01-01", homeReleaseDate: "2026-03-01", homeLabel: "Mar 1", theatersLabel: "Opened Jan 1",
+  tmdbId: 1, title: "Dune", posterPath: null, backdropPath: null, posterColor: null, trailerKey: null, overview: null, runtime: 155, usTheatricalDate: "2026-01-01", homeReleaseDate: "2026-03-01", homeFallback: false, homeLabel: "Mar 1", theatersLabel: "Opened Jan 1",
   atHome: true, genres: ["Sci-Fi"], where: [],
   ...(scores === "live" ? { tomatometer: live(92), popcornmeter: live(88), imdb: live(8.3) } : { tomatometer: hidden, popcornmeter: hidden, imdb: hidden }),
 });

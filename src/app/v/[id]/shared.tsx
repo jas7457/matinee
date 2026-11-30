@@ -18,6 +18,7 @@ import { hasScoreRules, SCOPE_LABEL, smartListHeading, summarizeView } from "@/l
 import { loadSummaryNames, namesFor } from "@/lib/smart-list-data";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
+import type { CountryCode } from "@/lib/countries";
 import { resolveViewParams } from "@/lib/view-params";
 
 /**
@@ -25,7 +26,7 @@ import { resolveViewParams } from "@/lib/view-params";
  * services at this moment), read only. No filter bar, no Edited bar, no "new since", no menu: a viewer can't edit, pin, rename, share or
  * delete. The viewer's own "Not interested" titles are left out (their own taste, and it never reveals the owner's).
  */
-export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer; viewerId: string | null }) {
+export async function SharedSmartList({ data, viewerId, country }: { data: ViewForViewer; viewerId: string | null; country: CountryCode }) {
   const { view, owner, ownerServices } = data;
   // "Hide ratings" is the VIEWER's setting: the owner's score rules and score sort are ignored for them (and said so below).
   const hide = viewerId ? await loadHideRatings(db, viewerId).catch(() => true) : false;
@@ -41,7 +42,7 @@ export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer;
     const f = applyHideRatings(parseShowFilters(params), hide);
     sort = f.sort;
     const scope = soon ? "soon" : "now";
-    const [p, t, st] = await Promise.all([queryShows(db, f, scope, 1, { userId: viewerId }), countShows(db, f, scope, viewerId), viewerId ? getTitleStates(db, viewerId, undefined, "tv").catch(() => ({})) : Promise.resolve({})]);
+    const [p, t, st] = await Promise.all([queryShows(db, f, scope, 1, { country, userId: viewerId }), countShows(db, f, country, scope, viewerId), viewerId ? getTitleStates(db, viewerId, undefined, "tv").catch(() => ({})) : Promise.resolve({})]);
     page = p;
     total = t;
     saved = keyStates(st, "tv");
@@ -49,7 +50,7 @@ export async function SharedSmartList({ data, viewerId }: { data: ViewForViewer;
     const scope = view.scope as "home" | "theaters";
     const f = applyHideRatings(parseFilters(params, scope), hide);
     sort = f.sort;
-    const [p, t, st] = await Promise.all([queryMovies(db, f, { scope, userId: viewerId }), countMovies(db, f, scope, viewerId), viewerId ? getTitleStates(db, viewerId).catch(() => ({})) : Promise.resolve({})]);
+    const [p, t, st] = await Promise.all([queryMovies(db, f, { country, scope, userId: viewerId }), countMovies(db, f, country, scope, viewerId), viewerId ? getTitleStates(db, viewerId).catch(() => ({})) : Promise.resolve({})]);
     page = p;
     total = t;
     saved = st;

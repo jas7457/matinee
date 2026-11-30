@@ -7,6 +7,7 @@ import { uniqueServices } from "@/components/movie-card";
 import { scoreSpecs } from "@/components/scores";
 import { MIN_TITLES, SECTION_LIMIT, type SectionData, type SectionItem, type SectionKey } from "./home-sections";
 import type { MovieFilters, Scope } from "./movie-filters";
+import type { CountryCode } from "./countries";
 import { queryMovies, similarMovieIds, type MovieItem, type Thresholds } from "./movies-query";
 import type { ShowFilters } from "./show-filters";
 import { queryShows, similarShowIds, type ShowItem } from "./shows-query";
@@ -187,11 +188,11 @@ export async function getSeeds(db: Db, me: string, media: "movie" | "tv", n = 3)
  * Ids "like" one seed (best first, at most 60), through the "More like this" logic but without loading the titles. Not per user (no Not
  * interested here: that is `filterTo`'s job), so it can be cached by seed + media + thresholds. Throws when TMDB failed (so a failure isn't cached).
  */
-export async function seedSimilarIds(db: Db, media: "movie" | "tv", seed: Seed, t: Thresholds): Promise<number[]> {
-  if (media === "tv") return similarShowIds(db, seed.tmdbId, t, 60);
+export async function seedSimilarIds(db: Db, media: "movie" | "tv", seed: Seed, t: Thresholds, country: CountryCode): Promise<number[]> {
+  if (media === "tv") return similarShowIds(db, seed.tmdbId, t, country, 60);
   const genreIds = (await db.select({ id: schema.movieGenres.genreId }).from(schema.movieGenres).where(eq(schema.movieGenres.movieId, seed.tmdbId))).map((g) => g.id);
   const related = await getTmdbRelatedIdsStrict(seed.tmdbId);
-  return similarMovieIds(db, { tmdbId: seed.tmdbId, originalLanguage: seed.language, genreIds }, related, t, 60);
+  return similarMovieIds(db, { tmdbId: seed.tmdbId, originalLanguage: seed.language, genreIds }, related, t, country, 60);
 }
 
 /** Titles on my Watching / Watched / Stopped shelves (not worth recommending again). */
@@ -207,12 +208,13 @@ const keep = (s: Section): s is SectionData => !!s && s.items.length >= MIN_TITL
 const safe = async (p: Promise<Section>): Promise<Section> => p.catch((e) => (console.error("home section failed:", e instanceof Error ? e.message : e), null));
 
 /** Injected for the page (cached lookups); the default hits the database directly. */
-type Deps = { similarIds?: (media: "movie" | "tv", seed: Seed, t: Thresholds) => Promise<number[]> };
+type Deps = { similarIds?: (media: "movie" | "tv", seed: Seed, t: Thresholds, country: CountryCode) => Promise<number[]> };
 
 const FILTER_CAP = 100;
 const thresholdsOf = (f: Thresholds): Thresholds => ({ minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes, hideRatings: f.hideRatings === true });
 
-type Page = { scope: Scope; filters: MovieFilters } | { scope: "tv"; filters: ShowFilters };
+/** `country`: whose availability the sections show (part of the cache key of the cached loaders). */
+export type Page = { scope: Scope; filters: MovieFilters; country: CountryCode } | { scope: "tv"; filters: ShowFilters; country: CountryCode };
 
 /**
  * The sections to draw, in tab order (trending, popular, because, friends), each already filtered by the page and cut to SECTION_LIMIT.
@@ -228,11 +230,11 @@ export async function loadSections(db: Db, page: Page, wanted: SectionKey[], use
   const fetchItems = async (opts: { ids?: number[]; popular?: boolean; limit: number }): Promise<{ id: number; item: (extra?: Partial<SectionItem>) => SectionItem }[]> => {
     if (page.scope === "tv") {
       const f: ShowFilters = opts.popular ? { ...page.filters, sort: "popular" } : page.filters;
-      const r = await queryShows(db, f, "now", 1, { limit: opts.limit, userId, ids: opts.ids });
+      const r = await queryShows(db, f, "now", 1, { country: page.country, limit: opts.limit, userId, ids: opts.ids });
       return r.items.map((s) => ({ id: s.tmdbId, item: (extra) => fromShow(s, extra) }));
     }
     const f: MovieFilters = opts.popular ? { ...page.filters, sort: "popular" } : page.filters;
-    const r = await queryMovies(db, f, { scope: page.scope, limit: opts.limit, userId, ids: opts.ids });
+    const r = await queryMovies(db, f, { country: page.country, scope: page.scope, limit: opts.limit, userId, ids: opts.ids });
     const theaters = page.scope === "theaters";
     return r.items.map((m) => ({ id: m.tmdbId, item: (extra) => fromMovie(m, theaters ? { meta: m.theatersLabel, logo: null, ...extra } : extra) }));
   };
@@ -264,8 +266,8 @@ export async function loadSections(db: Db, page: Page, wanted: SectionKey[], use
     if (!seeds.length) return null;
     // Ids only (no movie loading), all seeds at once (each is a small, cached lookup); then the first seed with enough titles on this page wins.
     // Not interested is applied by `filterTo` (the per-user part stays out of the cache).
-    const similar = deps.similarIds ?? ((m: "movie" | "tv", seed: Seed, t: Thresholds) => seedSimilarIds(db, m, seed, t));
-    const lists = await Promise.all(seeds.map((seed) => similar(media, seed, thresholdsOf(page.filters)).catch(() => [] as number[])));
+    const similar = deps.similarIds ?? ((m: "movie" | "tv", seed: Seed, t: Thresholds, c: CountryCode) => seedSimilarIds(db, m, seed, t, c));
+    const lists = await Promise.all(seeds.map((seed) => similar(media, seed, thresholdsOf(page.filters), page.country).catch(() => [] as number[])));
     for (const [i, seed] of seeds.entries()) {
       const items = await filterTo(lists[i].filter((id) => !seen.has(id)));
       if (items.length >= MIN_TITLES) return { key: "because", tab: `Because you liked ${seed.title}`, items };

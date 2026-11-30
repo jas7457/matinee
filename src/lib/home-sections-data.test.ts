@@ -70,7 +70,7 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const home = (o: Partial<MovieFilters> = {}) => ({ scope: "home" as const, filters: mf(o) });
+const home = (o: Partial<MovieFilters> = {}) => ({ scope: "home" as const, country: "US" as const, filters: mf(o) });
 
 describe("Popular", () => {
   it("is the page's list, most popular first, cut to the limit", async () => {
@@ -93,14 +93,14 @@ describe("Popular", () => {
   });
 
   it("In theaters: only what is playing, with the theatrical label under the poster", async () => {
-    const r = sec(await loadSections(db, { scope: "theaters", filters: mf() }, ["popular"], null), "popular")!;
+    const r = sec(await loadSections(db, { scope: "theaters", country: "US", filters: mf() }, ["popular"], null), "popular")!;
     expect(ids(r)).toEqual([20, 21, 22]);
     expect(r.tab).toBe("Popular in theaters");
     expect(r.items[0].logo).toBeNull();
   });
 
   it("TV: shows, most popular first", async () => {
-    const r = sec(await loadSections(db, { scope: "tv", filters: sf() }, ["popular"], null), "popular")!;
+    const r = sec(await loadSections(db, { scope: "tv", country: "US", filters: sf() }, ["popular"], null), "popular")!;
     expect(r.items.map((i) => [i.media, i.id])).toEqual([["tv", 1], ["tv", 2], ["tv", 3], ["tv", 4]]);
   });
 });
@@ -119,7 +119,7 @@ describe("Trending", () => {
   });
 
   it("TV uses the TV trending list", async () => {
-    const r = sec(await loadSections(db, { scope: "tv", filters: sf() }, ["trending"], null), "trending")!;
+    const r = sec(await loadSections(db, { scope: "tv", country: "US", filters: sf() }, ["trending"], null), "trending")!;
     expect(r.items.map((i) => i.id)).toEqual([4, 3, 2, 1]);
   });
 
@@ -206,7 +206,7 @@ describe("Because you liked", () => {
 
   it("TV: seeds from a 4★ show", async () => {
     await shelf("a", 1, "watched", { rating: 18, media: "tv" });
-    const r = sec(await loadSections(db, { scope: "tv", filters: sf() }, ["because"], "a"), "because")!;
+    const r = sec(await loadSections(db, { scope: "tv", country: "US", filters: sf() }, ["because"], "a"), "because")!;
     expect(r.tab).toBe("Because you liked Show 1");
     expect(r.items.every((i) => i.media === "tv" && i.id !== 1)).toBe(true);
   });
@@ -318,7 +318,7 @@ describe("the loader", () => {
 
   it("Coming soon never has sections, even when the loader is asked", async () => {
     expect(await loadSections(db, home({ when: "soon" }), ["popular", "trending"], null)).toEqual([]);
-    expect(await loadSections(db, { scope: "tv", filters: sf({ when: "soon" }) }, ["popular"], null)).toEqual([]);
+    expect(await loadSections(db, { scope: "tv", country: "US", filters: sf({ when: "soon" }) }, ["popular"], null)).toEqual([]);
   });
 
   it("Because: seed lookups run together, the first seed with enough titles wins, and the injected (cached) lookup gets ids only", async () => {
@@ -350,10 +350,10 @@ describe("the loader", () => {
     await shelf("a", 1, "watched", { rating: 20 });
     related.byId[1] = [5, 2, 3, 4];
     const seed = { tmdbId: 1, title: "Movie 1", language: "en" };
-    const raw = await seedSimilarIds(db, "movie", seed, mf());
+    const raw = await seedSimilarIds(db, "movie", seed, mf(), "US");
     expect(raw.slice(0, 4)).toEqual([5, 2, 3, 4]);
     await db.insert(s.userNotInterested).values({ userId: "a", mediaType: "movie", tmdbId: 5 });
-    expect(await seedSimilarIds(db, "movie", seed, mf())).toEqual(raw); // same answer for everybody
+    expect(await seedSimilarIds(db, "movie", seed, mf(), "US")).toEqual(raw); // same answer for everybody
     const r = sec(await loadSections(db, home(), ["because"], "a"), "because")!;
     expect(ids(r)).not.toContain(5);
   });
@@ -371,7 +371,7 @@ describe("the loader", () => {
   });
 
   it("queryMovies `ids`: only those ids (an empty list matches nothing); the page's filters still apply", async () => {
-    expect((await queryMovies(db, mf(), { ids: [] })).items).toEqual([]);
-    expect((await queryMovies(db, mf({ languages: ["en"] }), { ids: [1, 6, 23], limit: 10 })).items.map((m) => m.tmdbId)).toEqual([1]);
+    expect((await queryMovies(db, mf(), { country: "US", ids: [] })).items).toEqual([]);
+    expect((await queryMovies(db, mf({ languages: ["en"] }), { country: "US", ids: [1, 6, 23], limit: 10 })).items.map((m) => m.tmdbId)).toEqual([1]);
   });
 });

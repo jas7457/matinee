@@ -1,11 +1,13 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { loadCountry } from "./country-load";
+import { tcOn } from "./title-country-sql";
 import type { Shelf } from "./shelves";
 import type { ReviewWrite } from "./friend-review";
 import { rateInput, removeInput, reviewInput, setStatusInput, type MediaType } from "./validation";
 
-const { movies, shows, userTitles, userNotInterested } = schema;
+const { movies, shows, userTitles, userNotInterested, titleCountry } = schema;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
@@ -19,11 +21,16 @@ type FetchMovie = (tmdbId: number, mediaType: MediaType) => Promise<void>;
  */
 
 /** The title's row (fetching it from TMDB first if we've never seen it), for "is it streamable right now". Adult titles don't exist for us. */
-async function knownMovie(db: Db, tmdbId: number, fetchMovie: FetchMovie, mediaType: MediaType = "movie"): Promise<{ isAvailable: boolean }> {
-  const find = async () =>
-    mediaType === "tv"
-      ? (await db.select({ isAvailable: shows.isAvailable, adult: shows.adult }).from(shows).where(eq(shows.tmdbId, tmdbId)))[0]
-      : (await db.select({ isAvailable: movies.isAvailable, adult: movies.adult }).from(movies).where(eq(movies.tmdbId, tmdbId)))[0];
+async function knownMovie(db: Db, userId: string, tmdbId: number, fetchMovie: FetchMovie, mediaType: MediaType = "movie"): Promise<{ isAvailable: boolean }> {
+  // "Streamable right now" is about the user's own country.
+  const country = await loadCountry(db, userId);
+  const find = async () => {
+    const row =
+      mediaType === "tv"
+        ? (await db.select({ isAvailable: titleCountry.isAvailable, adult: shows.adult }).from(shows).leftJoin(titleCountry, tcOn("tv", shows.tmdbId, country)).where(eq(shows.tmdbId, tmdbId)))[0]
+        : (await db.select({ isAvailable: titleCountry.isAvailable, adult: movies.adult }).from(movies).leftJoin(titleCountry, tcOn("movie", movies.tmdbId, country)).where(eq(movies.tmdbId, tmdbId)))[0];
+    return row && { isAvailable: !!row.isAvailable, adult: row.adult };
+  };
   let m = await find();
   if (!m) {
     await fetchMovie(tmdbId, mediaType);
@@ -46,7 +53,7 @@ export async function setStatus(db: Db, userId: string, raw: unknown, fetchMovie
   const { tmdbId, mediaType, status } = setStatusInput.parse(raw);
   const row = await existing(db, userId, mediaType, tmdbId);
   // Validates the title (and fetches it) before anything is written, so an unknown title changes nothing.
-  const m = row && status !== "want_to_watch" ? { isAvailable: row.availableAtAdd } : await knownMovie(db, tmdbId, fetchMovie, mediaType);
+  const m = row && status !== "want_to_watch" ? { isAvailable: row.availableAtAdd } : await knownMovie(db, userId, tmdbId, fetchMovie, mediaType);
   await db.transaction(async (tx) => {
     if (!row) {
       await tx
@@ -92,7 +99,7 @@ export async function setRating(db: Db, userId: string, raw: unknown, fetchMovie
     await db.update(userTitles).set({ rating, ratedAt: now, updatedAt: now }).where(where);
     return;
   }
-  const m = await knownMovie(db, tmdbId, fetchMovie, mediaType);
+  const m = await knownMovie(db, userId, tmdbId, fetchMovie, mediaType);
   await db
     .insert(userTitles)
     .values({ userId, mediaType, tmdbId, status: "watched", addedAt: now, statusChangedAt: now, watchedAt: now, availableAtAdd: m.isAvailable, rating, ratedAt: now })
@@ -119,7 +126,7 @@ export async function setReview(db: Db, userId: string, raw: unknown, fetchMovie
     await afterWrite?.({ ref, prev });
     return;
   }
-  const m = await knownMovie(db, tmdbId, fetchMovie, mediaType);
+  const m = await knownMovie(db, userId, tmdbId, fetchMovie, mediaType);
   await db
     .insert(userTitles)
     .values({ userId, mediaType, tmdbId, status: "watched", addedAt: now, statusChangedAt: now, watchedAt: now, availableAtAdd: m.isAvailable, review: text, reviewVisibility: visibility, reviewCreatedAt: now, reviewUpdatedAt: now })

@@ -3,6 +3,7 @@ import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { ACTIVITY_MAX, type ActivityTitle } from "./activity-view";
 import { isBlockedEitherWay, relationState, toRelation } from "./friends";
+import type { CountryCode } from "./countries";
 import { loadGenresAndWhere, getMoviesByIds, type MovieItem, type Thresholds } from "./movies-query";
 import type { Relation } from "./social";
 import { canSee } from "./social";
@@ -13,7 +14,7 @@ import type { Shelf } from "./shelves";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = PgDatabase<any, typeof schema>;
-const { movies, shows, userTitles: ut, ratings, showRatings, movieGenres, genres, showGenres, tvGenres, userSettings } = schema;
+const { movies, shows, userTitles: ut, ratings, showRatings, movieGenres, genres, showGenres, tvGenres, userSettings, titleCountry } = schema;
 
 /**
  * How `viewerId` stands to `ownerId`'s shelves, decided HERE (not by the caller): `relation` (self / friend / none) and whether the owner's
@@ -42,6 +43,8 @@ export type ActivityOptions = {
   max?: number;
   /** Also read which services each title is on (needed only for "On my services"). */
   services?: boolean;
+  /** Whose availability and release dates: the viewer's country. */
+  country: CountryCode;
 };
 
 /**
@@ -53,7 +56,7 @@ export type ActivityOptions = {
  * unless the shelves are visible to this viewer); `hasReview` is true only for a review the viewer may read (a private review never shows,
  * not even as a flag, a filter result or a count); the review TEXT is never read; `nowStreaming` only for the owner themselves.
  */
-export async function loadActivity(db: Db, viewerId: string, ownerId: string, t: Thresholds, opts: ActivityOptions = {}): Promise<ActivityTitle[]> {
+export async function loadActivity(db: Db, viewerId: string, ownerId: string, t: Thresholds, opts: ActivityOptions): Promise<ActivityTitle[]> {
   const access = await activityAccess(db, viewerId, ownerId);
   if (!access.visible) return [];
   const rows = await db
@@ -71,10 +74,10 @@ export async function loadActivity(db: Db, viewerId: string, ownerId: string, t:
       availableAtAdd: ut.availableAtAdd,
       notifiedAt: ut.notifiedAt,
       movieTitle: movies.title,
-      first: movies.firstUsReleaseDate,
+      first: sql<string | null>`coalesce(${titleCountry.firstReleaseDate}, ${movies.firstUsReleaseDate})`,
       sortTitle: movies.sortTitle,
-      home: movies.homeReleaseDate,
-      soon: movies.upcomingHomeDate,
+      home: titleCountry.homeReleaseDate,
+      soon: titleCountry.upcomingHomeDate,
       runtime: movies.runtime,
       rtCritic: ratings.rtCritic,
       rtCriticCount: ratings.rtCriticCount,
@@ -96,6 +99,7 @@ export async function loadActivity(db: Db, viewerId: string, ownerId: string, t:
     })
     .from(ut)
     .leftJoin(movies, and(eq(ut.mediaType, "movie"), eq(movies.tmdbId, ut.tmdbId)))
+    .leftJoin(titleCountry, and(eq(ut.mediaType, "movie"), eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, ut.tmdbId), eq(titleCountry.country, opts.country)))
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .leftJoin(shows, and(eq(ut.mediaType, "tv"), eq(shows.tmdbId, ut.tmdbId)))
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
@@ -117,8 +121,8 @@ export async function loadActivity(db: Db, viewerId: string, ownerId: string, t:
   const [genresBy, movieWhere, showWhere] = await Promise.all([
     loadGenreNames(db, movieIds, showIds),
     // `where` as the cards show it (live-TV bundles dropped…), so "on my services" answers exactly what the card says.
-    movieIds.length && (opts.services || candidateIds.length) ? loadGenresAndWhere(db as never, opts.services ? movieIds : candidateIds).then((x) => x.whereFor) : null,
-    showIds.length && opts.services ? loadShowGenresAndWhere(db as never, showIds).then((x) => x.whereFor) : null,
+    movieIds.length && (opts.services || candidateIds.length) ? loadGenresAndWhere(db as never, opts.services ? movieIds : candidateIds, opts.country).then((x) => x.whereFor) : null,
+    showIds.length && opts.services ? loadShowGenresAndWhere(db as never, showIds, opts.country).then((x) => x.whereFor) : null,
   ]);
   const keysOf = (where: ((id: number) => { services: { key: string }[] }[]) | null, id: number) => (where ? where(id).flatMap((g) => g.services.map((s) => s.key)) : null);
   const counts = (v: number | null, n: number | null, min: number) => (!hide && v !== null && v !== undefined && (n ?? 0) >= min ? v : null);
@@ -191,9 +195,9 @@ async function loadGenreNames(db: Db, movieIds: number[], showIds: number[]): Pr
  * Card data for the titles that are shown (one page, not the whole set): the movies and shows, in the order of `rows`. A title whose row
  * vanished since the light read is skipped.
  */
-export async function hydrateActivity(db: Db, rows: readonly ActivityTitle[], t: Thresholds): Promise<ActivityEntry[]> {
+export async function hydrateActivity(db: Db, rows: readonly ActivityTitle[], t: Thresholds, country: CountryCode): Promise<ActivityEntry[]> {
   const ids = (m: "movie" | "tv") => rows.filter((r) => r.mediaType === m).map((r) => r.tmdbId);
-  const [ms, ss] = await Promise.all([getMoviesByIds(db as never, ids("movie"), t, { includeUnlisted: true }), getShowsByIds(db as never, ids("tv"), t, { includeUnlisted: true })]);
+  const [ms, ss] = await Promise.all([getMoviesByIds(db as never, ids("movie"), t, { country, includeUnlisted: true }), getShowsByIds(db as never, ids("tv"), t, { country, includeUnlisted: true })]);
   const movieBy = new Map(ms.map((m) => [m.tmdbId, m]));
   const showBy = new Map(ss.map((s) => [s.tmdbId, s]));
   return rows.flatMap((r): ActivityEntry[] => {

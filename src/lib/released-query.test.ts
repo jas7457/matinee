@@ -9,7 +9,7 @@ import { homeChipLabel } from "./format";
 
 const db = drizzle("memory://", { schema: s });
 const ids = async (raw: Record<string, string> = {}, o: Partial<MovieFilters> = {}) =>
-  (await queryMovies(db, { ...parseFilters(raw, "home", 2026), ...o }, { limit: 100 })).items.map((m) => m.tmdbId);
+  (await queryMovies(db, { ...parseFilters(raw, "home", 2026), ...o }, { country: "US", limit: 100 })).items.map((m) => m.tmdbId);
 
 async function movie(id: number, first: string, o: { home?: string; theatrical?: string; listed?: boolean; lang?: string; rt?: number; offers?: [number, s.AvailabilityType][]; genres?: number[] } = {}) {
   await db.insert(s.movies).values({
@@ -39,13 +39,13 @@ beforeAll(async () => {
 describe("Released filter", () => {
   it("the default (no param) is any year: the whole catalog, newest home release first", async () => {
     expect(await ids()).toEqual([1, 3, 2, 4, 5, 6]);
-    expect(await countMovies(db, parseFilters({}))).toBe(6);
+    expect(await countMovies(db, parseFilters({}), "US")).toBe(6);
   });
   it("This year and Last 5 years are computed from the current year", async () => {
     expect(await ids({ released: "this-year" })).toEqual([1]);
     expect(await ids({ released: "last-5" })).toEqual([1, 3, 2]); // 2022 → now
     // next January the same links mean next year's window
-    const next = (await queryMovies(db, parseFilters({ released: "this-year" }, "home", 2025), { limit: 100 })).items.map((m) => m.tmdbId);
+    const next = (await queryMovies(db, parseFilters({ released: "this-year" }, "home", 2025), { country: "US", limit: 100 })).items.map((m) => m.tmdbId);
     expect(next).toEqual([2]);
   });
   it("custom ranges are by first US release year, not home date (a 2024 film that came home in 2025 is a 2024 film)", async () => {
@@ -65,7 +65,7 @@ describe("Released filter", () => {
     // A 2010 film with a fresh home date sorts first (no rail split any more), then drops back.
     await db.update(s.movies).set({ homeReleaseDate: "2026-11-20" }).where(eq(s.movies.tmdbId, 5));
     const f = parseFilters({}, "home", 2026);
-    expect((await queryMovies(db, f, { limit: 100 })).items.map((m) => m.tmdbId)[0]).toBe(5);
+    expect((await queryMovies(db, f, { country: "US", limit: 100 })).items.map((m) => m.tmdbId)[0]).toBe(5);
     await db.update(s.movies).set({ homeReleaseDate: "2010-07-16" }).where(eq(s.movies.tmdbId, 5));
   });
   it("sorts work across the bigger set: 'Since 2000 · Netflix · Tomatometer 90+'", async () => {
@@ -76,16 +76,16 @@ describe("Released filter", () => {
     expect(await ids({ released: "2000-", sort: "title" })).toEqual([1, 2, 3, 4, 5, 6]);
   });
   it("pages through the bigger set without gaps or repeats", async () => {
-    const p1 = await queryMovies(db, parseFilters({ released: "2000-" }), { limit: 3 });
-    const p2 = await queryMovies(db, parseFilters({ released: "2000-" }), { limit: 3, offset: 3 });
+    const p1 = await queryMovies(db, parseFilters({ released: "2000-" }), { country: "US", limit: 3 });
+    const p2 = await queryMovies(db, parseFilters({ released: "2000-" }), { country: "US", limit: 3, offset: 3 });
     expect(p1.hasMore).toBe(true);
     expect([...p1.items, ...p2.items].map((m) => m.tmdbId))  .toEqual([1, 3, 2, 4, 5, 6]);
   });
   it("counts, service counts and genres follow the range", async () => {
-    expect(await countMovies(db, parseFilters({ released: "2000-" }))).toBe(6);
-    expect(await countMovies(db, parseFilters({ released: "2025-" }))).toBe(2);
-    const all = await getFilterOptions(db, parseFilters({}, "home", 2026));
-    const recent = await getFilterOptions(db, parseFilters({ released: "2025-" }, "home", 2026));
+    expect(await countMovies(db, parseFilters({ released: "2000-" }), "US")).toBe(6);
+    expect(await countMovies(db, parseFilters({ released: "2025-" }), "US")).toBe(2);
+    const all = await getFilterOptions(db, "US", parseFilters({}, "home", 2026));
+    const recent = await getFilterOptions(db, "US", parseFilters({ released: "2025-" }, "home", 2026));
     // Service tiles don't come and go with the range, their counts do.
     expect(recent.services.map((x) => x.key).sort()).toEqual(["hulu", "netflix"]);
     expect(recent.services.find((x) => x.key === "netflix")!.matchCount).toBe(2);
@@ -95,7 +95,7 @@ describe("Released filter", () => {
   });
   it("doesn't touch In Theaters or Coming soon", async () => {
     await db.update(s.movies).set({ inTheaters: true }).where(undefined as never);
-    const th = await queryMovies(db, parseFilters({ released: "2025-" }, "theaters"), { scope: "theaters", limit: 100 });
+    const th = await queryMovies(db, parseFilters({ released: "2025-" }, "theaters"), { country: "US", scope: "theaters", limit: 100 });
     expect(th.items.length).toBe(7); // every flagged English movie, whatever its year (the flag is the new-release rule there)
     await db.update(s.movies).set({ inTheaters: false }).where(undefined as never);
   });
@@ -112,7 +112,7 @@ describe("older films show their year on the card", () => {
     expect(homeChipLabel(null, null, today)).toBe("Date TBA");
   });
   it("the card data carries it", async () => {
-    const page = await queryMovies(db, parseFilters({ released: "2000-" }), { limit: 100 });
+    const page = await queryMovies(db, parseFilters({ released: "2000-" }), { country: "US", limit: 100 });
     const label = (id: number) => page.items.find((m) => m.tmdbId === id)!.homeLabel;
     expect(label(5)).toBe("2010");
     expect(label(6)).toBe("2000");

@@ -10,8 +10,8 @@ const db = drizzle("memory://", { schema: s });
 const today = todayUS();
 const day = (n: number) => new Date(Date.parse(today + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], when: "soon", ...o });
-const theaters = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { scope: "theaters", limit: 100 })).items;
-const home = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { scope: "home", limit: 100 })).items;
+const theaters = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { country: "US", scope: "theaters", limit: 100 })).items;
+const home = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { country: "US", scope: "home", limit: 100 })).items;
 const ids = (items: { tmdbId: number }[]) => items.map((m) => m.tmdbId);
 
 async function movie(id: number, o: Partial<typeof s.movies.$inferInsert> & { genres?: number[] }) {
@@ -64,7 +64,7 @@ describe("In Theaters → Coming soon", () => {
     expect(ids(await theaters({ genres: [2] }))).toEqual([1, 3]);
     expect(ids(await theaters({ languages: ["fr"] }))).toEqual([3]);
     expect(ids(await theaters({ services: ["netflix"], types: ["rent"] }))).toEqual([7, 1, 2, 3]);
-    expect(await countMovies(db, f({ languages: ["en"] }), "theaters")).toBe(3);
+    expect(await countMovies(db, f({ languages: ["en"] }), "US", "theaters")).toBe(3);
   });
   it("score filters apply like on Now: minimum scores, and scores below the review-count minimum don't count", async () => {
     const t = { minCritics: 20, minAudience: 500, minVotes: 1000 };
@@ -75,7 +75,7 @@ describe("In Theaters → Coming soon", () => {
     expect(ids(await theaters({ minImdb: 7.5, ...t }))).toEqual([2, 3]);
     expect(ids(await theaters({ minRt: 50, minImdb: 7.5, ...t }))).toEqual([2]); // all must pass
     expect(ids(await theaters({ minRt: 99, ...t }))).toEqual([]); // a movie with no score never passes a minimum
-    expect(await countMovies(db, f({ minRt: 50, ...t }), "theaters")).toBe(2);
+    expect(await countMovies(db, f({ minRt: 50, ...t }), "US", "theaters")).toBe(2);
   });
   it("score sorts: best first, movies with no score last, ties soonest first", async () => {
     expect(ids(await theaters({ sort: "tomatometer" }))).toEqual([2, 1, 7, 3]); // 92, 60, then no (trusted) score: soonest first
@@ -97,12 +97,12 @@ describe("In Theaters → Coming soon", () => {
     expect(items.find((m) => m.tmdbId === 2)!.trailerKey).toBe("abcdefghijk");
   });
   it("the Now view is untouched (in-theater movies only)", async () => {
-    const now = await queryMovies(db, { ...f(), when: "now" }, { scope: "theaters", limit: 100 });
+    const now = await queryMovies(db, { ...f(), when: "now" }, { country: "US", scope: "theaters", limit: 100 });
     expect(ids(now.items)).toEqual([5]);
     expect(now.items[0].soon).toBeUndefined();
   });
   it("filter options come from upcoming movies", async () => {
-    const o = await getFilterOptions(db, f(), "theaters");
+    const o = await getFilterOptions(db, "US", f(), "theaters");
     expect(o.genres.map((g) => [g.name, g.movieCount])).toEqual([["Comedy", 2], ["Horror", 1]]);
     expect(o.languages.map((l) => l.code).sort()).toEqual(["en", "fr"]);
   });
@@ -131,7 +131,7 @@ describe("At Home → Coming soon", () => {
     expect(ids(await home({ types: ["rent", "buy"] }))).toEqual([12]);
     expect(ids(await home({ types: ["subscription", "free"] }))).toEqual([11, 13, 15, 16]);
     expect(ids(await home({ types: ["free", "rent"] }))).toEqual([12, 15]);
-    expect(await countMovies(db, f({ types: ["subscription"] }), "home")).toBe(3);
+    expect(await countMovies(db, f({ types: ["subscription"] }), "US", "home")).toBe(3);
   });
   it("types combine with services and scores", async () => {
     expect(ids(await home({ types: ["subscription"], services: ["netflix"] }))).toEqual([11, 16]);
@@ -157,9 +157,9 @@ describe("At Home → Coming soon", () => {
     expect(ids(await home({ languages: ["ko"] }))).toEqual([13]);
   });
   it("per-service counts count premieres on that service (and follow the other filters)", async () => {
-    const o = await getFilterOptions(db, f(), "home");
+    const o = await getFilterOptions(db, "US", f(), "home");
     expect(o.services).toEqual([]); // the services list is built from listed (Now) movies: none here
-    const counts = await getFilterOptions(db, f({ services: ["netflix"] }), "home");
+    const counts = await getFilterOptions(db, "US", f({ services: ["netflix"] }), "home");
     expect(counts.genres.map((g) => g.name)).toEqual(["Horror"]);
   });
   it("is empty when nothing is announced", async () => {
@@ -169,9 +169,9 @@ describe("At Home → Coming soon", () => {
 
 describe("movie page", () => {
   it("exposes the announced home date with the service's name", async () => {
-    const d = await getMovieDetail(db, 11, { minCritics: 0, minAudience: 0, minVotes: 0 });
-    expect(d!.upcomingHome).toEqual({ date: day(7), serviceName: "Netflix" });
-    expect((await getMovieDetail(db, 12, { minCritics: 0, minAudience: 0, minVotes: 0 }))!.upcomingHome).toEqual({ date: day(2), serviceName: null });
-    expect((await getMovieDetail(db, 1, { minCritics: 0, minAudience: 0, minVotes: 0 }))!.upcomingHome).toBeNull();
+    const d = await getMovieDetail(db, 11, { minCritics: 0, minAudience: 0, minVotes: 0 }, "US");
+    expect(d!.upcomingHome).toEqual({ date: day(7), serviceName: "Netflix", fallback: false });
+    expect((await getMovieDetail(db, 12, { minCritics: 0, minAudience: 0, minVotes: 0 }, "US"))!.upcomingHome).toEqual({ date: day(2), serviceName: null, fallback: false });
+    expect((await getMovieDetail(db, 1, { minCritics: 0, minAudience: 0, minVotes: 0 }, "US"))!.upcomingHome).toBeNull();
   });
 });

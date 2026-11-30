@@ -16,6 +16,7 @@ import { authEnabled } from "@/lib/auth-config";
 import { effectiveParams, flattenParams } from "@/lib/defaults";
 import { applyHideRatings, parseFilters, type RawParams } from "@/lib/movie-filters";
 import { stripScoreParams } from "@/lib/hide-ratings";
+import { getCountry } from "@/lib/country-db";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { countMovies, getFilterOptions, queryMovies } from "@/lib/movies-query";
 import { getViewForViewer } from "@/lib/shared-views";
@@ -65,14 +66,14 @@ export default function SmartListPage({ params, searchParams }: PageProps<"/v/[i
 async function Results({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<RawParams> }) {
   await connection();
   const { id } = await params;
-  const [{ prefs: mine, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  const [{ prefs: mine, user }, hide, country] = await Promise.all([getDefaults(), getHideRatings(), getCountry()]);
   // What this viewer may open: their own smart list, or one shared with them (friends / invited), or one anyone may open (link / public: signed out too).
   const found = await viewFor(user?.id ?? null, id);
   // Signed out and not something anyone may open: sign in and come back (the id is only echoed when it is a well-formed uuid), then decide.
   if (!found && !user) redirect(viewId.safeParse(id).success ? `/sign-in?next=${encodeURIComponent(`/v/${id}`)}` : "/sign-in");
   // Someone else's private list, a list not shared with this viewer, a blocked owner, a deleted one and a malformed id all look the same.
   if (!found) notFound();
-  if (!user || found.access.role !== "owner") return <SharedSmartList data={found} viewerId={user?.id ?? null} />;
+  if (!user || found.access.role !== "owner") return <SharedSmartList data={found} viewerId={user?.id ?? null} country={country} />;
   // "Hide ratings": the list's score rules and score sort stay saved, but this user's page ignores them (and says so).
   const view = hide ? { ...found.view, params: stripScoreParams(found.view.params, true) } : found.view;
   const scoreRulesHidden = hide && hasScoreRules(found.view.params);
@@ -86,7 +87,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
   const filterParams = effectiveParams(defaults, url);
   // What is new is measured from the visit's day: the last look when the page was opened (an edit keeps it in the URL, so the header and the chips agree).
   const since = visitDay ?? sinceDay(view.seenAt);
-  const smart = await loadSmartLists(user.id, view.scope, mine.services ?? "", hide);
+  const smart = await loadSmartLists(user.id, view.scope, mine.services ?? "", country, hide);
 
   let fresh = 0;
   let total: number;
@@ -103,11 +104,11 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
     sort = f.sort;
     const scope = soon ? "soon" : "now";
     const [p, t, other, o, fr, st] = await Promise.all([
-      queryShows(db, f, scope, 1, { userId: user.id }),
-      countShows(db, f, scope, user.id),
-      f.languages.length ? countShows(db, { ...f, languages: [] }, scope, user.id) : Promise.resolve(null),
-      getShowFilterOptions(db, f, scope, user.id),
-      soon ? Promise.resolve(0) : countShows(db, f, scope, user.id, since),
+      queryShows(db, f, scope, 1, { country, userId: user.id }),
+      countShows(db, f, country, scope, user.id),
+      f.languages.length ? countShows(db, { ...f, languages: [] }, country, scope, user.id) : Promise.resolve(null),
+      getShowFilterOptions(db, country, f, scope, user.id),
+      soon ? Promise.resolve(0) : countShows(db, f, country, scope, user.id, since),
       getTitleStates(db, user.id, undefined, "tv").catch(() => ({})),
     ]);
     page = p;
@@ -122,11 +123,11 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
     soon = f.when === "soon";
     sort = f.sort;
     const [p, t, other, o, fr, st] = await Promise.all([
-      queryMovies(db, f, { scope, userId: user.id }),
-      countMovies(db, f, scope, user.id),
-      f.languages.length ? countMovies(db, { ...f, languages: [] }, scope, user.id) : Promise.resolve(null),
-      getFilterOptions(db, f, scope, user.id),
-      soon ? Promise.resolve(0) : countMovies(db, f, scope, user.id, since),
+      queryMovies(db, f, { country, scope, userId: user.id }),
+      countMovies(db, f, country, scope, user.id),
+      f.languages.length ? countMovies(db, { ...f, languages: [] }, country, scope, user.id) : Promise.resolve(null),
+      getFilterOptions(db, country, f, scope, user.id),
+      soon ? Promise.resolve(0) : countMovies(db, f, country, scope, user.id, since),
       getTitleStates(db, user.id).catch(() => ({})),
     ]);
     page = p;

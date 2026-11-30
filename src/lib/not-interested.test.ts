@@ -18,8 +18,8 @@ const sf = (o: Partial<ShowFilters> = {}): ShowFilters => ({ ...DEFAULT_SHOW_FIL
 const T = { minCritics: 0, minAudience: 0, minVotes: 0 };
 const noFetch = vi.fn(async () => {});
 
-const movieIds = async (userId?: string, o: Partial<MovieFilters> = {}, scope: "home" | "theaters" = "home") => (await queryMovies(db, mf(o), { limit: 100, scope, userId })).items.map((m) => m.tmdbId).sort((a, b) => a - b);
-const showIds = async (userId?: string, scope: "now" | "soon" = "now") => (await queryShows(db, sf(), scope, 1, { limit: 100, userId })).items.map((m) => m.tmdbId).sort((a, b) => a - b);
+const movieIds = async (userId?: string, o: Partial<MovieFilters> = {}, scope: "home" | "theaters" = "home") => (await queryMovies(db, mf(o), { country: "US", limit: 100, scope, userId })).items.map((m) => m.tmdbId).sort((a, b) => a - b);
+const showIds = async (userId?: string, scope: "now" | "soon" = "now") => (await queryShows(db, sf(), scope, 1, { country: "US", limit: 100, userId })).items.map((m) => m.tmdbId).sort((a, b) => a - b);
 
 async function movie(id: number, o: { genres?: number[]; lang?: string; theatrical?: boolean; soon?: boolean; adult?: boolean } = {}) {
   await db.insert(s.movies).values({
@@ -173,13 +173,13 @@ describe("left out of discovery (signed in only)", () => {
     expect(await movieIds("a")).toEqual([2, 3, 4, 5]);
     expect(await movieIds("b")).toEqual([1, 3, 4, 5]);
     expect(await movieIds()).toEqual([1, 2, 3, 4, 5]); // signed out: unchanged
-    expect(await countMovies(db, mf(), "home")).toBe(5);
-    expect(await countMovies(db, mf(), "home", "a")).toBe(4);
+    expect(await countMovies(db, mf(), "US", "home")).toBe(5);
+    expect(await countMovies(db, mf(), "US", "home", "a")).toBe(4);
     // filters still work next to it
     expect(await movieIds("a", { genres: [1] })).toEqual([2, 4, 5]);
-    expect(await countMovies(db, mf({ genres: [1] }), "home", "a")).toBe(3);
-    const opts = await getFilterOptions(db, mf(), "home", "a");
-    const anon = await getFilterOptions(db, mf(), "home");
+    expect(await countMovies(db, mf({ genres: [1] }), "US", "home", "a")).toBe(3);
+    const opts = await getFilterOptions(db, "US", mf(), "home", "a");
+    const anon = await getFilterOptions(db, "US", mf(), "home");
     expect(anon.genres.find((g) => g.name === "Horror")?.movieCount).toBe(4); // 1, 2, 4, 5
     expect(opts.genres.find((g) => g.name === "Horror")?.movieCount).toBe(3); // 2, 4, 5
     expect(opts.languages.find((l) => l.code === "en")?.count).toBe(3); // 2, 4, 5
@@ -191,8 +191,8 @@ describe("left out of discovery (signed in only)", () => {
     await setNotInterested(db, "a", { tmdbId: 4 });
     expect(await movieIds("a", {}, "theaters")).toEqual([5]);
     expect(await movieIds(undefined, {}, "theaters")).toEqual([4, 5]);
-    expect(await countMovies(db, mf(), "theaters", "a")).toBe(1);
-    const opts = await getFilterOptions(db, mf(), "theaters", "a");
+    expect(await countMovies(db, mf(), "US", "theaters", "a")).toBe(1);
+    const opts = await getFilterOptions(db, "US", mf(), "theaters", "a");
     expect(opts.genres.find((g) => g.name === "Horror")?.movieCount).toBe(1);
   });
 
@@ -210,29 +210,29 @@ describe("left out of discovery (signed in only)", () => {
     expect(await showIds("a")).toEqual([2]);
     expect(await showIds("a", "soon")).toEqual([4]);
     expect(await showIds("b")).toEqual([1, 2]);
-    expect(await countShows(db, sf(), "now", "a")).toBe(1);
-    expect(await countShows(db, sf(), "now")).toBe(2);
-    expect(await countShows(db, sf(), "soon", "a")).toBe(1);
-    expect((await getShowFilterOptions(db, sf(), "now", "a")).genres.find((g) => g.name === "Drama")?.showCount).toBe(1);
-    expect((await getShowFilterOptions(db, sf(), "now")).genres.find((g) => g.name === "Drama")?.showCount).toBe(2);
-    expect((await getShowFilterOptions(db, sf(), "soon", "a")).genres.find((g) => g.name === "Drama")?.showCount).toBe(1);
+    expect(await countShows(db, sf(), "US", "now", "a")).toBe(1);
+    expect(await countShows(db, sf(), "US", "now")).toBe(2);
+    expect(await countShows(db, sf(), "US", "soon", "a")).toBe(1);
+    expect((await getShowFilterOptions(db, "US", sf(), "now", "a")).genres.find((g) => g.name === "Drama")?.showCount).toBe(1);
+    expect((await getShowFilterOptions(db, "US", sf(), "now")).genres.find((g) => g.name === "Drama")?.showCount).toBe(2);
+    expect((await getShowFilterOptions(db, "US", sf(), "soon", "a")).genres.find((g) => g.name === "Drama")?.showCount).toBe(1);
   });
 
   it("More like this (movies and shows) leaves them out, TMDB's picks included", async () => {
     const me = { tmdbId: 1, originalLanguage: "en", genreIds: [1] };
     const rel = { recommended: [2, 4], similar: [] };
-    expect((await getSimilarMovies(db, me, rel, T, 8)).map((m) => m.tmdbId).sort()).toEqual([2, 4, 5]);
+    expect((await getSimilarMovies(db, me, rel, T, "US", 8)).map((m) => m.tmdbId).sort()).toEqual([2, 4, 5]);
     await setNotInterested(db, "a", { tmdbId: 2 });
-    expect((await getSimilarMovies(db, me, rel, T, 8, "a")).map((m) => m.tmdbId).sort()).toEqual([4, 5]);
-    expect((await getSimilarMovies(db, me, rel, T, 8, "b")).map((m) => m.tmdbId).sort()).toEqual([2, 4, 5]);
+    expect((await getSimilarMovies(db, me, rel, T, "US", 8, "a")).map((m) => m.tmdbId).sort()).toEqual([4, 5]);
+    expect((await getSimilarMovies(db, me, rel, T, "US", 8, "b")).map((m) => m.tmdbId).sort()).toEqual([2, 4, 5]);
     await setNotInterested(db, "a", { tmdbId: 2, mediaType: "tv" });
-    expect((await getSimilarShows(db, 1, T, 8)).map((m) => m.tmdbId)).toEqual([2]);
-    expect(await getSimilarShows(db, 1, T, 8, "a")).toEqual([]);
+    expect((await getSimilarShows(db, 1, T, "US", 8)).map((m) => m.tmdbId)).toEqual([2]);
+    expect(await getSimilarShows(db, 1, T, "US", 8, "a")).toEqual([]);
   });
 
   it("search is untouched: the title is still found, ready to carry the marker", async () => {
     await setNotInterested(db, "a", { tmdbId: 1 });
-    expect((await getKnownMovies(db, [1, 2], T)).has(1)).toBe(true);
+    expect((await getKnownMovies(db, [1, 2], T, "US")).has(1)).toBe(true);
     expect(await notInterestedAmong(db, "a", "movie", [1, 2])).toEqual([1]);
   });
 });

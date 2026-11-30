@@ -22,6 +22,7 @@ import { getPrivacy } from "@/lib/profile";
 import { getFriendsOnTitle } from "@/lib/social-queries";
 import { parseShowFilters } from "@/lib/show-filters";
 import { applyHideRatings } from "@/lib/movie-filters";
+import { getCountry } from "@/lib/country-db";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { getShowDetail, getSimilarShows } from "@/lib/shows-query";
 import { keyStates, titleKey } from "@/lib/title-key";
@@ -81,7 +82,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
 
   // Same review-count thresholds as the list (my defaults), so faded scores match.
   // Spoiler-free users ("Hide ratings"): no scores, no IMDb episode ratings, no other people's stars or reviews on this page.
-  const [{ prefs, user }, hide] = await Promise.all([getDefaults(), getHideRatings()]);
+  const [{ prefs, user }, hide, country] = await Promise.all([getDefaults(), getHideRatings(), getCountry()]);
   const f = applyHideRatings(parseShowFilters(prefs), hide);
   // Any TMDB show opens: one we don't have yet is fetched now (a normal `shows` row; it is only *listed* if it passes the catalog rules).
   const known = (await db.select({ id: schema.shows.tmdbId }).from(schema.shows).where(eq(schema.shows.tmdbId, id))).length > 0;
@@ -91,7 +92,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
     if (got === "missing") notFound();
     if (got === "budget") return <SlowDown busy />;
   }
-  const [show, extras] = await Promise.all([getShowDetail(db, id, f, { fetchIfMissing: false }), getShowExtras(id).catch(() => null)]);
+  const [show, extras] = await Promise.all([getShowDetail(db, id, f, country, { fetchIfMissing: false }), getShowExtras(id).catch(() => null)]);
   if (!show || show.adult) notFound();
 
   // After the page is sent: refresh stale TMDB details, and look the scores up on MDBList (own small daily budget). Never blocks the page.
@@ -110,7 +111,7 @@ async function Detail({ params, searchParams }: { params: Promise<{ id: string }
   // First view of a show with no scores at all: they arrive in a few seconds, so look again once.
   const ratingsPending = !hide && !show.ratingsFetchedAt && !!process.env.MDBLIST_API_KEY;
   // Shows you can watch now: TMDB's recommendations that we list, then the closest by genre.
-  const similar = await getSimilarShows(db, id, f, 8, user?.id).catch(() => []);
+  const similar = await getSimilarShows(db, id, f, country, 8, user?.id).catch(() => []);
 
   const saved: Record<number, ClientTitle> = {};
   if (user) {

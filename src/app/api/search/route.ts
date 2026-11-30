@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { todayUS } from "@/lib/format";
+import { getCountry } from "@/lib/country-db";
+import { todayIn } from "@/lib/countries";
 import { clientIp } from "@/lib/ip-rate-limit";
 import { parseFilters } from "@/lib/movie-filters";
 import { dropdownGroups, mergeMovies, mergeTv, parseSearchRequest, type SearchResponse } from "@/lib/search";
@@ -10,7 +11,7 @@ import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-se
 
 /** Type-ahead and "load more" for the search page. The TMDB token stays here; responses are cached per normalized query. */
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  NextResponse.json(body, { status, headers: { "cache-control": status === 200 ? "public, max-age=30, s-maxage=300, stale-while-revalidate=600" : "no-store", ...headers } });
+  NextResponse.json(body, { status, headers: { "cache-control": status === 200 ? "private, max-age=30" : "no-store", vary: "Cookie", ...headers } });
 
 export async function GET(request: Request) {
   if (!searchLimiter.hit(clientIp(request.headers))) return json({ error: "Too many searches. Try again in a minute." }, 429, { "retry-after": "30" });
@@ -20,10 +21,11 @@ export async function GET(request: Request) {
   try {
     const { q } = req;
     const t = parseFilters({});
-    const today = todayUS();
+    const country = await getCountry();
+    const today = todayIn(country);
     if (req.type === "movie") {
       const page = await searchMovies(q, req.page);
-      const known = await getKnownMovies(db, page.results.map((m) => m.id), t);
+      const known = await getKnownMovies(db, page.results.map((m) => m.id), t, country);
       return json({ q, movies: mergeMovies(page.results, known, today), people: [], page: page.page, totalPages: page.totalPages });
     }
     if (req.type === "tv") {
@@ -35,7 +37,7 @@ export async function GET(request: Request) {
       return json({ q, movies: [], people: page.results, page: page.page, totalPages: page.totalPages });
     }
     const { movies: top, tv, people, peopleFirst, tvFirst } = dropdownGroups(await searchMulti(q));
-    const known = await getKnownMovies(db, top.map((m) => m.id), t);
+    const known = await getKnownMovies(db, top.map((m) => m.id), t, country);
     const body: SearchResponse = { q, movies: mergeMovies(top, known, today), tv: mergeTv(tv), people, peopleFirst, tvFirst };
     return json(body);
   } catch (err) {

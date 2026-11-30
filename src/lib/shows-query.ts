@@ -3,7 +3,9 @@ import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, or, sql, type
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { addDays, todayUS } from "./format";
+import { addDays } from "./format";
+import { todayIn, type CountryCode } from "./countries";
+import { tcOn } from "./title-country-sql";
 import type { Thresholds, ScoreView, WhereGroup } from "./movies-query";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
 import { brandColorFor, isLiveTvService } from "./services";
@@ -17,7 +19,7 @@ import { isYoutubeKey } from "./trailer";
 import { SYNC_CONFIG as CFG } from "@/sync/config";
 import { ensureShowBudgeted } from "@/sync/tv-ondemand";
 
-const { shows, showRatings, showAvailability, showGenres, tvGenres, providers, services } = schema;
+const { shows, showRatings, showAvailability, showGenres, tvGenres, providers, services, titleCountry } = schema;
 
 type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema, ExtractTablesWithRelations<typeof schema>>;
 
@@ -94,18 +96,18 @@ function dbTypesOf(f: Pick<ShowFilters, "types">) {
 }
 
 /** Soon: an announced season / premiere ahead (within a year), or one whose day has come but the show isn't on a service yet (release-day grace). */
-export function showSoonCond(today: string = todayUS()): SQL {
+export function showSoonCond(today: string): SQL {
   const col = shows.nextSeasonAirDate;
   const from = addDays(today, -CFG.tv.arrivalGraceDays);
   const to = addDays(today, CFG.tv.soonWindowDays);
   return and(
-    eq(shows.isListed, true),
-    or(and(sql`${col} > ${today}`, sql`${col} <= ${to}`), and(sql`${col} >= ${from}`, sql`${col} <= ${today}`, eq(shows.isAvailable, false)))!,
+    eq(titleCountry.isListed, true),
+    or(and(sql`${col} > ${today}`, sql`${col} <= ${to}`), and(sql`${col} >= ${from}`, sql`${col} <= ${today}`, eq(titleCountry.isAvailable, false)))!,
   )!;
 }
 
-/** Now: listed and on a US service. */
-export const showNowCond = (): SQL => and(eq(shows.isListed, true), eq(shows.isAvailable, true))!;
+/** Now: listed and on a service in the country (the caller joins that country's `title_country` row). */
+export const showNowCond = (): SQL => and(eq(titleCountry.isListed, true), eq(titleCountry.isAvailable, true))!;
 
 /** "Status": returning (still going) and/or ended. Both or none = any. */
 export function statusCond(f: Pick<ShowFilters, "status">): SQL | undefined {
@@ -136,15 +138,15 @@ function onNetwork(serviceKeys: string[]): SQL {
  * WHERE conditions for a filter set. `skipServices`: ignore the services filter (for per-service counts). `userId`: the signed-in user, whose
  * "Not interested" shows are left out (one anti-join, see notInterestedCond); signed out adds nothing.
  */
-function filterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { skipServices?: boolean; userId?: string | null } = {}): (SQL | undefined)[] {
+function filterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { skipServices?: boolean; userId?: string | null; country: CountryCode }): (SQL | undefined)[] {
   const conds = baseFilterConds(db, f, scope, opts);
   if (opts.userId) conds.push(notInterestedCond(opts.userId, "tv", shows.tmdbId));
   return conds;
 }
 
-function baseFilterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { skipServices?: boolean }): (SQL | undefined)[] {
+function baseFilterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { skipServices?: boolean; country: CountryCode }): (SQL | undefined)[] {
   const soon = scope === "soon";
-  const conds: (SQL | undefined)[] = [soon ? showSoonCond() : showNowCond(), soon ? undefined : showReleasedCond(f)];
+  const conds: (SQL | undefined)[] = [soon ? showSoonCond(todayIn(opts.country)) : showNowCond(), soon ? undefined : showReleasedCond(f)];
   const dbTypes = dbTypesOf(f);
   const svcs = opts.skipServices ? [] : f.services;
   if (!soon && (svcs.length || dbTypes.size)) {
@@ -158,6 +160,7 @@ function baseFilterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { sk
           .where(
             and(
               eq(showAvailability.showId, shows.tmdbId),
+              eq(showAvailability.country, opts.country),
               svcs.length ? inArray(providers.serviceKey, svcs) : undefined,
               dbTypes.size ? inArray(showAvailability.type, [...dbTypes] as never[]) : undefined,
             ),
@@ -174,7 +177,7 @@ function baseFilterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { sk
             .select({ one: sql`1` })
             .from(showAvailability)
             .innerJoin(providers, eq(providers.id, showAvailability.providerId))
-            .where(and(eq(showAvailability.showId, shows.tmdbId), inArray(providers.serviceKey, svcs))),
+            .where(and(eq(showAvailability.showId, shows.tmdbId), eq(showAvailability.country, opts.country), inArray(providers.serviceKey, svcs))),
         ),
         onNetwork(svcs),
       ),
@@ -192,7 +195,7 @@ function baseFilterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { sk
 }
 
 /** The day a show arrived: `greatest(latest season premiere, first seen available)`; the same rule as `arrivalDay` on the cards. */
-export const SHOW_ARRIVAL = sql`greatest(${shows.latestSeasonAirDate}, ${shows.firstSeenAvailable})`;
+export const SHOW_ARRIVAL = sql`greatest(${shows.latestSeasonAirDate}, ${titleCountry.firstSeenAvailable})`;
 
 export const SHOW_ITEM_COLUMNS = {
   tmdbId: shows.tmdbId,
@@ -207,12 +210,12 @@ export const SHOW_ITEM_COLUMNS = {
   numberOfSeasons: shows.numberOfSeasons,
   numberOfEpisodes: shows.numberOfEpisodes,
   episodeRunTime: shows.episodeRunTime,
-  contentRating: shows.contentRating,
+  contentRating: titleCountry.certification,
   firstAirDate: shows.firstAirDate,
   lastAirDate: shows.lastAirDate,
   latestSeasonNumber: shows.latestSeasonNumber,
   latestSeasonAirDate: shows.latestSeasonAirDate,
-  firstSeenAvailable: shows.firstSeenAvailable,
+  firstSeenAvailable: titleCountry.firstSeenAvailable,
   nextSeasonNumber: shows.nextSeasonNumber,
   nextSeasonAirDate: shows.nextSeasonAirDate,
   nextEpisodeAirDate: shows.nextEpisodeAirDate,
@@ -226,10 +229,10 @@ export const SHOW_ITEM_COLUMNS = {
 type ItemRow = { [K in keyof typeof SHOW_ITEM_COLUMNS]: (typeof SHOW_ITEM_COLUMNS)[K]["_"]["data"] | null } & { tmdbId: number; name: string };
 
 /** Turn DB rows into card data (genres, where to watch, scores with their faded flag, chips). */
-export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opts: { soon?: boolean } = {}): Promise<ShowItem[]> {
+export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, country: CountryCode, opts: { soon?: boolean } = {}): Promise<ShowItem[]> {
   if (!rows.length) return [];
-  const { genresBy, whereFor } = await loadShowGenresAndWhere(db, rows.map((r) => r.tmdbId));
-  const today = todayUS();
+  const { genresBy, whereFor } = await loadShowGenresAndWhere(db, rows.map((r) => r.tmdbId), country);
+  const today = todayIn(country);
   return rows.map((r) => {
     const dates = {
       latestSeasonNumber: r.latestSeasonNumber, latestSeasonAirDate: r.latestSeasonAirDate, nextSeasonNumber: r.nextSeasonNumber,
@@ -273,7 +276,7 @@ export async function toShowItems(db: AnyDb, rows: ItemRow[], t: Thresholds, opt
  * One page of shows. `scope`: "now" (listed and on a US service) or "soon" (an announced season / series premiere ahead).
  * `page` is 1-based. Option: `limit` (default 24).
  */
-type ShowQueryOpts = { limit?: number; /** The signed-in user: their "Not interested" shows are left out. */ userId?: string | null; /** Only these shows (home sections: trending, similar, friends' picks run through the page's filters). */ ids?: number[] };
+type ShowQueryOpts = { /** Whose availability: the viewer's country (required, so no call can forget it). */ country: CountryCode; limit?: number; /** The signed-in user: their "Not interested" shows are left out. */ userId?: string | null; /** Only these shows (home sections: trending, similar, friends' picks run through the page's filters). */ ids?: number[] };
 
 /** The conditions, order and paging both the card query and the ids-only query run on. */
 function showPlan(db: AnyDb, f: ShowFilters, scope: ShowScope, page: number, opts: ShowQueryOpts) {
@@ -286,7 +289,7 @@ function showPlan(db: AnyDb, f: ShowFilters, scope: ShowScope, page: number, opt
   const audience = effective(showRatings.rtAudience, showRatings.rtAudienceCount, f.minAudience);
   const imdb = effective(showRatings.imdbRating, showRatings.imdbVotes, f.minVotes);
 
-  const conds = filterConds(db, f, scope, { userId: opts.userId });
+  const conds = filterConds(db, f, scope, { userId: opts.userId, country: opts.country });
   if (opts.ids) conds.push(opts.ids.length ? inArray(shows.tmdbId, opts.ids.slice(0, 500)) : sql`false`);
 
   const tie = desc(shows.tmdbId);
@@ -321,54 +324,57 @@ function showPlan(db: AnyDb, f: ShowFilters, scope: ShowScope, page: number, opt
   return { conds, orderBy, limit, offset, pageNo, soon };
 }
 
-export async function queryShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", page = 1, opts: ShowQueryOpts = {}): Promise<ShowPage> {
+export async function queryShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", page = 1, opts: ShowQueryOpts): Promise<ShowPage> {
   const { conds, orderBy, limit, offset, pageNo, soon } = showPlan(db, f, scope, page, opts);
   const rows = await db
     .select(SHOW_ITEM_COLUMNS)
     .from(shows)
+    .innerJoin(titleCountry, tcOn("tv", shows.tmdbId, opts.country))
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
     .where(and(...conds))
     .orderBy(...orderBy)
     .limit(limit + 1)
     .offset(offset);
   const hasMore = rows.length > limit;
-  return { items: await toShowItems(db, rows.slice(0, limit), f, { soon }), hasMore, page: pageNo };
+  return { items: await toShowItems(db, rows.slice(0, limit), f, opts.country, { soon }), hasMore, page: pageNo };
 }
 
 /** How many shows match the filters (sorting is irrelevant). */
-export async function countShows(db: AnyDb, f: ShowFilters, scope: ShowScope = "now", userId?: string | null, since?: string | null): Promise<number> {
+export async function countShows(db: AnyDb, f: ShowFilters, country: CountryCode, scope: ShowScope = "now", userId?: string | null, since?: string | null): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(shows)
+    .innerJoin(titleCountry, tcOn("tv", shows.tmdbId, country))
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
     // `since` ("YYYY-MM-DD"): shows that arrived after that day (the "N new" of a smart list; Now only): the later of the latest season's premiere and the day we first saw it available.
-    .where(and(...filterConds(db, f, scope, { userId }), since ? sql`${SHOW_ARRIVAL} > ${since}` : undefined));
+    .where(and(...filterConds(db, f, scope, { userId, country }), since ? sql`${SHOW_ARRIVAL} > ${since}` : undefined));
   return r?.n ?? 0;
 }
 
 /** Listed shows by id, in the order given (not listed ids are skipped, unless `includeUnlisted`: shelves / lists). */
-export async function getShowsByIds(db: AnyDb, ids: number[], t: Thresholds, opts: { includeUnlisted?: boolean } = {}): Promise<ShowItem[]> {
+export async function getShowsByIds(db: AnyDb, ids: number[], t: Thresholds, opts: { country: CountryCode; includeUnlisted?: boolean }): Promise<ShowItem[]> {
   if (!ids.length) return [];
   const rows = await db
     .select(SHOW_ITEM_COLUMNS)
     .from(shows)
+    .leftJoin(titleCountry, tcOn("tv", shows.tmdbId, opts.country))
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
-    .where(and(opts.includeUnlisted ? eq(shows.adult, false) : eq(shows.isListed, true), inArray(shows.tmdbId, ids)));
+    .where(and(opts.includeUnlisted ? eq(shows.adult, false) : eq(titleCountry.isListed, true), inArray(shows.tmdbId, ids)));
   const order = new Map(ids.map((id, i) => [id, i]));
   rows.sort((a, b) => order.get(a.tmdbId)! - order.get(b.tmdbId)!);
-  return toShowItems(db, rows, t);
+  return toShowItems(db, rows, t, opts.country);
 }
 
 /**
  * "More like this": shows we list and can be watched now. TMDB's recommendations (stored on the show) first, then listed shows with the
  * most genres in common (same original language first on ties, better Tomatometer next). See `pickSimilar`.
  */
-export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, limit = 6, userId?: string | null): Promise<ShowItem[]> {
-  return getShowsByIds(db, await similarShowIds(db, showId, t, limit, userId), t);
+export async function getSimilarShows(db: AnyDb, showId: number, t: Thresholds, country: CountryCode, limit = 6, userId?: string | null): Promise<ShowItem[]> {
+  return getShowsByIds(db, await similarShowIds(db, showId, t, country, limit, userId), t, { country });
 }
 
 /** The ids behind getSimilarShows, best first, without loading the shows (one or two small queries; for callers that filter the ids further). */
-export async function similarShowIds(db: AnyDb, showId: number, t: Thresholds, limit = 6, userId?: string | null): Promise<number[]> {
+export async function similarShowIds(db: AnyDb, showId: number, t: Thresholds, country: CountryCode, limit = 6, userId?: string | null): Promise<number[]> {
   const [me] = await db.select({ language: shows.originalLanguage, recommended: shows.recommendedIds }).from(shows).where(eq(shows.tmdbId, showId));
   if (!me) return [];
   const genreIds = (await db.select({ id: showGenres.genreId }).from(showGenres).where(eq(showGenres.showId, showId))).map((g) => g.id);
@@ -385,6 +391,7 @@ export async function similarShowIds(db: AnyDb, showId: number, t: Thresholds, l
       genreIds: sql<number[]>`coalesce(array(select genre_id from show_genres where show_id = ${shows.tmdbId}), '{}')`,
     })
     .from(shows)
+    .innerJoin(titleCountry, tcOn("tv", shows.tmdbId, country))
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
     .where(and(showNowCond(), sql`${shows.tmdbId} <> ${showId}`, pool, userId ? notInterestedCond(userId, "tv", shows.tmdbId) : undefined));
   return pickSimilar({
@@ -399,7 +406,7 @@ export async function similarShowIds(db: AnyDb, showId: number, t: Thresholds, l
 }
 
 /** Genres and where-to-watch (grouped stream / free / rent / buy, services in display order) for some shows. */
-export async function loadShowGenresAndWhere(db: AnyDb, ids: number[]) {
+export async function loadShowGenresAndWhere(db: AnyDb, ids: number[], country: CountryCode) {
   const [genreRows, offerRows] = await Promise.all([
     db
       .select({ showId: showGenres.showId, name: tvGenres.name })
@@ -422,7 +429,7 @@ export async function loadShowGenresAndWhere(db: AnyDb, ids: number[]) {
       .from(showAvailability)
       .innerJoin(providers, eq(providers.id, showAvailability.providerId))
       .leftJoin(services, eq(services.key, providers.serviceKey))
-      .where(inArray(showAvailability.showId, ids)),
+      .where(and(inArray(showAvailability.showId, ids), eq(showAvailability.country, country))),
   ]);
   const genresBy = new Map<number, string[]>();
   for (const g of genreRows) (genresBy.get(g.showId) ?? genresBy.set(g.showId, []).get(g.showId)!).push(g.name);
@@ -446,7 +453,7 @@ export async function loadShowGenresAndWhere(db: AnyDb, ids: number[]) {
       const real = hasReal(id);
       const list = [...g.values()].filter((x) => !real || !isLiveTvService(x.name)).sort((a, b) => a.o - b.o || a.name.localeCompare(b.name));
       if (!list.length) return [];
-      return [{ type, services: list.map(({ key, name, logoPath }) => ({ key, name, logoPath, url: tmdbShowWatchUrl(id), direct: false })) }];
+      return [{ type, services: list.map(({ key, name, logoPath }) => ({ key, name, logoPath, url: tmdbShowWatchUrl(id, country), direct: false })) }];
     });
   return { genresBy, whereFor };
 }
@@ -463,13 +470,13 @@ export type ShowFilterOptions = {
 };
 
 /** Services, genres and languages for the filter controls of a page (Now or Coming soon). */
-export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: ShowScope = "now", userId?: string | null): Promise<ShowFilterOptions> {
+export async function getShowFilterOptions(db: AnyDb, country: CountryCode, f?: ShowFilters, scope: ShowScope = "now", userId?: string | null): Promise<ShowFilterOptions> {
   const soon = scope === "soon";
   const filters = f ?? undefined;
-  const baseScope = soon ? showSoonCond() : filters && showReleasedCond(filters) ? and(showNowCond(), showReleasedCond(filters))! : showNowCond();
+  const baseScope = soon ? showSoonCond(todayIn(country)) : filters && showReleasedCond(filters) ? and(showNowCond(), showReleasedCond(filters))! : showNowCond();
   // The counts leave out the signed-in user's "Not interested" shows, like the list itself.
   const inScope = userId ? and(baseScope, notInterestedCond(userId, "tv", shows.tmdbId))! : baseScope;
-  const otherConds = filters ? filterConds(db, filters, scope, { skipServices: true, userId }) : [inScope];
+  const otherConds = filters ? filterConds(db, filters, scope, { skipServices: true, userId, country }) : [inScope];
   const dbTypes = filters ? dbTypesOf(filters) : new Set<string>();
   const showCount = sql<number>`count(distinct ${shows.tmdbId})::int`;
   const langCount = sql<number>`count(*)::int`;
@@ -482,8 +489,8 @@ export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: Sh
         db
           .select({ one: sql`1` })
           .from(providers)
-          .innerJoin(showAvailability, eq(showAvailability.providerId, providers.id))
-          .innerJoin(shows, and(eq(shows.tmdbId, showAvailability.showId), eq(shows.isListed, true)))
+          .innerJoin(showAvailability, and(eq(showAvailability.providerId, providers.id), eq(showAvailability.country, country)))
+          .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, showAvailability.showId), eq(titleCountry.country, country), eq(titleCountry.isListed, true)))
           .where(eq(providers.serviceKey, services.key)),
       ),
     )
@@ -495,6 +502,7 @@ export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: Sh
       const rows = await db
         .select({ id: shows.tmdbId, networks: shows.networks })
         .from(shows)
+        .innerJoin(titleCountry, tcOn("tv", shows.tmdbId, country))
         .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
         .where(and(...otherConds));
       if (!rows.length) return new Map();
@@ -502,7 +510,7 @@ export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: Sh
         .selectDistinct({ id: showAvailability.showId, key: providers.serviceKey })
         .from(showAvailability)
         .innerJoin(providers, eq(providers.id, showAvailability.providerId))
-        .where(inArray(showAvailability.showId, rows.map((r) => r.id)));
+        .where(and(inArray(showAvailability.showId, rows.map((r) => r.id)), eq(showAvailability.country, country)));
       const keys = new Map<number, Set<string>>();
       for (const r of rows) keys.set(r.id, new Set((r.networks ?? []).flatMap((n) => (n.service ? [n.service] : []))));
       for (const a of avail) if (a.key) keys.get(a.id)?.add(a.key);
@@ -514,8 +522,9 @@ export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: Sh
     const pairs = db
       .selectDistinct({ key: providers.serviceKey, id: shows.tmdbId })
       .from(providers)
-      .innerJoin(showAvailability, and(eq(showAvailability.providerId, providers.id), dbTypes.size ? inArray(showAvailability.type, [...dbTypes] as never[]) : undefined))
+      .innerJoin(showAvailability, and(eq(showAvailability.providerId, providers.id), eq(showAvailability.country, country), dbTypes.size ? inArray(showAvailability.type, [...dbTypes] as never[]) : undefined))
       .innerJoin(shows, eq(shows.tmdbId, showAvailability.showId))
+      .innerJoin(titleCountry, tcOn("tv", shows.tmdbId, country))
       .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
       .where(and(...otherConds))
       .as("match_pairs");
@@ -530,12 +539,15 @@ export async function getShowFilterOptions(db: AnyDb, f?: ShowFilters, scope: Sh
       .select({ id: tvGenres.id, name: tvGenres.name, showCount })
       .from(tvGenres)
       .innerJoin(showGenres, eq(showGenres.genreId, tvGenres.id))
-      .innerJoin(shows, and(eq(shows.tmdbId, showGenres.showId), inScope))
+      .innerJoin(shows, eq(shows.tmdbId, showGenres.showId))
+      .innerJoin(titleCountry, tcOn("tv", shows.tmdbId, country))
+      .where(inScope)
       .groupBy(tvGenres.id, tvGenres.name)
       .orderBy(asc(tvGenres.name)),
     db
       .select({ code: shows.originalLanguage, count: langCount })
       .from(shows)
+      .innerJoin(titleCountry, tcOn("tv", shows.tmdbId, country))
       .where(and(inScope, sql`${shows.originalLanguage} is not null`))
       .groupBy(shows.originalLanguage)
       .orderBy(desc(langCount)),
@@ -611,8 +623,8 @@ export type ShowDetail = {
  * shows per UTC day in total, unknown ids remembered for 10 minutes), so any valid show id opens; it is only *listed* when it passes the
  * catalog rules. A page that needs to tell "unknown" from "daily budget spent" calls `ensureShowBudgeted` itself first.
  */
-export async function getShowDetail(db: AnyDb, id: number, t: Thresholds, opts: { fetchIfMissing?: boolean } = {}): Promise<ShowDetail | null> {
-  const read = async () => (await db.select({ s: shows, r: showRatings }).from(shows).leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId)).where(eq(shows.tmdbId, id)))[0];
+export async function getShowDetail(db: AnyDb, id: number, t: Thresholds, country: CountryCode, opts: { fetchIfMissing?: boolean } = {}): Promise<ShowDetail | null> {
+  const read = async () => (await db.select({ s: shows, r: showRatings, c: titleCountry }).from(shows).leftJoin(titleCountry, tcOn("tv", shows.tmdbId, country)).leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId)).where(eq(shows.tmdbId, id)))[0];
   let r = await read();
   if (!r && (opts.fetchIfMissing ?? true)) {
     if ((await ensureShowBudgeted(db as never, id)) === "ok") r = await read();
@@ -620,8 +632,9 @@ export async function getShowDetail(db: AnyDb, id: number, t: Thresholds, opts: 
   if (!r || r.s.adult) return null;
   const { s } = r;
   const rt = r.r;
-  const today = todayUS();
-  const { genresBy, whereFor } = await loadShowGenresAndWhere(db, [id]);
+  const c = r.c;
+  const today = todayIn(country);
+  const { genresBy, whereFor } = await loadShowGenresAndWhere(db, [id], country);
   const genreIds = (await db.select({ id: showGenres.genreId }).from(showGenres).where(eq(showGenres.showId, id))).map((g) => g.id);
   const dates = {
     latestSeasonNumber: s.latestSeasonNumber, latestSeasonAirDate: s.latestSeasonAirDate, nextSeasonNumber: s.nextSeasonNumber,
@@ -649,7 +662,7 @@ export async function getShowDetail(db: AnyDb, id: number, t: Thresholds, opts: 
     episodes: s.numberOfEpisodes,
     seasonList: s.seasons ?? [],
     episodeRunTime: s.episodeRunTime,
-    contentRating: s.contentRating,
+    contentRating: c?.certification ?? null,
     networks: s.networks ?? [],
     createdBy: s.createdBy ?? [],
     originCountry: s.originCountry ?? [],
@@ -659,8 +672,8 @@ export async function getShowDetail(db: AnyDb, id: number, t: Thresholds, opts: 
     runLine: showRunLine(dates, today),
     chip: showChip(dates, today).label,
     soon: showSoon(dates, today),
-    isListed: s.isListed,
-    isAvailable: s.isAvailable,
+    isListed: c?.isListed ?? false,
+    isAvailable: c?.isAvailable ?? false,
     adult: s.adult,
     detailsFetchedAt: s.detailsFetchedAt,
     genres: genresBy.get(id) ?? [],
