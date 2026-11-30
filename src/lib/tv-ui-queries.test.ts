@@ -236,3 +236,24 @@ describe("ratings and reviews on the show page", () => {
     expect(JSON.parse(JSON.stringify(d))).toEqual(d);
   });
 });
+
+describe("IMDb episode ratings (OMDb) reach the page data", () => {
+  it("episodes carry rating + id; seasons carry the average only when half of the aired episodes are rated", async () => {
+    await seedSeasons(db, 1, { 1: [day(-30), day(-23), day(-16), day(-9)], 2: [day(-6), day(-1), day(8)] });
+    const rate = (season: number, episode: number, imdbRating: number | null, imdbId: string | null) =>
+      db.update(showEpisodes).set({ imdbRating, imdbId }).where(and(eq(showEpisodes.showId, 1), eq(showEpisodes.seasonNumber, season), eq(showEpisodes.episodeNumber, episode)));
+    await rate(1, 1, 8.7, "tt11");
+    await rate(1, 2, 8.4, "tt12");
+    await rate(1, 3, 9.1, null);
+    await rate(2, 1, 7.5, "tt21"); // 1 of 2 aired (the third hasn't aired): enough
+    const d = await getTrackingData(db as never, null, 1);
+    expect(d.seasons.map((s) => [s.season, s.imdbAvg])).toEqual([[1, 8.7], [2, 7.5]]);
+    await rate(2, 1, null, null);
+    expect((await getTrackingData(db as never, null, 1)).seasons.map((s) => s.imdbAvg)).toEqual([8.7, null]);
+    await rate(1, 1, null, null);
+    await rate(1, 2, null, null);
+    expect((await getTrackingData(db as never, null, 1)).seasons[0].imdbAvg).toBeNull(); // 1 of 4 rated
+    const eps = await getSeasonUI(db as never, null, 1, 1);
+    expect(eps.map((e) => [e.episode, e.imdbRating, e.imdbId])).toEqual([[1, null, null], [2, null, null], [3, 9.1, null], [4, null, null]]);
+  });
+});

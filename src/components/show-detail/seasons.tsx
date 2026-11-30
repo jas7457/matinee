@@ -36,6 +36,7 @@ import { fmtStars } from "@/lib/limits";
 import { Check, ChevronRight, Close, Eye, Pencil, StarFilled, StarOutline } from "../icons";
 import { StarInput } from "../star-rating";
 import { useTitles } from "../titles-provider";
+import { EpisodeImdb, SeasonImdbAvg } from "./imdb-rating";
 import { TakePanel } from "./take-panel";
 
 const IMG = "https://image.tmdb.org/t/p";
@@ -406,7 +407,7 @@ export function SeasonsSection({ initial, initialSeason, initialEpisodes, defaul
               <div className="flex items-center gap-3 px-[18px] pb-2 pt-1">
                 <div className="min-w-0 flex-1">
                   <b className="block text-[17px] font-semibold">{seasonLabel(openSeason.season)}</b>
-                  {(tracking || openSeason.upcoming) && <span className="text-[13px] text-fg-3">{seasonStat(openSeason)}</span>}
+                  <SeasonStatLine season={openSeason} tracking={tracking} friends={false} className="block text-[13px] leading-snug text-fg-3" />
                 </div>
                 <MarkButton season={openSeason} short onMark={(w) => setSeason(openSeason.season, w)} />
                 <button type="button" aria-label="Close" onClick={() => toggleOpen(openSeason.season)} className="btn btn-circle -mr-2 size-11 text-fg-2">
@@ -476,6 +477,25 @@ function ReviewButton({ season, onClick }: { season: SeasonUI; onClick: () => vo
   );
 }
 
+/** The small line under a season's name: "4 of 10 watched · 3 to air · Friends’ average 4★ · [IMDb] avg 8.6" (only the parts that apply; nothing when none do). */
+function SeasonStatLine({ season: s, tracking, friends = true, className }: { season: SeasonUI; tracking: boolean; friends?: boolean; className: string }) {
+  const parts: React.ReactNode[] = [];
+  if (tracking || s.upcoming) parts.push(seasonStat(s));
+  if (friends && s.friendAvg) parts.push(`Friends’ average ${s.friendAvg.stars}★`);
+  if (!s.upcoming && s.imdbAvg) parts.push(<SeasonImdbAvg key="imdb" avg={s.imdbAvg} label={seasonLabel(s.season)} />);
+  if (!parts.length) return null;
+  return (
+    <span className={className}>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {i > 0 && " · "}
+          {p}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function SeasonRow({ season: s, open, phone, tracking, onOpen, onMark, onRate, onReviews }: { season: SeasonUI; open: boolean; phone: boolean; tracking: boolean; onOpen: () => void; onMark: (watched: boolean) => void; onRate: (q: number | null) => void; onReviews: () => void }) {
   const year = s.airDate?.slice(0, 4);
   const rateable = !s.upcoming && s.season > 0;
@@ -491,11 +511,7 @@ function SeasonRow({ season: s, open, phone, tracking, onOpen, onMark, onRate, o
               {s.total > 0 && <span className="whitespace-nowrap"> · {episodeCount(s.total)}</span>}
             </span>
           </span>
-          {(tracking || s.upcoming || s.friendAvg) && (
-            <span className="num block text-[13px] leading-snug text-fg-3">
-              {[tracking || s.upcoming ? seasonStat(s) : null, s.friendAvg ? `Friends’ average ${s.friendAvg.stars}★` : null].filter(Boolean).join(" · ")}
-            </span>
-          )}
+          <SeasonStatLine season={s} tracking={tracking} className="num block text-[13px] leading-snug text-fg-3" />
         </span>
       </button>
       <div className="flex items-center gap-x-3.5 max-[700px]:contents min-[701px]:ml-auto min-[701px]:shrink-0">
@@ -631,6 +647,12 @@ function EpisodeList(api: EpisodeApi) {
                 <p className="num mt-0.5 text-[13px] text-fg-3">
                   {control.kind === "unaired" ? control.text : e.airDate ? fmtShort(e.airDate) : "Date to be announced"}
                   {e.runtime ? ` · ${e.runtime} min` : ""}
+                  {e.imdbRating ? (
+                    <>
+                      {" · "}
+                      <EpisodeImdb rating={e.imdbRating} imdbId={e.imdbId} label={what} />
+                    </>
+                  ) : null}
                 </p>
                 {e.overview && <p className="mt-1.5 line-clamp-2 text-[14px] leading-snug text-fg-2">{e.overview}</p>}
               </div>

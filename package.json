@@ -16,6 +16,7 @@
     "sync:departures": "tsx scripts/sync-departures.ts",
     "sync:tv": "tsx scripts/sync-tv.ts",
     "sync:tv-tracking": "tsx scripts/sync-tv-tracking.ts",
+    "sync:omdb": "tsx scripts/sync-omdb.ts",
     "sync:retention": "tsx scripts/sync-retention.ts",
     "sync:theaters": "tsx scripts/sync-theaters.ts",
     "sync:upcoming": "tsx scripts/sync-upcoming.ts",

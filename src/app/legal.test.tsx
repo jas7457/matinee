@@ -24,6 +24,13 @@ describe("licensing and attribution", () => {
     expect(html).not.toContain("This product uses the TMDB API");
   });
 
+  it("/credits credits OMDb (the IMDb episode ratings) with its CC BY-NC 4.0 licence", () => {
+    const html = renderToStaticMarkup(createElement(CreditsPage));
+    expect(html).toContain('href="https://www.omdbapi.com"');
+    expect(html).toContain('href="https://creativecommons.org/licenses/by-nc/4.0/"');
+    expect(text(html)).toContain("IMDb ratings of TV episodes come from the OMDb API");
+  });
+
   it("the old wording is gone from the docs and the code", () => {
     for (const f of ["AGENTS.md", "PLAN.md", "src/app/credits/page.tsx"]) expect(readFileSync(f, "utf8")).not.toContain("This product uses the TMDB API");
   });

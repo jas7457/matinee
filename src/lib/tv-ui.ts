@@ -22,6 +22,8 @@ export type SeasonUI = {
   upcoming: boolean;
   /** The user's rating, quarter stars 1..20. */
   rating: number | null;
+  /** IMDb's average of the season's rated episodes (null: too few rated). */
+  imdbAvg?: number | null;
   /** The user's own review of the season, and who may read it. */
   review?: string | null;
   reviewVisibility?: ReviewVisibility;
@@ -42,6 +44,9 @@ export type EpisodeUI = {
   overview: string | null;
   aired: boolean;
   watched: boolean;
+  /** IMDb's rating of the episode and its IMDb id (from OMDb); null / absent = unrated. */
+  imdbRating?: number | null;
+  imdbId?: string | null;
   /** The user's own rating (quarter stars) and review of the episode. */
   rating?: number | null;
   review?: string | null;
@@ -73,7 +78,7 @@ export type TrackingData = {
 
 export type Tracking = { data: TrackingData; /** Episodes of the seasons the user opened (loaded lazily). */ episodes: Record<number, EpisodeUI[]> };
 
-const toSeason = (s: ShowProgress["seasons"][number]): SeasonUI => ({ season: s.season, name: s.name, airDate: s.airDate, total: s.total, aired: s.aired, watched: s.watched, pct: s.pct, complete: s.complete, upcoming: s.upcoming, rating: s.rating });
+const toSeason = (s: ShowProgress["seasons"][number]): SeasonUI => ({ season: s.season, name: s.name, airDate: s.airDate, total: s.total, aired: s.aired, watched: s.watched, pct: s.pct, complete: s.complete, upcoming: s.upcoming, rating: s.rating, imdbAvg: s.imdbAvg });
 
 /** The "Watched" shelf without any episode watches reads as everything watched (the backend reports 0 %). */
 const allWatched = (s: SeasonUI): SeasonUI => ({ ...s, watched: s.aired, pct: s.aired ? 100 : 0, complete: s.aired > 0 });
@@ -116,6 +121,8 @@ export const toEpisodeUI = (e: EpisodeView, assumed = false): EpisodeUI => ({
   overview: e.overview,
   aired: e.aired,
   watched: e.watched || (assumed && e.aired && e.season > 0),
+  imdbRating: e.imdbRating,
+  imdbId: e.imdbId,
 });
 
 /* ───────────────────────── copy ───────────────────────── */

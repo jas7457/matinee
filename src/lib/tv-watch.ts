@@ -4,6 +4,7 @@
  * input) and scopes every statement to it. Rules (pure, tested): tv-tracking.ts. Cache of seasons / episodes: src/sync/tv-seasons.ts.
  * No `server-only` import: tests and jobs use it too.
  */
+import { seasonImdbAverage } from "./episode-ratings";
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
@@ -211,6 +212,9 @@ export type EpisodeView = {
   aired: boolean;
   watched: boolean;
   watchedAt: Date | null;
+  /** IMDb's rating of the episode (OMDb, filled by the sync) and its IMDb id; null = unrated / unknown. */
+  imdbRating: number | null;
+  imdbId: string | null;
 };
 
 export type SeasonView = SeasonProgress & {
@@ -222,6 +226,8 @@ export type SeasonView = SeasonProgress & {
   upcoming: boolean;
   /** The user's rating, quarter stars 1..20. */
   rating: number | null;
+  /** IMDb's average of the season's rated episodes (one decimal); null unless at least half of the aired episodes are rated. */
+  imdbAvg: number | null;
 };
 
 export type ShowProgress = {
@@ -275,6 +281,8 @@ const view = (e: EpisodeRow, today: string, watched: Map<string, Date>): Episode
   aired: isAired(e, today),
   watched: watched.has(epKey(e.seasonNumber, e.episodeNumber)),
   watchedAt: watched.get(epKey(e.seasonNumber, e.episodeNumber)) ?? null,
+  imdbRating: e.imdbRating ?? null,
+  imdbId: e.imdbId ?? null,
 });
 
 /**
@@ -302,7 +310,7 @@ export async function getShowProgress(db: Db, userId: string, showId: number, op
   const seasonView = (n: number, stats: SeasonProgress | undefined): SeasonView => {
     const row = seasonRows.get(n);
     const base: SeasonProgress = stats ?? { season: n, total: row?.episodeCount ?? 0, aired: 0, watched: 0, pct: 0, complete: false };
-    return { ...base, name: row?.name ?? null, airDate: row?.airDate ?? null, posterPath: row?.posterPath ?? null, upcoming: base.aired === 0, rating: rating.get(n) ?? null };
+    return { ...base, name: row?.name ?? null, airDate: row?.airDate ?? null, posterPath: row?.posterPath ?? null, upcoming: base.aired === 0, rating: rating.get(n) ?? null, imdbAvg: seasonImdbAverage(data.episodes.filter((e) => e.seasonNumber === n), today) };
   };
   const seasonNumbers = [...new Set([...seasonRows.keys(), ...p.seasons.map((s) => s.season)])].filter((n) => n > 0).sort((a, b) => a - b);
   const statsBy = new Map(p.seasons.map((s) => [s.season, s]));

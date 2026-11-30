@@ -1012,6 +1012,8 @@ export const showSeasons = pgTable(
     /** When the show's season list was last read (all rows of a show are touched together) / when this season's episodes were last read (NULL = never). */
     checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
     fetchedAt: timestamp("fetched_at", { withTimezone: true }),
+    /** When OMDb's IMDb episode ratings of this season were last read (NULL = never). Written only by the OMDb sync (src/sync/omdb.ts). */
+    ratingsFetchedAt: timestamp("ratings_fetched_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.showId, t.seasonNumber] })],
 );
@@ -1030,6 +1032,9 @@ export const showEpisodes = pgTable(
     stillPath: text("still_path"),
     /** Truncated to 500 characters to keep the table small. */
     overview: text("overview"),
+    /** IMDb's rating of the episode (0–10) and its IMDb id ("tt…"), from OMDb; NULL = unrated / unknown. Written only by the OMDb sync. */
+    imdbRating: real("imdb_rating"),
+    imdbId: text("imdb_id"),
   },
   (t) => [primaryKey({ columns: [t.showId, t.seasonNumber, t.episodeNumber] }), index("show_episodes_air_idx").on(t.airDate)],
 );

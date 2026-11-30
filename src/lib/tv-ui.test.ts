@@ -277,7 +277,7 @@ describe("server shapes → browser shapes", () => {
     expect(toTrackingData(progress({ shelf: "watching" })).assumed).toBe(false);
   });
   it("episodes of an assumed show are watched when aired (specials never)", () => {
-    const e = (over: Partial<EpisodeView>): EpisodeView => ({ season: 1, episode: 1, name: "x", airDate: "2020-01-01", runtime: 1, stillPath: null, overview: null, aired: true, watched: false, watchedAt: null, ...over });
+    const e = (over: Partial<EpisodeView>): EpisodeView => ({ season: 1, episode: 1, name: "x", airDate: "2020-01-01", runtime: 1, stillPath: null, overview: null, aired: true, watched: false, watchedAt: null, imdbRating: null, imdbId: null, ...over });
     expect(toEpisodeUI(e({}), true).watched).toBe(true);
     expect(toEpisodeUI(e({ aired: false }), true).watched).toBe(false);
     expect(toEpisodeUI(e({ season: 0 }), true).watched).toBe(false);

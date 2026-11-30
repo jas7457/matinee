@@ -232,6 +232,13 @@
       "when": 1795975823683,
       "tag": "0032_early_zarda",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796001438854,
+      "tag": "0033_lyrical_quentin_quire",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,7 @@ const link = "text-fg underline decoration-line-3 underline-offset-[3px] transit
  * - JustWatch: TMDB's watch-provider data must be attributed to JustWatch.
  * - Streaming Availability API (pricing FAQ / terms): "… provided by Streaming Availability API by Movie of the Night", linked to its API page.
  * - MDBList: not required; credited anyway.
+ * - OMDb: its data is CC BY-NC 4.0 (omdbapi.com footer): attribution + non-commercial (Matinee is a free hobby site); credited with the licence.
  */
 export default function CreditsPage() {
   return (
@@ -58,6 +59,20 @@ export default function CreditsPage() {
           Rotten Tomatoes and IMDb scores are gathered through{" "}
           <a href="https://mdblist.com" target="_blank" rel="noopener noreferrer" className={link}>
             MDBList
+          </a>
+          .
+        </p>
+      </section>
+      <section>
+        <h2>OMDb API</h2>
+        <p>
+          IMDb ratings of TV episodes come from the{" "}
+          <a href="https://www.omdbapi.com" target="_blank" rel="noopener noreferrer" className={link}>
+            OMDb API
+          </a>
+          , whose data is licensed{" "}
+          <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener noreferrer" className={link}>
+            CC BY-NC 4.0
           </a>
           .
         </p>
