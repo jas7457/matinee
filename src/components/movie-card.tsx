@@ -33,8 +33,11 @@ export function uniqueServices(movie: Pick<MovieItem, "where">) {
     });
 }
 
-/** Poster grid columns: 2 on a phone, 3, 4 on a tablet, 5 around 1280px, 6 from 1440px. */
-export const GRID = "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-[30px] lg:grid-cols-4 xl:grid-cols-5 3xl:grid-cols-6";
+/**
+ * Poster grid: 2 columns on a phone; from 640px as many columns as fit with cards at least 184px wide (auto-fill), so a card never grows
+ * past ~250px (the old fixed 3/4/5 columns let cards reach ~310px on tablets and ~290px around 1280px). At the 1376px content width: 6.
+ */
+export const GRID = "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(184px,1fr))] sm:gap-x-4 sm:gap-y-[30px]";
 
 const MAX_LOGOS = 5;
 const COMPACT_LOGOS = 3;
