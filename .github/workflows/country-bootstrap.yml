@@ -2,6 +2,7 @@ name: Country bootstrap
 # Brings a new country online (docs/country-plan.md §4.4, src/sync/country-bootstrap.ts). Manual only; every step is resumable, so run it again until it says done.
 #   bootstrap: re-read every movie and show we hold once, so the country's rows exist now (about an hour; the daily sync would take a week)
 #   discover:  that country's own discovery (back catalog, theaters, Coming soon, TV) to find titles only its services have
+#   repair:    re-read the few titles whose offers an older sync run deleted while the bootstrap ran (check `pnpm verify:country` first)
 #   finish:    mark the country ready (first-seen dates and notifications start counting from today)
 on:
   workflow_dispatch:
@@ -11,7 +12,7 @@ on:
         default: "CA"
         required: true
       step:
-        description: "bootstrap | discover | finish"
+        description: "bootstrap | discover | repair | finish"
         default: "bootstrap"
         required: true
 
@@ -48,6 +49,9 @@ jobs:
           pnpm sync:theaters --country="$COUNTRY"
           pnpm sync:upcoming --country="$COUNTRY"
           pnpm sync:tv --minutes=120
+      - name: Repair titles that lost their offers
+        if: ${{ inputs.step == 'repair' }}
+        run: pnpm sync:country-bootstrap "$COUNTRY" --repair
       - name: Mark the country ready
         if: ${{ inputs.step == 'finish' }}
         run: pnpm sync:country-bootstrap "$COUNTRY" --finish

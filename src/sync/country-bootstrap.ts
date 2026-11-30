@@ -10,7 +10,7 @@
  *  3. `pnpm sync:country-bootstrap CA --finish`: marks the country ready (from then on a new arrival is "first seen" that day, and
  *     notifications for it may be sent), records the day tracking started and refreshes the planner statistics.
  */
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { movies, shows, syncState } from "../db/schema";
 import type { CountryCode } from "../lib/countries";
 import { SYNC_CONFIG as CFG } from "./config";
@@ -87,4 +87,26 @@ export async function finishCountryBootstrap(db: SyncDb, country: CountryCode, n
   await db.insert(syncState).values({ key: trackingKey(country), value: day }).onConflictDoNothing();
   await db.insert(syncState).values({ key: readyKey(country), value: { at: now.toISOString() } }).onConflictDoNothing();
   return { trackingStarted: day, alreadyReady: false };
+}
+
+/**
+ * Titles whose country rows disagree with their offers (marked available with no offer there: a sync from before the country existed
+ * deletes every country's offers of a title it refreshes). Re-read them once; returns how many were repaired.
+ */
+export async function repairCountry(db: SyncDb, country: CountryCode, sync: (db: SyncDb, id: number) => Promise<void>, syncShowFn: (db: SyncDb, id: number) => Promise<void>, opts: { deadline: number; chunk?: number }): Promise<number> {
+  const chunk = opts.chunk ?? CFG.detailsConcurrency;
+  let repaired = 0;
+  for (const kind of ["movie", "tv"] as const) {
+    const rows = (await db.execute(
+      kind === "movie"
+        ? sql`select c.tmdb_id as id from title_country c where c.media_type = 'movie' and c.country = ${country} and c.is_available and not exists (select 1 from availability a where a.movie_id = c.tmdb_id and a.country = c.country)`
+        : sql`select c.tmdb_id as id from title_country c where c.media_type = 'tv' and c.country = ${country} and c.is_available and not exists (select 1 from show_availability a where a.show_id = c.tmdb_id and a.country = c.country)`,
+    )) as unknown as { id: number }[] | { rows: { id: number }[] };
+    const ids = (Array.isArray(rows) ? rows : rows.rows).map((r) => Number(r.id));
+    for (let i = 0; i < ids.length && Date.now() < opts.deadline; i += chunk) {
+      await Promise.allSettled(ids.slice(i, i + chunk).map((id) => (kind === "movie" ? sync(db, id) : syncShowFn(db, id))));
+      repaired += Math.min(chunk, ids.length - i);
+    }
+  }
+  return repaired;
 }

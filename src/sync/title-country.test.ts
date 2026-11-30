@@ -58,7 +58,9 @@ describe("title_country (migration 0035)", () => {
 
   it("the parity report is clean after normal writes and names the column that differs", async () => {
     const db = await makeDb("tc-parity");
-    await db.insert(movies).values(movie(1, { isListed: true, homeReleaseDate: "2026-02-01" }));
+    await db.insert(movies).values(movie(1, { isListed: true, isAvailable: true, homeReleaseDate: "2026-02-01" }));
+    await db.insert(providers).values({ id: 8, name: "Netflix" });
+    await db.insert(availability).values({ movieId: 1, providerId: 8, type: "flatrate" });
     expect((await verifyCountryParity(db)).ok).toBe(true);
     await db.update(titleCountry).set({ homeReleaseDate: "2026-02-02" }).where(sql`${titleCountry.tmdbId} = 1`);
     await db.insert(titleCountry).values({ mediaType: "movie", tmdbId: 404, country: "US" });
@@ -66,6 +68,25 @@ describe("title_country (migration 0035)", () => {
     expect(r.ok).toBe(false);
     expect(r.mismatches).toEqual({ "movie.home_release_date": 1 });
     expect(r.orphans).toBe(1);
+  });
+
+  it("the report counts rows per country and names impossible states", async () => {
+    const db = await makeDb("tc-anomalies");
+    await db.insert(movies).values(movie(1, { isAvailable: true, isListed: true }));
+    await db.insert(providers).values({ id: 8, name: "Netflix" });
+    await db.insert(availability).values({ movieId: 1, providerId: 8, type: "flatrate" });
+    await db.insert(titleCountry).values({ mediaType: "movie", tmdbId: 1, country: "CA", isAvailable: true, isListed: true });
+    let r = await verifyCountryParity(db);
+    expect(r.countries).toEqual([{ country: "CA", mediaType: "movie", rows: 1, available: 1, listed: 1 }, { country: "US", mediaType: "movie", rows: 1, available: 1, listed: 1 }]);
+    expect(r.anomalies).toEqual({ "movie available without an offer": 1 }); // Canada says available, but there is no Canadian offer
+    await db.insert(availability).values({ movieId: 1, providerId: 8, type: "flatrate", country: "CA" });
+    await db.insert(availability).values({ movieId: 1, providerId: 8, type: "rent", country: "CA" });
+    r = await verifyCountryParity(db);
+    expect(r.anomalies).toEqual({});
+    await db.delete(titleCountry).where(sql`${titleCountry.country} = 'CA'`);
+    r = await verifyCountryParity(db);
+    expect(r.anomalies).toEqual({ "movie offers without a row for the country": 1 });
+    expect(r.ok).toBe(false);
   });
 
   it("availability is keyed by country: the same offer can exist in two countries, and a bad code is refused", async () => {

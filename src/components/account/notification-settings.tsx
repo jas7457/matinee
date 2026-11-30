@@ -22,7 +22,7 @@ const col = "flex w-[42px] max-[700px]:w-[50px] shrink-0 justify-center";
  * it keeps its value meanwhile). Each is saved the moment it is flipped (not with the page's "Save changes"), plus "Per-show settings": the shows where you chose a notification mode of your own,
  * each with a Reset back to what its shelf does.
  */
-export function NotificationsSettings({ settings, devices }: { settings: NotificationSettings; devices: PushDevice[] }) {
+export function NotificationsSettings({ settings, devices, departuresNote }: { settings: NotificationSettings; devices: PushDevice[]; /** Shown under the departure alerts row when they don't exist for the person's country. */ departuresNote?: string }) {
   const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(settings.groups.flatMap((g) => g.items.map((i) => [i.type, i.enabled]))));
   const [pushOn, setPushOn] = useState<Record<string, boolean>>(() => Object.fromEntries(settings.groups.flatMap((g) => g.items.map((i) => [i.type, i.push]))));
   const [globalPush, setGlobalPush] = useState(settings.pushEnabled);
@@ -102,6 +102,7 @@ export function NotificationsSettings({ settings, devices }: { settings: Notific
                   <label htmlFor={`notify-${i.type}`} className="min-w-0 flex-1 cursor-pointer">
                     <span className="block text-[15px] font-medium leading-snug">{i.label}</span>
                     {i.hint && <span className="mt-0.5 block text-[13px] leading-snug text-fg-3">{i.hint}</span>}
+                    {departuresNote && i.type === "departure_soon" && <span className="mt-0.5 block text-[13px] leading-snug text-fg-2">{departuresNote}</span>}
                   </label>
                   <div className="flex shrink-0 gap-3">
                     <span className={col}>

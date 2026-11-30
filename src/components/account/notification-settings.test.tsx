@@ -22,6 +22,14 @@ function sw(markup: string, id: string) {
   return { on: /aria-checked="true"/.test(tag), disabled: /disabled=""/.test(tag), label: tag.match(/aria-label="([^"]*)"/)?.[1] };
 }
 
+describe("Settings → Notifications: departure alerts outside the reference country", () => {
+  it("say so under the row when the person's country has none, and nothing for the US", () => {
+    const withNote = renderToStaticMarkup(<NotificationsSettings settings={settings()} devices={[]} departuresNote="Not available for Canada yet: we only know when titles leave services in United States." />);
+    expect(withNote).toContain("Not available for Canada yet");
+    expect(html(settings())).not.toContain("Not available for");
+  });
+});
+
 describe("Settings → Notifications: In-app and Push per type", () => {
   it("every type has two switches, labelled once per group in a header (In-app, Push)", () => {
     const m = html(settings());

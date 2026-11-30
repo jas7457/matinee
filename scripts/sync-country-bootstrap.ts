@@ -8,19 +8,23 @@ config({ path: ".env.local" });
 import { sql } from "drizzle-orm";
 import { createDb } from "../src/db/client";
 import { COUNTRIES, parseCountry } from "../src/lib/countries";
-import { finishCountryBootstrap, runCountryBootstrap } from "../src/sync/country-bootstrap";
+import { finishCountryBootstrap, repairCountry, runCountryBootstrap } from "../src/sync/country-bootstrap";
 import { syncMovie, type SyncDb } from "../src/sync/run";
 import { syncShow } from "../src/sync/tv";
 
 async function main() {
   const args = process.argv.slice(2);
   const country = parseCountry(args.find((a) => !a.startsWith("--")));
-  if (!country) throw new Error(`Usage: pnpm sync:country-bootstrap <${Object.keys(COUNTRIES).join("|")}> [--finish|--status]`);
+  if (!country) throw new Error(`Usage: pnpm sync:country-bootstrap <${Object.keys(COUNTRIES).join("|")}> [--finish|--status|--repair]`);
   const db = createDb() as unknown as SyncDb;
   const counts = async () =>
     (await db.execute(sql`select media_type, count(*) filter (where is_available) as available, count(*) filter (where is_listed) as listed, count(*) as rows from title_country where country = ${country} group by media_type`)) as unknown;
   if (args.includes("--status")) {
     console.log(JSON.stringify(await counts()));
+    process.exit(0);
+  }
+  if (args.includes("--repair")) {
+    console.log("repaired:", await repairCountry(db, country, syncMovie, (d, id) => syncShow(d, id), { deadline: Date.now() + 60 * 60_000, chunk: 12 }));
     process.exit(0);
   }
   if (args.includes("--finish")) {

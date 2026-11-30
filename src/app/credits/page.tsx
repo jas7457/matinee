@@ -40,7 +40,7 @@ export default function CreditsPage() {
           <a href="https://www.justwatch.com" target="_blank" rel="noopener noreferrer" className={link}>
             JustWatch
           </a>
-          : where-to-watch data (which services have a movie or show), shown on posters and title pages.
+          : where-to-watch data (which services have a movie or show in your country: the United States or Canada), shown on posters and title pages.
         </p>
       </section>
       <section>

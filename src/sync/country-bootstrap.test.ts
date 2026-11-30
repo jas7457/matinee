@@ -6,10 +6,10 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../db/schema";
-import { bootstrapKey, finishCountryBootstrap, runCountryBootstrap } from "./country-bootstrap";
+import { bootstrapKey, finishCountryBootstrap, repairCountry, runCountryBootstrap } from "./country-bootstrap";
 import { readyKey, trackingKey, type SyncDb } from "./run";
 
-const { movies, shows, syncState } = schema;
+const { movies, shows, syncState, titleCountry, availability, providers } = schema;
 let db: SyncDb;
 beforeAll(async () => {
   const d = drizzle(mkdtempSync(join(tmpdir(), "pg-bootstrap-")), { schema });
@@ -56,5 +56,15 @@ describe("country bootstrap", () => {
     expect((await db.select().from(syncState).where(eq(syncState.key, readyKey("CA")))).length).toBe(1);
     expect((await db.select().from(syncState).where(eq(syncState.key, trackingKey("CA"))))[0].value).toBe("2026-12-01");
     expect(await finishCountryBootstrap(db, "CA", new Date("2026-12-09T10:00:00Z"))).toEqual({ trackingStarted: "2026-12-01", alreadyReady: true });
+  });
+
+  it("repair re-reads only the titles marked available in the country with no offer there", async () => {
+    await db.insert(providers).values({ id: 230, name: "Crave" }).onConflictDoNothing();
+    for (const [kind, id] of [["movie", 1], ["movie", 2], ["tv", 10]] as const) await db.insert(titleCountry).values({ mediaType: kind, tmdbId: id, country: "CA", isAvailable: true, isListed: true });
+    await db.insert(availability).values({ movieId: 2, providerId: 230, type: "flatrate", country: "CA" }); // movie 2 is fine
+    const seen: string[] = [];
+    const n = await repairCountry(db, "CA", async (_d, id) => void seen.push(`m${id}`), async (_d, id) => void seen.push(`s${id}`), { deadline: Date.now() + 5000 });
+    expect(seen.sort()).toEqual(["m1", "s10"]);
+    expect(n).toBe(2);
   });
 });
