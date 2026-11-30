@@ -224,7 +224,7 @@ A **smart list** is a saved set of filters that has its own page and keeps count
 | URL | Page | Contents |
 |---|---|---|
 | `/settings/account` | Account | Profile (name, @username, photo from the sign-in account); **Delete account** at the bottom |
-| `/settings/browsing` | Browsing | **Hide ratings and reviews** (spoiler-free switch, see "Hide ratings (spoiler-free)"), My services, Original language, Released, "Only trust scores with at least" (hidden while the switch is on) |
+| `/settings/browsing` | Browsing | My services, Original language, Released, "Only trust scores with at least" (hidden while the switch is on), and last **Hide ratings and reviews** (spoiler-free switch, see "Hide ratings (spoiler-free)"; at the bottom because few people use it) |
 | `/settings/home` | Home | Home sections |
 | `/settings/notifications` | Notifications | Push on this device / devices, the global Push alerts switch, per-type In-app / Push, per-show settings |
 | `/settings/privacy` | Privacy & safety | Privacy (shelves, friends list, new reviews), Muted friends, Blocked users |
@@ -549,7 +549,7 @@ Hovering a poster on a desktop opens a small **peek** beside it: the same compon
 
 ## Hide ratings (spoiler-free)
 
-For people who count a score, a star rating or a review as a spoiler. **Settings → Browsing → "Hide ratings and reviews"** (a switch, first block of the page; hint: "For spoiler-free browsing: no scores, star ratings or reviews anywhere. Your own ratings still save."). It saves with the Browsing page's Save button like the other fields (`BrowsingValues.hideRatings`, so `isSettingsDirty` covers it; `settingsInput.hideRatings` is optional, an omitted field leaves it as it is). Stored per account: `user_settings.hide_ratings boolean not null default false` (migration `0034`, additive). **Signed-out visitors don't have it** (account-only: there is no cookie variant; a spoiler-free person signs in). No feature flag, never in the URL.
+For people who count a score, a star rating or a review as a spoiler. **Settings → Browsing → "Hide ratings and reviews"** (a switch, the last block of the page, since few people use it; hint: "For spoiler-free browsing: no scores, star ratings or reviews anywhere. Your own ratings still save."). It saves with the Browsing page's Save button like the other fields (`BrowsingValues.hideRatings`, so `isSettingsDirty` covers it; `settingsInput.hideRatings` is optional, an omitted field leaves it as it is). Stored per account: `user_settings.hide_ratings boolean not null default false` (migration `0034`, additive). **Signed-out visitors don't have it** (account-only: there is no cookie variant; a spoiler-free person signs in). No feature flag, never in the URL.
 
 **One rule: the server leaves it out, the browser never gets it.** Nothing is hidden with CSS. The setting is read on the server (`getHideRatings()`, `src/lib/hide-ratings-db.ts`: session user → one primary-key read, cached per request; a failing lookup for a signed-in user answers "hidden"; `loadHideRatings(db, userId)` in `hide-ratings-load.ts` is the session-free version the actions, notifications and the sync use) and handed to the data layer as a plain boolean. Pure rules and copy live in `src/lib/hide-ratings.ts` (`isScoreSort`, `allowedSorts`, `stripScoreParams`, `HIDDEN_SCORE`, `REVIEWS_HIDDEN_TEXT` = "Reviews hidden (Settings → Browsing)", `SCORE_FILTER_HIDDEN_TEXT` = "Score filter hidden").
 

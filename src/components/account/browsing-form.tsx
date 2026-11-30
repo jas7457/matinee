@@ -149,15 +149,6 @@ export function BrowsingForm({ title, initial, options }: { title: string; initi
     <>
     <SettingsHead title={title} formId={FORM_ID} save={save} />
     <form id={FORM_ID} onSubmit={save.onSubmit}>
-      <Section title="Hide ratings and reviews" hint="For spoiler-free browsing: no scores, star ratings or reviews anywhere. Your own ratings still save.">
-        <div className="flex max-w-[560px] items-center justify-between gap-4">
-          <label htmlFor="hide-ratings" className="min-w-0 text-[15px] text-fg-2">
-            {v.hideRatings ? "On: scores, stars and reviews are hidden" : "Off: scores, stars and reviews are shown"}
-          </label>
-          <Switch id="hide-ratings" on={v.hideRatings} busy={false} label="Hide ratings and reviews" onChange={(hideRatings) => change({ hideRatings })} />
-        </div>
-      </Section>
-
       <Section title="My services" hint="The services you pay for. Movies on them are what you see first, every time you open Matinee. You can still change the filters on any page; this is just where you start.">
         <label className="relative mb-3 block max-w-[380px]">
           <Search className="absolute left-3 top-1/2 size-[15px] -translate-y-1/2 text-fg-3" />
@@ -243,6 +234,15 @@ export function BrowsingForm({ title, initial, options }: { title: string; initi
         </div>
       </Section>
       )}
+
+      <Section title="Hide ratings and reviews" hint="For spoiler-free browsing: no scores, star ratings or reviews anywhere. Your own ratings still save.">
+        <div className="flex max-w-[560px] items-center justify-between gap-4">
+          <label htmlFor="hide-ratings" className="min-w-0 text-[15px] text-fg-2">
+            {v.hideRatings ? "On: scores, stars and reviews are hidden" : "Off: scores, stars and reviews are shown"}
+          </label>
+          <Switch id="hide-ratings" on={v.hideRatings} busy={false} label="Hide ratings and reviews" onChange={(hideRatings) => change({ hideRatings })} />
+        </div>
+      </Section>
     </form>
     </>
   );
