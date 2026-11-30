@@ -164,7 +164,7 @@ export async function runOmdbSync(
     s.rated += st.rated;
     s.seasons++;
     if (r.episodes.length && !st.matched) s.noMatch++;
-    log(`${c.imdbId} season ${c.season}: matched ${st.matched}/${st.tmdb} episodes (${st.omdb} on IMDb, ${st.rated} rated)${r.episodes.length && !st.matched ? "; none matched, read again in 30 days" : ""}`);
+    log(`${c.imdbId} season ${c.season}: matched ${st.matched}/${st.tmdb} episodes (${st.omdb} on IMDb, ${st.rated} rated)${r.episodes.length && !st.matched ? "; none matched, read again in ${NO_MATCH_RETRY_DAYS} days" : ""}`);
   }
   return s;
 }
