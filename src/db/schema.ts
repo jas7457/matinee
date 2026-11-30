@@ -186,11 +186,14 @@ export const availability = pgTable(
       .notNull()
       .references(() => providers.id),
     type: text("type").$type<AvailabilityType>().notNull(),
+    /** ISO 3166-1 alpha-2 (src/lib/countries.ts): where this offer exists. */
+    country: text("country").notNull().default("US"),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    primaryKey({ columns: [t.movieId, t.providerId, t.type] }),
-    index("availability_provider_idx").on(t.providerId),
+    primaryKey({ columns: [t.movieId, t.country, t.providerId, t.type] }),
+    index("availability_provider_idx").on(t.providerId, t.country),
+    check("availability_country_valid", sql`${t.country} ~ '^[A-Z]{2}$'`),
   ],
 );
 
@@ -209,9 +212,11 @@ export const watchLinks = pgTable(
     type: text("type").notNull(),
     link: text("link").notNull(),
     videoLink: text("video_link"),
+    /** Country the link works in (Streaming Availability's `country`); only 'US' links exist today. */
+    country: text("country").notNull().default("US"),
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.movieId, t.serviceKey, t.type] })],
+  (t) => [primaryKey({ columns: [t.movieId, t.country, t.serviceKey, t.type] }), check("watch_links_country_valid", sql`${t.country} ~ '^[A-Z]{2}$'`)],
 );
 
 /** Scores from MDBList, each with the count it is based on. */
@@ -354,11 +359,14 @@ export const userSettings = pgTable(
     homeSections: text("home_sections").array(),
     /** Spoiler-free browsing (Settings → Browsing): true = no scores, star ratings or reviews of other people anywhere, no score sorts or filters. The user's own ratings still save. See PLAN "Hide ratings (spoiler-free)". */
     hideRatings: boolean("hide_ratings").notNull().default(false),
+    /** Country whose streaming availability and release dates the user browses (src/lib/countries.ts, upper-case ISO code); NULL = the default country (US). */
+    country: text("country"),
     /** UNUSED: the Activity feed always includes friends' reviews now (column kept; migrations stay additive). */
     feedFriendReviews: boolean("feed_friend_reviews").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("user_settings_country_valid", sql`${t.country} is null or ${t.country} ~ '^[A-Z]{2}$'`),
     check("user_settings_shelves_visibility_valid", sql`${t.shelvesVisibility} in ('private','friends','public')`),
     check("user_settings_friends_visibility_valid", sql`${t.friendsVisibility} in ('private','friends','public')`),
     check("user_settings_review_visibility_valid", sql`${t.defaultReviewVisibility} in ('private','friends','public')`),
@@ -958,11 +966,13 @@ export const showAvailability = pgTable(
       .notNull()
       .references(() => providers.id),
     type: text("type").$type<AvailabilityType>().notNull(),
+    country: text("country").notNull().default("US"),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    primaryKey({ columns: [t.showId, t.providerId, t.type] }),
-    index("show_availability_provider_idx").on(t.providerId),
+    primaryKey({ columns: [t.showId, t.country, t.providerId, t.type] }),
+    index("show_availability_provider_idx").on(t.providerId, t.country),
+    check("show_availability_country_valid", sql`${t.country} ~ '^[A-Z]{2}$'`),
   ],
 );
 
@@ -1201,13 +1211,72 @@ export const titleDepartures = pgTable(
     /** flatrate | free */
     optionType: text("option_type").notNull(),
     season: integer("season"),
+    /** The country whose service it leaves (Streaming Availability `country`); the notifier only tells people in that country. */
+    country: text("country").notNull().default("US"),
     leavingOn: date("leaving_on", { mode: "string" }).notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("title_departures_unique").on(t.mediaType, t.tmdbId, t.serviceKey, sql`coalesce(${t.season}, 0)`),
+    uniqueIndex("title_departures_unique").on(t.mediaType, t.tmdbId, t.country, t.serviceKey, sql`coalesce(${t.season}, 0)`),
     index("title_departures_leaving_idx").on(t.leavingOn),
+  ],
+);
+
+/**
+ * Where and when a title can be watched, per country (docs/country-plan.md). One row per (media type, TMDB id, country); everything about the
+ * title itself stays on `movies` / `shows`. A title with no row for a country is simply not listed there.
+ *
+ * Until the cleanup step the US row of every title is kept equal to the legacy `movies` / `shows` columns by database triggers
+ * (migration 0035: `title_country_from_movie` / `_from_show`); other countries are written by the sync (src/sync/country-rows.ts).
+ * No foreign key (one table for two media types): a trigger on `movies` / `shows` deletes the rows with the title.
+ *
+ * Dates: `theatrical_date`, `in_theaters*` and `upcoming_theatrical_date` are strictly this country's own TMDB dates. `digital_date`,
+ * `physical_date`, `first_release_date`, `home_release_date` and `upcoming_home_date` fall back to the reference country's value when this
+ * country has none; `home_date_fallback` / `upcoming_home_fallback` say so, and the UI marks those dates (a US user never sees a marker).
+ */
+export const titleCountry = pgTable(
+  "title_country",
+  {
+    mediaType: text("media_type").$type<MediaType>().notNull(),
+    tmdbId: integer("tmdb_id").notNull(),
+    country: text("country").notNull(),
+    /** On at least one service (stream / free / rent / buy) in this country; movies: not a pre-order. */
+    isAvailable: boolean("is_available").notNull().default(false),
+    /** Passes the junk filter for this country (its availability and anchor date; votes, runtime and adult are global). */
+    isListed: boolean("is_listed").notNull().default(false),
+    /** The first day our sync saw it available here (NULL while the country was being bootstrapped). */
+    firstSeenAvailable: date("first_seen_available"),
+    /** "R", "14A", "TV-MA": from TMDB's release_dates / content_ratings for this country. */
+    certification: text("certification"),
+    theatricalDate: date("theatrical_date"),
+    digitalDate: date("digital_date"),
+    physicalDate: date("physical_date"),
+    firstReleaseDate: date("first_release_date"),
+    homeReleaseDate: date("home_release_date"),
+    /** `home_release_date` came from the reference country's dates because this country has none (shown with a marker). */
+    homeDateFallback: boolean("home_date_fallback").notNull().default(false),
+    inTheaters: boolean("in_theaters").notNull().default(false),
+    inTheatersSince: date("in_theaters_since"),
+    inTheatersCheckedAt: timestamp("in_theaters_checked_at", { withTimezone: true }),
+    upcomingTheatricalDate: date("upcoming_theatrical_date"),
+    upcomingHomeDate: date("upcoming_home_date"),
+    upcomingHomeService: text("upcoming_home_service"),
+    /** `upcoming_home_date` is the reference country's announced date (this country has none). */
+    upcomingHomeFallback: boolean("upcoming_home_fallback").notNull().default(false),
+    upcomingCheckedAt: timestamp("upcoming_checked_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.mediaType, t.tmdbId, t.country] }),
+    index("title_country_listed_home_idx").on(t.country, t.mediaType, t.isListed, t.homeReleaseDate),
+    index("title_country_listed_released_idx").on(t.country, t.mediaType, t.isListed, t.firstReleaseDate),
+    index("title_country_listed_available_idx").on(t.country, t.mediaType, t.isListed, t.isAvailable),
+    index("title_country_theaters_idx").on(t.country, t.mediaType, t.inTheaters, t.theatricalDate),
+    index("title_country_upcoming_theatrical_idx").on(t.country, t.upcomingTheatricalDate).where(sql`${t.upcomingTheatricalDate} is not null`),
+    index("title_country_upcoming_home_idx").on(t.country, t.upcomingHomeDate).where(sql`${t.upcomingHomeDate} is not null`),
+    check("title_country_country_valid", sql`${t.country} ~ '^[A-Z]{2}$'`),
+    check("title_country_media_valid", sql`${t.mediaType} in ('movie','tv')`),
   ],
 );

@@ -25,6 +25,7 @@
  */
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { notifications, syncState, titleDepartures, userSettings, userTitles, type DeparturePayload, type MediaType } from "../db/schema";
+import { DEFAULT_COUNTRY, REFERENCE_COUNTRY } from "../lib/countries";
 import { addDays, todayUS } from "../lib/format";
 import { enabledRows } from "../lib/notification-prefs";
 import { getExpiringChanges, saConfigured, saState, SaRateLimitError, type SaChangesPage, type SaQuota } from "../lib/streaming-availability";
@@ -207,13 +208,13 @@ async function onShelves(db: SyncDb, rows: DepartureRow[]): Promise<DepartureRow
 export async function upsertDepartures(db: SyncDb, rows: DepartureRow[], now: Date): Promise<void> {
   for (let i = 0; i < rows.length; i += 200) {
     const values = sql.join(
-      rows.slice(i, i + 200).map((r) => sql`(${r.mediaType}, ${r.tmdbId}, ${r.serviceKey}, ${r.optionType}, null::integer, ${r.leavingOn}::date, ${r.expiresAt.toISOString()}::timestamptz, ${now.toISOString()}::timestamptz, ${now.toISOString()}::timestamptz)`),
+      rows.slice(i, i + 200).map((r) => sql`(${r.mediaType}, ${r.tmdbId}, ${r.serviceKey}, ${r.optionType}, null::integer, ${REFERENCE_COUNTRY}, ${r.leavingOn}::date, ${r.expiresAt.toISOString()}::timestamptz, ${now.toISOString()}::timestamptz, ${now.toISOString()}::timestamptz)`),
       sql`, `,
     );
     await db.execute(sql`
-      insert into title_departures (media_type, tmdb_id, service_key, option_type, season, leaving_on, expires_at, first_seen_at, last_seen_at)
+      insert into title_departures (media_type, tmdb_id, service_key, option_type, season, country, leaving_on, expires_at, first_seen_at, last_seen_at)
       values ${values}
-      on conflict (media_type, tmdb_id, service_key, (coalesce(season, 0))) do update set
+      on conflict (media_type, tmdb_id, country, service_key, (coalesce(season, 0))) do update set
         option_type = excluded.option_type, leaving_on = excluded.leaving_on, expires_at = excluded.expires_at, last_seen_at = excluded.last_seen_at`);
   }
 }
@@ -357,6 +358,8 @@ export async function notifyDepartures(db: SyncDb, now = new Date()): Promise<nu
       and(
         inArray(userTitles.status, [...WAITING_SHELVES]),
         isNull(titleDepartures.season), // v1: whole titles only
+        // Only people in the country the title leaves (the sweep covers the reference country only, so others get none yet).
+        sql`${titleDepartures.country} = coalesce(${userSettings.country}, ${DEFAULT_COUNTRY})`,
         gte(titleDepartures.leavingOn, today),
         lte(titleDepartures.leavingOn, addDays(today, CFG.noticeDays)),
       ),
