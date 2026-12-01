@@ -28,16 +28,12 @@ export type ShowDates = {
 };
 
 /**
- * The poster chip on Now: **"New ep Dec 2"** when an episode of the airing season comes within a week (a season premiere is not "new
- * ep"), else **"S5 · Jun 25"** (the latest season's premiere; "S5 · 2019" when it is two or more calendar years back, like the movie
- * chips), else "Ended" / "S1". `recent` = the latest season premiered in the last 7 days ("New this week").
+ * The poster chip on Now: always the latest season's premiere, the date the Newest sort uses: **"S5 · Jun 25"** ("S5 · 2019" when it is
+ * two or more calendar years back, like the movie chips), else "Ended" / "S1". (No "New ep" variant: the owner wants every card to say the
+ * same kind of thing.) `recent` = the latest season premiered in the last 7 days ("New this week").
  */
 export function showChip(s: ShowDates, today: string = todayUS()): { label: string; recent: boolean } {
   const recent = !!s.latestSeasonAirDate && daysBetween(s.latestSeasonAirDate, today) >= 0 && daysBetween(s.latestSeasonAirDate, today) <= 7;
-  if (s.nextEpisodeAirDate && s.nextEpisodeAirDate !== s.nextSeasonAirDate) {
-    const n = daysBetween(today, s.nextEpisodeAirDate);
-    if (n >= 0 && n <= 7) return { label: `New ep ${fmtShort(s.nextEpisodeAirDate, today)}`, recent };
-  }
   if (s.latestSeasonNumber !== null && s.latestSeasonAirDate) {
     const old = Number(s.latestSeasonAirDate.slice(0, 4)) <= Number(today.slice(0, 4)) - 2;
     return { label: `S${s.latestSeasonNumber} · ${old ? s.latestSeasonAirDate.slice(0, 4) : fmtShort(s.latestSeasonAirDate, today)}`, recent };

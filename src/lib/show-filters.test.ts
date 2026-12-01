@@ -34,10 +34,9 @@ describe("parseShowFilters", () => {
 
 describe("chips and labels", () => {
   const s = (o = {}) => ({ latestSeasonNumber: 5, latestSeasonAirDate: "2026-06-25", nextSeasonNumber: null, nextSeasonAirDate: null, nextEpisodeAirDate: null, status: "Returning Series", ...o });
-  it("Now chip: S5 · Jun 25, New ep Dec 2 within a week, S5 · 2019 when two years back, Ended", () => {
+  it("Now chip: always the latest season's premiere (S5 · Jun 25; never 'New ep'), S5 · 2019 when two years back, Ended", () => {
     expect(showChip(s(), TODAY)).toEqual({ label: "S5 · Jun 25", recent: false });
-    expect(showChip(s({ nextEpisodeAirDate: "2026-12-02" }), TODAY).label).toBe("New ep Dec 2");
-    expect(showChip(s({ nextEpisodeAirDate: "2026-12-20" }), TODAY).label).toBe("S5 · Jun 25"); // not within a week
+    expect(showChip(s({ nextEpisodeAirDate: "2026-12-02" }), TODAY).label).toBe("S5 · Jun 25"); // an episode this week doesn't change it
     expect(showChip(s({ nextEpisodeAirDate: "2026-12-02", nextSeasonAirDate: "2026-12-02", nextSeasonNumber: 6 }), TODAY).label).toBe("S5 · Jun 25"); // a premiere isn't "new ep"
     expect(showChip(s({ latestSeasonAirDate: "2019-04-01" }), TODAY).label).toBe("S5 · 2019");
     expect(showChip(s({ latestSeasonAirDate: "2025-04-01" }), TODAY).label).toBe("S5 · Apr 1, 2025");
