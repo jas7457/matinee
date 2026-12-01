@@ -12,7 +12,7 @@
  */
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { movies, shows, syncState } from "../db/schema";
-import type { CountryCode } from "../lib/countries";
+import { REFERENCE_COUNTRY, type CountryCode } from "../lib/countries";
 import { SYNC_CONFIG as CFG } from "./config";
 import { readyKey, trackingKey, type SyncDb } from "./run";
 import { syncShow } from "./tv";
@@ -79,14 +79,45 @@ export async function runCountryBootstrap(
   return summary();
 }
 
+const rowsOf = <T>(r: unknown): T[] => (Array.isArray(r) ? r : (r as { rows: T[] }).rows) as T[];
+
+/**
+ * Titles that were available in the country while it was being collected carry no "first seen" day (nothing was news yet). Left empty, the
+ * first sync after the country is ready would stamp every one of them "first seen today": the smart lists' "new" counts fill up and a
+ * recent movie with no digital date gets today as its home date. So they are stamped as already known, on or before `day` (the day
+ * tracking started): a movie with its own home date (never later than it), a show with the US row's first-seen day or its latest season's
+ * premiere. A day on or before the tracking day is never trusted as a release date (`homeReleaseDate`), so nothing derived moves.
+ * Idempotent (only empty stamps); `dryRun` only counts.
+ */
+export async function stampBootstrappedFirstSeen(db: SyncDb, country: CountryCode, day: string, opts: { dryRun?: boolean } = {}): Promise<{ movies: number; shows: number }> {
+  const movieWhere = sql`media_type = 'movie' and country = ${country} and is_available and first_seen_available is null`;
+  const showWhere = sql`media_type = 'tv' and country = ${country} and is_available and first_seen_available is null`;
+  if (opts.dryRun) {
+    const n = async (w: ReturnType<typeof sql>) => Number(rowsOf<{ n: string }>(await db.execute(sql`select count(*) as n from title_country where ${w}`))[0]?.n ?? 0);
+    return { movies: await n(movieWhere), shows: await n(showWhere) };
+  }
+  const m = await db.execute(sql`update title_country set first_seen_available = least(coalesce(home_release_date, ${day}::date), ${day}::date) where ${movieWhere} returning 1`);
+  const t = await db.execute(sql`
+    update title_country c set first_seen_available = least(
+      coalesce(
+        (select u.first_seen_available from title_country u where u.media_type = 'tv' and u.tmdb_id = c.tmdb_id and u.country = ${REFERENCE_COUNTRY}),
+        (select s.latest_season_air_date from shows s where s.tmdb_id = c.tmdb_id),
+        ${day}::date),
+      ${day}::date)
+    where ${showWhere} returning 1`);
+  return { movies: rowsOf(m).length, shows: rowsOf(t).length };
+}
+
 /** Mark the country ready: its first collection is done, so what arrives from now on is news. Idempotent. */
-export async function finishCountryBootstrap(db: SyncDb, country: CountryCode, now = new Date()): Promise<{ trackingStarted: string; alreadyReady: boolean }> {
+export async function finishCountryBootstrap(db: SyncDb, country: CountryCode, now = new Date()): Promise<{ trackingStarted: string; alreadyReady: boolean; stamped?: { movies: number; shows: number } }> {
   const day = now.toISOString().slice(0, 10);
   const [ready] = await db.select().from(syncState).where(eq(syncState.key, readyKey(country)));
   if (ready) return { trackingStarted: String((await db.select().from(syncState).where(eq(syncState.key, trackingKey(country))))[0]?.value ?? day), alreadyReady: true };
+  // Before the ready key: a sync running right now must not see a ready country with empty stamps.
+  const stamped = await stampBootstrappedFirstSeen(db, country, day);
   await db.insert(syncState).values({ key: trackingKey(country), value: day }).onConflictDoNothing();
   await db.insert(syncState).values({ key: readyKey(country), value: { at: now.toISOString() } }).onConflictDoNothing();
-  return { trackingStarted: day, alreadyReady: false };
+  return { trackingStarted: day, alreadyReady: false, stamped };
 }
 
 /**

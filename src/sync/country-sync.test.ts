@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import * as schema from "../db/schema";
 import tmdbMovie from "../lib/__fixtures__/tmdb-movie.json";
 import { addDays, todayUS } from "../lib/format";
+import { finishCountryBootstrap } from "./country-bootstrap";
 import { readyKey, syncMovie, trackingKey, type SyncDb } from "./run";
 
 const h = vi.hoisted(() => ({ countries: ["US", "CA"] as string[] }));
@@ -99,6 +100,26 @@ describe("syncMovie writes every synced country from one details call", () => {
     await syncMovie(db, 5);
     expect(await ca(5)).toBeUndefined();
     expect(await offers(5)).toEqual(["US:8:flatrate"]);
+  });
+
+  it("bootstrap → finish → the same title read again: its home date does not move and nothing in Canada is new", async () => {
+    // A recent movie with no digital date: the home date is its theatrical date, never the day it was re-read.
+    mockTmdb({ us: [{ type: 3, date: day(-5) }], ca: [{ type: 3, date: day(-5) }], usOffers: { flatrate: [prov(8, "Netflix")] }, caOffers: { flatrate: [prov(230, "Crave")] } });
+    await syncMovie(db, 21);
+    const before = await ca(21);
+    expect(before.firstSeenAvailable).toBeNull();
+    const fin = await finishCountryBootstrap(db, "CA", new Date());
+    expect(fin.stamped?.movies).toBeGreaterThanOrEqual(1);
+    expect((await ca(21)).firstSeenAvailable! <= TODAY).toBe(true);
+    await syncMovie(db, 21);
+    const after = await ca(21);
+    expect(after.homeReleaseDate).toBe(before.homeReleaseDate);
+    // "New since yesterday" counts greatest(home date, first seen): nothing arrives today.
+    const arrival = [after.homeReleaseDate, after.firstSeenAvailable].filter(Boolean).sort().pop()!;
+    expect(arrival < TODAY).toBe(true);
+    // A title that arrives after Canada is ready is news.
+    await syncMovie(db, 22);
+    expect((await ca(22)).firstSeenAvailable).toBe(new Date().toISOString().slice(0, 10));
   });
 
   it("while Canada is being collected nothing is first seen; afterwards a new arrival is", async () => {
