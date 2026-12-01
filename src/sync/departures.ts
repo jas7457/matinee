@@ -25,12 +25,13 @@
  */
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { notifications, syncState, titleDepartures, userSettings, userTitles, type DeparturePayload, type MediaType } from "../db/schema";
-import { DEFAULT_COUNTRY, REFERENCE_COUNTRY } from "../lib/countries";
+import { REFERENCE_COUNTRY } from "../lib/countries";
 import { addDays, todayUS } from "../lib/format";
 import { enabledRows } from "../lib/notification-prefs";
 import { getExpiringChanges, saConfigured, saState, SaRateLimitError, type SaChangesPage, type SaQuota } from "../lib/streaming-availability";
 import { mapSaService } from "../lib/watch-links";
 import { SYNC_CONFIG } from "./config";
+import { personCountry } from "./country-sql";
 import type { SyncDb } from "./run";
 
 const CFG = SYNC_CONFIG.departures;
@@ -359,7 +360,7 @@ export async function notifyDepartures(db: SyncDb, now = new Date()): Promise<nu
         inArray(userTitles.status, [...WAITING_SHELVES]),
         isNull(titleDepartures.season), // v1: whole titles only
         // Only people in the country the title leaves (the sweep covers the reference country only, so others get none yet).
-        sql`${titleDepartures.country} = coalesce(${userSettings.country}, ${DEFAULT_COUNTRY})`,
+        sql`${titleDepartures.country} = ${personCountry()}`,
         gte(titleDepartures.leavingOn, today),
         lte(titleDepartures.leavingOn, addDays(today, CFG.noticeDays)),
       ),

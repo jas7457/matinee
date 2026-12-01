@@ -29,8 +29,12 @@ export type PreviewPublic = {
   /** Absent = a movie. */
   media?: "movie" | "tv";
   title: string;
-  /** Ready-made meta line bits: movie "1999", "2h 19m", "R", "Drama, Thriller"; show "TV-MA", "2022–present", "4 seasons · 38 episodes", "Drama". */
+  /** Ready-made meta line bits WITHOUT the age rating: movie "1999", "2h 19m", "Drama, Thriller"; show "2022–present", "4 seasons · 38 episodes", "Drama". See `previewMeta`. */
   meta: string[];
+  /** Age ratings by country ("US": "R", "CA": "14A"): this payload is the same for everybody, so the viewer's own is picked in the browser (`previewMeta`) once their part says which country they browse in. */
+  certifications?: Record<string, string>;
+  /** Where the age rating goes in `meta` (after the year and the runtime of a movie; first for a show). */
+  certAt?: number;
   overview: string | null;
   backdropPath: string | null;
   posterPath: string | null;
@@ -39,6 +43,14 @@ export type PreviewPublic = {
 
 /** The server-side shape that is cached: the public payload plus the scores (null when we hold no ratings row, e.g. unknown movies). Never sent as is. */
 export type PreviewFull = PreviewPublic & { scores: PreviewScores | null };
+
+/** The meta line with the age rating of `country` in place (the reference country's while the viewer's part is still on its way). */
+export function previewMeta(pub: Pick<PreviewPublic, "meta" | "certifications" | "certAt">, country: string): string[] {
+  const cert = pub.certifications?.[country];
+  if (!cert) return pub.meta;
+  const at = Math.min(Math.max(pub.certAt ?? 0, 0), pub.meta.length);
+  return [...pub.meta.slice(0, at), cert, ...pub.meta.slice(at)];
+}
 
 /** Drop the scores from a full preview (what the public route sends). */
 export function toPublicPreview(full: PreviewFull): PreviewPublic {
@@ -61,6 +73,8 @@ export type FriendsSummary = {
 };
 
 export type PreviewMe = {
+  /** The country the viewer browses in: whose age rating the meta line shows. */
+  country: string;
   /** The ratings line: null when we hold none, and always null when the viewer hides ratings (they are not even read for them). */
   scores: PreviewScores | null;
   thresholds: { minCritics: number; minAudience: number; minVotes: number };

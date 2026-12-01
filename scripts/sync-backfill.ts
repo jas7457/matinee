@@ -7,14 +7,14 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { createDb } from "../src/db/client";
-import { REFERENCE_COUNTRY, parseCountry } from "../src/lib/countries";
 /** `--country=CA`: another country's step (default: the reference country). */
-const country = parseCountry(process.argv.find((a) => a.startsWith("--country="))?.split("=")[1]) ?? REFERENCE_COUNTRY;
+const country = countryFromArgs(process.argv);
 
 import { mdbState } from "../src/lib/mdblist";
 import { SYNC_CONFIG } from "../src/sync/config";
 import { runBackfillSync } from "../src/sync/backfill";
 import { relistAll, runRatings, syncMovie, type SyncDb } from "../src/sync/run";
+import { countryFromArgs } from "../src/sync/country-arg";
 
 async function main() {
   const args = process.argv.slice(2);

@@ -19,7 +19,7 @@ import { REFERENCE_COUNTRY, syncCountries, type CountryCode } from "../lib/count
 import { SYNC_CONFIG as CFG } from "./config";
 import { extractAvailability, sortTitle } from "./logic";
 import { showAvailableAnywhere, showListedAnywhere } from "./country-sql";
-import { readyKey, upsertProviders, type SyncDb } from "./run";
+import { readyOthers, upsertProviders, type SyncDb } from "./run";
 import {
   compactNetworks,
   episodeRunTime,
@@ -115,12 +115,13 @@ export async function syncShow(db: SyncDb, id: number, now = new Date()): Promis
   // The other countries' rows: availability, listing (the same catalog rules on that country's own availability), first seen, certification.
   // Season and episode dates are the same everywhere (TMDB has none per country).
   const stored = new Map((await db.select({ country: titleCountry.country, firstSeen: titleCountry.firstSeenAvailable }).from(titleCountry).where(and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, id)))).map((r) => [r.country, r.firstSeen]));
+  const readySet = await readyOthers(db, countries);
   const otherRows: { country: CountryCode; isAvailable: boolean; isListed: boolean; firstSeenAvailable: string | null; certification: string | null }[] = [];
   for (const c of countries) {
     if (c === REFERENCE_COUNTRY) continue;
     const avail = countryOffers.get(c)!.rows.length > 0;
     if (!avail && !stored.has(c)) continue; // a show nobody there can watch gets no row
-    const ready = !!(await getState(db, readyKey(c)));
+    const ready = readySet.has(c);
     otherRows.push({
       country: c,
       isAvailable: avail,

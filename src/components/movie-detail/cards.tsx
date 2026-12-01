@@ -68,11 +68,11 @@ export function WhereToWatch({ where, homeDate, homeFallback = false, country = 
 }
 
 /** Release and ratings (the rest of the sidebar), then the JustWatch credit. */
-export function SideRest({ movie, first = false, credit = true }: { movie: Pick<MovieDetail, "homeDateFallback" | "homeReleaseDate" | "usTheatricalDate" | "inTheaters" | "isAvailable" | "metacritic" | "letterboxd" | "imdbId">; first?: boolean; credit?: boolean }) {
+export function SideRest({ movie, first = false, credit = true }: { movie: Pick<MovieDetail, "homeDateFallback" | "theatricalElsewhere" | "homeReleaseDate" | "usTheatricalDate" | "inTheaters" | "isAvailable" | "metacritic" | "letterboxd" | "imdbId">; first?: boolean; credit?: boolean }) {
   return (
     <>
       {/* In theaters and not at home yet: our "home date" is only a guess (the theatrical date), so don't show it. */}
-      <Release theatrical={movie.usTheatricalDate} home={movie.inTheaters && !movie.isAvailable ? null : movie.homeReleaseDate} homeFallback={movie.homeDateFallback} first={first} />
+      <Release theatrical={movie.usTheatricalDate} home={movie.inTheaters && !movie.isAvailable ? null : movie.homeReleaseDate} homeFallback={movie.homeDateFallback} theatricalElsewhere={movie.theatricalElsewhere} first={first} />
       <Ratings movie={movie} />
       {credit && <p className="mt-8 border-t border-line pt-6 text-xs text-fg-3 max-[1179px]:hidden">{CREDIT}</p>}
     </>
@@ -80,7 +80,7 @@ export function SideRest({ movie, first = false, credit = true }: { movie: Pick<
 }
 
 /** US theatrical date, then home release date: always in that order. */
-function Release({ theatrical, home, homeFallback, first }: { theatrical: string | null; home: string | null; homeFallback: boolean; first: boolean }) {
+function Release({ theatrical, home, homeFallback, theatricalElsewhere, first }: { theatrical: string | null; home: string | null; homeFallback: boolean; theatricalElsewhere?: boolean; first: boolean }) {
   const timeline = releaseCells(releaseTimeline(theatrical, home));
   // Only a theatrical date (still in theaters): show just that.
   const { cells, note } = !home && theatrical ? { cells: [{ label: "In theaters", date: theatrical }], note: null } : timeline;
@@ -97,7 +97,7 @@ function Release({ theatrical, home, homeFallback, first }: { theatrical: string
         ))}
       </div>
       {/* A borrowed home date with no theatrical date of this country's own says nothing about "straight to streaming" or "N days later". */}
-      {note && !homeFallback && <p className="mt-2.5 text-[13px] text-fg-3">{note}</p>}
+      {note && !homeFallback && !(theatricalElsewhere && !theatrical) && <p className="mt-2.5 text-[13px] text-fg-3">{note}</p>}
     </Section>
   );
 }

@@ -7,12 +7,13 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 
 import { createDb } from "../src/db/client";
-import { REFERENCE_COUNTRY, parseCountry } from "../src/lib/countries";
+import { REFERENCE_COUNTRY } from "../src/lib/countries";
 /** `--country=CA`: another country's step (default: the reference country). */
-const country = parseCountry(process.argv.find((a) => a.startsWith("--country="))?.split("=")[1]) ?? REFERENCE_COUNTRY;
+const country = countryFromArgs(process.argv);
 
 import { mdbState } from "../src/lib/mdblist";
 import { runRatings, syncMovie, type SyncDb } from "../src/sync/run";
+import { countryFromArgs } from "../src/sync/country-arg";
 import { runTheatersSync } from "../src/sync/theaters";
 import { movies, syncState } from "../src/db/schema";
 import { eq, sql } from "drizzle-orm";

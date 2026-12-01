@@ -83,8 +83,13 @@ describe("browse is per country", () => {
         expect((await getFilterOptions(db, c, f())).services.find((x) => x.key === "disney-plus")).toMatchObject({ isFeatured: true, matchCount: 0 });
         expect((await getShowFilterOptions(db, c, DEFAULT_SHOW_FILTERS)).services.find((x) => x.key === "disney-plus")).toMatchObject({ isFeatured: true, matchCount: 0 });
       }
-      // Services that aren't featured still follow the data.
+      // Services that aren't featured still follow the data...
       expect((await getFilterOptions(db, "CA", f())).services.map((x) => x.key)).not.toContain("hulu");
+      // ...except one the person already picked: it stays, under its real name (not its slug), with nothing in this country.
+      const picked = (await getFilterOptions(db, "CA", f({ services: ["hulu"] }))).services.find((x) => x.key === "hulu");
+      expect(picked).toMatchObject({ name: "Hulu", matchCount: 0 });
+      expect((await getFilterOptions(db, "CA", undefined, "home", null, ["hulu"])).services.find((x) => x.key === "hulu")?.name).toBe("Hulu"); // Settings → Browsing
+      expect((await getShowFilterOptions(db, "CA", { ...DEFAULT_SHOW_FILTERS, services: ["hulu"] })).services.find((x) => x.key === "hulu")?.name).toBe("Hulu");
     } finally {
       await db.delete(s.services).where(eq(s.services.key, "disney-plus"));
     }
@@ -120,6 +125,22 @@ describe("browse is per country", () => {
     expect(ca.find((m) => m.tmdbId === 3)?.homeFallback).toBe(false);
     const us = (await queryMovies(db, f(), { country: "US", limit: 10 })).items;
     expect(us.every((m) => !m.homeFallback)).toBe(true);
+  });
+});
+
+describe("a film that played in US theaters but has no Canadian theatrical date", () => {
+  it("is marked as having played in theaters elsewhere (so the UI never says 'streaming only'); never for the US or a title without any theatrical date", async () => {
+    await db.update(s.movies).set({ usTheatricalDate: "2026-02-01" }).where(eq(s.movies.tmdbId, 1)); // the trigger mirrors it onto the US row
+    try {
+      const ca = (await queryMovies(db, f(), { country: "CA", limit: 10 })).items;
+      expect(ca.find((m) => m.tmdbId === 1)).toMatchObject({ usTheatricalDate: null, theatricalElsewhere: true });
+      expect(ca.find((m) => m.tmdbId === 3)?.theatricalElsewhere).toBe(false); // no theatrical date anywhere: really streaming only
+      expect((await queryMovies(db, f(), { country: "US", limit: 10 })).items.every((m) => !m.theatricalElsewhere)).toBe(true);
+      expect((await getMovieDetail(db, 1, T, "CA"))?.theatricalElsewhere).toBe(true);
+      expect((await getMovieDetail(db, 1, T, "US"))?.theatricalElsewhere).toBe(false);
+    } finally {
+      await db.update(s.movies).set({ usTheatricalDate: null }).where(eq(s.movies.tmdbId, 1));
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, ilike, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { DEFAULT_COUNTRY, effectiveCountry, parseCountry, type CountryCode } from "./countries";
 import { isBlockedEitherWay } from "./friends";
 import { LIST_LIMITS } from "./list-validation";
 import { areFriends, blockedPair, INVITE_PAGE, likeEscape, ListError, personsByIds, type InviteCandidate, type ListPerson } from "./lists";
@@ -24,14 +25,14 @@ const { savedViews, savedViewInvites, user, userSettings, friendships, notificat
 const NOT_FOUND = "That smart list doesn’t exist, or you can’t see it.";
 
 export type ViewOwner = ListPerson & { /** Server side only (never sent to the browser). */ id: string };
-export type ViewForViewer = { view: SavedView; owner: ViewOwner; access: ViewAccess; /** The owner's saved services as a comma list ("" = none): what `services=mine` means for everybody who opens the list. */ ownerServices: string };
+export type ViewForViewer = { view: SavedView; owner: ViewOwner; access: ViewAccess; /** The owner's saved services as a comma list ("" = none): what `services=mine` means for everybody who opens the list. */ ownerServices: string; /** The owner's country (the default when they have not chosen): a viewer sees the owner's results, so availability and dates are the owner's country's too. */ ownerCountry: CountryCode };
 
 /** A smart list as this viewer (signed in or not) may open it, or null: missing, malformed, private, not shared with them, blocked. All the same answer. */
 export async function getViewForViewer(db: Db, viewerId: string | null, rawId: unknown): Promise<ViewForViewer | null> {
   const id = viewId.safeParse(rawId);
   if (!id.success) return null;
   const [r] = await db
-    .select({ row: savedViews, name: user.name, image: user.image, handle: userSettings.handle, services: userSettings.services })
+    .select({ row: savedViews, name: user.name, image: user.image, handle: userSettings.handle, services: userSettings.services, country: userSettings.country })
     .from(savedViews)
     .innerJoin(user, eq(user.id, savedViews.userId))
     .leftJoin(userSettings, eq(userSettings.userId, savedViews.userId))
@@ -53,7 +54,7 @@ export async function getViewForViewer(db: Db, viewerId: string | null, rawId: u
   }
   const access = viewAccess({ ownerId, visibility: r.row.visibility as SavedView["visibility"] }, { userId: viewerId, isFriend, isInvited, blocked });
   if (!access.canView) return null;
-  return { view: toView(r.row), owner: { id: ownerId, name: r.name, handle: r.handle, image: safeImage(r.image) }, access, ownerServices: (r.services ?? []).join(",") };
+  return { view: toView(r.row), owner: { id: ownerId, name: r.name, handle: r.handle, image: safeImage(r.image) }, access, ownerServices: (r.services ?? []).join(","), ownerCountry: effectiveCountry(parseCountry(r.country) ?? DEFAULT_COUNTRY) };
 }
 
 /* ───────── who can open it ───────── */

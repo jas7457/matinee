@@ -1,7 +1,9 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { REFERENCE_COUNTRY } from "./countries";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
+import { titleCountry } from "@/db/schema";
 import { DEFAULT_THRESHOLDS } from "./movie-filters";
 import { episodesLabel, seasonsSummary } from "./show-status";
 import { getShowDetail } from "./shows-query";
@@ -26,11 +28,17 @@ export async function getShowPreviewFull(id: number): Promise<PreviewFull | null
   if (!show || show.adult) return null;
   const hasScores = [show.tomatometer, show.popcornmeter, show.imdb].some((s) => s.value !== null);
   const seasons = seasonsSummary(show.seasons, show.episodes);
+  // The age rating of every country that has one (the viewer's own is picked in the browser; see `previewMeta`).
+  const certRows = await db.select({ country: titleCountry.country, cert: titleCountry.certification }).from(titleCountry).where(and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, id), isNotNull(titleCountry.certification)));
+  const certs: Record<string, string> = Object.fromEntries(certRows.flatMap((r) => (r.cert ? [[r.country, r.cert]] : [])));
+  if (!certs[REFERENCE_COUNTRY] && show.contentRating) certs[REFERENCE_COUNTRY] = show.contentRating;
   return {
     id,
     media: "tv",
     title: show.name,
-    meta: [show.contentRating, show.years, seasons ?? episodesLabel(show.episodes), show.genres.slice(0, 2).join(", ")].filter((b): b is string => !!b),
+    meta: [show.years, seasons ?? episodesLabel(show.episodes), show.genres.slice(0, 2).join(", ")].filter((b): b is string => !!b),
+    certifications: certs,
+    certAt: 0,
     overview: show.overview,
     backdropPath: show.backdropPath,
     posterPath: show.posterPath,

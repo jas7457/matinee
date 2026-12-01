@@ -86,6 +86,8 @@ describe("the footnote and the movie page", () => {
     // No theatrical date of its own and a borrowed home date: nothing claims "Straight to streaming".
     expect(renderToStaticMarkup(createElement(SideRest, { movie: { ...m, usTheatricalDate: null, homeDateFallback: true } }))).not.toContain("Straight to streaming");
     expect(renderToStaticMarkup(createElement(SideRest, { movie: { ...m, usTheatricalDate: null, homeDateFallback: false } }))).toContain("Straight to streaming");
+    // The film played in US theaters (TMDB has no theatrical date for this country): "Straight to streaming" would be false.
+    expect(renderToStaticMarkup(createElement(SideRest, { movie: { ...m, usTheatricalDate: null, homeDateFallback: false, theatricalElsewhere: true } }))).not.toContain("Straight to streaming");
   });
 });
 

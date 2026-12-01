@@ -10,6 +10,12 @@ Status: **built** (2026-11-30/12-01; the rules as shipped are in PLAN.md → "Co
 - Hover-preview certification per country (§5) and Canadian direct links (§8) are **not built** (the preview shows the US rating; Canadian logos open TMDB's watch page).
 - The welcome-form country row was dropped with geo-IP (the choice is Settings → Browsing and the footer).
 
+**S7 follow-up (the cleanup, not done; order from the review):**
+1. Write the US `title_country` row directly from `syncMovie` / `syncShow` and the theaters / Coming soon / relist steps (today the mirror triggers copy the legacy US columns into it).
+2. Move the sync's readers off the legacy columns: `theaters.ts`, `upcoming.ts`, `links.ts`, `retention.ts`, `collections.ts`, `ondemand.ts`, `run.ts` (the ratings queue, ~line 741) read `title_country` (the "anywhere" fragments in `country-sql.ts` already do it for most of them).
+3. Migrate the tests that seed the legacy columns to seed `title_country`.
+4. Only then: drop the mirror triggers, stop writing the legacy US columns, drop the legacy columns and the `'US'` defaults of the `country` columns (≥ 2 weeks after step 3 shipped, with `pnpm verify:country` clean).
+
 Original text follows.
 
 ## 0. The idea in one screen

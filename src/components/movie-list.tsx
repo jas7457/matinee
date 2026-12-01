@@ -42,6 +42,7 @@ export function MovieList({
   count,
   scope = "home",
   readOnly = false,
+  sharedViewId,
 }: {
   initialItems: Item[];
   initialHasMore: boolean;
@@ -51,6 +52,8 @@ export function MovieList({
   scope?: FilterScope;
   /** Somebody else's smart list: no filters to change, so the empty state has nothing to offer. */
   readOnly?: boolean;
+  /** Somebody else's smart list: the next pages come in the owner's country (the server re-checks who may open it and finds the country itself). */
+  sharedViewId?: string;
 }) {
   const { reset, otherLanguages, languages, set, when, anyActive } = useFilters();
   const since = useNewSince();
@@ -85,7 +88,7 @@ export function MovieList({
     setLoading(true);
     setFailed(false);
     try {
-      const page = tv ? await loadMoreShows(params, nextOffset(offset.current, markedNow.current)) : await loadMoreMovies(params, nextOffset(offset.current, markedNow.current), scope);
+      const page = tv ? await loadMoreShows(params, nextOffset(offset.current, markedNow.current), sharedViewId) : await loadMoreMovies(params, nextOffset(offset.current, markedNow.current), scope, sharedViewId);
       offset.current += page.items.length;
       setItems((prev) => {
         const seen = new Set(prev.map((m) => m.tmdbId));
@@ -99,7 +102,7 @@ export function MovieList({
       busy.current = false;
       setLoading(false);
     }
-  }, [params, scope, tv]);
+  }, [params, scope, tv, sharedViewId]);
 
   useEffect(() => {
     const el = sentinel.current;

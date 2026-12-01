@@ -11,7 +11,7 @@ import { searchMovies, searchMulti, searchPeople, searchTv } from "@/lib/tmdb-se
 
 /** Type-ahead and "load more" for the search page. The TMDB token stays here; responses are cached per normalized query. */
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  NextResponse.json(body, { status, headers: { "cache-control": status === 200 ? "private, max-age=30" : "no-store", vary: "Cookie", ...headers } });
+  NextResponse.json(body, { status, headers: { "cache-control": "no-store", vary: "Cookie", ...headers } }); // the answer names services in the viewer's country: never stored by a browser or a shared cache
 
 export async function GET(request: Request) {
   if (!searchLimiter.hit(clientIp(request.headers))) return json({ error: "Too many searches. Try again in a minute." }, 429, { "retry-after": "30" });

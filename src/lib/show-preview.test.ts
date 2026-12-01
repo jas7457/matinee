@@ -6,6 +6,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
+import { previewMeta } from "./preview";
 import { friendsLine, previewUrl } from "./preview";
 
 const h = vi.hoisted(() => ({
@@ -16,6 +17,7 @@ const h = vi.hoisted(() => ({
 vi.mock("@/db", async () => ({ get db() { return h.db; }, schema: await import("../db/schema") }));
 vi.mock("next/cache", () => ({ cacheLife: () => {} }));
 vi.mock("./user-prefs", () => ({ getDefaults: async () => h.defaults }));
+vi.mock("./country-db", () => ({ getCountry: async () => "US" }));
 vi.mock("./tmdb-show-extras", () => ({ getShowExtras: async () => h.extras }));
 
 const { shows, showRatings, providers, services, showAvailability, user, userSettings, userTitles, friendships, writeLimits } = schema;
@@ -56,8 +58,10 @@ describe("show preview data (PGlite)", () => {
     await addShow();
     const p = (await mod.getShowPreviewPublic(136315))!;
     expect(p).toMatchObject({ id: 136315, media: "tv", title: "The Bear", overview: "A chef." });
-    expect(p.meta).toEqual(["TV-MA", "2022–present", "4 seasons · 38 episodes"]);
-    expect(Object.keys(p).sort()).toEqual(["backdropPath", "id", "media", "meta", "overview", "posterColor", "posterPath", "title"]);
+    expect(p.meta).toEqual(["2022–present", "4 seasons · 38 episodes"]);
+    expect(p.certifications).toEqual({ US: "TV-MA" });
+    expect(previewMeta(p, "US")).toEqual(["TV-MA", "2022–present", "4 seasons · 38 episodes"]);
+    expect(Object.keys(p).sort()).toEqual(["backdropPath", "certAt", "certifications", "id", "media", "meta", "overview", "posterColor", "posterPath", "title"]);
     expect(JSON.stringify(p)).not.toMatch(/scores|tomatometer|470|330000/);
     // Signed out: the viewer's part carries them (raw, counts included).
     expect((await movieMod.getPreviewMe(136315, "tv")).scores).toEqual({ tomatometer: { value: 93, count: 470 }, popcornmeter: { value: 79, count: 10000 }, imdb: { value: 8.5, count: 330000 } });

@@ -29,7 +29,7 @@ async function Content() {
   if (!user) redirect("/sign-in?next=/settings/browsing");
   const f = parseFilters(prefs);
   // The real value, not the page accessor (which answers "hidden" when the lookup fails): a failure here must not show the switch as on and let Save persist it.
-  const [options, hideRatings] = await Promise.all([getFilterOptions(db, country), loadHideRatings(db, user.id)]);
+  const [options, hideRatings] = await Promise.all([getFilterOptions(db, country, undefined, "home", null, f.services), loadHideRatings(db, user.id)]);
   return (
     <>
       <BrowsingForm title="Browsing" initial={{ services: f.services, languages: f.languages, released: f.released, minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes, hideRatings }} options={options} top={<CountryField value={country} countries={selectableCountries().map((code) => ({ code, name: countryName(code) }))} />} />

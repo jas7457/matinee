@@ -83,6 +83,14 @@ describe("syncMovie writes every synced country from one details call", () => {
     expect(await ca(2)).toMatchObject({ theatricalDate: null, digitalDate: "2026-03-20", firstReleaseDate: "2026-02-06", homeReleaseDate: "2026-03-20", homeDateFallback: true });
   });
 
+  it("a home date that only MDBList knows (a US-sourced digital date) is marked as borrowed in Canada, not in the US", async () => {
+    await db.insert(movies).values({ tmdbId: 30, title: "M30", sortTitle: "m30", mdblistDigitalDate: day(-20) });
+    mockTmdb({ us: [{ type: 3, date: day(-60) }], ca: [{ type: 3, date: day(-60) }], usOffers: { flatrate: [prov(8, "Netflix")] }, caOffers: { flatrate: [prov(230, "Crave")] } });
+    await syncMovie(db, 30);
+    expect(await ca(30)).toMatchObject({ homeReleaseDate: day(-20), homeDateFallback: true });
+    expect(await us(30)).toMatchObject({ homeReleaseDate: day(-20), homeDateFallback: false });
+  });
+
   it("Canada's own digital date wins and is not a fallback", async () => {
     mockTmdb({ us: [{ type: 3, date: "2026-02-06" }, { type: 4, date: "2026-03-20" }], ca: [{ type: 3, date: "2026-02-07" }, { type: 4, date: "2026-03-25" }], usOffers: { flatrate: [prov(8, "Netflix")] }, caOffers: { flatrate: [prov(230, "Crave")] } });
     await syncMovie(db, 3);

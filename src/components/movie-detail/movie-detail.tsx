@@ -91,9 +91,9 @@ export function MovieDetailView({
     status.kind === "theaters"
       ? "In theaters now. We’ll list where to watch once it’s at home."
       : status.kind === "coming" && status.out
-        ? `${status.outText ?? "Out today"}. We’ll list where to watch once it’s on a service.`
+        ? `${status.outText ?? "Out today"}${status.fallback ? fallbackSuffix() : ""}. We’ll list where to watch once it’s on a service.`
       : status.kind === "coming"
-        ? soonDates.length ? `Not out yet. ${soonDates.join(" · ")}.` : `Not out yet. Coming ${fmtDate(status.date)}.`
+        ? soonDates.length ? `Not out yet. ${soonDates.join(" · ")}.` : `Not out yet. Coming ${fmtDate(status.date)}${status.fallback ? fallbackSuffix() : ""}.`
         : undefined;
   // The rating board of the viewer's country (the stored one, else TMDB's live answer; the reference country's is the fallback only for itself).
   const certification = extras?.certifications?.[country] ?? movie.certification ?? (country === REFERENCE_COUNTRY ? extras?.certification : null) ?? null;

@@ -18,6 +18,7 @@ import { applyHideRatings, parseFilters } from "@/lib/movie-filters";
 import { getCountry } from "@/lib/country-db";
 import { getHideRatings } from "@/lib/hide-ratings-db";
 import { getMovieDetail, getSimilarMovies } from "@/lib/movies-query";
+import { movieFirstRelease } from "@/lib/title-country-sql";
 import { getMovieExtras } from "@/lib/tmdb-extras";
 import { getTmdbRelatedIds } from "@/lib/tmdb-similar";
 import { getDefaults } from "@/lib/user-prefs";
@@ -37,7 +38,7 @@ export async function generateMetadata({ params }: PageProps<"/movie/[id]">): Pr
   const { id } = await params;
   if (!/^\d{1,8}$/.test(id)) return titleMetadata(null);
   const [m] = await db
-    .select({ name: schema.movies.title, date: schema.movies.firstUsReleaseDate, overview: schema.movies.overview, backdropPath: schema.movies.backdropPath, posterPath: schema.movies.posterPath })
+    .select({ name: schema.movies.title, date: movieFirstRelease, overview: schema.movies.overview, backdropPath: schema.movies.backdropPath, posterPath: schema.movies.posterPath })
     .from(schema.movies)
     .where(eq(schema.movies.tmdbId, Number(id)))
     .catch(() => []);

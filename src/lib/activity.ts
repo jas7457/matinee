@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { movieFirstRelease } from "./title-country-sql";
 import { ACTIVITY_MAX, type ActivityTitle } from "./activity-view";
 import { isBlockedEitherWay, relationState, toRelation } from "./friends";
 import type { CountryCode } from "./countries";
@@ -74,7 +75,7 @@ export async function loadActivity(db: Db, viewerId: string, ownerId: string, t:
       availableAtAdd: ut.availableAtAdd,
       notifiedAt: ut.notifiedAt,
       movieTitle: movies.title,
-      first: sql<string | null>`coalesce(${titleCountry.firstReleaseDate}, ${movies.firstUsReleaseDate})`,
+      first: sql<string | null>`coalesce(${titleCountry.firstReleaseDate}, ${movieFirstRelease})`,
       sortTitle: movies.sortTitle,
       home: titleCountry.homeReleaseDate,
       soon: titleCountry.upcomingHomeDate,

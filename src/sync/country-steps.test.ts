@@ -210,6 +210,14 @@ describe("notifications follow the person's own country", () => {
     expect(await dueWatchlistMovies(db)).toEqual([]);
   });
 
+  it("a stored country nobody can pick any more is the default one, here as on the pages", async () => {
+    await mkUser(db, "gb");
+    await setCountry("gb", "GB");
+    await movie(5, { isAvailable: true, detailsFetchedAt: new Date(Date.now() - 3 * 86_400_000) }); // on a US service
+    await waiting("gb", 5);
+    expect(await dueWatchlistMovies(db)).toEqual([]); // judged in the US, where it is available (not in "GB", where nothing is)
+  });
+
   it("now in theaters: the Canadian's own opening date (never the US one)", async () => {
     await movie(4, { usTheatricalDate: day(-1) });
     await waiting("ca", 4, 9);

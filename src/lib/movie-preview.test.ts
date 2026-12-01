@@ -6,6 +6,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "../db/schema";
+import { previewMeta } from "./preview";
 
 const h = vi.hoisted(() => ({
   db: null as unknown,
@@ -16,6 +17,7 @@ const h = vi.hoisted(() => ({
 vi.mock("@/db", async () => ({ get db() { return h.db; }, schema: await import("../db/schema") }));
 vi.mock("next/cache", () => ({ cacheLife: () => {} }));
 vi.mock("./user-prefs", () => ({ getDefaults: async () => h.defaults }));
+vi.mock("./country-db", () => ({ getCountry: async () => "US" }));
 vi.mock("./tmdb-extras", () => ({ getMovieExtras: async () => h.extras }));
 vi.mock("./tmdb", async () => ({
   TmdbError: class TmdbError extends Error {
@@ -63,8 +65,13 @@ describe("movie preview data (PGlite)", () => {
     await db.insert(schema.movieGenres).values([18, 53, 9648].map((genreId) => ({ movieId: 550, genreId })));
     const p = (await mod.getPreviewPublic(550))!;
     expect(p).toMatchObject({ id: 550, title: "Fight Club", overview: "An insomniac.", backdropPath: "/b.jpg", posterPath: "/p.jpg" });
-    expect(p.meta).toEqual(["1999", "2h 19m", "R", "Drama, Mystery"]);
-    expect(Object.keys(p).sort()).toEqual(["backdropPath", "id", "meta", "overview", "posterColor", "posterPath", "title"]);
+    // The age rating is not in the (shared) meta line: every country's rating is, and the browser picks the viewer's (previewMeta).
+    expect(p.meta).toEqual(["1999", "2h 19m", "Drama, Mystery"]);
+    expect(p.certifications).toEqual({ US: "R" });
+    expect(previewMeta(p, "US")).toEqual(["1999", "2h 19m", "R", "Drama, Mystery"]);
+    expect(previewMeta(p, "CA")).toEqual(["1999", "2h 19m", "Drama, Mystery"]); // no Canadian rating known: none shown (never the US one)
+    expect(Object.keys(p).sort()).toEqual(["backdropPath", "certAt", "certifications", "id", "meta", "overview", "posterColor", "posterPath", "title"]);
+    expect((await mod.getPreviewMe(550)).country).toBe("US");
     expect(JSON.stringify(p)).not.toMatch(/scores|tomatometer|2300000|250000/); // the public, cached payload has no scores at all
     // They come with the viewer's part (signed out too): counts stay (the browser fades scores below the minimums); Metacritic / Letterboxd are not sent.
     expect((await mod.getPreviewMe(550)).scores).toEqual({ tomatometer: { value: 79, count: 200 }, popcornmeter: { value: 96, count: 250000 }, imdb: { value: 8.8, count: 2_300_000 } });
@@ -83,7 +90,7 @@ describe("movie preview data (PGlite)", () => {
     const p = (await mod.getPreviewPublic(9))!;
     expect(p).toMatchObject({ id: 9, title: "Elsewhere", overview: "From TMDB." });
     expect((await mod.getPreviewMe(9)).scores).toBeNull();
-    expect(p.meta).toEqual(["2001", "1h 40m", "R", "Drama"]);
+    expect(previewMeta(p, "US")).toEqual(["2001", "1h 40m", "R", "Drama"]);
   });
 
   it("unknown to TMDB, or adult: nothing", async () => {
@@ -117,7 +124,7 @@ describe("movie preview data (PGlite)", () => {
     const me = await mod.getPreviewMe(550);
     expect(me.friends).toBeNull();
     expect(me.thresholds.minCritics).toBe(5);
-    expect(Object.keys(me).sort()).toEqual(["friends", "scores", "thresholds"]);
+    expect(Object.keys(me).sort()).toEqual(["country", "friends", "scores", "thresholds"]);
   });
 
   it("a spoiler-free account's viewer part has no scores (and its friends carry no stars); flipping the setting takes effect at once", async () => {

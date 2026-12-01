@@ -70,7 +70,7 @@ describe("country bootstrap", () => {
       { mediaType: "tv", tmdbId: 10, country: "CA", isAvailable: true },
       { mediaType: "tv", tmdbId: 20, country: "CA", isAvailable: true },
     ]);
-    await db.update(titleCountry).set({ isAvailable: true, firstSeenAvailable: "2026-10-20" }).where(and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, 10), eq(titleCountry.country, "US"))); // the mirror trigger made the US row
+    await db.insert(titleCountry).values({ mediaType: "tv", tmdbId: 10, country: "US", isAvailable: true, firstSeenAvailable: "2026-10-20" }); // the US row (the table was emptied above)
     expect(await stampBootstrappedFirstSeen(db, "CA", "2026-12-01", { dryRun: true })).toEqual({ movies: 3, shows: 2 });
     expect((await db.select().from(titleCountry).where(eq(titleCountry.country, "CA"))).filter((r) => r.firstSeenAvailable).length).toBe(1); // a dry run writes nothing
     expect(await stampBootstrappedFirstSeen(db, "CA", "2026-12-01")).toEqual({ movies: 3, shows: 2 });

@@ -10,6 +10,7 @@ import { getShowPreviewFull } from "./show-preview";
 import { getFriendsOnTitle } from "./social-queries";
 import { getMovie, TmdbError } from "./tmdb";
 import { getMovieExtras } from "./tmdb-extras";
+import { getCountry } from "./country-db";
 import { getDefaults } from "./user-prefs";
 import { loadHideRatings } from "./hide-ratings-db";
 
@@ -36,7 +37,7 @@ async function getPreviewFull(id: number): Promise<PreviewFull | null> {
     return {
       id,
       title: movie.title,
-      meta: metaLine(yearOf(movie.usTheatricalDate ?? movie.homeReleaseDate ?? extras?.releaseDate), movie.runtime, extras?.certification, movie.genres),
+      ...metaParts(yearOf(movie.usTheatricalDate ?? movie.homeReleaseDate ?? extras?.releaseDate), movie.runtime, movie.genres, certifications(extras, movie.certification)),
       overview: movie.overview,
       backdropPath: movie.backdropPath,
       posterPath: movie.posterPath,
@@ -61,7 +62,7 @@ async function getPreviewFull(id: number): Promise<PreviewFull | null> {
   return {
     id,
     title: t.title,
-    meta: metaLine(yearOf(release), t.runtime || null, extras?.certification, (t.genres ?? []).map((g) => g.name)),
+    ...metaParts(yearOf(release), t.runtime || null, (t.genres ?? []).map((g) => g.name), certifications(extras, null)),
     overview: t.overview?.trim() || null,
     backdropPath: t.backdrop_path ?? null,
     posterPath: t.poster_path ?? null,
@@ -70,9 +71,18 @@ async function getPreviewFull(id: number): Promise<PreviewFull | null> {
   };
 }
 
-/** "1999 · 2h 19m · R · Drama, Thriller". */
-const metaLine = (year: number | null, runtime: number | null, certification: string | null | undefined, genres: string[]) =>
-  [year, fmtRuntime(runtime), certification, genres.slice(0, 2).join(", ")].filter((b): b is string | number => !!b).map(String);
+/** "1999", "2h 19m", "Drama, Thriller" (the age rating is placed by the viewer's country: `previewMeta`), and where it goes. */
+const metaParts = (year: number | null, runtime: number | null, genres: string[], certs: Record<string, string>) => {
+  const head = [year, fmtRuntime(runtime)].filter((b): b is string | number => !!b).map(String);
+  const rest = genres.slice(0, 2).join(", ");
+  return { meta: rest ? [...head, rest] : head, certifications: certs, certAt: head.length };
+};
+
+/** Every country's age rating we know: TMDB's live answer for each, the stored reference-country one as the fallback for itself. */
+const certifications = (extras: Awaited<ReturnType<typeof getMovieExtras>> | null, stored: string | null): Record<string, string> => ({
+  ...(extras?.certifications ?? {}),
+  ...(extras?.certifications?.[REFERENCE_COUNTRY] ? {} : (extras?.certification ?? stored) ? { [REFERENCE_COUNTRY]: (extras?.certification ?? stored)! } : {}),
+});
 
 const yearOf = (d: string | null | undefined) => (d && /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : null);
 
@@ -90,6 +100,7 @@ export async function getPreviewMe(id: number, mediaType: "movie" | "tv" = "movi
   const full = hide ? null : await (mediaType === "tv" ? getShowPreviewFull(id) : getPreviewFull(id)).catch(() => null);
   const social = user ? await getFriendsOnTitle(db, user.id, id, mediaType, { hideRatings: hide }).catch(() => null) : null;
   return {
+    country: await getCountry(),
     scores: full?.scores ?? null,
     thresholds: { minCritics: f.minCritics, minAudience: f.minAudience, minVotes: f.minVotes },
     friends: social ? summarizeFriends(social.entries, social.average) : null,

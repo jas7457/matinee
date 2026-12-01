@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { friendsLine, parsePreviewId, previewUrl, summarizeFriends, toPublicPreview } from "./preview";
+import { friendsLine, parsePreviewId, previewMeta, previewUrl, summarizeFriends, toPublicPreview } from "./preview";
 
 describe("parsePreviewId", () => {
   it("accepts plain positive integers of up to 8 digits", () => {
@@ -57,5 +57,17 @@ describe("Hide ratings in the hover preview", () => {
     const f = summarizeFriends([{ name: "Sam Lee", status: "watched", rating: null }], null);
     expect(f).toMatchObject({ ratedCount: 0, average: null });
     expect(friendsLine(f)).toBe("Sam has it shelved");
+  });
+});
+
+describe("previewMeta: the viewer's own age rating in the shared meta line", () => {
+  const pub = { meta: ["1999", "2h 19m", "Drama"], certifications: { US: "R", CA: "14A" }, certAt: 2 };
+  it("puts the rating of the viewer's country after the year and runtime; never another country's", () => {
+    expect(previewMeta(pub, "US")).toEqual(["1999", "2h 19m", "R", "Drama"]);
+    expect(previewMeta(pub, "CA")).toEqual(["1999", "2h 19m", "14A", "Drama"]);
+    expect(previewMeta(pub, "GB")).toEqual(["1999", "2h 19m", "Drama"]);
+    expect(previewMeta({ meta: ["2022–present"], certifications: { CA: "18+" }, certAt: 0 }, "CA")).toEqual(["18+", "2022–present"]);
+    expect(previewMeta({ meta: ["x"] }, "US")).toEqual(["x"]);
+    expect(previewMeta({ meta: ["x"], certifications: { US: "R" }, certAt: 99 }, "US")).toEqual(["x", "R"]);
   });
 });

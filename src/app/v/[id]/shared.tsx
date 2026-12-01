@@ -18,16 +18,18 @@ import { hasScoreRules, SCOPE_LABEL, smartListHeading, summarizeView } from "@/l
 import { loadSummaryNames, namesFor } from "@/lib/smart-list-data";
 import { keyStates } from "@/lib/title-key";
 import { getTitleStates } from "@/lib/titles";
-import type { CountryCode } from "@/lib/countries";
+import { countryName, type CountryCode } from "@/lib/countries";
 import { resolveViewParams } from "@/lib/view-params";
 
 /**
  * Somebody else's smart list, as a viewer sees it: the OWNER's results (the saved filters, with "Follow my services" meaning the owner's
  * services at this moment), read only. No filter bar, no Edited bar, no "new since", no menu: a viewer can't edit, pin, rename, share or
  * delete. The viewer's own "Not interested" titles are left out (their own taste, and it never reveals the owner's).
+ * Availability and dates are the OWNER's country's too (it is the owner's result: their services in their country); a quiet note says so
+ * when that is not the viewer's country (`country` is the viewer's).
  */
 export async function SharedSmartList({ data, viewerId, country }: { data: ViewForViewer; viewerId: string | null; country: CountryCode }) {
-  const { view, owner, ownerServices } = data;
+  const { view, owner, ownerServices, ownerCountry } = data;
   // "Hide ratings" is the VIEWER's setting: the owner's score rules and score sort are ignored for them (and said so below).
   const hide = viewerId ? await loadHideRatings(db, viewerId).catch(() => true) : false;
   const params = stripScoreParams(resolveViewParams(view.params, ownerServices), hide);
@@ -42,7 +44,7 @@ export async function SharedSmartList({ data, viewerId, country }: { data: ViewF
     const f = applyHideRatings(parseShowFilters(params), hide);
     sort = f.sort;
     const scope = soon ? "soon" : "now";
-    const [p, t, st] = await Promise.all([queryShows(db, f, scope, 1, { country, userId: viewerId }), countShows(db, f, country, scope, viewerId), viewerId ? getTitleStates(db, viewerId, undefined, "tv").catch(() => ({})) : Promise.resolve({})]);
+    const [p, t, st] = await Promise.all([queryShows(db, f, scope, 1, { country: ownerCountry, userId: viewerId }), countShows(db, f, ownerCountry, scope, viewerId), viewerId ? getTitleStates(db, viewerId, undefined, "tv").catch(() => ({})) : Promise.resolve({})]);
     page = p;
     total = t;
     saved = keyStates(st, "tv");
@@ -50,7 +52,7 @@ export async function SharedSmartList({ data, viewerId, country }: { data: ViewF
     const scope = view.scope as "home" | "theaters";
     const f = applyHideRatings(parseFilters(params, scope), hide);
     sort = f.sort;
-    const [p, t, st] = await Promise.all([queryMovies(db, f, { country, scope, userId: viewerId }), countMovies(db, f, country, scope, viewerId), viewerId ? getTitleStates(db, viewerId).catch(() => ({})) : Promise.resolve({})]);
+    const [p, t, st] = await Promise.all([queryMovies(db, f, { country: ownerCountry, scope, userId: viewerId }), countMovies(db, f, ownerCountry, scope, viewerId), viewerId ? getTitleStates(db, viewerId).catch(() => ({})) : Promise.resolve({})]);
     page = p;
     total = t;
     saved = st;
@@ -89,10 +91,11 @@ export async function SharedSmartList({ data, viewerId, country }: { data: ViewF
           </span>
         </p>
         <p className="mt-2 max-w-[68ch] break-words text-[14px] leading-snug text-fg-3">{summary}</p>
+        {ownerCountry !== country && <p className="mt-1 text-[13px] text-fg-3">Availability in {countryName(ownerCountry)}.</p>}
         {hide && hasScoreRules(view.params) && <p className="mt-1 text-[13px] text-fg-3">{SCORE_FILTER_HIDDEN_TEXT}</p>}
       </div>
       <div className="wrap">
-        <MovieList scope={view.scope} initialItems={page.items} initialHasMore={page.hasMore} params={params} heading={smartListHeading(view.scope, soon, sort)} count={total} readOnly />
+        <MovieList scope={view.scope} initialItems={page.items} initialHasMore={page.hasMore} params={params} heading={smartListHeading(view.scope, soon, sort)} count={total} readOnly sharedViewId={view.id} />
       </div>
     </FiltersProvider>
   );

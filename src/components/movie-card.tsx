@@ -227,7 +227,7 @@ export function MovieCard({
   const soonHome = soon?.kind === "home" ? (soon.out && soon.outText !== "Out today" ? "Arriving on services" : homeSoonText(soon.date, soon.service?.name ?? null)) : null;
   const usesFallback = cardUsesFallback(movie, scope);
   const soonHomeNode: React.ReactNode = soonHome && soon?.fallback ? <span data-date-fallback="">{soonHome}<span aria-hidden>*</span><span className="sr-only">{fallbackSuffix()}</span></span> : soonHome;
-  const sub: React.ReactNode = note ?? soonHomeNode ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : "Streaming only") : meta);
+  const sub: React.ReactNode = note ?? soonHomeNode ?? (!theaters && sort === "theatrical" ? (movie.usTheatricalDate ? `In theaters ${fmtShort(movie.usTheatricalDate)}` : movie.theatricalElsewhere ? meta : "Streaming only") : meta);
   return (
     <PosterCard
       id={movie.tmdbId}
@@ -240,7 +240,7 @@ export function MovieCard({
       highlight={chip?.highlight}
       chipLabel={chip?.label ?? soon?.chip ?? (theaters ? movie.theatersLabel : movie.homeLabel)}
       chipFallback={!chip && usesFallback}
-      chipTitle={soon ? (soon.outText ?? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}`) : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)} · In theaters ${fmtDate(movie.usTheatricalDate)}`}
+      chipTitle={(soon ? (soon.outText ?? `${soon.kind === "theaters" ? "In theaters" : soon.service ? `On ${soon.service.name}` : "Digital"} ${fmtDate(soon.date)}`) + (usesFallback ? fallbackSuffix() : "") : theaters ? `Opened ${fmtDate(movie.usTheatricalDate)}` : `At home ${fmtDate(movie.homeReleaseDate)}${usesFallback ? fallbackSuffix() : ""} · In theaters ${fmtDate(movie.usTheatricalDate)}`)}
       scores={hideScores || scoresHidden(movie) ? null : <PosterScores movie={movie} sortKey={sort} />}
       sub={sub}
       year={(movie.usTheatricalDate ?? movie.homeReleaseDate)?.slice(0, 4)}

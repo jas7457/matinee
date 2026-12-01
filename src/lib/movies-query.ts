@@ -6,7 +6,7 @@ import * as schema from "@/db/schema";
 import { homeChipLabel, theatricalChip } from "./format";
 import { outLabel, soonChip } from "./coming-soon";
 import { soonCondCountry, soonDateColumnCountry } from "./soon-sql";
-import { todayIn, type CountryCode } from "./countries";
+import { REFERENCE_COUNTRY, todayIn, type CountryCode } from "./countries";
 import { tcOn } from "./title-country-sql";
 import type { MovieFilters, Scope, WatchType } from "./movie-filters";
 import { safeColor, safePalette, type PosterPalette } from "./poster-color";
@@ -84,6 +84,8 @@ export type MovieItem = {
   homeLabel: string;
   /** `homeReleaseDate` (and so `homeLabel`) is the reference country's date because this country has none: the UI marks it. Never true for the US. */
   homeFallback: boolean;
+  /** This country has no theatrical date of its own, but the reference country does: the film played in theaters (so "streaming only" / "straight to streaming" would be false). */
+  theatricalElsewhere?: boolean;
   /** Same, for the theatrical date (Theaters page): "Today", "3 days ago", "Opened Nov 20". */
   theatersLabel: string;
   /** Available on a US service right now (the Theaters page marks these "Also at home"). */
@@ -275,10 +277,25 @@ type ItemRow = {
   [K in keyof typeof ITEM_COLUMNS]: (typeof ITEM_COLUMNS)[K]["_"]["data"] | null;
 } & { tmdbId: number; title: string };
 
+/**
+ * Which of these movies have a theatrical date in the reference country while the viewer's own country has none (the ids passed are the
+ * ones without a theatrical date there). Theatrical dates are never borrowed, so without this a US theatrical film reads "Straight to
+ * streaming" in a country whose theatrical date TMDB lacks. The reference country needs no look.
+ */
+export async function theatricalInReference(db: AnyDb, ids: number[], country: CountryCode): Promise<Set<number>> {
+  if (!ids.length || country === REFERENCE_COUNTRY) return new Set();
+  const rows = await db
+    .select({ id: titleCountry.tmdbId })
+    .from(titleCountry)
+    .where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.country, REFERENCE_COUNTRY), inArray(titleCountry.tmdbId, ids), isNotNull(titleCountry.theatricalDate)));
+  return new Set(rows.map((r) => r.id));
+}
+
 /** Turn DB rows into card data (genres, where to watch, scores with their faded flag). */
 export async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds, country: CountryCode, soon?: Scope): Promise<MovieItem[]> {
   if (!rows.length) return [];
   const { genresBy, whereFor } = await loadGenresAndWhere(db, rows.map((r) => r.tmdbId), country);
+  const refTheatrical = await theatricalInReference(db, rows.filter((r) => !r.usTheatricalDate).map((r) => r.tmdbId), country);
   const today = todayIn(country);
   // Coming soon on At Home: the service TMDB names for the date.
   const svcKeys = soon === "home" ? [...new Set(rows.flatMap((r) => (r.upcomingHomeService ? [r.upcomingHomeService] : [])))] : [];
@@ -301,6 +318,7 @@ export async function toItems(db: AnyDb, rows: ItemRow[], t: Thresholds, country
     theatersArrival: arrivalDay(r.usTheatricalDate, r.inTheatersSince),
     homeLabel: homeChipLabel(r.homeReleaseDate, r.usTheatricalDate, today),
     homeFallback: !!r.homeDateFallback,
+    theatricalElsewhere: !r.usTheatricalDate && refTheatrical.has(r.tmdbId),
     theatersLabel: theatricalChip(r.usTheatricalDate, today).label,
     atHome: !!r.isAvailable,
     genres: genresBy.get(r.tmdbId) ?? [],
@@ -595,8 +613,10 @@ export type FilterOptions = {
   languages: { code: string; count: number }[];
 };
 
-/** The featured services plus those with listed movies in the country (featured first), and genres, for the filter controls. */
-export async function getFilterOptions(db: AnyDb, country: CountryCode, f?: MovieFilters, scope: Scope = "home", userId?: string | null): Promise<FilterOptions> {
+/** The featured services plus those with listed movies in the country or already picked (featured first), and genres, for the filter controls. */
+export async function getFilterOptions(db: AnyDb, country: CountryCode, f?: MovieFilters, scope: Scope = "home", userId?: string | null, keep: string[] = []): Promise<FilterOptions> {
+  // Services the person already picked stay listed (by their real name and logo) even where nothing is offered: a saved Hulu in Canada is "Hulu, No movies", not "hulu".
+  const keepKeys = [...new Set([...(f?.services ?? []), ...keep])];
   const movieCount = sql<number>`count(distinct ${movies.tmdbId})::int`;
   const langCount = sql<number>`count(*)::int`;
   const theaters = scope === "theaters";
@@ -635,6 +655,7 @@ export async function getFilterOptions(db: AnyDb, country: CountryCode, f?: Movi
       .where(
         or(
           eq(services.isFeatured, true),
+          keepKeys.length ? inArray(services.key, keepKeys) : undefined,
           exists(
             db
               .select({ one: sql`1` })
@@ -712,6 +733,8 @@ export type MovieDetail = {
   upcomingHome: { date: string; serviceName: string | null; fallback: boolean } | null;
   /** `homeReleaseDate` is the reference country's date (this country has none): shown with a marker. Never true for the US. */
   homeDateFallback: boolean;
+  /** This country has no theatrical date of its own but the reference country does (see `MovieItem.theatricalElsewhere`). */
+  theatricalElsewhere?: boolean;
   /** When we last fetched its TMDB details (null: never). */
   detailsFetchedAt: Date | null;
   isAvailable: boolean;
@@ -763,6 +786,7 @@ export async function getMovieDetail(
     usTheatricalDate: c?.theatricalDate ?? null,
     homeReleaseDate: c?.homeReleaseDate ?? null,
     homeDateFallback: !!c?.homeDateFallback,
+    theatricalElsewhere: !c?.theatricalDate && (await theatricalInReference(db, [id], country)).has(id),
     isListed: c?.isListed ?? false,
     certification: c?.certification ?? null,
     adult: m.adult,

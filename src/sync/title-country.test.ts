@@ -26,6 +26,23 @@ describe("title_country (migration 0035)", () => {
     expect(await db.select().from(titleCountry).where(eq(titleCountry.tmdbId, 1))).toEqual([]);
   });
 
+  it("an update that changes none of the mirrored columns leaves the US row alone (migration 0036); a change to one still mirrors", async () => {
+    const db = await makeDb("tc-when");
+    await db.insert(movies).values(movie(5, { isAvailable: true, isListed: true }));
+    await db.insert(shows).values({ tmdbId: 6, name: "S", sortName: "s", isAvailable: true, contentRating: "TV-14" });
+    const old = new Date("2020-01-01T00:00:00Z");
+    await db.update(titleCountry).set({ updatedAt: old });
+    await db.update(movies).set({ title: "Renamed", tmdbPopularity: 12 }).where(eq(movies.tmdbId, 5));
+    await db.update(shows).set({ name: "Renamed", tmdbPopularity: 3 }).where(eq(shows.tmdbId, 6));
+    expect((await us(db, "movie", 5)).updatedAt).toEqual(old);
+    expect((await us(db, "tv", 6)).updatedAt).toEqual(old);
+    await db.update(movies).set({ isListed: false }).where(eq(movies.tmdbId, 5));
+    await db.update(shows).set({ contentRating: "TV-MA" }).where(eq(shows.tmdbId, 6));
+    expect(await us(db, "movie", 5)).toMatchObject({ isListed: false });
+    expect((await us(db, "movie", 5)).updatedAt.getTime()).toBeGreaterThan(old.getTime());
+    expect(await us(db, "tv", 6)).toMatchObject({ certification: "TV-MA" });
+  });
+
   it("shows mirror availability, listing, first seen and the content rating; a certification written by the sync is kept for movies", async () => {
     const db = await makeDb("tc-show");
     await db.insert(shows).values({ tmdbId: 7, name: "S", sortName: "s", isAvailable: true, isListed: true, firstSeenAvailable: "2026-05-01", contentRating: "TV-MA" });

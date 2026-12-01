@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { friendsLine, type PreviewMe, type PreviewPublic } from "@/lib/preview";
+import { REFERENCE_COUNTRY } from "@/lib/countries";
+import { friendsLine, previewMeta, type PreviewMe, type PreviewPublic } from "@/lib/preview";
 import { placePreview, PREVIEW_WIDTH } from "@/lib/preview-position";
 import { StarFilled } from "../icons";
 import { ScoreIcon, scoreSpecs } from "../scores";
@@ -109,7 +110,7 @@ export function PreviewPanel({ id, card, cardTitle, tone, via }: PanelProps) {
 
   const title = pub?.title ?? cardTitle;
   const toneColor = pub?.posterColor ?? tone ?? undefined;
-  const meta = pub?.meta.join(" · ") ?? "";
+  const meta = pub ? previewMeta(pub, me?.country ?? REFERENCE_COUNTRY).join(" · ") : "";
 
   return (
     <div

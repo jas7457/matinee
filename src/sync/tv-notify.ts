@@ -15,12 +15,13 @@
  */
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { notifications, providers, services, showAvailability, showEpisodes, shows, showSeasons, titleCountry, titleNotify, userEpisodeWatches, userSettings, userTitles, type TvDropPayload, type TvSeasonPayload, type TvServicesPayload } from "../db/schema";
-import { DEFAULT_COUNTRY, type CountryCode } from "../lib/countries";
+import type { CountryCode } from "../lib/countries";
 import { addDays, todayUS, usDay } from "../lib/format";
 import { disabledTypes, titleModes } from "../lib/notification-prefs";
 import { computeProgress, dropKey, epKey, isEndedStatus, seasonKey, shouldAutoComplete, showDrops, wantsTvNotification, type TvNotifyType } from "../lib/tv-tracking";
 import type * as tmdb from "../lib/tmdb";
 import type { SyncDb } from "./run";
+import { personCountry } from "./country-sql";
 import { readyCountries } from "./watchlist";
 import { pruneSeasonCache, planRefresh, refreshShowSeasons, trackedShowIds } from "./tv-seasons";
 
@@ -41,7 +42,7 @@ export async function dueWatchlistShows(db: SyncDb, now = new Date(), limit = 30
     .leftJoin(shows, eq(shows.tmdbId, userTitles.tmdbId))
     .leftJoin(userSettings, eq(userSettings.userId, userTitles.userId))
     // Available as of our last look in the person's own country (a show only Canada has is never "available" in the US columns).
-    .leftJoin(titleCountry, and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = coalesce(${userSettings.country}, ${DEFAULT_COUNTRY})`))
+    .leftJoin(titleCountry, and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${personCountry()}`))
     .where(
       and(
         eq(userTitles.mediaType, "tv"),
@@ -230,7 +231,7 @@ export async function notifyDrops(db: SyncDb, now = new Date()): Promise<number>
 export async function notifyOnYourServices(db: SyncDb, now = new Date()): Promise<number> {
   // Available in the person's own country, once that country's first collection is done.
   const ready = await readyCountries(db);
-  const country = sql<string>`coalesce(${userSettings.country}, ${DEFAULT_COUNTRY})`;
+  const country = personCountry();
   const waiting = await db
     .select({ userId: userTitles.userId, showId: userTitles.tmdbId, mine: userSettings.services, country })
     .from(userTitles)

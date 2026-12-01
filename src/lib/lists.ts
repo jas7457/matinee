@@ -3,6 +3,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { movieFirstRelease } from "./title-country-sql";
 import { isBlockedEitherWay } from "./friends";
 import { canEditNote, canRemoveItem, listAccess, type ListAccess, type ListVisibility, type ViewerFacts } from "./list-access";
 import { addItemsInput, collaboratorInput, createListInput, duplicateInput, inviteCandidatesInput, inviteInput, joinInput, LIST_LIMITS, moveItemInput, noteInput, removeItemInput, slug as slugSchema, slugInput, updateListInput } from "./list-validation";
@@ -600,7 +601,7 @@ export async function getListItems(db: Db, slugRaw: unknown, viewerId: string | 
       note: listItems.note,
       addedAt: listItems.addedAt,
       addedBy: listItems.addedBy,
-      first: movies.firstUsReleaseDate,
+      first: movieFirstRelease,
       sortTitle: movies.sortTitle,
       showFirst: shows.firstAirDate,
       showSort: shows.sortName,

@@ -488,6 +488,7 @@ export async function getShowFilterOptions(db: AnyDb, country: CountryCode, f?: 
     .where(
       or(
         eq(services.isFeatured, true),
+        filters?.services.length ? inArray(services.key, filters.services) : undefined, // already picked: kept, under its real name
         exists(
           db
             .select({ one: sql`1` })

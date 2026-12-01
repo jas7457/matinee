@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
+import { movieFirstRelease } from "./title-country-sql";
 import { NOT_INTERESTED_PAGE } from "./not-interested-page";
 import { notInterestedInput, type MediaType } from "./validation";
 
@@ -181,7 +182,7 @@ export async function listNotInterested(db: Db, userId: string, page = 1): Promi
   const movieIds = page_.filter((r) => r.mediaType === "movie").map((r) => r.tmdbId);
   const showIds = page_.filter((r) => r.mediaType === "tv").map((r) => r.tmdbId);
   const [ms, ss, total] = await Promise.all([
-    movieIds.length ? db.select({ id: movies.tmdbId, title: movies.title, date: movies.firstUsReleaseDate, theatrical: movies.usTheatricalDate, posterPath: movies.posterPath }).from(movies).where(inArray(movies.tmdbId, movieIds)) : [],
+    movieIds.length ? db.select({ id: movies.tmdbId, title: movies.title, date: movieFirstRelease, posterPath: movies.posterPath }).from(movies).where(inArray(movies.tmdbId, movieIds)) : [],
     showIds.length ? db.select({ id: shows.tmdbId, title: shows.name, date: shows.firstAirDate, posterPath: shows.posterPath }).from(shows).where(inArray(shows.tmdbId, showIds)) : [],
     countNotInterested(db, userId),
   ]);
@@ -197,7 +198,7 @@ export async function listNotInterested(db: Db, userId: string, page = 1): Promi
       return s ? [{ mediaType: "tv", tmdbId: r.tmdbId, title: s.title, year: year(s.date), posterPath: s.posterPath, at: r.at, href: `/tv/${r.tmdbId}` }] : [];
     }
     const m = movieBy.get(r.tmdbId);
-    return m ? [{ mediaType: "movie", tmdbId: r.tmdbId, title: m.title, year: year(m.date ?? m.theatrical), posterPath: m.posterPath, at: r.at, href: `/movie/${r.tmdbId}` }] : [];
+    return m ? [{ mediaType: "movie", tmdbId: r.tmdbId, title: m.title, year: year(m.date), posterPath: m.posterPath, at: r.at, href: `/movie/${r.tmdbId}` }] : [];
   });
   return { items, hasMore, total };
 }

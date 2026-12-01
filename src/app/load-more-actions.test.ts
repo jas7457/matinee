@@ -14,7 +14,7 @@ vi.mock("@/lib/session", () => ({ getSessionUser: async () => h.session }));
 import { setNotInterested } from "@/lib/not-interested";
 import { loadMoreMovies, loadMoreShows } from "./actions";
 
-const { user, movies, shows, genres, tvGenres, services, providers, availability, showAvailability } = schema;
+const { user, movies, shows, genres, tvGenres, services, providers, availability, showAvailability, savedViews, userSettings, titleCountry } = schema;
 
 describe("endless-scroll actions leave out the SESSION user's Not interested titles", () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,5 +59,21 @@ describe("endless-scroll actions leave out the SESSION user's Not interested tit
     expect(await showIds()).toEqual([1, 2]);
     as(null);
     expect(await showIds()).toEqual([1, 2]);
+  });
+
+  it("a shared smart list's next pages come in the OWNER's country; the server finds it from the list (and only if this viewer may open it)", async () => {
+    // Movie 9 is only on a Canadian service.
+    await db.insert(movies).values({ tmdbId: 9, title: "Movie 9", sortTitle: "movie 9", originalLanguage: "en" });
+    await db.insert(titleCountry).values({ mediaType: "movie", tmdbId: 9, country: "CA", isAvailable: true, isListed: true, homeReleaseDate: "2026-03-01", firstReleaseDate: "2026-01-01" });
+    await db.insert(availability).values({ movieId: 9, providerId: 1, type: "flatrate", country: "CA" });
+    await db.insert(userSettings).values({ userId: "a", country: "CA" }).onConflictDoUpdate({ target: userSettings.userId, set: { country: "CA" } });
+    const [pub] = await db.insert(savedViews).values({ userId: "a", scope: "home", name: "Public", params: {}, visibility: "public" }).returning();
+    const [priv] = await db.insert(savedViews).values({ userId: "a", scope: "home", name: "Private", params: {}, visibility: "private" }).returning();
+    as("b"); // the viewer's own country is the US (the mocked getCountry)
+    expect((await loadMoreMovies({}, 0, "home")).items.map((m: { tmdbId: number }) => m.tmdbId)).not.toContain(9);
+    expect((await loadMoreMovies({}, 0, "home", pub.id)).items.map((m: { tmdbId: number }) => m.tmdbId)).toEqual([9]);
+    // A list this viewer may not open gives nothing away: their own country.
+    expect((await loadMoreMovies({}, 0, "home", priv.id)).items.map((m: { tmdbId: number }) => m.tmdbId)).not.toContain(9);
+    expect((await loadMoreMovies({}, 0, "home", "not-a-uuid")).items.map((m: { tmdbId: number }) => m.tmdbId)).not.toContain(9);
   });
 });

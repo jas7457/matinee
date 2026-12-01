@@ -103,17 +103,27 @@ async function trackingStarted(db: SyncDb): Promise<string> {
 export const trackingKey = (c: CountryCode) => (c === REFERENCE_COUNTRY ? "tracking_started" : `tracking_started:${c}`);
 export const readyKey = (c: CountryCode) => `country_ready:${c}`;
 
-/** Per country: the day tracking started (null: not yet) and whether its first collection is still running. The reference country is always ready. */
+/** Per country: the day tracking started (null: not yet) and whether its first collection is still running. The reference country is always ready. One query for all the countries' marks. */
 async function countryTracking(db: SyncDb, countries: CountryCode[]): Promise<Map<CountryCode, { trackingStarted: string | null; bootstrapping: boolean }>> {
   const out = new Map<CountryCode, { trackingStarted: string | null; bootstrapping: boolean }>();
+  const others = countries.filter((c) => c !== REFERENCE_COUNTRY);
+  const marks = new Map(
+    others.length ? (await db.select().from(syncState).where(inArray(syncState.key, others.flatMap((c) => [trackingKey(c), readyKey(c)])))).map((r) => [r.key, r.value] as const) : [],
+  );
   for (const c of countries) {
     if (c === REFERENCE_COUNTRY) out.set(c, { trackingStarted: await trackingStarted(db), bootstrapping: false });
-    else {
-      const [started, ready] = await Promise.all([getState<string>(db, trackingKey(c)), getState<unknown>(db, readyKey(c))]);
-      out.set(c, { trackingStarted: started, bootstrapping: !ready });
-    }
+    else out.set(c, { trackingStarted: (marks.get(trackingKey(c)) as string | undefined) ?? null, bootstrapping: !marks.get(readyKey(c)) });
   }
   return out;
+}
+
+/** The countries (other than the reference one, which is always ready) whose first collection is done: one query. */
+export async function readyOthers(db: SyncDb, countries: CountryCode[]): Promise<Set<CountryCode>> {
+  const others = countries.filter((c) => c !== REFERENCE_COUNTRY);
+  if (!others.length) return new Set();
+  const rows = await db.select({ key: syncState.key }).from(syncState).where(inArray(syncState.key, others.map(readyKey)));
+  const keys = new Set(rows.map((r) => r.key));
+  return new Set(others.filter((c) => keys.has(readyKey(c))));
 }
 
 // ── a. genres + providers/services ──────────────────────────────────────────

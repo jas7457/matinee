@@ -12,10 +12,11 @@
  */
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { availability, movies, notifications, providers, services, syncState, titleCountry, userSettings, userTitles, type NowInTheatersPayload, type NowStreamingPayload } from "../db/schema";
-import { DEFAULT_COUNTRY, REFERENCE_COUNTRY, allCountries, type CountryCode } from "../lib/countries";
+import { REFERENCE_COUNTRY, allCountries, type CountryCode } from "../lib/countries";
 import { addDays, todayUS } from "../lib/format";
 import { enabledRows } from "../lib/notification-prefs";
 import { SYNC_CONFIG as CFG } from "./config";
+import { personCountry } from "./country-sql";
 import { readyKey, type SyncDb } from "./run";
 
 /** Someone is waiting for it: on "want to watch", not streamable when added, not announced yet (movies only, for now). */
@@ -28,8 +29,8 @@ const WAITING = and(
 
 export const WATCHLIST_RECHECK_MS = 20 * 3_600_000;
 
-/** The person's country (their setting; none = the default). */
-const userCountry = sql<string>`coalesce(${userSettings.country}, ${DEFAULT_COUNTRY})`;
+/** The person's country (their setting when it is selectable; none = the default). */
+const userCountry = personCountry;
 
 /**
  * Countries whose notifications may be sent: the reference country always, the others once their first collection is done (until then
@@ -50,7 +51,7 @@ export async function dueWatchlistMovies(db: SyncDb, now = new Date(), limit = 5
     .from(userTitles)
     .leftJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
     .leftJoin(userSettings, eq(userSettings.userId, userTitles.userId))
-    .leftJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry}`))
+    .leftJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry()}`))
     .where(
       and(
         WAITING,
@@ -87,11 +88,11 @@ export async function notifyNowStreaming(db: SyncDb): Promise<number> {
   const ready = await readyCountries(db);
   // Available in the person's own country (their services there), and only once that country's first collection is done.
   const dueAll = await db
-    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, country: userCountry })
+    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, country: userCountry() })
     .from(userTitles)
     .innerJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
     .leftJoin(userSettings, eq(userSettings.userId, userTitles.userId))
-    .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry}`))
+    .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry()}`))
     .where(and(WAITING, eq(titleCountry.isAvailable, true)));
   const due = dueAll.filter((d) => ready.has(d.country as CountryCode));
   if (!due.length) return 0;
@@ -143,11 +144,11 @@ export async function notifyNowInTheaters(db: SyncDb, now = new Date()): Promise
   const ready = await readyCountries(db);
   // The person's own country: its theatrical date (its own TMDB date; never borrowed from another country) has arrived.
   const dueAll = await db
-    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, country: userCountry })
+    .select({ userId: userTitles.userId, tmdbId: userTitles.tmdbId, country: userCountry() })
     .from(userTitles)
     .innerJoin(movies, eq(movies.tmdbId, userTitles.tmdbId))
     .leftJoin(userSettings, eq(userSettings.userId, userTitles.userId))
-    .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry}`))
+    .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = ${userCountry()}`))
     .where(
       and(
         eq(userTitles.mediaType, "movie"),

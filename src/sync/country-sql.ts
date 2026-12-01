@@ -5,7 +5,8 @@
  * Conditions passed to `anyMovieRow` may use the `titleCountry` columns of drizzle (the subquery is `from title_country`, unaliased).
  */
 import { sql, type SQL } from "drizzle-orm";
-import { movies, shows } from "../db/schema";
+import { movies, shows, userSettings } from "../db/schema";
+import { DEFAULT_COUNTRY, selectableCountries } from "../lib/countries";
 
 /** Some country's row of this movie satisfies `cond`. */
 export const anyMovieRow = (cond: SQL) => sql`exists (select 1 from title_country where title_country.media_type = 'movie' and title_country.tmdb_id = ${movies.tmdbId} and ${cond})`;
@@ -24,3 +25,10 @@ export const showAvailableAnywhere = anyShowRow(sql`title_country.is_available`)
 export const movieHomeAnywhere = sql<string | null>`coalesce(${movies.homeReleaseDate}, (select min(title_country.home_release_date) from title_country where title_country.media_type = 'movie' and title_country.tmdb_id = ${movies.tmdbId}))`;
 /** The earliest first release date of the movie in any country. */
 export const movieFirstReleaseAnywhere = sql<string | null>`coalesce(${movies.firstUsReleaseDate}, (select min(title_country.first_release_date) from title_country where title_country.media_type = 'movie' and title_country.tmdb_id = ${movies.tmdbId}))`;
+
+/**
+ * The country a person is notified about: their setting when it is a country people can still pick, else the default: the same answer
+ * `getCountry()` gives them on the pages (a setting for a country that was switched off must not keep notifying about it). Joins `user_settings`.
+ */
+export const personCountry = () =>
+  sql<string>`coalesce(case when ${userSettings.country} in (${sql.join(selectableCountries().map((c) => sql`${c}`), sql`, `)}) then ${userSettings.country} end, ${DEFAULT_COUNTRY})`;

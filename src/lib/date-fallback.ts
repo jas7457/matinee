@@ -15,8 +15,16 @@ export function fallbackFootnote(viewer: CountryCode): string | null {
   return `* ${fallbackLabel()}: no ${COUNTRIES[viewer].adjective} date announced yet`;
 }
 
-/** Does the date a movie card shows come from the reference country? (In Theaters dates are never borrowed.) */
-export function cardUsesFallback(m: { homeFallback?: boolean; soon?: { kind: "theaters" | "home"; fallback: boolean } | null }, scope: "home" | "theaters" | "tv" = "home"): boolean {
+/**
+ * Does the date a movie card shows come from the reference country? (In Theaters dates are never borrowed.) An old movie's chip is only
+ * its release YEAR; when that year is the theatrical year of this country's own theatrical date, nothing is borrowed in what is shown.
+ */
+export function cardUsesFallback(
+  m: { homeFallback?: boolean; homeLabel?: string; usTheatricalDate?: string | null; soon?: { kind: "theaters" | "home"; fallback: boolean } | null },
+  scope: "home" | "theaters" | "tv" = "home",
+): boolean {
   if (m.soon) return m.soon.kind === "home" && m.soon.fallback;
-  return scope === "home" && !!m.homeFallback;
+  if (scope !== "home" || !m.homeFallback) return false;
+  const yearFromOwnTheatrical = !!m.usTheatricalDate && /^\d{4}$/.test(m.homeLabel ?? "") && m.homeLabel === m.usTheatricalDate.slice(0, 4);
+  return !yearFromOwnTheatrical;
 }

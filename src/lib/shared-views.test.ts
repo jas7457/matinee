@@ -282,6 +282,17 @@ describe("shared smart lists (PGlite)", () => {
       expect(await countMovies(db, f, "US", "home", "f")).toBe(2);
       await db.delete(userNotInterested);
     });
+    it("the owner's country comes with the list (the default until they choose), so availability and dates are theirs", async () => {
+      const r = await createView(db, "o", { scope: "home", name: "Where", params: { lang: "all", released: "all" } });
+      if (!r.ok) throw new Error();
+      await setViewVisibility(db, "o", { id: r.view.id, visibility: "friends" });
+      await db.update(userSettings).set({ country: null }).where(eq(userSettings.userId, "o"));
+      expect((await open("f", r.view.id))?.ownerCountry).toBe("US");
+      await db.update(userSettings).set({ country: "CA" }).where(eq(userSettings.userId, "o"));
+      await db.update(userSettings).set({ country: "US" }).where(eq(userSettings.userId, "f"));
+      expect((await open("f", r.view.id))?.ownerCountry).toBe("CA"); // not the viewer's US
+      await db.update(userSettings).set({ country: null }).where(eq(userSettings.userId, "o"));
+    });
     it("'Follow my services' resolves to the owner's services, not the viewer's", async () => {
       await db.insert(services).values([{ key: "netflix", name: "Netflix", sortOrder: 1 }, { key: "hulu", name: "Hulu", sortOrder: 2 }]).onConflictDoNothing();
       await db.insert(providers).values([{ id: 8, name: "Netflix", serviceKey: "netflix" }, { id: 15, name: "Hulu", serviceKey: "hulu" }]).onConflictDoNothing();
