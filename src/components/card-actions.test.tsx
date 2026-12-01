@@ -19,18 +19,24 @@ vi.mock("./lists/floating-menu", () => ({
 import { CardActions, CardSheetHeader } from "./card-actions";
 import { PosterCard } from "./movie-card";
 import { HideWhenNotInterested } from "./not-interested";
-import { Menu } from "./shelf-menu";
+import { CardShelfButton, Menu, PageShelfButton } from "./shelf-menu";
 import { type ClientTitle, TitlesProvider } from "./titles-provider";
 
 const render = (node: React.ReactNode, initial: Record<number, ClientTitle> = {}, signedIn = true, notInterested: number[] = []) => renderToStaticMarkup(<TitlesProvider initial={initial} signedIn={signedIn} notInterested={notInterested}>{node}</TitlesProvider>);
-const menu = (id: number, initial: Record<number, ClientTitle> = {}) => render(<Menu id={id} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested withRemove={false} label="Actions" />, initial);
+const menu = (id: number, initial: Record<number, ClientTitle> = {}) => render(<Menu id={id} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested label="Actions" />, initial);
 const labels = (html: string) => [...html.matchAll(/<span class="flex-1">([^<]*)<\/span>/g)].map((m) => m[1]);
 
 describe("the quick-actions menu items", () => {
-  it("a movie: Want to watch · Watching · Watched · Not interested (no Stopped, no Remove)", () => {
+  it("a movie not on a shelf: Want to watch · Watching · Watched · Not interested (no Stopped, nothing to remove yet)", () => {
     const html = menu(7);
     expect(labels(html)).toEqual(["Want to watch", "Watching", "Watched", "Not interested"]);
     expect(html).not.toContain("Remove");
+  });
+
+  it("a movie on a shelf adds Remove last, after a divider", () => {
+    const html = menu(7, { 7: { status: "watched", rating: null } });
+    expect(html).toMatch(/border-t border-line"><\/div><button[^>]*role="menuitem"[^>]*>(?:(?!<button)[\s\S])*Remove<\/button><\/div>$/);
+    expect(html.match(/Remove/g)).toHaveLength(1);
   });
 
   it("a show adds Stopped watching; the key is the negative id", () => {
@@ -41,6 +47,10 @@ describe("the quick-actions menu items", () => {
     expect(l.join("|")).toMatch(/Stopped/i);
   });
 
+  it("a show on a shelf has Remove too (it asks whether to clear the episode progress)", () => {
+    expect(menu(-7, { [-7]: { status: "watching", rating: null, episodes: 0 } })).toContain("Remove");
+  });
+
   it("the current shelf is checked; a divider sits before Not interested", () => {
     const html = menu(7, { 7: { status: "watching", rating: null } });
     expect(html).toMatch(/aria-checked="true"[^>]*>(?:(?!<button)[\s\S])*Watching/);
@@ -49,10 +59,10 @@ describe("the quick-actions menu items", () => {
   });
 
   it("a title already marked Not interested shows its row checked (the next click un-marks); an unmarked one doesn't", () => {
-    const marked = render(<Menu id={7} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested withRemove={false} label="Actions" />, {}, true, [7]);
+    const marked = render(<Menu id={7} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested label="Actions" />, {}, true, [7]);
     expect(marked).toMatch(/role="menuitemcheckbox" aria-checked="true"/);
     expect(menu(7)).toMatch(/role="menuitemcheckbox" aria-checked="false"/);
-    expect(render(<Menu id={-7} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested withRemove={false} label="Actions" />, {}, true, [-7])).toMatch(/role="menuitemcheckbox" aria-checked="true"/);
+    expect(render(<Menu id={-7} anchor={{} as HTMLElement} align="right" onClose={() => {}} withNotInterested label="Actions" />, {}, true, [-7])).toMatch(/role="menuitemcheckbox" aria-checked="true"/);
   });
 
   it("the phone sheet's header: small poster, title, 'Movie · year' / 'TV show · year'", () => {
@@ -95,6 +105,70 @@ describe("the ⋯ button and the card", () => {
     const html = render(<PosterCard id={7} media="tv" title="Severance" posterPath={null} posterColor={null} trailerKey={null} chipLabel="TV" chipTitle="" scores={null} />);
     expect(html).toContain('href="/tv/7"');
     expect(html).toContain("More actions for Severance");
+  });
+});
+
+describe("the card bookmark is a one-tap toggle", () => {
+  const btn = (initial: Record<number, ClientTitle> = {}) => render(<CardShelfButton tmdbId={7} title="Dune" />, initial);
+
+  it("not on a shelf: unpressed, 'Add to Want to watch', not filled", () => {
+    const html = btn();
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).toContain('aria-label="Add to Want to watch: Dune"');
+    expect(html).toContain('title="Add to Want to watch"');
+    expect(html).not.toContain("aria-haspopup");
+    expect(html).toContain("opacity-0");
+  });
+
+  it("on any shelf: pressed, always visible, filled, 'Remove from <shelf>'", () => {
+    for (const [status, label] of [["want_to_watch", "Want to watch"], ["watching", "Watching"], ["watched", "Watched"]] as const) {
+      const html = btn({ 7: { status, rating: null } });
+      expect(html).toContain('aria-pressed="true"');
+      expect(html).toContain(`aria-label="Remove from ${label}: Dune"`);
+      expect(html).toContain("bg-white");
+      expect(html).not.toContain("opacity-0");
+      expect(html).not.toContain("aria-haspopup");
+      expect(html).not.toContain("aria-expanded");
+    }
+    const show = render(<CardShelfButton tmdbId={7} title="Severance" media="tv" />, { [-7]: { status: "stopped", rating: null } });
+    expect(show).toContain('aria-label="Remove from Stopped watching: Severance"');
+  });
+
+  it("is still hover-only on a mouse and renders nothing without a provider", () => {
+    expect(btn()).toContain("[@media(hover:hover)_and_(pointer:fine)]:grid");
+    expect(renderToStaticMarkup(<CardShelfButton tmdbId={7} title="Dune" />)).toBe("");
+  });
+
+  it("a card carries the toggle and the ⋯ side by side", () => {
+    const html = render(<PosterCard id={7} title="Dune" posterPath={null} posterColor={null} trailerKey={null} chipLabel="Today" chipTitle="" scores={null} />, { 7: { status: "watching", rating: null } });
+    expect(html).toContain("Remove from Watching: Dune");
+    expect(html).toContain("More actions for Dune");
+  });
+});
+
+describe("the page's shelf button", () => {
+  const page = (initial: Record<number, ClientTitle> = {}, media: "movie" | "tv" = "movie") => render(<PageShelfButton tmdbId={7} media={media} />, initial);
+
+  it("not on a shelf: 'Want to watch' (unpressed) and the ⌄ menu button", () => {
+    const html = page();
+    expect(html).toMatch(/aria-pressed="false"[^>]*>(?:(?!<\/button>)[\s\S])*Want to watch/);
+    expect(html).toMatch(/aria-haspopup="menu"[^>]*aria-label="Shelves and more"/);
+  });
+
+  it("on Want to watch: ✓ label, pressed, 'Remove from Want to watch'; the ⌄ stays", () => {
+    const html = page({ 7: { status: "want_to_watch", rating: null } });
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('aria-label="Remove from Want to watch"');
+    expect(html).toContain("lucide-check");
+    expect(html).toContain('aria-label="Shelves and more"');
+  });
+
+  it("on another shelf: the label names it, no check, the ⌄ stays; a show on Stopped says so", () => {
+    const html = page({ 7: { status: "watching", rating: null } });
+    expect(html).toContain('aria-label="Remove from Watching"');
+    expect(html).not.toContain("lucide-check");
+    expect(html).toContain('aria-label="Shelves and more"');
+    expect(page({ [-7]: { status: "stopped", rating: null } }, "tv")).toContain("Stopped watching");
   });
 });
 

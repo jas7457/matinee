@@ -80,10 +80,33 @@ export async function setStatus(db: Db, userId: string, raw: unknown, fetchMovie
   });
 }
 
-/** Take a title off every shelf. Also deletes its rating and review. Idempotent. */
-export async function removeTitle(db: Db, userId: string, raw: unknown): Promise<void> {
+/** Take a title off every shelf. Also deletes its rating and review. Idempotent. Answers the deleted row (undefined when there was none) so an Undo can put it back. */
+export async function removeTitle(db: Db, userId: string, raw: unknown): Promise<typeof userTitles.$inferSelect | undefined> {
   const { tmdbId, mediaType } = removeInput.parse(raw);
-  await db.delete(userTitles).where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), eq(userTitles.tmdbId, tmdbId)));
+  const [gone] = await db
+    .delete(userTitles)
+    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), eq(userTitles.tmdbId, tmdbId)))
+    .returning();
+  return gone;
+}
+
+/**
+ * Undo of a removal: put the deleted row back EXACTLY (shelf, added / changed / watched dates, availability, notified, rating, review and its dates), so the
+ * title keeps its place, friends' feeds aren't told again and arrival alerts behave as before. A shelf row that exists meanwhile (re-added in another tab)
+ * is left alone. A title back on Want to watch ends "Not interested", like `setStatus`. One transaction. Returns whether it restored anything.
+ */
+export async function restoreTitle(db: Db, userId: string, row: typeof userTitles.$inferInsert, now = new Date()): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const back = await tx
+      .insert(userTitles)
+      .values({ ...row, userId, updatedAt: now })
+      .onConflictDoNothing()
+      .returning({ id: userTitles.tmdbId });
+    if (back.length && row.status === "want_to_watch") {
+      await tx.delete(userNotInterested).where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, row.mediaType ?? "movie"), eq(userNotInterested.tmdbId, row.tmdbId)));
+    }
+    return back.length > 0;
+  });
 }
 
 /** Rate (quarter stars 1..20) or clear the rating (null). Rating a title that isn't shelved puts it on "watched". */

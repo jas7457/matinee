@@ -31,7 +31,7 @@ export function CardSheetHeader({ title, year, posterPath, media, onClose }: { t
 }
 
 /**
- * Quick actions of a grid card (backlog Round 2 #11): Want to watch · Watching · Watched (· Stopped for a show) · Not interested.
+ * Quick actions of a grid card (backlog Round 2 #11): the full menu: Want to watch · Watching · Watched (· Stopped for a show) · Not interested · Remove (on a shelf). The bookmark beside it is the one-tap toggle.
  * Desktop (a mouse): a "⋯" in the poster's corner, next to the bookmark, on hover / focus, opening a small popover.
  * Touch: long-press the card (450ms; moving more than 10px or scrolling cancels it) opens the same actions as a bottom sheet with the title as
  * header; the one delegated listener (`CardLongPressHost`) finds the card, this component only says how its menu opens. A plain tap still
@@ -96,7 +96,6 @@ export function CardActions({ tmdbId, media = "movie", title, year, posterPath, 
           label={`Actions for ${title}`}
           onClose={close}
           withNotInterested
-          withRemove={false}
           // Marked: the grid drops this card in the same breath, so focus goes to its neighbour now (not to the ⋯ that is about to disappear).
           onMarkNotInterested={() => {
             const card = btn.current?.closest(`[${CARD_ATTR}]`);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { toggleLabel } from "@/lib/shelf-flow";
 import { SHELF_LABEL, shelvesFor, type Shelf } from "@/lib/shelves";
 import { Bookmark, BookmarkFilled, Check, ChevronDown, CircleCheck, CirclePause, Eye, EyeOff, Trash } from "./icons";
 import { titleKey } from "@/lib/title-key";
@@ -18,10 +19,11 @@ export function ShelfIcon({ status, className = "size-4" }: { status: Shelf | un
 }
 
 /**
- * The little menu: Want to watch / Watching / Watched / Not interested / Remove (a bottom sheet on phones).
- * "Not interested" is only offered on the movie and show pages (`withNotInterested`), never from a grid card's bookmark.
+ * The full shelf menu: Want to watch / Watching / Watched (/ Stopped watching for a show) / Not interested / Remove (a bottom sheet on phones).
+ * Opened by the ⋯ on a grid card (and its phone long-press) and by the ⌄ on the movie and show pages; the card bookmark and the page's main
+ * button are one-tap toggles and open nothing. Remove (shown only on a shelf) has an Undo toast.
  */
-export function Menu({ id, anchor, align, onClose, withNotInterested = false, withRemove = true, header, label = "Shelf", onMarkNotInterested }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void; withNotInterested?: boolean; /** false: no Remove row (the card quick-actions menu). */ withRemove?: boolean; /** The phone sheet's header (the card quick-actions menu: poster, title, year). */ header?: React.ReactNode; label?: string; /** Called when the Not interested row marks the title (not when it un-marks). */ onMarkNotInterested?: () => void }) {
+export function Menu({ id, anchor, align, onClose, withNotInterested = false, withRemove = true, header, label = "Shelf", onMarkNotInterested }: { id: number; anchor: HTMLElement; align: "left" | "right"; onClose: () => void; withNotInterested?: boolean; /** false: no Remove row. */ withRemove?: boolean; /** The phone sheet's header (the card quick-actions menu: poster, title, year). */ header?: React.ReactNode; label?: string; /** Called when the Not interested row marks the title (not when it un-marks). */ onMarkNotInterested?: () => void }) {
   const t = useTitles()!;
   const cur = t.get(id);
   const [confirm, setConfirm] = useState(false);
@@ -121,39 +123,38 @@ export function Menu({ id, anchor, align, onClose, withNotInterested = false, wi
 }
 
 /**
- * The bookmark over a poster (desktop hover only, like the trailer ▶; on touch it lives on the movie page).
- * Not on a shelf: one click = Want to watch. On a shelf: it shows the shelf and a click opens the menu.
+ * The bookmark over a poster (desktop hover only, like the trailer ▶; on touch it lives on the movie page): a one-tap toggle, no menu.
+ * Not on a shelf: a click = Want to watch. On any shelf (it shows which, filled): a click takes it off, with an Undo toast that restores exactly
+ * what was there. Everything else (other shelves, Not interested, Remove) is the ⋯ menu beside it (`CardActions`).
  */
 export function CardShelfButton({ tmdbId, title, group = "card", className = "right-2 top-2", media = "movie" }: { tmdbId: number; title: string; group?: "card" | "rc"; className?: string; media?: MediaType }) {
   const t = useTitles();
   const key = titleKey(media, tmdbId);
-  const isClient = useIsClient();
-  const [open, setOpen] = useState<HTMLElement | null>(null);
   if (!t) return null;
   const cur = t.get(key);
   const hover = group === "rc" ? "group-hover/rc:opacity-100" : "group-hover/card:opacity-100";
+  const label = toggleLabel(cur);
   return (
-    <>
-      <button
-        type="button"
-        aria-haspopup={cur ? "menu" : undefined}
-        aria-expanded={cur ? !!open : undefined}
-        aria-label={cur ? `${title}: ${SHELF_LABEL[cur.status]}. Change shelf` : `Want to watch ${title}`}
-        title={cur ? SHELF_LABEL[cur.status] : "Want to watch"}
-        onClick={(e) => {
-          if (!cur) t.setStatus(key, "want_to_watch");
-          else setOpen(open ? null : e.currentTarget);
-        }}
-        className={`absolute ${className} z-10 hidden size-9 place-items-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-sm transition-[opacity,transform,background-color] duration-200 hover:scale-105 hover:bg-white/20 focus-visible:opacity-100 ${hover} [@media(hover:hover)_and_(pointer:fine)]:grid ${cur || open ? "opacity-100" : "opacity-0"}`}
-      >
-        <ShelfIcon status={cur?.status} />
-      </button>
-      {isClient && open && <Menu id={key} anchor={open} align="right" onClose={() => setOpen(null)} />}
-    </>
+    <button
+      type="button"
+      aria-pressed={!!cur}
+      aria-label={`${label}: ${title}`}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation();
+        t.toggleShelf(key, { focusUndo: e.detail === 0 });
+      }}
+      className={`absolute ${className} z-10 hidden size-9 place-items-center rounded-full border backdrop-blur-sm transition-[opacity,transform,background-color] duration-200 hover:scale-105 focus-visible:opacity-100 ${hover} [@media(hover:hover)_and_(pointer:fine)]:grid ${cur ? "border-white bg-white text-[#0b1020] opacity-100 hover:bg-white/85" : "border-white/25 bg-black/55 text-white opacity-0 hover:bg-white/20"}`}
+    >
+      <ShelfIcon status={cur?.status} />
+    </button>
   );
 }
 
-/** Movie page: "Want to watch" (one click); once set it shows the shelf and opens the menu. A chevron beside the unset button opens the menu too. */
+/**
+ * Movie / show page: the main button is the same one-tap toggle (not on a shelf: "Want to watch"; on one: it names the shelf, with a check on
+ * Want to watch, and a click takes it off with Undo). The ⌄ beside it, always there, opens the full menu: the shelves, Not interested, Remove.
+ */
 export function PageShelfButton({ tmdbId, media = "movie" }: { tmdbId: number; media?: MediaType }) {
   const t = useTitles();
   const key = titleKey(media, tmdbId);
@@ -164,36 +165,29 @@ export function PageShelfButton({ tmdbId, media = "movie" }: { tmdbId: number; m
   const base = "inline-flex h-11 items-center gap-2 border text-[15px] font-semibold leading-none text-fg transition-colors";
   return (
     <span className="inline-flex max-[700px]:flex max-[700px]:min-w-0">
-      {cur ? (
-        <button
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={!!open}
-          onClick={(e) => setOpen(open ? null : e.currentTarget)}
-          className={`${base} rounded-full border-line-3 bg-white/[0.14] pl-4 pr-3.5 hover:bg-white/[0.2] active:bg-white/[0.2] max-[700px]:min-w-0 max-[700px]:flex-1 max-[700px]:justify-center`}
-        >
-          <ShelfIcon status={cur.status} />
-          {SHELF_LABEL[cur.status]}
-          <ChevronDown className="size-3.5 opacity-70" />
-        </button>
-      ) : (
-        <>
-          <button type="button" onClick={() => t.setStatus(key, "want_to_watch")} className={`${base} rounded-l-full border-r-0 border-line-3 bg-white/[0.08] pl-4 pr-3.5 hover:bg-white/[0.14] active:bg-white/[0.14] max-[700px]:flex-1 max-[700px]:justify-center`}>
-            <Bookmark className="size-4" />
-            Want to watch
-          </button>
-          <button
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={!!open}
-            aria-label="Choose a shelf"
-            onClick={(e) => setOpen(open ? null : e.currentTarget)}
-            className={`${base} rounded-r-full border-line-3 bg-white/[0.08] px-3 hover:bg-white/[0.14] active:bg-white/[0.14]`}
-          >
-            <ChevronDown className="size-3.5 opacity-70" />
-          </button>
-        </>
-      )}
+      <button
+        type="button"
+        aria-pressed={!!cur}
+        aria-label={cur ? toggleLabel(cur) : undefined}
+        title={toggleLabel(cur)}
+        onClick={(e) => t.toggleShelf(key, { focusUndo: e.detail === 0 })}
+        className={`${base} rounded-l-full border-r-0 border-line-3 pl-4 pr-3.5 max-[700px]:min-w-0 max-[700px]:flex-1 max-[700px]:justify-center ${cur ? "bg-white/[0.14] hover:bg-white/[0.2] active:bg-white/[0.2]" : "bg-white/[0.08] hover:bg-white/[0.14] active:bg-white/[0.14]"}`}
+      >
+        <ShelfIcon status={cur?.status} />
+        {cur ? SHELF_LABEL[cur.status] : "Want to watch"}
+        {cur?.status === "want_to_watch" && <Check className="size-3.5" />}
+      </button>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={!!open}
+        aria-label="Shelves and more"
+        title="Shelves and more"
+        onClick={(e) => setOpen(open ? null : e.currentTarget)}
+        className={`${base} rounded-r-full border-line-3 px-3 ${cur ? "bg-white/[0.14] hover:bg-white/[0.2] active:bg-white/[0.2]" : "bg-white/[0.08] hover:bg-white/[0.14] active:bg-white/[0.14]"}`}
+      >
+        <ChevronDown className="size-3.5 opacity-70" />
+      </button>
       {isClient && open && <Menu id={key} anchor={open} align="left" onClose={() => setOpen(null)} withNotInterested />}
     </span>
   );

@@ -14,7 +14,8 @@ import { type Prefs } from "@/lib/prefs";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 import { tellFriendsAfter } from "@/lib/review-after";
 import { clearNotInterested, setNotInterested, undoNotInterested, type MarkResult } from "@/lib/not-interested";
-import { removeTitle, setRating, setReview, setStatus } from "@/lib/titles";
+import { removeTitle, restoreTitle, setRating, setReview, setStatus } from "@/lib/titles";
+import { signRemovedTitle, verifyRemovedTitle } from "@/lib/title-undo";
 import { syncMovie, type SyncDb } from "@/sync/run";
 import { syncShow } from "@/sync/tv";
 
@@ -50,9 +51,32 @@ export async function setTitleStatus(input: unknown): Promise<ActionResult> {
   return run("write", (u) => setStatus(db, u.id, input, fetchMovie));
 }
 
-/** Take a title off every shelf (its rating and review go too): { tmdbId }. */
-export async function removeTitleAction(input: unknown): Promise<ActionResult> {
-  return run("write", (u) => removeTitle(db, u.id, input));
+/**
+ * Take a title off every shelf (its rating and review go too): { tmdbId, mediaType? }. Answers `lost` (the rating / review that went with it) and an `undo` token (signed, see `title-undo.ts`) that
+ * `restoreTitleAction` turns back into the exact row; absent when there was nothing to remove (or no secret is configured: the client then falls back to the shelf).
+ */
+export async function removeTitleAction(input: unknown): Promise<ActionResult | (Extract<ActionResult, { ok: true }> & { undo?: string; lost?: ("rating" | "review")[] })> {
+  let undo: string | undefined;
+  const lost: ("rating" | "review")[] = [];
+  const r = await run("write", async (u) => {
+    const gone = await removeTitle(db, u.id, input);
+    const secret = process.env.BETTER_AUTH_SECRET;
+    if (gone && secret) undo = signRemovedTitle(secret, u.id, gone);
+    // What went with the shelf row (the browser may not know the review: cards don't load it), so the Undo toast can say so.
+    if (gone?.rating !== null && gone?.rating !== undefined) lost.push("rating");
+    if (gone?.review) lost.push("review");
+  });
+  return r.ok ? { ...r, ...(undo ? { undo } : {}), ...(lost.length ? { lost } : {}) } : r;
+}
+
+/** The "Removed from … · Undo" toast's Undo: { undo } = the token `removeTitleAction` answered. Puts the row back exactly; session user only, same write bucket. */
+export async function restoreTitleAction(input: unknown): Promise<ActionResult> {
+  return run("write", async (u) => {
+    const secret = process.env.BETTER_AUTH_SECRET;
+    const row = secret && input && typeof input === "object" ? verifyRemovedTitle(secret, u.id, (input as { undo?: unknown }).undo) : null;
+    if (!row) throw new Error("That undo has expired.");
+    await restoreTitle(db, u.id, row);
+  });
 }
 
 /** { tmdbId, rating } with rating in quarter stars 1..20, or null to clear. */

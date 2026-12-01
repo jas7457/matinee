@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clearShowProgressAction } from "@/app/tv-actions";
-import { markNotInterestedAction, rateTitle, removeTitleAction, reviewTitle, setTitleStatus, undoNotInterestedAction, unmarkNotInterestedAction, type ActionResult } from "@/app/account-actions";
+import { markNotInterestedAction, rateTitle, removeTitleAction, restoreTitleAction, reviewTitle, setTitleStatus, undoNotInterestedAction, unmarkNotInterestedAction, type ActionResult } from "@/app/account-actions";
 import { mergeNiKeys, toggleNotInterested, wantToWatchClearsNi, type NiActions, type NiHost } from "@/lib/ni-flow";
 import { consumePendingFromUrl, parseTitleAction, signInHref } from "@/lib/pending-action";
 import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
+import { removeFromShelf, type ShelfActions, type ShelfHost, type ShelfToast } from "@/lib/shelf-flow";
 import { requestPushPrompt } from "@/lib/push-prompt";
 import { fromTitleKey } from "@/lib/title-key";
 import { CardLongPressHost } from "./card-long-press-host";
@@ -36,7 +37,9 @@ type Ctx = {
   get: (id: number) => ClientTitle | undefined;
   setStatus: (id: number, status: Shelf) => void;
   /** `clearProgress` (a show): also delete the episode watches, season ratings, episode ratings and reviews ("Also clear your episode progress, episode ratings and reviews?"). */
-  remove: (id: number, opts?: { clearProgress?: boolean }) => void;
+  remove: (id: number, opts?: { clearProgress?: boolean; focusUndo?: boolean }) => void;
+  /** The one-tap toggle (the card bookmark, the page's main shelf button): not on a shelf → Want to watch; on any shelf → taken off it with an **Undo** toast that puts back exactly what was there (a show's episode progress is untouched). `focusUndo`: it came from the keyboard, so focus moves to Undo. */
+  toggleShelf: (id: number, opts?: { focusUndo?: boolean }) => void;
   /** Adopt what the server did to a title (a check-off moved a show to Watching, the episode count changed) without calling it again. */
   sync: (id: number, patch: { status?: Shelf; episodes?: number }) => void;
   rate: (id: number, quarters: number | null) => void;
@@ -86,7 +89,7 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
   useEffect(() => {
     niLatest.current = niKeys;
   });
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [toast, setToast] = useState<ShelfToast | null>(null);
   const [reviewRequest, setReviewRequest] = useState<{ id: number; n: number } | null>(null);
   const latest = useRef(titles);
   useEffect(() => {
@@ -156,6 +159,17 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
     [signedIn, signInFor, niHost, niActions],
   );
 
+  /** Take a title off its shelf (one-tap toggle and the menus' Remove), optimistically, with an Undo that restores the exact row (the flow lives in `shelf-flow.ts`, tested). */
+  const shelfHost = useMemo<ShelfHost>(() => ({ getTitle: (id) => latest.current[id], setTitle: patch, toast: setToast, signInFor }), [patch, signInFor]);
+  const shelfActions = useMemo<ShelfActions>(
+    () => ({
+      remove: (id) => removeTitleAction(fromTitleKey(id)),
+      restore: (id, undo, prev) => (undo ? restoreTitleAction({ undo }) : setTitleStatus({ ...fromTitleKey(id), status: prev.status })),
+      clearProgress: async (id) => (await clearShowProgressAction({ showId: -id })).ok,
+    }),
+    [],
+  );
+
   const api = useMemo<Ctx>(() => {
     const blank = (status: Shelf): ClientTitle => ({ status, rating: null, review: null });
     const api: Ctx = {
@@ -170,21 +184,14 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
           if (saved && status === "want_to_watch") requestPushPrompt(id < 0 ? "want_to_watch_show" : "want_to_watch");
         });
       },
-      remove: (id, opts) =>
-        void mutate(
-          id,
-          `status.remove.${id}`,
-          () => undefined,
-          async () => {
-            const r = await removeTitleAction(fromTitleKey(id));
-            // The shelf row is gone either way; a failed clear only leaves the (harmless) watches, which come back if the show is re-added.
-            if (r.ok && opts?.clearProgress && id < 0) {
-              const c = await clearShowProgressAction({ showId: -id }).catch(() => null);
-              if (!c?.ok) setToast({ text: "Removed, but we couldn’t clear your episode progress. It comes back if you add the show again." });
-            }
-            return r;
-          },
-        ),
+      remove: (id, opts) => {
+        if (!signedIn) return signInFor(`status.remove.${id}`);
+        void removeFromShelf(shelfHost, shelfActions, id, opts);
+      },
+      toggleShelf: (id, opts) => {
+        if (latest.current[id]) api.remove(id, opts);
+        else api.setStatus(id, "want_to_watch");
+      },
       sync: (id, change) => {
         const cur = latest.current[id];
         const status = change.status ?? cur?.status;
@@ -220,7 +227,7 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
       signInFor,
     };
     return api;
-  }, [signedIn, hideRatings, titles, niKeys, mutate, patch, patchNi, setNotInterested, reviewRequest, signInFor]);
+  }, [signedIn, hideRatings, titles, niKeys, mutate, patch, patchNi, setNotInterested, reviewRequest, signInFor, shelfHost, shelfActions]);
 
   // Back from sign-in: finish what the visitor clicked (only if this tab started the sign-in, see pending-action.ts), then clean the URL.
   const ran = useRef(false);
@@ -241,8 +248,22 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000);
+    const t = setTimeout(() => setToast(null), toast.ms ?? (toast.undo ? 8000 : 5000));
     return () => clearTimeout(t);
+  }, [toast]);
+
+  // A removal done from the keyboard: Undo is the last thing in the page, so focus goes to it, and back to where it was when the toast is gone.
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (toast?.focusUndo && toast.undo) {
+      returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      undoButton.current?.focus({ preventScroll: true });
+    } else if (!toast && returnTo.current) {
+      const el = returnTo.current;
+      returnTo.current = null;
+      if (el.isConnected && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
+    }
   }, [toast]);
 
   return (
@@ -251,10 +272,10 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
       <HoverPreviewHost />
       <CardLongPressHost />
       {toast && (
-        <div role={toast.undo ? "status" : "alert"} className="fixed inset-x-0 bottom-6 z-[80] max-[700px]:bottom-[calc(var(--tabbar-h)+12px)] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-3 pl-5 pr-5 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]">
+        <div role={toast.undo ? "status" : "alert"} onKeyDown={(e) => e.key === "Escape" && setToast(null)} className="fixed inset-x-0 bottom-6 z-[80] max-[700px]:bottom-[calc(var(--tabbar-h)+12px)] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-3 pl-5 pr-5 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]">
           <span className="min-w-0">{toast.text}</span>
           {toast.undo && (
-            <button type="button" onClick={toast.undo} className="-my-1 -mr-2 shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1]">
+            <button ref={undoButton} type="button" onClick={() => void toast.undo?.()} className="-my-1 -mr-2 shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1]">
               Undo
             </button>
           )}
