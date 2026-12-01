@@ -204,6 +204,8 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
       setStatus: (id, status) => void track(busy.current, id, putOnShelf(id, status)),
       remove: (id, opts) => {
         if (!signedIn) return signInFor(`status.remove.${id}`);
+        // A write for this title is still on its way (a toggle, an Undo): wait for it like the toggles do.
+        if (busy.current.has(id)) return;
         void track(busy.current, id, removeFromShelf(shelfHost, shelfActions, id, opts));
       },
       toggleShelf: (id, opts) =>

@@ -61,6 +61,7 @@ export type RemoveActionResult = ActionResult | (Extract<ActionResult, { ok: tru
 export async function removeTitleAction(input: unknown): Promise<RemoveActionResult> {
   let undo: string | undefined;
   let extras: { rating: number | null; review: boolean } | undefined;
+  let retract: { authorId: string; kind: "movie" | "tv"; tmdbId: number } | undefined;
   const lost: ("rating" | "review")[] = [];
   const r = await run("write", async (u) => {
     const res = await removeTitle(db, u.id, input);
@@ -72,9 +73,11 @@ export async function removeTitleAction(input: unknown): Promise<RemoveActionRes
     if (gone?.rating !== null && gone?.rating !== undefined) lost.push("rating");
     if (gone?.review) lost.push("review");
     // A shared review leaves friends' bells with the row (Undo doesn't tell them again).
-    if (gone?.review && gone.reviewVisibility !== "private") await retractAfter(db, u.id, { kind: gone.mediaType, tmdbId: gone.tmdbId });
+    if (gone?.review && gone.reviewVisibility !== "private") retract = { authorId: u.id, kind: gone.mediaType, tmdbId: gone.tmdbId };
   });
   if (!r.ok) return r;
+  // Only once the removal succeeded.
+  if (retract) await retractAfter(db, retract.authorId, { kind: retract.kind, tmdbId: retract.tmdbId });
   if (extras) return { ok: false, signedIn: true, error: "This also deletes your rating and review.", code: "has_extras", extras };
   return { ...r, ...(undo ? { undo } : {}), ...(lost.length ? { lost } : {}) };
 }
