@@ -9,7 +9,7 @@
  */
 export const COUNTRIES = {
   US: { name: "United States", short: "the US", adjective: "US", tz: "America/New_York", tmdb: "US", sa: "us", sync: true, selectable: true },
-  CA: { name: "Canada", short: "Canada", adjective: "Canadian", tz: "America/Toronto", tmdb: "CA", sa: "ca", sync: true, selectable: false },
+  CA: { name: "Canada", short: "Canada", adjective: "Canadian", tz: "America/Toronto", tmdb: "CA", sa: "ca", sync: true, selectable: true },
 } as const satisfies Record<string, CountryDef>;
 
 export interface CountryDef {
