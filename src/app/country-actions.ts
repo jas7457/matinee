@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { db } from "@/db";
 import { COUNTRY_COOKIE, effectiveCountry, parseCountry, type CountryCode } from "@/lib/countries";
@@ -18,7 +17,7 @@ export type CountryResult = { ok: true; country: CountryCode } | { ok: false; er
 /**
  * Choose the country whose streaming availability and release dates Matinee shows (Settings → Browsing, and the footer control). Only a
  * selectable country is accepted. Signed in: saved on the account (the session says who, never the request) and in the cookie; signed out:
- * the cookie only. The pages re-render with the new country on the next request.
+ * the cookie only. The caller refreshes the page (`router.refresh()`); no path is revalidated here: that would drop the whole data cache for a visitor-triggered action.
  */
 export async function setCountryAction(input: unknown): Promise<CountryResult> {
   const c = parseCountry(input);
@@ -37,6 +36,5 @@ export async function setCountryAction(input: unknown): Promise<CountryResult> {
     return { ok: false, error: "Something went wrong. Please try again." };
   }
   (await cookies()).set(COUNTRY_COOKIE, c, { maxAge: YEAR, path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" });
-  revalidatePath("/", "layout");
   return { ok: true, country: c };
 }

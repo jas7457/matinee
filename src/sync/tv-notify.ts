@@ -39,13 +39,16 @@ export async function dueWatchlistShows(db: SyncDb, now = new Date(), limit = 30
     .selectDistinct({ id: userTitles.tmdbId, checked: shows.detailsFetchedAt })
     .from(userTitles)
     .leftJoin(shows, eq(shows.tmdbId, userTitles.tmdbId))
+    .leftJoin(userSettings, eq(userSettings.userId, userTitles.userId))
+    // Available as of our last look in the person's own country (a show only Canada has is never "available" in the US columns).
+    .leftJoin(titleCountry, and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, userTitles.tmdbId), sql`${titleCountry.country} = coalesce(${userSettings.country}, ${DEFAULT_COUNTRY})`))
     .where(
       and(
         eq(userTitles.mediaType, "tv"),
         eq(userTitles.status, "want_to_watch"),
         eq(userTitles.availableAtAdd, false),
         isNull(userTitles.notifiedAt),
-        or(isNull(shows.tmdbId), eq(shows.isAvailable, false)),
+        or(isNull(shows.tmdbId), sql`coalesce(${titleCountry.isAvailable}, false) = false`),
         or(isNull(shows.detailsFetchedAt), lt(shows.detailsFetchedAt, new Date(now.getTime() - WATCHLIST_SHOW_RECHECK_MS))),
       ),
     )

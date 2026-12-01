@@ -18,6 +18,7 @@ export const movieUpcomingAnywhere = anyMovieRow(sql`(title_country.upcoming_the
 /** An announced theatrical / home date ahead of `today` in some country. */
 export const movieUpcomingAheadAnywhere = (today: string) => anyMovieRow(sql`(title_country.upcoming_theatrical_date > ${today} or title_country.upcoming_home_date > ${today})`);
 export const showListedAnywhere = anyShowRow(sql`title_country.is_listed`);
+export const showAvailableAnywhere = anyShowRow(sql`title_country.is_available`);
 
 /** The earliest home release date the movie has in any country (the reference country's own first). */
 export const movieHomeAnywhere = sql<string | null>`coalesce(${movies.homeReleaseDate}, (select min(title_country.home_release_date) from title_country where title_country.media_type = 'movie' and title_country.tmdb_id = ${movies.tmdbId}))`;

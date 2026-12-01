@@ -316,8 +316,9 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     await tx.insert(movies).values({ tmdbId: id, ...values }).onConflictDoUpdate({ target: movies.tmdbId, set: values });
     await tx.delete(movieGenres).where(eq(movieGenres.movieId, id));
     if (m.genres?.length) await tx.insert(movieGenres).values(m.genres.map((g) => ({ movieId: id, genreId: g.id })));
-    // Replace availability (every country): refresh rows we still see, drop the rest.
-    await tx.delete(availability).where(eq(availability.movieId, id));
+    // Replace availability of the countries this run read (a run that knows fewer countries than the data must not wipe the others';
+    // countries turned off are swept by retention).
+    await tx.delete(availability).where(and(eq(availability.movieId, id), inArray(availability.country, facts.map((f) => f.country))));
     const offers = facts.flatMap((f) => f.rows.map((r) => ({ movieId: id, country: f.country, providerId: r.providerId, type: r.type, lastSeenAt: now })));
     if (offers.length) await tx.insert(availability).values(offers);
     await writeCountryRows(tx as unknown as SyncDb, id, facts, storedRows, now);

@@ -18,6 +18,7 @@ import * as tmdb from "../lib/tmdb";
 import { REFERENCE_COUNTRY, syncCountries, type CountryCode } from "../lib/countries";
 import { SYNC_CONFIG as CFG } from "./config";
 import { extractAvailability, sortTitle } from "./logic";
+import { showAvailableAnywhere, showListedAnywhere } from "./country-sql";
 import { readyKey, upsertProviders, type SyncDb } from "./run";
 import {
   compactNetworks,
@@ -193,7 +194,8 @@ export async function syncShow(db: SyncDb, id: number, now = new Date()): Promis
     await tx.insert(shows).values({ tmdbId: id, ...values }).onConflictDoUpdate({ target: shows.tmdbId, set: values });
     await tx.delete(showGenres).where(eq(showGenres.showId, id));
     if (d.genres?.length) await tx.insert(showGenres).values(d.genres.map((g) => ({ showId: id, genreId: g.id })));
-    await tx.delete(showAvailability).where(eq(showAvailability.showId, id));
+    // Only the countries this run read (see syncMovie).
+    await tx.delete(showAvailability).where(and(eq(showAvailability.showId, id), inArray(showAvailability.country, countries)));
     const offers = countries.flatMap((c) => countryOffers.get(c)!.rows.map((r) => ({ showId: id, country: c, providerId: r.providerId, type: r.type, lastSeenAt: now })));
     if (offers.length) await tx.insert(showAvailability).values(offers);
     for (const r of otherRows) {
@@ -321,13 +323,15 @@ export async function buildQueue(db: SyncDb, discovered: number[], now: Date): P
   const rows = await db
     .select({
       id: shows.tmdbId, isListed: shows.isListed, isAvailable: shows.isAvailable, status: shows.status,
+      // Worth refreshing: listed or available in any synced country (a show only Canada has is not "listed" in the US columns).
+      matters: sql<boolean>`(${shows.isListed} or ${shows.isAvailable} or ${showListedAnywhere} or ${showAvailableAnywhere})`,
       latestSeasonAirDate: shows.latestSeasonAirDate, nextSeasonAirDate: shows.nextSeasonAirDate, nextEpisodeAirDate: shows.nextEpisodeAirDate,
       detailsFetchedAt: shows.detailsFetchedAt,
     })
     .from(shows);
   const known = new Map(rows.map((r) => [r.id, r]));
   const due: number[] = [];
-  for (const r of rows) if ((r.isListed || r.isAvailable) && showDetailsDue(r, now)) due.push(r.id);
+  for (const r of rows) if (r.matters && showDetailsDue(r, now)) due.push(r.id);
   const dueSet = new Set(due);
   const unknown: number[] = [];
   const stale: number[] = [];
@@ -336,7 +340,7 @@ export async function buildQueue(db: SyncDb, discovered: number[], now: Date): P
     if (dueSet.has(id)) continue;
     const k = known.get(id);
     if (!k) unknown.push(id);
-    else if (!(k.isListed || k.isAvailable) && (!k.detailsFetchedAt || now.getTime() - k.detailsFetchedAt.getTime() >= fresh)) stale.push(id);
+    else if (!k.matters && (!k.detailsFetchedAt || now.getTime() - k.detailsFetchedAt.getTime() >= fresh)) stale.push(id);
   }
   return [...due, ...unknown, ...stale];
 }
@@ -396,14 +400,14 @@ export async function dueShowRatings(db: SyncDb, limit: number, now = new Date()
     .where(
       and(
         eq(shows.adult, false),
-        or(eq(shows.isAvailable, true), sql`${shows.nextSeasonAirDate} >= ${addDays(today, -TV.arrivalGraceDays)}`),
+        or(eq(shows.isAvailable, true), showAvailableAnywhere, sql`${shows.nextSeasonAirDate} >= ${addDays(today, -TV.arrivalGraceDays)}`),
         sql`greatest(${shows.firstAirDate}, ${shows.lastAirDate}, ${shows.latestSeasonAirDate}, ${shows.nextSeasonAirDate}) >= ${from}`,
         sql`not exists (select 1 from show_genres g where g.show_id = ${shows.tmdbId} and g.genre_id in (${excluded}))`,
         or(isNull(showRatings.showId), isNull(showRatings.nextRefreshAt), lte(showRatings.nextRefreshAt, now)),
       ),
     )
     // Unrated listed shows first, then the newest season.
-    .orderBy(desc(shows.isListed), sql`(${showRatings.showId} is null) desc`, sql`${shows.latestSeasonAirDate} desc nulls last`, desc(shows.tmdbId))
+    .orderBy(sql`(${shows.isListed} or ${showListedAnywhere}) desc`, sql`(${showRatings.showId} is null) desc`, sql`${shows.latestSeasonAirDate} desc nulls last`, desc(shows.tmdbId))
     .limit(limit);
 }
 

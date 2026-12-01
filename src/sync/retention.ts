@@ -21,10 +21,12 @@
  *
  * `pruneReadNotifications` (same step) is the other retention rule: READ notifications older than 90 days are deleted, unread ones stay until seen.
  * `pruneDepartures` (same step) deletes the streaming-departure rows whose day has passed.
+ * `pruneCountries` (same step) deletes the per-country rows of countries that are switched off, and empty non-reference `title_country` rows.
  */
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, notInArray, sql } from "drizzle-orm";
 import { movieInTheatersAnywhere, movieListedAnywhere, movieUpcomingAnywhere, showListedAnywhere } from "./country-sql";
-import { collections, movies, notifications, showEpisodes, shows, showSeasons, titleDepartures } from "../db/schema";
+import { availability, collections, movies, notifications, showAvailability, showEpisodes, shows, showSeasons, titleCountry, titleDepartures, watchLinks } from "../db/schema";
+import { REFERENCE_COUNTRY, syncCountries } from "../lib/countries";
 import { todayUS } from "../lib/format";
 import { SYNC_CONFIG } from "./config";
 import { fetchAndStoreCollection, type CollectionRow } from "./collections";
@@ -199,6 +201,35 @@ export async function pruneReadNotifications(db: SyncDb, now = new Date(), maxBa
 export async function pruneDepartures(db: SyncDb, now = new Date()): Promise<number> {
   const gone = await db.delete(titleDepartures).where(sql`${titleDepartures.leavingOn} < ${todayUS(now)}::date`).returning({ id: titleDepartures.tmdbId });
   return gone.length;
+}
+
+/**
+ * Per-country rows nobody collects any more: a country switched off in `src/lib/countries.ts` (`sync: false`) keeps its offers, links,
+ * departures and `title_country` rows until this sweep (a sync only replaces the countries it reads, so it never clears them), and a
+ * non-reference `title_country` row with nothing in it (not available / listed / in theaters, no date, nothing announced) says nothing a
+ * page could use. Returns the rows deleted.
+ */
+export async function pruneCountries(db: SyncDb): Promise<{ offAvailability: number; offTitles: number; empty: number }> {
+  const on = syncCountries();
+  const count = async (q: PromiseLike<{ n?: unknown }[]>) => (await q).length;
+  const offA = await count(db.delete(availability).where(notInArray(availability.country, on)).returning({ n: availability.movieId }));
+  const offS = await count(db.delete(showAvailability).where(notInArray(showAvailability.country, on)).returning({ n: showAvailability.showId }));
+  const offL = await count(db.delete(watchLinks).where(notInArray(watchLinks.country, on)).returning({ n: watchLinks.movieId }));
+  await db.delete(titleDepartures).where(notInArray(titleDepartures.country, on));
+  const offT = await count(db.delete(titleCountry).where(notInArray(titleCountry.country, on)).returning({ n: titleCountry.tmdbId }));
+  const empty = await count(
+    db
+      .delete(titleCountry)
+      .where(
+        and(
+          sql`${titleCountry.country} <> ${REFERENCE_COUNTRY}`,
+          sql`not (${titleCountry.isAvailable} or ${titleCountry.isListed} or ${titleCountry.inTheaters})`,
+          sql`coalesce(${titleCountry.theatricalDate}, ${titleCountry.digitalDate}, ${titleCountry.physicalDate}, ${titleCountry.firstReleaseDate}, ${titleCountry.homeReleaseDate}, ${titleCountry.upcomingTheatricalDate}, ${titleCountry.upcomingHomeDate}) is null`,
+        ),
+      )
+      .returning({ n: titleCountry.tmdbId }),
+  );
+  return { offAvailability: offA + offS + offL, offTitles: offT, empty };
 }
 
 // ── doing it ────────────────────────────────────────────────────────────────

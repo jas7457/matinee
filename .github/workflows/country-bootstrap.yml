@@ -16,8 +16,9 @@ on:
         default: "bootstrap"
         required: true
 
+# The same group as the daily sync: a sync running while the bootstrap re-reads titles would race it over the same rows (it waits its turn).
 concurrency:
-  group: country-bootstrap
+  group: daily-sync
   cancel-in-progress: false
 
 jobs:

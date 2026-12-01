@@ -9,6 +9,7 @@ import * as schema from "../db/schema";
 import tmdbMovie from "../lib/__fixtures__/tmdb-movie.json";
 import { addDays, todayUS } from "../lib/format";
 import { finishCountryBootstrap } from "./country-bootstrap";
+import { pruneCountries } from "./retention";
 import { readyKey, syncMovie, trackingKey, type SyncDb } from "./run";
 
 const h = vi.hoisted(() => ({ countries: ["US", "CA"] as string[] }));
@@ -173,13 +174,17 @@ describe("syncMovie writes every synced country from one details call", () => {
     expect(await ca(13)).toMatchObject({ inTheaters: true, inTheatersSince: day(-9) });
   });
 
-  it("turning a country off drops its offers at the next sync; the US ones stay", async () => {
+  it("a run that reads fewer countries never wipes the others' offers; turning a country off is swept by retention", async () => {
     mockTmdb({ us: [{ type: 3, date: "2026-02-06" }], ca: [{ type: 3, date: "2026-02-06" }], usOffers: { flatrate: [prov(8, "Netflix")] }, caOffers: { flatrate: [prov(230, "Crave")] } });
     await syncMovie(db, 14);
     expect(await offers(14)).toHaveLength(2);
     h.countries = ["US"];
     await syncMovie(db, 14);
+    expect(await offers(14)).toEqual(["CA:230:flatrate", "US:8:flatrate"]); // not this sync's business
+    expect(await pruneCountries(db)).toMatchObject({ offAvailability: 1 });
     expect(await offers(14)).toEqual(["US:8:flatrate"]);
+    expect((await ca(14))).toBeUndefined(); // its country row went too
+    expect(await us(14)).toMatchObject({ isAvailable: true });
   });
 
   it("TMDB forgetting the movie clears its Canadian availability and dates, like the US's", async () => {

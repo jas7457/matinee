@@ -7,9 +7,10 @@ import { applyFlags, clearDropped, collectCandidates, runTheatersSync } from "./
 import { clearPassed, collectCandidates as collectUpcoming } from "./upcoming";
 import { discoverPasses, dueForRatings, readyKey, relist, type SyncDb } from "./run";
 import { dueWatchlistMovies, notifyNowInTheaters, notifyNowStreaming } from "./watchlist";
-import { notifyOnYourServices } from "./tv-notify";
-import { syncShow, tvPasses } from "./tv";
+import { dueWatchlistShows, notifyOnYourServices } from "./tv-notify";
+import { buildQueue, dueShowRatings, syncShow, tvPasses } from "./tv";
 import { runBackfillSync } from "./backfill";
+import { saveLinks } from "./links";
 import * as tmdb from "../lib/tmdb";
 
 const h = vi.hoisted(() => ({ countries: ["US", "CA"] as string[] }));
@@ -220,6 +221,17 @@ describe("notifications follow the person's own country", () => {
   });
 });
 
+describe("direct links belong to the reference country", () => {
+  it("replacing a movie's links leaves another country's links alone", async () => {
+    await movie(31);
+    await db.insert(schema.watchLinks).values({ movieId: 31, country: "CA", serviceKey: "crave", type: "flatrate", link: "https://crave.example/31" });
+    await saveLinks(db, [{ movieId: 31, rows: [{ serviceKey: "netflix", type: "flatrate", link: "https://netflix.example/31", videoLink: null }] }], new Date());
+    expect((await db.select().from(schema.watchLinks)).map((r) => `${r.country}:${r.serviceKey}`).sort()).toEqual(["CA:crave", "US:netflix"]);
+    await saveLinks(db, [{ movieId: 31, rows: [] }], new Date()); // the US ones went; Canada's stay
+    expect((await db.select().from(schema.watchLinks)).map((r) => `${r.country}:${r.serviceKey}`)).toEqual(["CA:crave"]);
+  });
+});
+
 describe("TV in two countries", () => {
   const mockShow = (o: { us?: unknown[]; ca?: unknown[] }) => {
     process.env.TMDB_READ_TOKEN = "t";
@@ -262,6 +274,28 @@ describe("TV in two countries", () => {
     await syncShow(db, 103);
     expect(await caRow(103, "tv")).toMatchObject({ isAvailable: false });
     expect((await db.select().from(showAvailability)).map((r) => r.country)).toEqual(["US"]);
+  });
+
+  it("a show only Canada lists is still refreshed, rated and re-checked on schedule (the US columns say nothing about it)", async () => {
+    const old = new Date(Date.now() - 40 * 86_400_000);
+    // 201: only Canada has it (the US columns are empty). 202: nobody anywhere.
+    for (const id of [201, 202]) await db.insert(shows).values({ tmdbId: id, name: `S${id}`, sortName: `s${id}`, firstAirDate: day(-100), lastAirDate: day(-10), latestSeasonAirDate: day(-100), status: "Ended", detailsFetchedAt: old, tmdbVoteCount: 500 });
+    await db.delete(titleCountry).where(eq(titleCountry.mediaType, "tv"));
+    await db.insert(titleCountry).values({ mediaType: "tv", tmdbId: 201, country: "CA", isAvailable: true, isListed: true });
+    expect(await buildQueue(db, [], new Date())).toEqual([201]);
+    expect((await dueShowRatings(db, 10)).map((r) => r.id)).toEqual([201]);
+  });
+
+  it("a saved show is re-checked until it is available in the person's own country", async () => {
+    await db.insert(shows).values({ tmdbId: 203, name: "S203", sortName: "s203", isAvailable: true, detailsFetchedAt: new Date(Date.now() - 3 * 86_400_000) }); // on a US service
+    await mkUser(db, "ca", []);
+    await mkUser(db, "us", []);
+    await setCountry("ca", "CA");
+    for (const u of ["ca", "us"]) await db.insert(userTitles).values({ userId: u, mediaType: "tv", tmdbId: 203, status: "want_to_watch", availableAtAdd: false });
+    await db.update(titleCountry).set({ isAvailable: true }).where(and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, 203), eq(titleCountry.country, "US")));
+    expect(await dueWatchlistShows(db)).toEqual([203]); // the Canadian still waits for it
+    await db.insert(titleCountry).values({ mediaType: "tv", tmdbId: 203, country: "CA", isAvailable: true }).onConflictDoUpdate({ target: [titleCountry.mediaType, titleCountry.tmdbId, titleCountry.country], set: { isAvailable: true } });
+    expect(await dueWatchlistShows(db)).toEqual([]);
   });
 
   it("'arrives on my services' looks at the person's own country and its services", async () => {

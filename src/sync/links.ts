@@ -25,6 +25,7 @@ import {
   type SaQuota,
   type SaShow,
 } from "../lib/streaming-availability";
+import { REFERENCE_COUNTRY } from "../lib/countries";
 import { COVERED_SERVICE_KEYS, toWatchLinkRows, type WatchLinkRow } from "../lib/watch-links";
 import { SYNC_CONFIG as CFG } from "./config";
 import { departureCallsThisMonth, departuresReserve } from "./departures";
@@ -234,12 +235,13 @@ function missingAService(db: SyncDb, limit: number, now: Date) {
             .where(
               and(
                 eq(availability.movieId, movies.tmdbId),
+                eq(availability.country, REFERENCE_COUNTRY), // links are looked up for the reference country only
                 inArray(providers.serviceKey, COVERED_SERVICE_KEYS),
                 notExists(
                   db
                     .select({ one: sql`1` })
                     .from(watchLinks)
-                    .where(and(eq(watchLinks.movieId, movies.tmdbId), eq(watchLinks.serviceKey, providers.serviceKey))),
+                    .where(and(eq(watchLinks.movieId, movies.tmdbId), eq(watchLinks.country, REFERENCE_COUNTRY), eq(watchLinks.serviceKey, providers.serviceKey))),
                 ),
               ),
             ),
@@ -263,14 +265,14 @@ function dueForRefresh(db: SyncDb, limit: number, now: Date) {
 // ── storing ─────────────────────────────────────────────────────────────────
 
 /** Replace a movie's links with what the API just told us (possibly none) and schedule the next look. */
-async function saveLinks(db: SyncDb, entries: { movieId: number; rows: WatchLinkRow[] }[], now: Date) {
+export async function saveLinks(db: SyncDb, entries: { movieId: number; rows: WatchLinkRow[] }[], now: Date) {
   if (!entries.length) return;
   const nextFor = (hasLinks: boolean) => new Date(now.getTime() + (hasLinks ? CFG.links.refreshDays : CFG.links.emptyRecheckDays) * DAY_MS);
   const values = entries.flatMap((e) =>
-    e.rows.map((r) => ({ movieId: e.movieId, serviceKey: r.serviceKey, type: r.type, link: r.link, videoLink: r.videoLink, fetchedAt: now })),
+    e.rows.map((r) => ({ movieId: e.movieId, country: REFERENCE_COUNTRY, serviceKey: r.serviceKey, type: r.type, link: r.link, videoLink: r.videoLink, fetchedAt: now })),
   );
   await db.transaction(async (tx) => {
-    await tx.delete(watchLinks).where(inArray(watchLinks.movieId, entries.map((e) => e.movieId)));
+    await tx.delete(watchLinks).where(and(inArray(watchLinks.movieId, entries.map((e) => e.movieId)), eq(watchLinks.country, REFERENCE_COUNTRY))); // the links we ask for are the reference country's
     for (let i = 0; i < values.length; i += 500) await tx.insert(watchLinks).values(values.slice(i, i + 500));
     for (const hasLinks of [true, false]) {
       const ids = entries.filter((e) => e.rows.length > 0 === hasLinks).map((e) => e.movieId);
