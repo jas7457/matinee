@@ -12,9 +12,9 @@ import { checkHandle, saveDefaultPrefs, saveSettings as saveSettingsToDb, saveWe
 import { checkRate, RateLimitError, WRITE_LIMITS } from "@/lib/rate-limit";
 import { type Prefs } from "@/lib/prefs";
 import { getSessionUser, type SessionUser } from "@/lib/session";
-import { tellFriendsAfter } from "@/lib/review-after";
+import { retractAfter, tellFriendsAfter } from "@/lib/review-after";
 import { clearNotInterested, setNotInterested, undoNotInterested, type MarkResult } from "@/lib/not-interested";
-import { removeTitle, restoreTitle, setRating, setReview, setStatus } from "@/lib/titles";
+import { removeTitle, restoreTitle, setRating, setReview, setStatus, type RestoreResult } from "@/lib/titles";
 import { signRemovedTitle, verifyRemovedTitle } from "@/lib/title-undo";
 import { syncMovie, type SyncDb } from "@/sync/run";
 import { syncShow } from "@/sync/tv";
@@ -52,31 +52,53 @@ export async function setTitleStatus(input: unknown): Promise<ActionResult> {
 }
 
 /**
- * Take a title off every shelf (its rating and review go too): { tmdbId, mediaType? }. Answers `lost` (the rating / review that went with it) and an `undo` token (signed, see `title-undo.ts`) that
+ * Take a title off every shelf (its rating and review go too): { tmdbId, mediaType?, onlyIfBare? }. Answers `lost` (the rating / review that went with it) and an `undo` token (signed, see `title-undo.ts`) that
  * `restoreTitleAction` turns back into the exact row; absent when there was nothing to remove (or no secret is configured: the client then falls back to the shelf).
+ * `onlyIfBare` (the one-tap toggle): a title with a rating or review is NOT removed; the answer is `{ ok: false, code: "has_extras", extras }` and the client asks first.
+ * A removed shared review is taken back out of friends' bells (after the response).
  */
-export async function removeTitleAction(input: unknown): Promise<ActionResult | (Extract<ActionResult, { ok: true }> & { undo?: string; lost?: ("rating" | "review")[] })> {
+export type RemoveActionResult = ActionResult | (Extract<ActionResult, { ok: true }> & { undo?: string; lost?: ("rating" | "review")[] }) | (Extract<ActionResult, { ok: false }> & { code: "has_extras"; extras: { rating: number | null; review: boolean } });
+export async function removeTitleAction(input: unknown): Promise<RemoveActionResult> {
   let undo: string | undefined;
+  let extras: { rating: number | null; review: boolean } | undefined;
   const lost: ("rating" | "review")[] = [];
   const r = await run("write", async (u) => {
-    const gone = await removeTitle(db, u.id, input);
+    const res = await removeTitle(db, u.id, input);
+    extras = res.hasExtras;
+    const gone = res.gone;
     const secret = process.env.BETTER_AUTH_SECRET;
     if (gone && secret) undo = signRemovedTitle(secret, u.id, gone);
     // What went with the shelf row (the browser may not know the review: cards don't load it), so the Undo toast can say so.
     if (gone?.rating !== null && gone?.rating !== undefined) lost.push("rating");
     if (gone?.review) lost.push("review");
+    // A shared review leaves friends' bells with the row (Undo doesn't tell them again).
+    if (gone?.review && gone.reviewVisibility !== "private") await retractAfter(db, u.id, { kind: gone.mediaType, tmdbId: gone.tmdbId });
   });
-  return r.ok ? { ...r, ...(undo ? { undo } : {}), ...(lost.length ? { lost } : {}) } : r;
+  if (!r.ok) return r;
+  if (extras) return { ok: false, signedIn: true, error: "This also deletes your rating and review.", code: "has_extras", extras };
+  return { ...r, ...(undo ? { undo } : {}), ...(lost.length ? { lost } : {}) };
 }
 
-/** The "Removed from … · Undo" toast's Undo: { undo } = the token `removeTitleAction` answered. Puts the row back exactly; session user only, same write bucket. */
-export async function restoreTitleAction(input: unknown): Promise<ActionResult> {
-  return run("write", async (u) => {
+/**
+ * The "Removed from … · Undo" toast's Undo: { undo } = the token `removeTitleAction` answered. Puts the row back exactly, also when the title was put back
+ * meanwhile (see `restoreTitle`: nothing newer is overwritten); answers how it went (`outcome`, `shelf`, `gained`) so the toast can say "Already back on …".
+ * An expired / invalid token is a plain refusal. Session user only, same write bucket.
+ */
+export async function restoreTitleAction(input: unknown): Promise<ActionResult | (Extract<ActionResult, { ok: true }> & RestoreResult)> {
+  let result: RestoreResult | undefined;
+  let expired = false;
+  const r = await run("write", async (u) => {
     const secret = process.env.BETTER_AUTH_SECRET;
     const row = secret && input && typeof input === "object" ? verifyRemovedTitle(secret, u.id, (input as { undo?: unknown }).undo) : null;
-    if (!row) throw new Error("That undo has expired.");
-    await restoreTitle(db, u.id, row);
+    if (!row) {
+      expired = true;
+      return;
+    }
+    result = await restoreTitle(db, u.id, row);
   });
+  if (!r.ok) return r;
+  if (expired || !result) return { ok: false, signedIn: true, error: "That undo has expired." };
+  return { ...r, ...result };
 }
 
 /** { tmdbId, rating } with rating in quarter stars 1..20, or null to clear. */

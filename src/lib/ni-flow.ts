@@ -11,7 +11,8 @@ export type NiHost = {
   setNi: (id: number, on: boolean) => void;
   /** Replace (or with undefined remove) the title's shelf entry. */
   setTitle: (id: number, t: ClientTitle | undefined) => void;
-  toast: (t: { text: string; undo?: () => Promise<void> } | null) => void;
+  /** Show a toast; answers how to close it (toasts stack, see `toast-stack.ts`). */
+  toast: (t: { text: string; undo?: () => Promise<void> }) => (() => void) | void;
   signInFor: (action: string) => void;
 };
 export type NiActions = {
@@ -39,12 +40,9 @@ export async function toggleNotInterested(host: NiHost, actions: NiActions, id: 
     else host.toast({ text: res.error });
     return;
   }
-  if (!on) {
-    host.toast(null);
-    return;
-  }
+  if (!on) return;
   const removed = !!res.removedFromWant;
-  host.toast({
+  const dismiss = host.toast({
     text: removed ? "Not interested. Removed from Want to watch." : "Not interested. We’ll hide it from discovery.",
     undo: async () => {
       host.setNi(id, false);
@@ -56,7 +54,7 @@ export async function toggleNotInterested(host: NiHost, actions: NiActions, id: 
         host.toast({ text: "Couldn’t undo. Please try again." });
         return;
       }
-      host.toast(null);
+      dismiss?.();
     },
   });
 }

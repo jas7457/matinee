@@ -9,7 +9,10 @@ function page(titles: Record<number, ClientTitle> = {}, marked: number[] = []) {
     getTitle: (id) => st.titles[id],
     setNi: (id, on) => void (on ? st.marked.add(id) : st.marked.delete(id)),
     setTitle: (id, t) => void (t ? (st.titles[id] = t) : delete st.titles[id]),
-    toast: (t) => void (st.toast = t),
+    toast: (t) => {
+      st.toast = t;
+      return () => void (st.toast === t && (st.toast = null));
+    },
     signInFor: (a) => void st.signIn.push(a),
   };
   return { st, host };

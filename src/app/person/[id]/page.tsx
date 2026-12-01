@@ -95,7 +95,7 @@ async function PersonDetail({ params, searchParams }: { params: Promise<{ id: st
   ]);
   const movieIds = tonight ? tonight.items.flatMap((c) => (c.kind === "movie" ? [c.item.tmdbId] : [])) : [];
   const showKeys = tonight ? tonight.items.flatMap((c) => (c.kind === "show" ? [c.show.tmdbId] : [])) : [];
-  const none: Record<number, ClientTitle> = {};
+  const none: Awaited<ReturnType<typeof getTitleStates>> = {};
   const [savedMovies, savedShows] = user && tonight ? await Promise.all([getTitleStates(db, user.id, movieIds).catch(() => none), showKeys.length ? getTitleStates(db, user.id, showKeys, "tv").catch(() => none) : none]) : [none, none];
   const saved: Record<number, ClientTitle> = { ...savedMovies, ...keyStates(savedShows, "tv") };
 

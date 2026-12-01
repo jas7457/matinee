@@ -77,8 +77,8 @@ describe("TV accounts: shelves, ratings, reviews, lists (PGlite)", () => {
       expect(await db.select().from(userTitles)).toHaveLength(2);
       expect(await shelfCounts(db, "a")).toEqual({ want_to_watch: 0, watching: 0, watched: 1, stopped: 0 });
       expect(await shelfCounts(db, "a", "tv")).toEqual({ want_to_watch: 0, watching: 1, watched: 0, stopped: 0 });
-      expect(await getTitleStates(db, "a")).toEqual({ 5: { status: "watched", rating: null } });
-      expect(await getTitleStates(db, "a", undefined, "tv")).toEqual({ 5: { status: "watching", rating: null } });
+      expect(await getTitleStates(db, "a")).toEqual({ 5: { status: "watched", rating: null, hasReview: false } });
+      expect(await getTitleStates(db, "a", undefined, "tv")).toEqual({ 5: { status: "watching", rating: null, hasReview: false } });
       await removeTitle(db, "a", { tmdbId: 5, mediaType: "tv" });
       expect(await getTitle(db, "a", 5)).toMatchObject({ status: "watched" });
     });

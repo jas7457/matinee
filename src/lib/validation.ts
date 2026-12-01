@@ -125,7 +125,8 @@ export const settingsInput = z.object({
 export type SettingsInput = z.input<typeof settingsInput>;
 
 export const setStatusInput = z.object({ tmdbId, mediaType, status: shelf }).refine((v) => isShelfFor(v.mediaType, v.status), { message: "Movies can’t be on that shelf.", path: ["status"] });
-export const removeInput = z.object({ tmdbId, mediaType });
+/** `onlyIfBare` (the one-tap toggle): delete only a row that has no rating and no review; otherwise change nothing and say so. */
+export const removeInput = z.object({ tmdbId, mediaType, onlyIfBare: z.boolean().default(false) });
 /** Mark / unmark "Not interested" (src/lib/not-interested.ts). */
 export const notInterestedInput = z.object({ tmdbId, mediaType });
 export const rateInput = z.object({ tmdbId, mediaType, rating: quarters.nullable() });

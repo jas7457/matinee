@@ -7,11 +7,13 @@ import { markNotInterestedAction, rateTitle, removeTitleAction, restoreTitleActi
 import { mergeNiKeys, toggleNotInterested, wantToWatchClearsNi, type NiActions, type NiHost } from "@/lib/ni-flow";
 import { consumePendingFromUrl, parseTitleAction, signInHref } from "@/lib/pending-action";
 import { isShelfFor, SHELVES, type Shelf } from "@/lib/shelves";
-import { removeFromShelf, type ShelfActions, type ShelfHost, type ShelfToast } from "@/lib/shelf-flow";
+import { removeFromShelf, toggleShelf as runToggle, track, type Busy, type ShelfActions, type ShelfHost, type ShelfToast } from "@/lib/shelf-flow";
+import { addToast, removeToast, type StackEntry } from "@/lib/toast-stack";
 import { requestPushPrompt } from "@/lib/push-prompt";
 import { fromTitleKey } from "@/lib/title-key";
 import { CardLongPressHost } from "./card-long-press-host";
 import { HoverPreviewHost } from "./hover-preview/host";
+import { ToastItem } from "./shelf-toasts";
 
 export type ReviewVisibility = "private" | "friends" | "public";
 
@@ -23,6 +25,8 @@ export type ClientTitle = {
   rating: number | null;
   /** Only filled on the movie page. */
   review?: string | null;
+  /** There is a review (cards don't load its text): removing the title would delete it, so the one-tap toggle asks first. */
+  hasReview?: boolean;
   reviewVisibility?: ReviewVisibility;
   reviewCreatedAt?: string | null;
   reviewUpdatedAt?: string | null;
@@ -38,8 +42,12 @@ type Ctx = {
   setStatus: (id: number, status: Shelf) => void;
   /** `clearProgress` (a show): also delete the episode watches, season ratings, episode ratings and reviews ("Also clear your episode progress, episode ratings and reviews?"). */
   remove: (id: number, opts?: { clearProgress?: boolean; focusUndo?: boolean }) => void;
-  /** The one-tap toggle (the card bookmark, the page's main shelf button): not on a shelf → Want to watch; on any shelf → taken off it with an **Undo** toast that puts back exactly what was there (a show's episode progress is untouched). `focusUndo`: it came from the keyboard, so focus moves to Undo. */
-  toggleShelf: (id: number, opts?: { focusUndo?: boolean }) => void;
+  /**
+   * The one-tap toggle (the card bookmark, the page's main shelf button): not on a shelf → Want to watch; on any shelf → taken off it with an **Undo** toast that puts back exactly what was there (a show's episode progress is untouched).
+   * A title with a rating or review is never removed by a tap: `confirm` runs instead (open the menu showing its confirm, anchored to the button). A tap while a write for the same title is in flight is ignored.
+   * `focusUndo`: it came from the keyboard, so focus moves to Undo.
+   */
+  toggleShelf: (id: number, opts: { focusUndo?: boolean; confirm: () => void }) => void;
   /** Adopt what the server did to a title (a check-off moved a show to Watching, the episode count changed) without calling it again. */
   sync: (id: number, patch: { status?: Shelf; episodes?: number }) => void;
   rate: (id: number, quarters: number | null) => void;
@@ -89,7 +97,16 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
   useEffect(() => {
     niLatest.current = niKeys;
   });
-  const [toast, setToast] = useState<ShelfToast | null>(null);
+  // The toasts stack (an Undo toast is never replaced by another one, see toast-stack.ts); `toast()` answers how to close the one it showed.
+  const [toasts, setToasts] = useState<StackEntry<ShelfToast>[]>([]);
+  const toastKey = useRef(0);
+  const toast = useCallback((t: ShelfToast) => {
+    const key = ++toastKey.current;
+    setToasts((s) => addToast(s, { key, toast: t }));
+    return () => setToasts((s) => removeToast(s, key));
+  }, []);
+  // Titles with a shelf write on its way (a double tap must not remove and then re-add).
+  const busy = useRef<Busy>(new Set());
   const [reviewRequest, setReviewRequest] = useState<{ id: number; n: number } | null>(null);
   const latest = useRef(titles);
   useEffect(() => {
@@ -125,10 +142,10 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
       if (res.ok) return true;
       patch(id, prev);
       if (!res.signedIn) signInFor(action);
-      else setToast({ text: res.error });
+      else toast({ text: res.error });
       return false;
     },
-    [signedIn, patch, signInFor],
+    [signedIn, patch, signInFor, toast],
   );
 
   const patchNi = useCallback((id: number, on: boolean) => {
@@ -142,7 +159,7 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
   }, []);
 
   /** Mark / unmark "Not interested", optimistically; flips back with a message when the server refuses (the flow lives in `ni-flow.ts`, tested). */
-  const niHost = useMemo<NiHost>(() => ({ getTitle: (id) => latest.current[id], setNi: patchNi, setTitle: patch, toast: setToast, signInFor }), [patchNi, patch, signInFor]);
+  const niHost = useMemo<NiHost>(() => ({ getTitle: (id) => latest.current[id], setNi: patchNi, setTitle: patch, toast, signInFor }), [patchNi, patch, signInFor, toast]);
   const niActions = useMemo<NiActions>(
     () => ({
       mark: (id) => markNotInterestedAction(fromTitleKey(id)),
@@ -160,11 +177,12 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
   );
 
   /** Take a title off its shelf (one-tap toggle and the menus' Remove), optimistically, with an Undo that restores the exact row (the flow lives in `shelf-flow.ts`, tested). */
-  const shelfHost = useMemo<ShelfHost>(() => ({ getTitle: (id) => latest.current[id], setTitle: patch, toast: setToast, signInFor }), [patch, signInFor]);
+  const shelfHost = useMemo<ShelfHost>(() => ({ getTitle: (id) => latest.current[id], setTitle: patch, toast, signInFor }), [patch, signInFor, toast]);
   const shelfActions = useMemo<ShelfActions>(
     () => ({
-      remove: (id) => removeTitleAction(fromTitleKey(id)),
-      restore: (id, undo, prev) => (undo ? restoreTitleAction({ undo }) : setTitleStatus({ ...fromTitleKey(id), status: prev.status })),
+      remove: (id, o) => removeTitleAction({ ...fromTitleKey(id), ...(o?.onlyIfBare ? { onlyIfBare: true } : {}) }),
+      // An Undo in flight also counts as a write for that title (a tap meanwhile is ignored).
+      restore: (id, undo, prev) => track(busy.current, id, undo ? restoreTitleAction({ undo }) : setTitleStatus({ ...fromTitleKey(id), status: prev.status })),
       clearProgress: async (id) => (await clearShowProgressAction({ showId: -id })).ok,
     }),
     [],
@@ -172,26 +190,33 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
 
   const api = useMemo<Ctx>(() => {
     const blank = (status: Shelf): ClientTitle => ({ status, rating: null, review: null });
+    const putOnShelf = async (id: number, status: Shelf): Promise<void> => {
+      // Wanting to watch it again ends "Not interested" (the server does the same); the mark comes back if the write fails.
+      const wasNi = signedIn && status === "want_to_watch" && niLatest.current.has(id);
+      const saved = await wantToWatchClearsNi({ setNi: patchNi }, id, wasNi, () => mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ ...fromTitleKey(id), status })));
+      // Saved to Want to watch: a good moment to offer alerts (shown at most once per device, only when push is possible and not yet decided).
+      if (saved && status === "want_to_watch") requestPushPrompt(id < 0 ? "want_to_watch_show" : "want_to_watch");
+    };
     const api: Ctx = {
       signedIn,
       hideRatings,
       get: (id) => titles[id],
-      setStatus: (id, status) => {
-        // Wanting to watch it again ends "Not interested" (the server does the same); the mark comes back if the write fails.
-        const wasNi = signedIn && status === "want_to_watch" && niLatest.current.has(id);
-        void wantToWatchClearsNi({ setNi: patchNi }, id, wasNi, () => mutate(id, `status.${status}.${id}`, (c) => ({ ...(c ?? blank(status)), status }), () => setTitleStatus({ ...fromTitleKey(id), status }))).then((saved) => {
-          // Saved to Want to watch: a good moment to offer alerts (shown at most once per device, only when push is possible and not yet decided).
-          if (saved && status === "want_to_watch") requestPushPrompt(id < 0 ? "want_to_watch_show" : "want_to_watch");
-        });
-      },
+      setStatus: (id, status) => void track(busy.current, id, putOnShelf(id, status)),
       remove: (id, opts) => {
         if (!signedIn) return signInFor(`status.remove.${id}`);
-        void removeFromShelf(shelfHost, shelfActions, id, opts);
+        void track(busy.current, id, removeFromShelf(shelfHost, shelfActions, id, opts));
       },
-      toggleShelf: (id, opts) => {
-        if (latest.current[id]) api.remove(id, opts);
-        else api.setStatus(id, "want_to_watch");
-      },
+      toggleShelf: (id, opts) =>
+        runToggle(
+          {
+            busy: busy.current,
+            get: (k) => latest.current[k],
+            add: (k) => putOnShelf(k, "want_to_watch"),
+            remove: (k, o) => removeFromShelf(shelfHost, shelfActions, k, o),
+          },
+          id,
+          opts,
+        ),
       sync: (id, change) => {
         const cur = latest.current[id];
         const status = change.status ?? cur?.status;
@@ -207,7 +232,7 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
           `review.0.${id}`,
           (c) => {
             const base = c ?? blank("watched");
-            return t ? { ...base, review: t, reviewVisibility: visibility, reviewCreatedAt: base.reviewCreatedAt ?? now, reviewUpdatedAt: now } : { ...base, review: null, reviewCreatedAt: null, reviewUpdatedAt: null };
+            return t ? { ...base, review: t, hasReview: true, reviewVisibility: visibility, reviewCreatedAt: base.reviewCreatedAt ?? now, reviewUpdatedAt: now } : { ...base, review: null, hasReview: false, reviewCreatedAt: null, reviewUpdatedAt: null };
           },
           () => reviewTitle({ ...fromTitleKey(id), text, visibility }),
         );
@@ -246,39 +271,16 @@ export function TitlesProvider({ initial, signedIn, hideRatings = false, notInte
     else if (verb === "review") setReviewRequest({ id, n: 1 });
   }, [signedIn, api]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.ms ?? (toast.undo ? 8000 : 5000));
-    return () => clearTimeout(t);
-  }, [toast]);
-
-  // A removal done from the keyboard: Undo is the last thing in the page, so focus goes to it, and back to where it was when the toast is gone.
-  const undoButton = useRef<HTMLButtonElement>(null);
-  const returnTo = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (toast?.focusUndo && toast.undo) {
-      returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      undoButton.current?.focus({ preventScroll: true });
-    } else if (!toast && returnTo.current) {
-      const el = returnTo.current;
-      returnTo.current = null;
-      if (el.isConnected && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
-    }
-  }, [toast]);
-
   return (
     <TitlesCtx.Provider value={api}>
       {children}
       <HoverPreviewHost />
       <CardLongPressHost />
-      {toast && (
-        <div role={toast.undo ? "status" : "alert"} onKeyDown={(e) => e.key === "Escape" && setToast(null)} className="fixed inset-x-0 bottom-6 z-[80] max-[700px]:bottom-[calc(var(--tabbar-h)+12px)] mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-4 rounded-full border border-line-3 bg-pop py-3 pl-5 pr-5 text-sm text-fg shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]">
-          <span className="min-w-0">{toast.text}</span>
-          {toast.undo && (
-            <button ref={undoButton} type="button" onClick={() => void toast.undo?.()} className="-my-1 -mr-2 shrink-0 rounded-full px-3 py-1 font-semibold text-fg underline-offset-2 transition-colors hover:bg-white/[0.1]">
-              Undo
-            </button>
-          )}
+      {toasts.length > 0 && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-6 z-[80] mx-auto flex w-fit max-w-[calc(100%-32px)] flex-col items-center gap-2 max-[700px]:bottom-[calc(var(--tabbar-h)+12px)]">
+          {toasts.map((e) => (
+            <ToastItem key={e.key} toast={e.toast} onClose={() => setToasts((s) => removeToast(s, e.key))} />
+          ))}
         </div>
       )}
     </TitlesCtx.Provider>

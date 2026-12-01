@@ -1,5 +1,5 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
-import type { PgDatabase } from "drizzle-orm/pg-core";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { PgColumn, PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { loadCountry } from "./country-load";
 import { tcOn } from "./title-country-sql";
@@ -80,32 +80,90 @@ export async function setStatus(db: Db, userId: string, raw: unknown, fetchMovie
   });
 }
 
-/** Take a title off every shelf. Also deletes its rating and review. Idempotent. Answers the deleted row (undefined when there was none) so an Undo can put it back. */
-export async function removeTitle(db: Db, userId: string, raw: unknown): Promise<typeof userTitles.$inferSelect | undefined> {
-  const { tmdbId, mediaType } = removeInput.parse(raw);
+export type RemoveResult = {
+  /** The deleted row, so an Undo can put it back (undefined: there was nothing to delete). */
+  gone?: typeof userTitles.$inferSelect;
+  /** `onlyIfBare` refused: the title has a rating and / or a review (what the confirm has to warn about). Nothing was changed. */
+  hasExtras?: { rating: number | null; review: boolean };
+};
+
+/**
+ * Take a title off every shelf. Also deletes its rating and review, so the one-tap toggle sends `onlyIfBare`: then only a row with neither goes
+ * (`where rating is null and review is null`), and a row that has one is left alone and answered as `hasExtras` (the client asks first). Idempotent.
+ */
+export async function removeTitle(db: Db, userId: string, raw: unknown): Promise<RemoveResult> {
+  const { tmdbId, mediaType, onlyIfBare } = removeInput.parse(raw);
+  const mine = and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), eq(userTitles.tmdbId, tmdbId));
   const [gone] = await db
     .delete(userTitles)
-    .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), eq(userTitles.tmdbId, tmdbId)))
+    .where(onlyIfBare ? and(mine, isNull(userTitles.rating), isNull(userTitles.review)) : mine)
     .returning();
-  return gone;
+  if (gone || !onlyIfBare) return { gone };
+  const kept = await existing(db, userId, mediaType, tmdbId);
+  return kept ? { hasExtras: { rating: kept.rating, review: kept.review !== null } } : {};
 }
+
+export type RestoreResult = {
+  /** restored: the removed row is back; merged: the title was back on a shelf meanwhile, it keeps that shelf and got the rating / review back; kept: back already, nothing to add. */
+  outcome: "restored" | "merged" | "kept";
+  /** The shelf the title is on now. */
+  shelf: Shelf;
+  /** What a merge brought back. */
+  gained: ("rating" | "review")[];
+};
 
 /**
  * Undo of a removal: put the deleted row back EXACTLY (shelf, added / changed / watched dates, availability, notified, rating, review and its dates), so the
- * title keeps its place, friends' feeds aren't told again and arrival alerts behave as before. A shelf row that exists meanwhile (re-added in another tab)
- * is left alone. A title back on Want to watch ends "Not interested", like `setStatus`. One transaction. Returns whether it restored anything.
+ * title keeps its place, friends' feeds aren't told again and arrival alerts behave as before. If a row exists meanwhile (re-added from the one-tap button or
+ * another tab), Undo still counts: a current row with no rating and no review is replaced by the removed one (it has nothing to lose); one that already has
+ * a rating / review keeps its shelf and rating / review, and only the missing ones come back from the removed row (`coalesce`, never an overwrite).
+ * A title back on Want to watch ends "Not interested", like `setStatus`. One transaction.
  */
-export async function restoreTitle(db: Db, userId: string, row: typeof userTitles.$inferInsert, now = new Date()): Promise<boolean> {
+export async function restoreTitle(db: Db, userId: string, row: typeof userTitles.$inferInsert, now = new Date()): Promise<RestoreResult> {
+  const mediaType = row.mediaType ?? "movie";
+  const t = userTitles;
   return db.transaction(async (tx) => {
-    const back = await tx
-      .insert(userTitles)
+    const [cur] = await tx
+      .select()
+      .from(t)
+      .where(and(eq(t.userId, userId), eq(t.mediaType, mediaType), eq(t.tmdbId, row.tmdbId)))
+      .for("update");
+    const bare = !cur || (cur.rating === null && cur.review === null);
+    // The row is "bare" (nothing to lose) when no rating and no review: then every column comes from the removed row.
+    const isBare = sql`(${t.rating} is null and ${t.review} is null)`;
+    const pick = (col: PgColumn, name: string) => sql`case when ${isBare} then excluded.${sql.raw(`"${name}"`)} else ${col} end`;
+    const group = (lead: PgColumn, col: PgColumn, name: string) => sql`case when ${isBare} or ${lead} is null then excluded.${sql.raw(`"${name}"`)} else ${col} end`;
+    await tx
+      .insert(t)
       .values({ ...row, userId, updatedAt: now })
-      .onConflictDoNothing()
-      .returning({ id: userTitles.tmdbId });
-    if (back.length && row.status === "want_to_watch") {
-      await tx.delete(userNotInterested).where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, row.mediaType ?? "movie"), eq(userNotInterested.tmdbId, row.tmdbId)));
+      .onConflictDoUpdate({
+        target: [t.userId, t.mediaType, t.tmdbId],
+        set: {
+          status: pick(t.status, "status"),
+          addedAt: pick(t.addedAt, "added_at"),
+          statusChangedAt: pick(t.statusChangedAt, "status_changed_at"),
+          watchedAt: pick(t.watchedAt, "watched_at"),
+          availableAtAdd: pick(t.availableAtAdd, "available_at_add"),
+          notifiedAt: pick(t.notifiedAt, "notified_at"),
+          createdAt: pick(t.createdAt, "created_at"),
+          rating: group(t.rating, t.rating, "rating"),
+          ratedAt: group(t.rating, t.ratedAt, "rated_at"),
+          review: group(t.review, t.review, "review"),
+          reviewVisibility: group(t.review, t.reviewVisibility, "review_visibility"),
+          reviewCreatedAt: group(t.review, t.reviewCreatedAt, "review_created_at"),
+          reviewUpdatedAt: group(t.review, t.reviewUpdatedAt, "review_updated_at"),
+          updatedAt: now,
+        },
+      });
+    const shelf = bare ? row.status : cur.status;
+    if (shelf === "want_to_watch" && bare) {
+      await tx.delete(userNotInterested).where(and(eq(userNotInterested.userId, userId), eq(userNotInterested.mediaType, mediaType), eq(userNotInterested.tmdbId, row.tmdbId)));
     }
-    return back.length > 0;
+    if (bare) return { outcome: "restored", shelf, gained: [] };
+    const gained: ("rating" | "review")[] = [];
+    if (cur.rating === null && row.rating != null) gained.push("rating");
+    if (cur.review === null && row.review != null) gained.push("review");
+    return { outcome: gained.length ? "merged" : "kept", shelf, gained };
   });
 }
 
@@ -179,13 +237,13 @@ export async function getTitle(db: Db, userId: string, tmdbId: number, mediaType
 }
 
 /** Shelf and rating of every title of one media type the user has, or of just `ids` (for the bookmark on every card). */
-export async function getTitleStates(db: Db, userId: string, ids?: number[], mediaType: MediaType = "movie"): Promise<Record<number, { status: Shelf; rating: number | null }>> {
+export async function getTitleStates(db: Db, userId: string, ids?: number[], mediaType: MediaType = "movie"): Promise<Record<number, { status: Shelf; rating: number | null; /** There is a review (its text isn't loaded). */ hasReview: boolean }>> {
   if (ids && ids.length === 0) return {};
   const rows = await db
-    .select({ id: userTitles.tmdbId, status: userTitles.status, rating: userTitles.rating })
+    .select({ id: userTitles.tmdbId, status: userTitles.status, rating: userTitles.rating, hasReview: sql<boolean>`${userTitles.review} is not null` })
     .from(userTitles)
     .where(and(eq(userTitles.userId, userId), eq(userTitles.mediaType, mediaType), ids ? inArray(userTitles.tmdbId, ids) : undefined));
-  return Object.fromEntries(rows.map((r) => [r.id, { status: r.status, rating: r.rating }]));
+  return Object.fromEntries(rows.map((r) => [r.id, { status: r.status, rating: r.rating, hasReview: r.hasReview }]));
 }
 
 export async function shelfCounts(db: Db, userId: string, mediaType: MediaType = "movie"): Promise<Record<Shelf, number>> {
