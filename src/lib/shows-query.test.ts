@@ -113,7 +113,7 @@ describe("ShowItem", () => {
   it("has chips, years, scores (faded below the minimums), where to watch with TMDB watch-page links", async () => {
     const items = (await queryShows(db, f(), "now", 1, { country: "US", limit: 100 })).items;
     const by = (id: number) => items.find((i) => i.tmdbId === id)!;
-    expect(by(1)).toMatchObject({ name: "Show 1", chip: expect.stringMatching(/^New ep /), recent: true, years: "2020–present", seasons: 3, sub: "3 seasons · Drama", soon: null });
+    expect(by(1)).toMatchObject({ name: "Show 1", chip: expect.stringMatching(/^S3 · /), recent: true, years: "2020–present", seasons: 3, sub: "3 seasons · Drama", soon: null });
     expect(by(2).chip).toMatch(/^S5 · /);
     expect(by(3)).toMatchObject({ chip: "S6 · 2019", years: "2012–2019", status: "Ended" });
     expect(by(1).tomatometer).toEqual({ value: 90, count: 100, faded: false });
