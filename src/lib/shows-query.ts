@@ -484,14 +484,18 @@ export async function getShowFilterOptions(db: AnyDb, country: CountryCode, f?: 
   const svcQuery = db
     .select({ key: services.key, name: services.name, logoPath: services.logoPath, isFeatured: services.isFeatured, brandColor: services.brandColor })
     .from(services)
+    // The featured services are in everyone's list (even where they have nothing); the rest only where they have listed shows.
     .where(
-      exists(
-        db
-          .select({ one: sql`1` })
-          .from(providers)
-          .innerJoin(showAvailability, and(eq(showAvailability.providerId, providers.id), eq(showAvailability.country, country)))
-          .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, showAvailability.showId), eq(titleCountry.country, country), eq(titleCountry.isListed, true)))
-          .where(eq(providers.serviceKey, services.key)),
+      or(
+        eq(services.isFeatured, true),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(providers)
+            .innerJoin(showAvailability, and(eq(showAvailability.providerId, providers.id), eq(showAvailability.country, country)))
+            .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "tv"), eq(titleCountry.tmdbId, showAvailability.showId), eq(titleCountry.country, country), eq(titleCountry.isListed, true)))
+            .where(eq(providers.serviceKey, services.key)),
+        ),
       ),
     )
     .orderBy(desc(services.isFeatured), asc(services.sortOrder), asc(services.name));

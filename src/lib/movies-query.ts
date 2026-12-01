@@ -595,7 +595,7 @@ export type FilterOptions = {
   languages: { code: string; count: number }[];
 };
 
-/** Services that have listed movies (featured first, then most movies) and genres, for the filter controls. */
+/** The featured services plus those with listed movies in the country (featured first), and genres, for the filter controls. */
 export async function getFilterOptions(db: AnyDb, country: CountryCode, f?: MovieFilters, scope: Scope = "home", userId?: string | null): Promise<FilterOptions> {
   const movieCount = sql<number>`count(distinct ${movies.tmdbId})::int`;
   const langCount = sql<number>`count(*)::int`;
@@ -631,14 +631,18 @@ export async function getFilterOptions(db: AnyDb, country: CountryCode, f?: Movi
         brandColor: services.brandColor,
       })
       .from(services)
+      // The featured services are in everyone's list (even where they have nothing: "No movies"); the rest only where they have listed movies.
       .where(
-        exists(
-          db
-            .select({ one: sql`1` })
-            .from(providers)
-            .innerJoin(availability, and(eq(availability.providerId, providers.id), eq(availability.country, country)))
-            .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, availability.movieId), eq(titleCountry.country, country), eq(titleCountry.isListed, true)))
-            .where(eq(providers.serviceKey, services.key)),
+        or(
+          eq(services.isFeatured, true),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(providers)
+              .innerJoin(availability, and(eq(availability.providerId, providers.id), eq(availability.country, country)))
+              .innerJoin(titleCountry, and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, availability.movieId), eq(titleCountry.country, country), eq(titleCountry.isListed, true)))
+              .where(eq(providers.serviceKey, services.key)),
+          ),
         ),
       )
       .orderBy(desc(services.isFeatured), asc(services.sortOrder), asc(services.name)),

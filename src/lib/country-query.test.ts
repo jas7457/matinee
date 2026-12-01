@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as s from "@/db/schema";
@@ -73,6 +74,20 @@ describe("browse is per country", () => {
     expect(await ids("CA", { services: ["hulu"] })).toEqual([]);
     expect(await ids("CA", { services: ["crave"] })).toEqual([3]);
     expect(await ids("US", { services: ["crave"] })).toEqual([]);
+  });
+
+  it("a featured service is on every country's strip (with no titles: 0), whatever else is there", async () => {
+    await db.insert(s.services).values({ key: "disney-plus", name: "Disney+", isFeatured: true });
+    try {
+      for (const c of ["US", "CA"] as const) {
+        expect((await getFilterOptions(db, c, f())).services.find((x) => x.key === "disney-plus")).toMatchObject({ isFeatured: true, matchCount: 0 });
+        expect((await getShowFilterOptions(db, c, DEFAULT_SHOW_FILTERS)).services.find((x) => x.key === "disney-plus")).toMatchObject({ isFeatured: true, matchCount: 0 });
+      }
+      // Services that aren't featured still follow the data.
+      expect((await getFilterOptions(db, "CA", f())).services.map((x) => x.key)).not.toContain("hulu");
+    } finally {
+      await db.delete(s.services).where(eq(s.services.key, "disney-plus"));
+    }
   });
 
   it("the services strip offers only services with listed titles in the country, with that country's counts", async () => {
