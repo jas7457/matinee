@@ -5,7 +5,7 @@
  */
 import { eq } from "drizzle-orm";
 import { shows, showRatings } from "../db/schema";
-import { fetchSingle, MdbListRateLimitError, parseRatings } from "../lib/mdblist";
+import { fetchSingle, MdbListRateLimitError, mergeRatings, parseRatings } from "../lib/mdblist";
 import { SYNC_CONFIG } from "./config";
 import { bumpDailyCounter, reservePageViewCall, type EnsureResult } from "./ondemand";
 import type { SyncDb } from "./run";
@@ -54,8 +54,10 @@ export async function fetchShowRatingsOnDemand(db: SyncDb, id: number, opts: { r
     .where(eq(shows.tmdbId, id));
   if (!s) return "failed";
   const now = new Date();
-  // Unknown to MDBList: an empty row, so we don't ask again until the next refresh.
-  const row = { ...parseRatings(item?.ratings), fetchedAt: now, nextRefreshAt: nextShowRefreshAt(s, now) };
+  // Unknown to MDBList: an empty fetch (a row, so we don't ask again until the next refresh). Blank values never replace what we have.
+  const [old] = await db.select().from(showRatings).where(eq(showRatings.showId, id));
+  const merged = mergeRatings(old, parseRatings(item?.ratings));
+  const row = { ...merged, fetchedAt: now, nextRefreshAt: nextShowRefreshAt(s, now, undefined, merged) };
   await db.insert(showRatings).values({ showId: id, ...row }).onConflictDoUpdate({ target: showRatings.showId, set: row });
   await relistShows(db, [id], now);
   return "fetched";

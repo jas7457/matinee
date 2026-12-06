@@ -188,13 +188,37 @@ export function refreshIntervalDays(home: string | null, now: Date, cfg = SYNC_C
   return cfg.refreshDefaultDays;
 }
 
+/** A listed title with a blank Tomatometer that came out recently or has critics' Metacritic reviews is retried sooner (MDBList lag). */
+export function rtBlankRetryDays(
+  r: { rtCritic: number | null; metacriticCount: number | null },
+  newestDate: string | null,
+  now: Date,
+  cfg = SYNC_CONFIG,
+): number | null {
+  if (r.rtCritic !== null) return null;
+  const t = cfg.rtBlankRetry;
+  const ageDays = newestDate ? Math.floor((now.getTime() - new Date(newestDate.slice(0, 10) + "T00:00:00Z").getTime()) / 86_400_000) : null;
+  const recent = ageDays !== null && ageDays >= 0 && ageDays <= t.recentDays;
+  return recent || (r.metacriticCount ?? 0) >= t.minMetacriticCount ? t.everyDays : null;
+}
+
 /**
  * `inTheaters`: movies playing in theaters refresh at least every `theaters.ratingsEveryDays` days (RT moves fast in release weeks).
  * `upcoming` (an announced date still ahead): every `upcoming.ratingsEveryDays` days, whatever the (future or missing) home date
  * says; a movie that is already out keeps its faster age tier.
  */
-export function nextRefreshAt(home: string | null, now: Date, cfg = SYNC_CONFIG, inTheaters = false, upcoming = false): Date {
+export function nextRefreshAt(
+  home: string | null,
+  now: Date,
+  cfg = SYNC_CONFIG,
+  inTheaters = false,
+  upcoming = false,
+  /** The ratings as stored after this fetch: a blank Tomatometer on a recent / reviewed movie gets the short retry (`rtBlankRetry`). */
+  stored?: { rtCritic: number | null; metacriticCount: number | null },
+): Date {
   let days = refreshIntervalDays(home, now, cfg);
+  const retry = stored ? rtBlankRetryDays(stored, home, now, cfg) : null;
+  if (retry !== null) days = Math.min(days, retry);
   if (upcoming) {
     const out = !!home && home <= now.toISOString().slice(0, 10);
     days = out ? Math.min(days, cfg.upcoming.ratingsEveryDays) : cfg.upcoming.ratingsEveryDays;

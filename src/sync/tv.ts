@@ -8,10 +8,10 @@
  *
  * Runs as its own step after the movie sync (`pnpm sync:tv`, a separate job in .github/workflows/sync.yml), so it never starves movies.
  */
-import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { providers, shows, showAvailability, showGenres, showRatings, syncState, titleCountry, tvGenres } from "../db/schema";
 import { addDays, todayUS } from "../lib/format";
-import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
+import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, mergeRatings, parseRatings } from "../lib/mdblist";
 import { fetchPosterPalette } from "../lib/poster-color";
 import { pickTrailerKey } from "../lib/trailer";
 import * as tmdb from "../lib/tmdb";
@@ -386,8 +386,12 @@ async function addUsage(db: SyncDb, key: string, n: number, today = utcToday()):
   return row.value as Usage;
 }
 
-/** Shows worth rating (catalog rules except notability, so IMDb votes can still qualify a quiet show) that are missing or due. */
-export async function dueShowRatings(db: SyncDb, limit: number, now = new Date()) {
+/**
+ * Shows worth rating (catalog rules except notability, so IMDb votes can still qualify a quiet show) that are missing or due.
+ * `rtRecovery`: instead, the listed shows whose Tomatometer is blank from a fetch before `rtRecovery.fetchedBefore` (MDBList returned
+ * blank RT values then), most IMDb-voted first; a fetch moves `fetched_at` past the date, so a show leaves this queue by itself.
+ */
+export async function dueShowRatings(db: SyncDb, limit: number, now = new Date(), opts: { rtRecovery?: boolean } = {}) {
   const today = todayUS(now);
   const from = TV.listFrom;
   const excluded = sql.join(TV.excludedGenres.map((g) => sql`${g}`), sql`, `);
@@ -399,16 +403,27 @@ export async function dueShowRatings(db: SyncDb, limit: number, now = new Date()
     .from(shows)
     .leftJoin(showRatings, eq(showRatings.showId, shows.tmdbId))
     .where(
-      and(
-        eq(shows.adult, false),
-        or(eq(shows.isAvailable, true), showAvailableAnywhere, sql`${shows.nextSeasonAirDate} >= ${addDays(today, -TV.arrivalGraceDays)}`),
-        sql`greatest(${shows.firstAirDate}, ${shows.lastAirDate}, ${shows.latestSeasonAirDate}, ${shows.nextSeasonAirDate}) >= ${from}`,
-        sql`not exists (select 1 from show_genres g where g.show_id = ${shows.tmdbId} and g.genre_id in (${excluded}))`,
-        or(isNull(showRatings.showId), isNull(showRatings.nextRefreshAt), lte(showRatings.nextRefreshAt, now)),
-      ),
+      opts.rtRecovery
+        ? and(
+            eq(shows.adult, false),
+            or(shows.isListed, showListedAnywhere),
+            isNull(showRatings.rtCritic),
+            lt(showRatings.fetchedAt, new Date(`${CFG.rtRecovery.fetchedBefore}T00:00:00Z`)),
+          )
+        : and(
+            eq(shows.adult, false),
+            or(eq(shows.isAvailable, true), showAvailableAnywhere, sql`${shows.nextSeasonAirDate} >= ${addDays(today, -TV.arrivalGraceDays)}`),
+            sql`greatest(${shows.firstAirDate}, ${shows.lastAirDate}, ${shows.latestSeasonAirDate}, ${shows.nextSeasonAirDate}) >= ${from}`,
+            sql`not exists (select 1 from show_genres g where g.show_id = ${shows.tmdbId} and g.genre_id in (${excluded}))`,
+            or(isNull(showRatings.showId), isNull(showRatings.nextRefreshAt), lte(showRatings.nextRefreshAt, now)),
+          ),
     )
-    // Unrated listed shows first, then the newest season.
-    .orderBy(sql`(${shows.isListed} or ${showListedAnywhere}) desc`, sql`(${showRatings.showId} is null) desc`, sql`${shows.latestSeasonAirDate} desc nulls last`, desc(shows.tmdbId))
+    // Unrated listed shows first, then the newest season. The recovery: the most IMDb-voted first.
+    .orderBy(
+      ...(opts.rtRecovery
+        ? [sql`${showRatings.imdbVotes} desc nulls last`, sql`${shows.tmdbVoteCount} desc nulls last`, desc(shows.tmdbId)]
+        : [sql`(${shows.isListed} or ${showListedAnywhere}) desc`, sql`(${showRatings.showId} is null) desc`, sql`${shows.latestSeasonAirDate} desc nulls last`, desc(shows.tmdbId)]),
+    )
     .limit(limit);
 }
 
@@ -436,21 +451,25 @@ export async function relistShows(db: SyncDb, ids: number[], now = new Date()) {
 }
 
 /** Fetch show scores in batches of 100 until the deadline or the day's allowance runs out. TV's own cap (250/day) sits inside the shared 950. */
-export async function runShowRatings(db: SyncDb, deadline: number): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
+export async function runShowRatings(db: SyncDb, deadline: number, opts: { rtRecovery?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
   let shared = usageOf(await getState<Usage>(db, "mdblist_usage"));
   let own = usageOf(await getState<Usage>(db, "mdblist_tv_usage"));
+  // The Tomatometer recovery has its own, smaller allowance (also counted in TV's and the shared one).
+  const ownKey = opts.rtRecovery ? "mdblist_tv_rt_recovery_usage" : null;
+  let recovery = ownKey ? usageOf(await getState<Usage>(db, ownKey)) : null;
   let fetched = 0;
   let calls = 0;
   const count = async (n: number) => {
     if (n <= 0) return;
     shared = await addUsage(db, "mdblist_usage", n);
     own = await addUsage(db, "mdblist_tv_usage", n);
+    if (ownKey) recovery = await addUsage(db, ownKey, n);
   };
   while (Date.now() < deadline) {
-    if (shared.count >= CFG.mdblistDailyCap || own.count >= TV.mdblist.dailyCap || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
+    if (shared.count >= CFG.mdblistDailyCap || own.count >= TV.mdblist.dailyCap || (recovery && recovery.count >= CFG.rtRecovery.tvDailyCap) || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
       return { fetched, calls, moreDue: false };
     }
-    const batch = await dueShowRatings(db, CFG.mdblistBatchSize);
+    const batch = await dueShowRatings(db, CFG.mdblistBatchSize, new Date(), opts);
     if (!batch.length) return { fetched, calls, moreDue: false };
     let items;
     const before = mdbState.requests;
@@ -470,9 +489,11 @@ export async function runShowRatings(db: SyncDb, deadline: number): Promise<{ fe
       if (tid !== null) parsed.set(tid, parseRatings(it.ratings));
     }
     const now = new Date();
+    const stored = new Map((await db.select().from(showRatings).where(inArray(showRatings.showId, batch.map((b) => b.id)))).map((r) => [r.showId, r]));
     for (const b of batch) {
-      // Unknown to MDBList → an empty row, so we don't ask again until the next refresh.
-      const row = { ...(parsed.get(b.id) ?? parseRatings([])), fetchedAt: now, nextRefreshAt: nextShowRefreshAt(b, now) };
+      // Unknown to MDBList → an empty fetch (a row, so we don't ask again until the next refresh). Blank values never replace what we have.
+      const merged = mergeRatings(stored.get(b.id), parsed.get(b.id) ?? parseRatings([]));
+      const row = { ...merged, fetchedAt: now, nextRefreshAt: nextShowRefreshAt(b, now, CFG, merged) };
       await db.insert(showRatings).values({ showId: b.id, ...row }).onConflictDoUpdate({ target: showRatings.showId, set: row });
       fetched++;
     }
@@ -539,6 +560,12 @@ export async function runTvSync(db: SyncDb, opts: { deadline: number; force?: bo
       const r = await runShowRatings(db, opts.deadline);
       ratingsFetched = r.fetched;
       moreRatings = r.moreDue;
+      // Last: the Tomatometer recovery only spends what the regular pass left (own daily cap, SYNC_CONFIG.rtRecovery).
+      if (Date.now() < opts.deadline) {
+        const rec = await runShowRatings(db, opts.deadline, { rtRecovery: true });
+        ratingsFetched += rec.fetched;
+        moreRatings = moreRatings || rec.moreDue;
+      }
     } catch (err) {
       console.error("[tv] ratings failed:", err instanceof Error ? err.message : err);
     }

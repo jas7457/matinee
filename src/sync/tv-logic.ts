@@ -5,6 +5,7 @@ import { addDays, daysBetween } from "../lib/format";
 import { knownServiceKey } from "../lib/services";
 import type { TmdbTvDetails } from "../lib/tmdb";
 import { SYNC_CONFIG } from "./config";
+import { rtBlankRetryDays } from "./logic";
 
 type TvCfg = typeof SYNC_CONFIG.tv;
 const cfgOf = (cfg: typeof SYNC_CONFIG) => cfg.tv;
@@ -207,6 +208,16 @@ export function showRatingsIntervalDays(m: TierInput & { lastAirDate?: string | 
   return r.otherEveryDays;
 }
 
-export function nextShowRefreshAt(m: TierInput & { lastAirDate?: string | null }, now: Date, cfg = SYNC_CONFIG): Date {
-  return new Date(now.getTime() + showRatingsIntervalDays(m, todayOf(now), cfg) * 86_400_000);
+export function nextShowRefreshAt(
+  m: TierInput & { lastAirDate?: string | null },
+  now: Date,
+  cfg = SYNC_CONFIG,
+  /** The ratings as stored after this fetch: a blank Tomatometer on a recent / reviewed show gets the short retry (`rtBlankRetry`). */
+  stored?: { rtCritic: number | null; metacriticCount: number | null },
+): Date {
+  let days = showRatingsIntervalDays(m, todayOf(now), cfg);
+  const newest = [m.lastAirDate, m.latestSeasonAirDate].filter((d): d is string => !!d).sort().pop() ?? null;
+  const retry = stored ? rtBlankRetryDays(stored, newest, now, cfg) : null;
+  if (retry !== null) days = Math.min(days, retry);
+  return new Date(now.getTime() + days * 86_400_000);
 }

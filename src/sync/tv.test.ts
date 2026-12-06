@@ -157,7 +157,7 @@ describe("MDBList show scores: queue, budget, relisting", () => {
 
   it("rates due shows in one batch call, stores scores, schedules the next refresh by activity and counts the calls", async () => {
     await add(1);
-    await add(2, { latestSeasonAirDate: day(-500), status: "Ended", lastAirDate: day(-500) });
+    await add(2, { latestSeasonAirDate: day(-1500), status: "Ended", lastAirDate: day(-1500) }); // long ended: a blank answer waits the full 90 days (a recent show retries in 14, see rt-recovery.test.ts)
     // the mocked fetchBatch doesn't count requests itself: emulate the one call
     fetchBatch.mockImplementationOnce(async () => { mdb.mdbState.requests++; return [mdbItem(1)]; });
     const r = await runShowRatings(db, Date.now() + 60_000);

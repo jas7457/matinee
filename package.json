@@ -21,6 +21,7 @@
     "sync:theaters": "tsx scripts/sync-theaters.ts",
     "sync:upcoming": "tsx scripts/sync-upcoming.ts",
     "sync:backfill": "tsx scripts/sync-backfill.ts",
+    "sync:rt-recovery": "tsx scripts/sync-rt-recovery.ts",
     "verify:country": "tsx scripts/verify-country.ts",
     "sync:country-bootstrap": "tsx scripts/sync-country-bootstrap.ts",
     "backfill:colors": "tsx scripts/backfill-colors.ts",

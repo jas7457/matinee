@@ -4,11 +4,11 @@
  *
  * Cycle: meta (genres/services) → discover candidates → per-movie details → ratings → done.
  */
-import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState, titleCountry } from "../db/schema";
-import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
+import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, mergeRatings, parseRatings } from "../lib/mdblist";
 import { todayUS } from "../lib/format";
 import { soonCondCountry } from "../lib/soon-sql";
 import { pickTrailerKey } from "../lib/trailer";
@@ -22,7 +22,7 @@ import { runBackfillSync } from "./backfill";
 import { runCollectionsSync } from "./collections";
 import { runDeparturesSync } from "./departures";
 import { runLinksSync } from "./links";
-import { anyMovieRow, movieHomeAnywhere, movieInTheatersAnywhere } from "./country-sql";
+import { anyMovieRow, movieHomeAnywhere, movieInTheatersAnywhere, movieListedAnywhere } from "./country-sql";
 import { reflagTheaters, runTheatersSync, theatersPendingCondCountry } from "./theaters";
 import { runUpcomingSync } from "./upcoming";
 import { runWatchlistSync } from "./watchlist";
@@ -387,8 +387,20 @@ async function backfillMdblistUsage(db: SyncDb) {
   return u && u.date === today() ? u : { date: today(), count: 0 };
 }
 
-/** Movies worth rating (everything in the junk filter except vote counts) that are missing or due. */
-export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersOnly?: boolean; upcomingOnly?: boolean; backfillOnly?: boolean } = {}) {
+/** MDBList calls the Tomatometer recovery used today (a part of `mdblist_usage`, which counts every call). */
+async function rtRecoveryUsage(db: SyncDb) {
+  const u = await getState<{ date: string; count: number }>(db, "mdblist_rt_recovery_usage");
+  return u && u.date === today() ? u : { date: today(), count: 0 };
+}
+
+type RatingsOpts = { theatersOnly?: boolean; upcomingOnly?: boolean; backfillOnly?: boolean; rtRecovery?: boolean };
+
+/**
+ * Movies worth rating (everything in the junk filter except vote counts) that are missing or due.
+ * `rtRecovery`: instead, the listed movies whose Tomatometer is blank from a fetch before `rtRecovery.fetchedBefore` (MDBList returned
+ * blank RT values then), most IMDb-voted first; a fetch moves `fetched_at` past the date, so a movie leaves this queue by itself.
+ */
+export async function dueForRatings(db: SyncDb, limit: number, opts: RatingsOpts = {}) {
   const now = new Date();
   const todayET = todayUS(now);
   const cutoff = CFG.releaseCutoff;
@@ -411,29 +423,39 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: { theatersO
         eq(movies.adult, false),
         // Movies at home that are new enough, movies in theaters (also when not streaming), and "Coming soon" movies
         // (festival / press screenings give early scores). `theatersOnly` is the in-theaters step's own pass.
-        opts.backfillOnly
-          ? catalog
-          : opts.theatersOnly ? or(inTheaters, theaterPending) : opts.upcomingOnly ? upcoming : or(home, inTheaters, theaterPending, upcoming),
-        or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
+        opts.rtRecovery
+          ? and(or(movies.isListed, movieListedAnywhere), isNull(ratings.rtCritic), lt(ratings.fetchedAt, new Date(`${CFG.rtRecovery.fetchedBefore}T00:00:00Z`)))
+          : and(
+              opts.backfillOnly
+                ? catalog
+                : opts.theatersOnly ? or(inTheaters, theaterPending) : opts.upcomingOnly ? upcoming : or(home, inTheaters, theaterPending, upcoming),
+              or(isNull(ratings.movieId), isNull(ratings.nextRefreshAt), lte(ratings.nextRefreshAt, now)),
+            ),
       ),
     )
     // In-theater movies first (their scores move fastest), then newest at home. The back catalog: the most voted (best known) first.
-    .orderBy(...(opts.backfillOnly
+    .orderBy(...(opts.rtRecovery
+      ? [sql`${ratings.imdbVotes} desc nulls last`, sql`${movies.tmdbVoteCount} desc nulls last`, desc(movies.tmdbId)]
+      : opts.backfillOnly
       ? [sql`${movies.tmdbVoteCount} desc nulls last`, desc(movies.tmdbId)]
       : [sql`${inTheaters} desc`, sql`${movieHomeAnywhere} desc nulls last`, desc(movies.tmdbId)]))
     .limit(limit);
 }
 
 /** Fetch ratings in batches until the budget/daily cap runs out. Returns movies rated and calls used. */
-export async function runRatings(db: SyncDb, deadline: number, opts: { theatersOnly?: boolean; upcomingOnly?: boolean; backfillOnly?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
+export async function runRatings(db: SyncDb, deadline: number, opts: RatingsOpts = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
   let usage = await mdblistUsage(db);
   // The back catalog has its own daily allowance on top of the shared cap (new releases are always rated first and never wait for it).
-  let backfillUsage = opts.backfillOnly ? await backfillMdblistUsage(db) : null;
+  // Same for the Tomatometer recovery (its own counter and cap; it also leaves the TV job's share of the shared cap alone).
+  let backfillUsage = opts.backfillOnly ? await backfillMdblistUsage(db) : opts.rtRecovery ? await rtRecoveryUsage(db) : null;
+  const ownKey = opts.rtRecovery ? "mdblist_rt_recovery_usage" : "mdblist_backfill_usage";
+  const ownCap = opts.rtRecovery ? CFG.rtRecovery.movieDailyCap : CFG.backfill.mdblistDailyCap;
+  const sharedCap = opts.rtRecovery ? CFG.mdblistDailyCap - CFG.rtRecovery.tvReserve : CFG.mdblistDailyCap;
   let fetched = 0;
   let calls = 0;
   const batchSize = CFG.mdblistBatchSize;
   while (Date.now() < deadline) {
-    if (usage.count >= CFG.mdblistDailyCap || (backfillUsage && backfillUsage.count >= CFG.backfill.mdblistDailyCap) || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
+    if (usage.count >= sharedCap || (backfillUsage && backfillUsage.count >= ownCap) || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
       return { fetched, calls, moreDue: false }; // out of budget today; leftovers wait for the next cycle
     }
     const batch = await dueForRatings(db, batchSize, opts);
@@ -448,7 +470,7 @@ export async function runRatings(db: SyncDb, deadline: number, opts: { theatersO
       await setState(db, "mdblist_usage", usage);
       if (backfillUsage) {
         backfillUsage = { date: backfillUsage.date, count: backfillUsage.count + (mdbState.requests - reqBefore) };
-        await setState(db, "mdblist_backfill_usage", backfillUsage);
+        await setState(db, ownKey, backfillUsage);
       }
       if (err instanceof MdbListRateLimitError) return { fetched, calls, moreDue: false };
       throw err;
@@ -458,7 +480,7 @@ export async function runRatings(db: SyncDb, deadline: number, opts: { theatersO
     await setState(db, "mdblist_usage", usage);
     if (backfillUsage) {
       backfillUsage = { date: backfillUsage.date, count: backfillUsage.count + (mdbState.requests - reqBefore) };
-      await setState(db, "mdblist_backfill_usage", backfillUsage);
+      await setState(db, ownKey, backfillUsage);
     }
 
     const parsed = new Map<number, ReturnType<typeof parseRatings>>();
@@ -472,9 +494,11 @@ export async function runRatings(db: SyncDb, deadline: number, opts: { theatersO
       }
     }
     const now = new Date();
+    const stored = new Map((await db.select().from(ratings).where(inArray(ratings.movieId, batch.map((b) => b.id)))).map((r) => [r.movieId, r]));
     for (const b of batch) {
-      const r = parsed.get(b.id); // not found → empty ratings row so we don't re-ask until the next refresh
-      const row = { ...(r ?? parseRatings([])), fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now, CFG, b.inTheaters, b.upcoming) };
+      // Not found → an empty fetch (a row, so we don't re-ask until the next refresh). Blank values never replace what we have.
+      const merged = mergeRatings(stored.get(b.id), parsed.get(b.id) ?? parseRatings([]));
+      const row = { ...merged, fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now, CFG, b.inTheaters, b.upcoming, merged) };
       await db.insert(ratings).values({ movieId: b.id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
       const dd = digital.get(b.id);
       if (dd) await db.update(movies).set({ mdblistDigitalDate: dd }).where(eq(movies.tmdbId, b.id));
@@ -723,6 +747,19 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
       console.error("back catalog ratings failed:", err instanceof Error ? err.message : err);
     }
   }
+  // Tomatometer recovery (listed movies whose RT was blank in the Nov 23–24 bulk fetch): last of the ratings passes, so it only spends what
+  // the regular ones left (own daily cap, see SYNC_CONFIG.rtRecovery). A failure never breaks the sync.
+  let rtRecoveryMoreDue = false;
+  if (Date.now() < deadline) {
+    try {
+      const r = await runRatings(db, deadline, { rtRecovery: true });
+      c.stats.ratingsFetched += r.fetched;
+      c.stats.mdblistCalls += r.calls;
+      rtRecoveryMoreDue = r.moreDue;
+    } catch (err) {
+      console.error("rt recovery failed:", err instanceof Error ? err.message : err);
+    }
+  }
   // Streaming departure alerts: the sweep (every 3 days, a small monthly share of the Streaming Availability quota) goes BEFORE the links step,
   // which keeps that share for it; the notifier is DB-only and runs every time. Never lets a failure here break the sync.
   try {
@@ -738,7 +775,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
       console.error("links step failed:", err instanceof Error ? err.message : err);
     }
   }
-  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue && theatersRemaining === 0 && upcomingRemaining === 0 && backfillState.done && !backfillMoreDue;
+  const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue && theatersRemaining === 0 && upcomingRemaining === 0 && backfillState.done && !backfillMoreDue && !rtRecoveryMoreDue;
   if (finished) {
     c.phase = "done";
     await setState(db, "sync", c);

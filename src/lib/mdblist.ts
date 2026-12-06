@@ -106,6 +106,19 @@ export function parseRatings(entries: MdbRatingEntry[] | null | undefined): Pars
   return out;
 }
 
+/**
+ * Keep what we already have when MDBList answers blank: a score, count or RT URL is never replaced by null (MDBList sometimes
+ * returns an empty `tomatoes` while its data is lagging, which used to wipe good rows). Per field; `fresh` wins when it has a value.
+ */
+export function mergeRatings(old: Partial<ParsedRatings> | null | undefined, fresh: ParsedRatings): ParsedRatings {
+  const out = { ...fresh };
+  if (!old) return out;
+  for (const k of Object.keys(fresh) as (keyof ParsedRatings)[]) {
+    if (fresh[k] === null && old[k] != null) (out as Record<string, unknown>)[k] = old[k];
+  }
+  return out;
+}
+
 export function itemTmdbId(item: MdbItem): number | null {
   return num(item.ids?.tmdb) ?? num(item.tmdbid);
 }

@@ -7,7 +7,7 @@ import { movieHomeAnywhere, movieUpcomingAheadAnywhere } from "./country-sql";
 import { eq, sql } from "drizzle-orm";
 import { collections, movies, ratings, syncState } from "../db/schema";
 import { COLLECTION_REFRESH_DAYS, fetchAndStoreCollection, type CollectionRow } from "./collections";
-import { fetchSingle, MdbListRateLimitError, parseRatings } from "../lib/mdblist";
+import { fetchSingle, MdbListRateLimitError, mergeRatings, parseRatings } from "../lib/mdblist";
 import { relist, syncMovie, type SyncDb } from "./run";
 import { todayUS } from "../lib/format";
 import { nextRefreshAt } from "./logic";
@@ -103,8 +103,10 @@ export async function fetchRatingsOnDemand(db: SyncDb, id: number, opts: { reser
     .where(eq(movies.tmdbId, id));
   if (!m) return "failed";
   const now = new Date();
-  // Unknown to MDBList: an empty row, so we don't ask again until the next refresh.
-  const row = { ...parseRatings(item?.ratings), fetchedAt: now, nextRefreshAt: nextRefreshAt(m.home, now, undefined, false, m.upcoming) };
+  // Unknown to MDBList: an empty fetch (a row, so we don't ask again until the next refresh). Blank values never replace what we have.
+  const [old] = await db.select().from(ratings).where(eq(ratings.movieId, id));
+  const merged = mergeRatings(old, parseRatings(item?.ratings));
+  const row = { ...merged, fetchedAt: now, nextRefreshAt: nextRefreshAt(m.home, now, undefined, false, m.upcoming, merged) };
   await db.insert(ratings).values({ movieId: id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
   if (typeof item?.released_digital === "string" && /^\d{4}-\d{2}-\d{2}/.test(item.released_digital)) {
     await db.update(movies).set({ mdblistDigitalDate: item.released_digital.slice(0, 10) }).where(eq(movies.tmdbId, id));

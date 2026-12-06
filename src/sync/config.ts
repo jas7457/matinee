@@ -75,6 +75,22 @@ export const SYNC_CONFIG = {
   ],
   refreshDefaultDays: 90,
 
+  /**
+   * A listed title whose Tomatometer is still blank after a fetch is probably MDBList lagging (or a real gap): it is asked again
+   * after `everyDays` instead of the age tier (90 days for an old film), when it came out within `recentDays` or has at least
+   * `minMetacriticCount` Metacritic reviews (critics have reviewed it, so RT has a score somewhere). Movies and shows.
+   */
+  rtBlankRetry: { everyDays: 14, recentDays: 730, minMetacriticCount: 10 },
+
+  /**
+   * One-off recovery (src/sync/run.ts `rtRecovery`, src/sync/tv.ts): MDBList returned blank Rotten Tomatoes values during the bulk fetch
+   * of Nov 23–24, 2026, so listed titles whose Tomatometer is blank and that were fetched before `fetchedBefore` are asked again,
+   * most IMDb-voted first. A fetch moves `fetched_at` past the date, so the queue empties by itself (resumable, nothing to reset).
+   * Each pass has its own daily allowance counted in the shared `mdblist_usage` (the regular passes always go first); the movie pass
+   * also stops `tvReserve` calls short of the shared cap, which the TV job (own cap 250) needs afterwards.
+   */
+  rtRecovery: { fetchedBefore: "2026-11-30", movieDailyCap: 300, tvDailyCap: 100, tvReserve: 250 },
+
   /** Stop a run after this long (Vercel function limit is higher; leave headroom). */
   runBudgetMs: 50_000,
   /** Share of the budget details may use before ratings get their turn. */
