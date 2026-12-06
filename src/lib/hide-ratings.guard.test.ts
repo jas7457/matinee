@@ -11,7 +11,7 @@ import { addDays, todayUS } from "./format";
 import { loadActivity, hydrateActivity } from "./activity";
 import { loadHideRatings } from "./hide-ratings-load";
 import { getSimilarMovies, getMovieDetail, getMoviesByIds, queryMovies } from "./movies-query";
-import { applyHideRatings, DEFAULT_FILTERS, parseFilters } from "./movie-filters";
+import { applyHideRatings, DEFAULT_FILTERS, DEFAULT_THRESHOLDS, parseFilters } from "./movie-filters";
 import { listNotifications } from "./notifications";
 import { loadSections, getFriendsPicks } from "./home-sections-data";
 import { getActivity, getFriendsOnTitle } from "./social-queries";
@@ -252,11 +252,11 @@ describe("Hide ratings: smart lists", () => {
     const { matchesView } = await import("./view-params");
     const { stripScoreParams } = await import("./hide-ratings");
     const params = { rt: "80", critics: "100", sort: "tomatometer", genres: "27", lang: "en", released: "all" };
-    const page = { genres: "27", lang: "en", released: "all", critics: "20", audience: "500", votes: "1000" };
+    const page = { genres: "27", lang: "en", released: "all", critics: String(DEFAULT_THRESHOLDS.minCritics), audience: String(DEFAULT_THRESHOLDS.minAudience), votes: String(DEFAULT_THRESHOLDS.minVotes) };
     expect(matchesView(page, params, "home")).toBe(false);
     const kept = stripScoreParams(params, true, { keepMinimums: true });
     expect(kept).toEqual({ critics: "100", genres: "27", lang: "en", released: "all" });
-    expect(matchesView(page, kept, "home")).toBe(false); // the list's critics minimum (100) is not this page's (20)
+    expect(matchesView(page, kept, "home")).toBe(false); // the list's critics minimum (100) is not this page's (the built-in 5)
     expect(matchesView({ ...page, critics: "100" }, kept, "home")).toBe(true);
     // the full strip (minimums too) is still what it was
     expect(stripScoreParams(params, true)).toEqual({ genres: "27", lang: "en", released: "all" });
@@ -267,11 +267,11 @@ describe("Hide ratings: smart lists", () => {
     const { viewStat } = await import("./smart-list-data");
     const { effectiveParams } = await import("./defaults");
     const { readSmartListUrl, resolveViewParams } = await import("./view-params");
-    // Every seeded movie / show has 200 critic reviews, 9,000 audience ratings and 90,000 IMDb votes: the built-in 20 / 500 / 1,000 keep all of them, these hide all.
+    // Every seeded movie / show has 200 critic reviews, 9,000 audience ratings and 90,000 IMDb votes: the built-in 5 / 100 / 500 keep all of them, these hide all.
     const made = await createView(db as never, "me", { scope: "home", name: "Very reviewed", params: { rt: "90", pop: "80", critics: "1000", audience: "100000", votes: "1000000", sort: "tomatometer", lang: "en" } });
     expect(made.ok).toBe(true);
     if (!made.ok) return;
-    const defaults = { critics: "20", audience: "500", votes: "1000" };
+    const defaults = { critics: String(DEFAULT_THRESHOLDS.minCritics), audience: String(DEFAULT_THRESHOLDS.minAudience), votes: String(DEFAULT_THRESHOLDS.minVotes) };
     const keep = (p: Record<string, string>) => stripScoreParams(p, true, { keepMinimums: true });
 
     // the owner's own page (v/[id]/page.tsx): the stripped view, shown as saved

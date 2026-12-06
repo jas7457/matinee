@@ -14,7 +14,7 @@ import { seasonsLabel, showChip, showRunLine, showSoon, showYears, tmdbShowWatch
 import { notInterestedCond } from "./not-interested";
 import { HIDDEN_SCORE } from "./hide-ratings";
 import { pickSimilar } from "./similar";
-import { hasTrustedScoreCond } from "./reviewed-sql";
+import { hasTrustedScoreCond, RECENT_SEASON_DAYS } from "./reviewed-sql";
 import { arrivalDay } from "./smart-list";
 import { isYoutubeKey } from "./trailer";
 import { SYNC_CONFIG as CFG } from "@/sync/config";
@@ -81,8 +81,11 @@ function effective(score: AnyColumn, count: AnyColumn, min: number) {
  * TV Now hides a show none of whose scores has enough reviews (`hasTrustedScoreCond`: the "any score" rule with the viewer's three minimums;
  * same as the movie pages). Not for Coming soon (nothing has reviews yet).
  */
-export function showReviewedCond(t: Pick<ShowFilters, "minCritics" | "minAudience" | "minVotes">): SQL | undefined {
-  return hasTrustedScoreCond({ critic: showRatings.rtCritic, criticCount: showRatings.rtCriticCount, audience: showRatings.rtAudience, audienceCount: showRatings.rtAudienceCount, imdb: showRatings.imdbRating, imdbVotes: showRatings.imdbVotes }, t);
+export function showReviewedCond(t: Pick<ShowFilters, "minCritics" | "minAudience" | "minVotes">, today?: string): SQL | undefined {
+  const trusted = hasTrustedScoreCond({ critic: showRatings.rtCritic, criticCount: showRatings.rtCriticCount, audience: showRatings.rtAudience, audienceCount: showRatings.rtAudienceCount, imdb: showRatings.imdbRating, imdbVotes: showRatings.imdbVotes }, t);
+  if (!trusted || !today) return trusted;
+  // A season that premiered in the last 14 days is exempt (its reviews are still coming in), like new films on In theaters.
+  return or(trusted, gte(shows.latestSeasonAirDate, addDays(today, -RECENT_SEASON_DAYS)));
 }
 function scoreView(value: number | null | undefined, count: number | null | undefined, min: number, hide = false): ScoreView {
   // Spoiler-free: the number never leaves the query layer.
@@ -195,7 +198,7 @@ function baseFilterConds(db: AnyDb, f: ShowFilters, scope: ShowScope, opts: { sk
     conds.push(exists(db.select({ one: sql`1` }).from(showGenres).where(and(eq(showGenres.showId, shows.tmdbId), inArray(showGenres.genreId, f.genres)))));
   }
   if (f.languages.length) conds.push(inArray(shows.originalLanguage, f.languages));
-  conds.push(showLengthCond(f), statusCond(f), soon ? undefined : showReviewedCond(f));
+  conds.push(showLengthCond(f), statusCond(f), soon ? undefined : showReviewedCond(f, todayIn(opts.country)));
   if (f.minRt !== null) conds.push(gte(effective(showRatings.rtCritic, showRatings.rtCriticCount, f.minCritics), f.minRt));
   if (f.minPop !== null) conds.push(gte(effective(showRatings.rtAudience, showRatings.rtAudienceCount, f.minAudience), f.minPop));
   if (f.minImdb !== null) conds.push(gte(effective(showRatings.imdbRating, showRatings.imdbVotes, f.minVotes), f.minImdb));
@@ -482,7 +485,7 @@ export async function getShowFilterOptions(db: AnyDb, country: CountryCode, f?: 
   const soon = scope === "soon";
   const filters = f ?? undefined;
   // The counts leave out the signed-in user's "Not interested" shows and the shows the review-count rule hides, like the list itself.
-  const baseScope = soon ? showSoonCond(todayIn(country)) : and(showNowCond(), filters ? showReleasedCond(filters) : undefined, filters ? showReviewedCond(filters) : undefined)!;
+  const baseScope = soon ? showSoonCond(todayIn(country)) : and(showNowCond(), filters ? showReleasedCond(filters) : undefined, filters ? showReviewedCond(filters, todayIn(country)) : undefined)!;
   const inScope = userId ? and(baseScope, notInterestedCond(userId, "tv", shows.tmdbId))! : baseScope;
   const otherConds = filters ? filterConds(db, filters, scope, { skipServices: true, userId, country }) : [inScope];
   const dbTypes = filters ? dbTypesOf(filters) : new Set<string>();

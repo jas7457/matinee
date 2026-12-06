@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as s from "@/db/schema";
@@ -99,8 +100,13 @@ describe("browse pages hide a title when no score has enough reviews (movies)", 
   it("all three on Any hides nothing (a title with no scores at all stays)", async () => {
     expect(await mids({ minCritics: 0, minAudience: 0, minVotes: 0 })).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
-  it("the built-in defaults hide more than the owner's settings", async () => {
-    expect(await mids({ ...DEFAULT_THRESHOLDS })).toEqual([]); // 20 / 500 / 1,000: 1 has 10 critics, 2 has 150 ratings, 3 has 800 votes
+  it("the built-in defaults are 5 / 100 / 500 and hide what the rule hides (1 has 10 critics, 2 has 150 ratings, 3 has 800 votes)", async () => {
+    expect(DEFAULT_THRESHOLDS).toEqual({ minCritics: 5, minAudience: 100, minVotes: 500 });
+    expect(await mids({ ...DEFAULT_THRESHOLDS })).toEqual([1, 2, 3]);
+    expect(await mids({ ...DEFAULT_THRESHOLDS })).toEqual(await mids());
+  });
+  it("the earlier, stricter built-ins (20 / 500 / 1,000) would hide all three: stored values of that kind still work", async () => {
+    expect(await mids({ minCritics: 20, minAudience: 500, minVotes: 1000 })).toEqual([]);
   });
   it("Hide ratings users get the same rule with their stored minimums (it is about popularity, not spoilers)", async () => {
     const f = applyHideRatings(mf(), true);
@@ -244,5 +250,48 @@ describe("In theaters exemption: dates, countries and counts", () => {
       expect(o.genres.find((g) => g.id === 1)!.movieCount, country).toBe(n);
       expect(o.languages.find((l) => l.code === "en")!.count, country).toBe(n);
     }
+  });
+});
+
+describe("TV Now: a season that premiered in the last 14 days is exempt", () => {
+  // 70: season premiered 14 days ago, no ratings (kept); 71: 15 days ago, no ratings (hidden); 72: 15 days ago, well reviewed (kept);
+  // 73: premiered 3 days ago with only thin scores (kept); 75: no season date at all (no exemption, hidden)
+  const newShow = async (id: number, seasonDay: number | null, r?: Rt) => {
+    await show(id);
+    await db.update(s.shows).set({ latestSeasonAirDate: seasonDay === null ? null : day(seasonDay) }).where(eq(s.shows.tmdbId, id));
+    if (r) await db.insert(s.showRatings).values({ showId: id, ...r });
+  };
+  beforeAll(async () => {
+    await newShow(70, -14);
+    await newShow(71, -15);
+    await newShow(72, -15, { imdbRating: 7, imdbVotes: 9000 });
+    await newShow(73, -3, RATINGS[4]!);
+    await newShow(75, null); // no season date at all: no exemption
+  });
+  const ours = (ids: number[]) => ids.filter((i) => i >= 70);
+
+  it("keeps a show whose season premiered 14 days ago, hides 15 days ago, keeps the well-reviewed one and the thin-scored fresh one", async () => {
+    expect(ours(await sids())).toEqual([70, 72, 73]);
+  });
+  it("all three minimums on Any hide nothing, so the grace has nothing to do", async () => {
+    expect(ours(await sids({ minCritics: 0, minAudience: 0, minVotes: 0 }))).toEqual([70, 71, 72, 73, 75]);
+  });
+  it("the counts agree: countShows, the service, genre and language option counts", async () => {
+    const n = (await sids()).length;
+    expect(await countShows(db, sf(), "US")).toBe(n);
+    const o = await getShowFilterOptions(db, "US", sf());
+    expect(o.services.find((x) => x.key === "netflix")!.matchCount).toBe(n);
+    expect(o.genres.find((g) => g.id === 18)!.showCount).toBe(n);
+    expect(o.languages.find((l) => l.code === "en")!.count).toBe(n);
+  });
+  it("a show without a season date and Similar shows get no grace", async () => {
+    expect(await sids()).not.toContain(75);
+    const tv = await getSimilarShows(db, 1, sf(), "US", 20);
+    expect(tv.map((x) => x.tmdbId)).not.toContain(70);
+  });
+  it("Coming soon is unaffected: it ignores the rule and the grace", async () => {
+    const before = (await queryShows(db, sf(), "soon", 1, { country: "US", limit: 100 })).items.map((m) => m.tmdbId);
+    expect(before.some((i) => i >= 70 && i < 80)).toBe(false); // these shows are on Now, not upcoming
+    expect(await countShows(db, sf(), "US", "soon")).toBe(before.length);
   });
 });

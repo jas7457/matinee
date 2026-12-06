@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 import { prefsToProfile, profileIsEmpty, profileToPrefs } from "./defaults";
-import { BUILTIN_RELEASED, formatReleased, parseReleased, sameReleased } from "./movie-filters";
+import { BUILTIN_RELEASED, DEFAULT_THRESHOLDS, formatReleased, parseReleased, sameReleased } from "./movie-filters";
 import type { Prefs } from "./prefs";
 import { cleanLine, handleShape, RESERVED_HANDLES, settingsInput, welcomeInput } from "./validation";
 
@@ -158,9 +158,9 @@ export async function saveDefaultPrefs(db: Db, userId: string, prefs: Prefs): Pr
   const parsed = settingsInput.parse({
     services: p.services ?? [],
     languages: p.languages ?? ["en"],
-    minCritics: p.minCritics ?? 20,
-    minAudience: p.minAudience ?? 500,
-    minVotes: p.minVotes ?? 1000,
+    minCritics: p.minCritics ?? DEFAULT_THRESHOLDS.minCritics,
+    minAudience: p.minAudience ?? DEFAULT_THRESHOLDS.minAudience,
+    minVotes: p.minVotes ?? DEFAULT_THRESHOLDS.minVotes,
   });
   const values = { services: parsed.services, languages: parsed.languages, released: p.released, minCritics: parsed.minCritics, minAudience: parsed.minAudience, minVotes: parsed.minVotes, updatedAt: new Date() };
   await db.insert(userSettings).values({ userId, ...values }).onConflictDoUpdate({ target: userSettings.userId, set: values });

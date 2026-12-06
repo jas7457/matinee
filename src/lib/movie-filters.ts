@@ -156,7 +156,7 @@ export function lengthLabel(max: number): string {
   return m ? `Under ${h}h ${m}` : `Under ${h}h`;
 }
 
-export const DEFAULT_THRESHOLDS = { minCritics: 20, minAudience: 500, minVotes: 1000 } as const;
+export const DEFAULT_THRESHOLDS = { minCritics: 5, minAudience: 100, minVotes: 500 } as const;
 
 export type MovieFilters = {
   services: string[];

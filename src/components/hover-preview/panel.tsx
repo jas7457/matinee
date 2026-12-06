@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { REFERENCE_COUNTRY } from "@/lib/countries";
+import { DEFAULT_THRESHOLDS } from "@/lib/movie-filters";
 import { friendsLine, previewMeta, type PreviewMe, type PreviewPublic } from "@/lib/preview";
 import { placePreview, PREVIEW_WIDTH } from "@/lib/preview-position";
 import { StarFilled } from "../icons";
@@ -39,7 +40,7 @@ const score = (r: { value: number | null; count: number | null }, min: number) =
 /** One compact ratings line, like the poster strip: icon + number, no counts; dimmed below the viewer's review-count minimums. */
 function Scores({ me }: { me: PreviewMe | null | undefined }) {
   const s = me?.scores; // comes with the viewer's part: a spoiler-free account never receives it
-  const t = me?.thresholds ?? { minCritics: 20, minAudience: 500, minVotes: 1000 };
+  const t = me?.thresholds ?? DEFAULT_THRESHOLDS;
   const specs = useMemo(() => (s ? scoreSpecs({ tomatometer: score(s.tomatometer, t.minCritics), popcornmeter: score(s.popcornmeter, t.minAudience), imdb: score(s.imdb, t.minVotes) }) : []), [s, t.minCritics, t.minAudience, t.minVotes]);
   if (!specs.length) return null;
   return (

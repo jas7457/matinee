@@ -212,6 +212,11 @@ describe("shelves, ratings, reviews (PGlite)", () => {
     expect(await released()).toBe("last-5");
     await saveDefaultPrefs(db, "b", { lang: "en" });
     expect(await released()).toBeNull();
+    // The review-count minimums: unset ones are stored as the built-ins (5 / 100 / 500); a value the user picked (even the old 20 / 500 / 1,000) is kept as chosen.
+    const mins = async () => { const [r] = await db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, "b")); return [r.minCritics, r.minAudience, r.minVotes]; };
+    expect(await mins()).toEqual([5, 100, 500]);
+    await saveDefaultPrefs(db, "b", { critics: "20", audience: "500", votes: "1000" });
+    expect(await mins()).toEqual([20, 500, 1000]);
   });
 
   describe("choosing a username", () => {

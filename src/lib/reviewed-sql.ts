@@ -27,3 +27,6 @@ export function hasTrustedScoreCond(c: ReviewColumns, t: ReviewMinimums): SQL | 
 
 /** In theaters: a film whose theatrical date is within this many days is exempt from the rule (its first reviews are still coming in). */
 export const RECENT_THEATRICAL_DAYS = 14;
+
+/** TV Now: a show whose latest season premiered within this many days is exempt from the rule (same idea as new films in theaters). */
+export const RECENT_SEASON_DAYS = 14;

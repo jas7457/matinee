@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyChanges, effectiveParams, explicitParams, flattenParams, prefsFromParams, prefsToProfile, profileToPrefs, resolveDefaults } from "./defaults";
-import { parseFilters } from "./movie-filters";
+import { DEFAULT_THRESHOLDS, parseFilters } from "./movie-filters";
 
 const mine = { services: "netflix,hulu", lang: "fr", critics: "50" };
 
@@ -16,7 +16,7 @@ describe("resolveDefaults: profile → cookie → built-in", () => {
   });
   it("is empty (= built-in defaults) with neither", () => {
     expect(resolveDefaults(null, {})).toEqual({});
-    expect(parseFilters(effectiveParams({}, {}))).toMatchObject({ services: [], languages: ["en"], minCritics: 20, minAudience: 500, minVotes: 1000 });
+    expect(parseFilters(effectiveParams({}, {}))).toMatchObject({ services: [], languages: ["en"], ...DEFAULT_THRESHOLDS });
   });
   it("round-trips cookie prefs through the profile (the sign-in migration)", () => {
     expect(profileToPrefs(prefsToProfile(mine))).toEqual(mine);
@@ -52,7 +52,7 @@ describe("URL vs defaults", () => {
 
   it("choosing the built-in value when the default differs is written explicitly", () => {
     expect(applyChanges({}, mine, { lang: "en" })).toEqual({ lang: "en" });
-    expect(applyChanges({}, mine, { critics: "20" })).toEqual({ critics: "20" });
+    expect(applyChanges({}, mine, { critics: String(DEFAULT_THRESHOLDS.minCritics) })).toEqual({ critics: String(DEFAULT_THRESHOLDS.minCritics) });
   });
 
   it("clearing services under default services writes an empty param; with no default it just removes it", () => {
@@ -71,6 +71,8 @@ describe("URL vs defaults", () => {
   });
 
   it("'Save as default' keeps only non-built-in values", () => {
-    expect(prefsFromParams({ services: "netflix", lang: "en", critics: "20", audience: "100", genres: "18" })).toEqual({ services: "netflix", audience: "100" });
+    // critics 5 is the built-in (dropped); audience 500 is not (the built-in is 100); someone who saved the old 20 / 1,000 keeps them
+    expect(prefsFromParams({ services: "netflix", lang: "en", critics: "5", audience: "500", votes: "1000", genres: "18" })).toEqual({ services: "netflix", audience: "500", votes: "1000" });
+    expect(prefsFromParams({ critics: "20", audience: "100", votes: "500" })).toEqual({ critics: "20" });
   });
 });

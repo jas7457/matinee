@@ -62,8 +62,9 @@ describe("Now", () => {
     expect(await ids()).toEqual([1, 5, 2, 9, 4, 12, 3]);
   });
   it("sorts: Tomatometer (only trusted scores count), Popcornmeter, IMDb, Title A–Z, Most popular", async () => {
-    // One minimum at a time ("Any" for the other two keeps a show that has that score at all); shows with no ratings row are hidden then.
-    expect(await ids({ sort: "tomatometer", minCritics: 20 })).toEqual([1, 9, 2, 3]); // 3's 99% has 5 reviews: no score; 9 has 85 (40 critics)
+    // One minimum at a time ("Any" for the other two keeps a show that has that score at all); shows with no ratings row are hidden then,
+    // unless their season premiered in the last 14 days (5: 5 days ago, no ratings row: kept by the grace, listed with the unscored).
+    expect(await ids({ sort: "tomatometer", minCritics: 20 })).toEqual([1, 9, 2, 5, 3]); // 3's 99% has 5 reviews: no score; 9 has 85 (40 critics)
     expect((await ids({ sort: "popcornmeter", minAudience: 500 })).slice(0, 2)).toEqual([2, 1]);
     expect((await ids({ sort: "imdb", minVotes: 1000 })).slice(0, 2)).toEqual([2, 1]); // 3's IMDb has 400 votes (< 1,000): doesn't count
     const byTitle = await ids({ sort: "title" });

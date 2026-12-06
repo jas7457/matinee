@@ -233,7 +233,7 @@ describe("parseFilters", () => {
   });
 
   it("parses and sanitises", () => {
-    const p = parseFilters({ services: "netflix,hulu", types: "free,bogus", genres: "1,x,2", rt: "70", sort: "nope", critics: "5" });
-    expect(p).toMatchObject({ services: ["netflix", "hulu"], types: ["free"], genres: [1, 2], minRt: 70, sort: "newest", minCritics: 5, minAudience: 500, minVotes: 1000 });
+    const p = parseFilters({ services: "netflix,hulu", types: "free,bogus", genres: "1,x,2", rt: "70", sort: "nope", critics: "50" });
+    expect(p).toMatchObject({ services: ["netflix", "hulu"], types: ["free"], genres: [1, 2], minRt: 70, sort: "newest", minCritics: 50, minAudience: DEFAULT_THRESHOLDS.minAudience, minVotes: DEFAULT_THRESHOLDS.minVotes });
   });
 });

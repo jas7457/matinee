@@ -9,7 +9,10 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import * as schema from "../db/schema";
 import { createView, deleteView, getView, listViews, markSeen, moveView, renameView, setPinned, updateViewParams } from "./saved-views";
+import { DEFAULT_THRESHOLDS } from "./movie-filters";
 import { MAX_VIEWS_PER_SCOPE } from "./view-params";
+// The built-in review-count minimums, as the URL / saved-list params carry them.
+const MIN = { critics: String(DEFAULT_THRESHOLDS.minCritics), audience: String(DEFAULT_THRESHOLDS.minAudience), votes: String(DEFAULT_THRESHOLDS.minVotes) };
 
 const { user, savedViews } = schema;
 
@@ -33,12 +36,12 @@ describe("saved views (PGlite)", () => {
   it("saves canonical params: unknown keys dropped, keys the scope doesn't have dropped, name cleaned", async () => {
     const { view } = must(await save("a", "  Netflix \u202E 80%+  ", { services: "netflix", rt: "80", evil: "1", "__proto__": "x", sort: "popular" }));
     expect(view.name).toBe("Netflix 80%+");
-    expect(view.params).toEqual({ services: "netflix", released: "all", lang: "en", rt: "80", critics: "20", audience: "500", votes: "1000" });
+    expect(view.params).toEqual({ services: "netflix", released: "all", lang: "en", rt: "80", ...MIN });
     const [row] = await db.select().from(savedViews);
     expect(row.params).toEqual(view.params); // stored canonical, not as sent
     // Theaters: no services / types, its own sorts
     const t = must(await save("a", "Hot", { services: "netflix", types: "free", sort: "popular" }, "theaters")).view;
-    expect(t.params).toEqual({ lang: "en", critics: "20", audience: "500", votes: "1000", sort: "popular" });
+    expect(t.params).toEqual({ lang: "en", ...MIN, sort: "popular" });
   });
 
   it("rejects bad input with a ZodError and stores nothing", async () => {
@@ -113,7 +116,7 @@ describe("saved views (PGlite)", () => {
   it("update to current filters replaces the params, canonicalized for the view's own page", async () => {
     const v = must(await save("a", "Hot", { rt: "70" }, "theaters")).view;
     const r = must(await updateViewParams(db, "a", { id: v.id, params: { services: "netflix", imdb: "7", sort: "popular", junk: "1" } }));
-    expect(r.view.params).toEqual({ imdb: "7", lang: "en", critics: "20", audience: "500", votes: "1000", sort: "popular" });
+    expect(r.view.params).toEqual({ imdb: "7", lang: "en", ...MIN, sort: "popular" });
   });
 
   it("one user can't read, rename, update, move or delete another user's view", async () => {
@@ -153,7 +156,7 @@ describe("saved views (PGlite)", () => {
   it("TV smart lists: saved with the TV keys, listed on their own page, counted in the per-page limit", async () => {
     const v = must(await save("a", "Drama", { genres: "18", status: "returning", rt: "85", services: "mine" }, "tv")).view;
     expect(v.scope).toBe("tv");
-    expect(v.params).toEqual({ services: "mine", released: "all", status: "returning", genres: "18", lang: "en", rt: "85", critics: "20", audience: "500", votes: "1000" });
+    expect(v.params).toEqual({ services: "mine", released: "all", status: "returning", genres: "18", lang: "en", rt: "85", ...MIN });
     expect((await listViews(db, "a", "tv")).map((x) => x.name)).toEqual(["Drama"]);
     expect(await listViews(db, "a", "home")).toEqual([]);
     // the same name is free on another page

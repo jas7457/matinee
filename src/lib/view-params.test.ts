@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { applyChanges, effectiveParams } from "./defaults";
+import { DEFAULT_THRESHOLDS } from "./movie-filters";
 import type { Prefs } from "./prefs";
 import { canonicalParams, matchesView, pinViewInput, readSmartListUrl, renameViewInput, resolveViewParams, saveViewInput, seenViewInput, smartListQuery, viewName, viewToUrlParams } from "./view-params";
+
+// The built-in review-count minimums, as the URL / saved-list params carry them.
+const MIN = { critics: String(DEFAULT_THRESHOLDS.minCritics), audience: String(DEFAULT_THRESHOLDS.minAudience), votes: String(DEFAULT_THRESHOLDS.minVotes) };
 
 describe("canonicalParams", () => {
   it("keeps only valid keys for the page and drops unknown ones", () => {
     const c = canonicalParams({ services: "netflix", rt: "80", bogus: "1", page: "3", do: "saveview", "__proto__": "x" }, "home");
-    expect(c).toEqual({ services: "netflix", released: "all", lang: "en", rt: "80", critics: "20", audience: "500", votes: "1000" });
+    expect(c).toEqual({ services: "netflix", released: "all", lang: "en", rt: "80", ...MIN });
     expect(Object.keys(c)).not.toContain("bogus");
   });
 
   it("theaters has no services / types, and its own sorts", () => {
     const c = canonicalParams({ services: "netflix", types: "free", sort: "popular", genres: "28" }, "theaters");
-    expect(c).toEqual({ genres: "28", lang: "en", critics: "20", audience: "500", votes: "1000", sort: "popular" });
+    expect(c).toEqual({ genres: "28", lang: "en", ...MIN, sort: "popular" });
     // `popular` is not a Home sort, `theatrical` is not a Theaters sort: both fall back to "newest" (left out)
     expect(canonicalParams({ sort: "popular" }, "home").sort).toBeUndefined();
     expect(canonicalParams({ sort: "theatrical" }, "theaters").sort).toBeUndefined();
@@ -21,7 +25,7 @@ describe("canonicalParams", () => {
 
   it("normalizes values: sorted unique lists, clamped numbers, bad service keys and non-strings dropped", () => {
     const c = canonicalParams({ services: "hulu,netflix,netflix,<script>,Bad Key", genres: "35,28,28,x,0,-4", types: "buy,free,nope", rt: "500", imdb: "7.26", lang: "fr,en,xx1", critics: "-5", votes: 12 }, "home");
-    expect(c).toMatchObject({ services: "hulu,netflix", genres: "28,35", types: "free,buy", rt: "100", imdb: "7.3", lang: "en,fr", critics: "0", votes: "1000" });
+    expect(c).toMatchObject({ services: "hulu,netflix", genres: "28,35", types: "free,buy", rt: "100", imdb: "7.3", lang: "en,fr", critics: "0", votes: MIN.votes });
   });
 
   it("language: default en, 'all' = any, junk falls back to en", () => {
@@ -53,7 +57,7 @@ describe("matchesView", () => {
   const view = canonicalParams({ services: "netflix", rt: "80" }, "home");
   it("matches the same effective filters however they are spelled", () => {
     expect(matchesView({ services: "netflix", rt: "80" }, view, "home")).toBe(true);
-    expect(matchesView({ rt: "80.0", services: "netflix,netflix", lang: "en", critics: "20" }, view, "home")).toBe(true);
+    expect(matchesView({ rt: "80.0", services: "netflix,netflix", lang: "en", critics: MIN.critics }, view, "home")).toBe(true);
     expect(matchesView({ services: "netflix", rt: "80", extra: "1" }, view, "home")).toBe(true);
   });
   it("does not match when anything differs", () => {
@@ -113,8 +117,8 @@ describe("viewToUrlParams: a view on top of my defaults", () => {
   it("theaters: only theater keys, never services even when my defaults have them", () => {
     const view = canonicalParams({ rt: "70", sort: "popular" }, "theaters");
     const url = viewToUrlParams(view, mine, "theaters");
-    // (critics 20 is what the view saved; my default is 50)
-    expect(url).toEqual({ rt: "70", sort: "popular", critics: "20" });
+    // (the built-in critics minimum is what the view saved; my default is 50)
+    expect(url).toEqual({ rt: "70", sort: "popular", critics: MIN.critics });
     expect(url).not.toHaveProperty("services");
     expect(matchesView(eff(url), view, "theaters")).toBe(true);
   });
@@ -151,7 +155,7 @@ describe("input schemas", () => {
 describe("TV smart lists", () => {
   it("TV keys: services, types, first-air year, status, length; its own sorts", () => {
     const c = canonicalParams({ services: "netflix", types: "free", released: "2020-", status: "returning", len: "45", genres: "18", sort: "tomatometer", bogus: "1" }, "tv");
-    expect(c).toEqual({ services: "netflix", types: "free", released: "2020-", status: "returning", len: "45", genres: "18", lang: "en", critics: "20", audience: "500", votes: "1000", sort: "tomatometer" });
+    expect(c).toEqual({ services: "netflix", types: "free", released: "2020-", status: "returning", len: "45", genres: "18", lang: "en", ...MIN, sort: "tomatometer" });
     // Both statuses = any status; a junk status is dropped; `theatrical` is a movie sort
     expect(canonicalParams({ status: "returning,ended" }, "tv").status).toBeUndefined();
     expect(canonicalParams({ status: "nope" }, "tv").status).toBeUndefined();

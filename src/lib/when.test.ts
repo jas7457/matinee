@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyChanges, effectiveParams, explicitParams } from "./defaults";
-import { parseFilters, sortsFor } from "./movie-filters";
+import { DEFAULT_THRESHOLDS, parseFilters, sortsFor } from "./movie-filters";
 import { switchWhen } from "./when";
 import { canonicalParams, matchesView, viewToUrlParams } from "./view-params";
 
@@ -80,6 +80,6 @@ describe("when in filters, defaults and views", () => {
     const now = canonicalParams({ genres: "27" }, "home");
     expect(viewToUrlParams(now, {}, "home").when).toBeUndefined();
     // and defaults still don't leak
-    expect(viewToUrlParams(soon, { lang: "en", critics: "20" }, "home")).toEqual({ when: "soon", genres: "27" });
+    expect(viewToUrlParams(soon, { lang: "en", critics: String(DEFAULT_THRESHOLDS.minCritics) }, "home")).toEqual({ when: "soon", genres: "27" });
   });
 });
