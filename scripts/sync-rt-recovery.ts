@@ -1,6 +1,6 @@
 /**
  * Run the Tomatometer recovery now (movies, then shows) instead of waiting for the daily sync, and print before / after counts.
- * Respects the same daily allowances as the sync (SYNC_CONFIG.rtRecovery, counted in `mdblist_usage`). Usage: pnpm sync:rt-recovery [--max-calls=N] [--movies-only|--shows-only]
+ * Respects the same daily allowances as the sync (SYNC_CONFIG.rtRecovery, counted in `mdblist_usage`). Usage: pnpm sync:rt-recovery [--movies-only|--shows-only]
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -10,8 +10,6 @@ import { createDb } from "../src/db/client";
 import { mdbState } from "../src/lib/mdblist";
 import { runRatings, type SyncDb } from "../src/sync/run";
 import { runShowRatings } from "../src/sync/tv";
-
-const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 
 async function counts(db: SyncDb) {
   const q = async (text: string) => {
