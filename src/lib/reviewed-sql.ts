@@ -10,7 +10,7 @@ export type ReviewColumns = {
   imdbVotes: AnyColumn;
 };
 
-/** The three review-count minimums ("Hide movies with fewer reviews than", Settings → Browsing). */
+/** The three review-count minimums ("Hide titles with fewer reviews than", Settings → Browsing). */
 export type ReviewMinimums = { minCritics: number; minAudience: number; minVotes: number };
 
 /**
@@ -25,5 +25,5 @@ export function hasTrustedScoreCond(c: ReviewColumns, t: ReviewMinimums): SQL | 
   return sql`((${c.critic} is not null and coalesce(${c.criticCount}, 0) >= ${t.minCritics}) or (${c.audience} is not null and coalesce(${c.audienceCount}, 0) >= ${t.minAudience}) or (${c.imdb} is not null and coalesce(${c.imdbVotes}, 0) >= ${t.minVotes}))`;
 }
 
-/** In theaters: a film released in the last 14 days is exempt (its first reviews are still coming in); `recentFrom` = the first such day. */
+/** In theaters: a film whose theatrical date is within this many days is exempt from the rule (its first reviews are still coming in). */
 export const RECENT_THEATRICAL_DAYS = 14;
