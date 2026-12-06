@@ -9,7 +9,8 @@ import { countShows, getShowDetail, getShowFilterOptions, getShowsByIds, getSimi
 const db = drizzle("memory://", { schema: s });
 const today = todayUS();
 const day = (n: number) => addDays(today, n);
-const f = (o: Partial<ShowFilters> = {}): ShowFilters => ({ ...DEFAULT_SHOW_FILTERS, languages: [], ...o });
+// Review-count minimums at "Any" (nothing hidden for having few reviews): most tests here are about other filters. The rule has its own tests (`review-count rule`).
+const f = (o: Partial<ShowFilters> = {}): ShowFilters => ({ ...DEFAULT_SHOW_FILTERS, languages: [], minCritics: 0, minAudience: 0, minVotes: 0, ...o });
 const ids = async (o: Partial<ShowFilters> = {}, scope: ShowScope = "now") => (await queryShows(db, f(o), scope, 1, { country: "US", limit: 100 })).items.map((i) => i.tmdbId);
 const t = { minCritics: 20, minAudience: 500, minVotes: 1000 };
 
@@ -61,9 +62,10 @@ describe("Now", () => {
     expect(await ids()).toEqual([1, 5, 2, 9, 4, 12, 3]);
   });
   it("sorts: Tomatometer (only trusted scores count), Popcornmeter, IMDb, Title A–Z, Most popular", async () => {
-    expect((await ids({ sort: "tomatometer" })).slice(0, 4)).toEqual([1, 9, 2, 5]); // 3's 99% has 5 reviews: no score; 9 has 85 (40 critics); no-score shows last, newest first
-    expect((await ids({ sort: "popcornmeter" })).slice(0, 2)).toEqual([2, 1]);
-    expect((await ids({ sort: "imdb" })).slice(0, 2)).toEqual([2, 1]); // 3's IMDb has 400 votes (< 1,000): doesn't count
+    // One minimum at a time ("Any" for the other two keeps a show that has that score at all); shows with no ratings row are hidden then.
+    expect(await ids({ sort: "tomatometer", minCritics: 20 })).toEqual([1, 9, 2, 3]); // 3's 99% has 5 reviews: no score; 9 has 85 (40 critics)
+    expect((await ids({ sort: "popcornmeter", minAudience: 500 })).slice(0, 2)).toEqual([2, 1]);
+    expect((await ids({ sort: "imdb", minVotes: 1000 })).slice(0, 2)).toEqual([2, 1]); // 3's IMDb has 400 votes (< 1,000): doesn't count
     const byTitle = await ids({ sort: "title" });
     expect(byTitle[0]).toBe(4); // "Alpha"
     expect(byTitle[byTitle.length - 1]).toBe(3); // "The Zebra Show" sorts as "zebra show"
@@ -84,11 +86,11 @@ describe("Now", () => {
     expect((await ids({ releasedFrom: 2010, releasedTo: 2015 }))).toEqual([3]);
   });
   it("minimum scores respect the review-count minimums (and a show with no score never passes)", async () => {
-    expect((await ids({ minRt: 80 })).sort()).toEqual([1, 9]);
-    expect((await ids({ minRt: 80, minCritics: 50 })).sort()).toEqual([1]);
-    expect((await ids({ minPop: 90 }))).toEqual([2]);
-    expect((await ids({ minImdb: 8 })).sort()).toEqual([1, 2]);
-    expect((await ids({ minRt: 90, minCritics: 3 })).sort()).toEqual([1, 3]);
+    expect((await ids({ ...t, minRt: 80 })).sort()).toEqual([1, 9]);
+    expect((await ids({ ...t, minRt: 80, minCritics: 50 })).sort()).toEqual([1]);
+    expect((await ids({ ...t, minPop: 90 }))).toEqual([2]);
+    expect((await ids({ ...t, minImdb: 8 })).sort()).toEqual([1, 2]);
+    expect((await ids({ ...t, minRt: 90, minCritics: 3 })).sort()).toEqual([1, 3]);
   });
   it("newest first is one plain list: the latest season's premiere first, recent ones on top (no rail split)", async () => {
     const list = await ids();
@@ -111,7 +113,7 @@ describe("Now", () => {
 
 describe("ShowItem", () => {
   it("has chips, years, scores (faded below the minimums), where to watch with TMDB watch-page links", async () => {
-    const items = (await queryShows(db, f(), "now", 1, { country: "US", limit: 100 })).items;
+    const items = await getShowsByIds(db, [1, 2, 3, 4, 5], t, { country: "US" });
     const by = (id: number) => items.find((i) => i.tmdbId === id)!;
     expect(by(1)).toMatchObject({ name: "Show 1", chip: expect.stringMatching(/^S3 · /), recent: true, years: "2020–present", seasons: 3, sub: "3 seasons · Drama", soon: null });
     expect(by(2).chip).toMatch(/^S5 · /);
@@ -194,7 +196,7 @@ describe("filter options", () => {
 describe("getSimilarShows", () => {
   it("TMDB recommendations first (only shows we list), then shared genres", async () => {
     await db.update(s.shows).set({ recommendedIds: [3, 6, 4, 999] }).where((await import("drizzle-orm")).eq(s.shows.tmdbId, 1));
-    const sim = await getSimilarShows(db, 1, t, "US", 4);
+    const sim = await getSimilarShows(db, 1, { minCritics: 0, minAudience: 0, minVotes: 0 }, "US", 4);
     // recommended & listed & available: 3, 4 (6 unlisted, 999 unknown); then genre sharers (Drama): 2
     expect(sim.map((i) => i.tmdbId).slice(0, 3)).toEqual([3, 4, 2]);
     expect(sim.every((i) => i.tmdbId !== 1)).toBe(true);

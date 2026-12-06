@@ -13,8 +13,8 @@ import { countShows, getShowFilterOptions, getSimilarShows, queryShows } from ".
 import { removeTitle, setRating, setStatus } from "./titles";
 
 const db = drizzle("memory://", { schema: s });
-const mf = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], ...o });
-const sf = (o: Partial<ShowFilters> = {}): ShowFilters => ({ ...DEFAULT_SHOW_FILTERS, languages: [], ...o });
+const mf = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], ...T, ...o });
+const sf = (o: Partial<ShowFilters> = {}): ShowFilters => ({ ...DEFAULT_SHOW_FILTERS, languages: [], ...T, ...o });
 const T = { minCritics: 0, minAudience: 0, minVotes: 0 };
 const noFetch = vi.fn(async () => {});
 

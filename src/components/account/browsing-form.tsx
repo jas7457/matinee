@@ -221,7 +221,7 @@ export function BrowsingForm({ title, initial, options, top }: { title: string; 
       </Section>
 
       {!v.hideRatings && (
-      <Section title="Only trust scores with at least" hint="Scores with fewer reviews are dimmed, and skipped when you filter or sort by score.">
+      <Section title="Hide titles with fewer reviews than" hint="Titles where no score has this many reviews are hidden from browse pages. Thinner scores are also dimmed and ignored when you filter or sort by score.">
         <div className="grid max-w-[560px] gap-5">
           {TRUST.map((t) => (
             <div key={t.key} className="grid gap-1.5">

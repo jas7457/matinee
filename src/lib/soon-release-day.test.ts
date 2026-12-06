@@ -63,7 +63,7 @@ describe("In Theaters → Coming soon: release-day gap", () => {
     expect(o.languages.map((l) => [l.code, l.count])).toEqual([["en", 4]]);
   });
   it("the Now view is untouched", async () => {
-    const now = await queryMovies(db, { ...f(), when: "now" }, { country: "US", scope: "theaters", limit: 100 });
+    const now = await queryMovies(db, { ...f({ minCritics: 0, minAudience: 0, minVotes: 0 }), when: "now" }, { country: "US", scope: "theaters", limit: 100 });
     expect(ids(now.items)).toEqual([4]);
   });
 });

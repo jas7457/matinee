@@ -17,9 +17,10 @@ import { tmdbWatchUrl } from "./watch-links";
 const db = drizzle("memory://", { schema: s });
 const T = { minCritics: 0, minAudience: 0, minVotes: 0 };
 type Country = "US" | "CA";
-const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, ...o });
+const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, ...T, ...o });
 const ids = async (country: Country, o: Partial<MovieFilters> = {}, scope: "home" | "theaters" = "home") => (await queryMovies(db, f(o), { country, scope, limit: 100 })).items.map((m) => m.tmdbId);
-const sids = async (country: Country, o: Partial<typeof DEFAULT_SHOW_FILTERS> = {}, scope: "now" | "soon" = "now") => (await queryShows(db, { ...DEFAULT_SHOW_FILTERS, ...o }, scope, 1, { country, limit: 100 })).items.map((m) => m.tmdbId);
+const SF = { ...DEFAULT_SHOW_FILTERS, ...T };
+const sids = async (country: Country, o: Partial<typeof DEFAULT_SHOW_FILTERS> = {}, scope: "now" | "soon" = "now") => (await queryShows(db, { ...DEFAULT_SHOW_FILTERS, ...T, ...o }, scope, 1, { country, limit: 100 })).items.map((m) => m.tmdbId);
 const caToday = todayIn("CA");
 
 /** The US row comes from the legacy columns (a trigger); other countries are written like the sync does. */
@@ -81,7 +82,7 @@ describe("browse is per country", () => {
     try {
       for (const c of ["US", "CA"] as const) {
         expect((await getFilterOptions(db, c, f())).services.find((x) => x.key === "disney-plus")).toMatchObject({ isFeatured: true, matchCount: 0 });
-        expect((await getShowFilterOptions(db, c, DEFAULT_SHOW_FILTERS)).services.find((x) => x.key === "disney-plus")).toMatchObject({ isFeatured: true, matchCount: 0 });
+        expect((await getShowFilterOptions(db, c, SF)).services.find((x) => x.key === "disney-plus")).toMatchObject({ isFeatured: true, matchCount: 0 });
       }
       // Services that aren't featured still follow the data...
       expect((await getFilterOptions(db, "CA", f())).services.map((x) => x.key)).not.toContain("hulu");
@@ -89,7 +90,7 @@ describe("browse is per country", () => {
       const picked = (await getFilterOptions(db, "CA", f({ services: ["hulu"] }))).services.find((x) => x.key === "hulu");
       expect(picked).toMatchObject({ name: "Hulu", matchCount: 0 });
       expect((await getFilterOptions(db, "CA", undefined, "home", null, ["hulu"])).services.find((x) => x.key === "hulu")?.name).toBe("Hulu"); // Settings → Browsing
-      expect((await getShowFilterOptions(db, "CA", { ...DEFAULT_SHOW_FILTERS, services: ["hulu"] })).services.find((x) => x.key === "hulu")?.name).toBe("Hulu");
+      expect((await getShowFilterOptions(db, "CA", { ...SF, services: ["hulu"] })).services.find((x) => x.key === "hulu")?.name).toBe("Hulu");
     } finally {
       await db.delete(s.services).where(eq(s.services.key, "disney-plus"));
     }
@@ -210,9 +211,9 @@ describe("TV is per country too", () => {
     expect(await sids("CA")).toEqual([101]);
     expect(await sids("CA", {}, "soon")).toEqual([103]);
     expect(await sids("US", {}, "soon")).toEqual([]);
-    expect(await countShows(db, DEFAULT_SHOW_FILTERS, "CA")).toBe(1);
-    expect((await getShowFilterOptions(db, "CA", DEFAULT_SHOW_FILTERS)).services.map((x) => x.key)).toEqual(["crave"]);
-    expect((await getShowFilterOptions(db, "US", DEFAULT_SHOW_FILTERS)).services.map((x) => x.key).sort()).toEqual(["hulu", "netflix"]);
+    expect(await countShows(db, SF, "CA")).toBe(1);
+    expect((await getShowFilterOptions(db, "CA", SF)).services.map((x) => x.key)).toEqual(["crave"]);
+    expect((await getShowFilterOptions(db, "US", SF)).services.map((x) => x.key).sort()).toEqual(["hulu", "netflix"]);
   });
 
   it("the content rating, offers and links are the country's", async () => {

@@ -9,7 +9,8 @@ import { countMovies, getFilterOptions, queryMovies } from "./movies-query";
 
 const db = drizzle("memory://", { schema: s });
 // Any language unless a test says otherwise (the real default is English only).
-const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], ...o });
+// Review-count minimums at "Any" (nothing hidden for having few reviews): most tests here are about other things; the rule has its own tests below.
+const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], minCritics: 0, minAudience: 0, minVotes: 0, ...o });
 const ids = async (o: Partial<MovieFilters> = {}) =>
   (await queryMovies(db, f(o), { country: "US", scope: "theaters", limit: 100 })).items.map((m) => m.tmdbId);
 
@@ -55,8 +56,9 @@ describe("Theaters page query", () => {
   it("sorts by popularity, A–Z and scores (below-threshold scores count as none)", async () => {
     expect(await ids({ sort: "popular" })).toEqual([20, 21, 22, 23]);
     expect(await ids({ sort: "title" })).toEqual([21, 22, 23, 20]); // Apple, Banana, Date, Zebra
-    expect(await ids({ sort: "tomatometer" })).toEqual([20, 21, 22, 23]);
-    expect(await ids({ sort: "imdb" })).toEqual([21, 20, 22, 23]);
+    // One minimum at a time ("Any" for the others keeps a title that has that score at all); 22 and 23 have no ratings, so they are hidden then.
+    expect(await ids({ sort: "tomatometer", minCritics: 50 })).toEqual([20, 21]);
+    expect(await ids({ sort: "imdb", minVotes: 6000 })).toEqual([21, 20]);
   });
   it("filters by language, genre and minimum scores", async () => {
     expect(await ids({ languages: ["en"] })).toEqual([22, 20, 23]);

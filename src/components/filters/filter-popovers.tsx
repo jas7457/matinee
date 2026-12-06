@@ -326,7 +326,7 @@ const TRUST: { key: ThresholdKey; label: string; icon: React.ReactNode; opts: nu
 const kfmt = (n: number) => (n >= 1000 ? `${n / 1000}K` : String(n));
 
 export function ScoresPop() {
-  const { params, set, threshold, defaultThreshold, changed, clear } = useFilters();
+  const { params, set, threshold, defaultThreshold, changed, clear, when } = useFilters();
   const val = (k: string) => (params[k] && Number.isFinite(Number(params[k])) ? Number(params[k]) : 0);
   // Reset = score minimums off, review-count minimums back to MY defaults (not the built-in ones).
   const active = SLIDERS.some((s) => val(s.param) > 0) || TRUST.some((t) => changed(t.key));
@@ -348,8 +348,11 @@ export function ScoresPop() {
         ))}
         <div className="mt-4 border-t border-line pt-3.5">
           <p className="mb-3">
-            <b className="block text-sm font-semibold">Only trust scores with at least</b>
-            <span className="mt-[3px] block text-[13px] leading-snug text-fg-3">Thinner scores are dimmed, and skipped when filtering or sorting.</span>
+            {/* Coming soon has no reviews to count, so there the minimums only dim and skip thin scores. */}
+            <b className="block text-sm font-semibold">{when === "soon" ? "Only trust scores with at least" : "Hide titles with fewer reviews than"}</b>
+            <span className="mt-[3px] block text-[13px] leading-snug text-fg-3">
+              {when === "soon" ? "Thinner scores are dimmed, and skipped when filtering or sorting." : "Hidden when no score has this many reviews. Thinner scores are also dimmed and skipped when filtering or sorting."}
+            </span>
           </p>
           {TRUST.map((t) => (
             <div key={t.key} className="mb-3 grid gap-1.5">

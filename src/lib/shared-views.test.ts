@@ -270,7 +270,7 @@ describe("shared smart lists (PGlite)", () => {
       for (const id of [1, 2, 3]) await db.insert(movies).values({ tmdbId: id, title: `M${id}`, sortTitle: `m${id}`, homeReleaseDate: "2026-11-01", firstUsReleaseDate: "2026-01-01", isListed: true, isAvailable: true, originalLanguage: "en", tmdbPopularity: 1 }).onConflictDoNothing();
       await db.delete(userNotInterested);
       await db.insert(userNotInterested).values([{ userId: "o", mediaType: "movie", tmdbId: 1 }, { userId: "f", mediaType: "movie", tmdbId: 2 }]);
-      const r = await createView(db, "o", { scope: "home", name: "All", params: { lang: "all", released: "all" } });
+      const r = await createView(db, "o", { scope: "home", name: "All", params: { lang: "all", released: "all", critics: "0", audience: "0", votes: "0" } });
       if (!r.ok) throw new Error();
       await setViewVisibility(db, "o", { id: r.view.id, visibility: "friends" });
       const v = await open("f", r.view.id);
@@ -283,7 +283,7 @@ describe("shared smart lists (PGlite)", () => {
       await db.delete(userNotInterested);
     });
     it("the owner's country comes with the list (the default until they choose), so availability and dates are theirs", async () => {
-      const r = await createView(db, "o", { scope: "home", name: "Where", params: { lang: "all", released: "all" } });
+      const r = await createView(db, "o", { scope: "home", name: "Where", params: { lang: "all", released: "all", critics: "0", audience: "0", votes: "0" } });
       if (!r.ok) throw new Error();
       await setViewVisibility(db, "o", { id: r.view.id, visibility: "friends" });
       await db.update(userSettings).set({ country: null }).where(eq(userSettings.userId, "o"));
@@ -302,7 +302,7 @@ describe("shared smart lists (PGlite)", () => {
       }
       await db.update(userSettings).set({ services: ["netflix"] }).where(eq(userSettings.userId, "o"));
       await db.update(userSettings).set({ services: ["hulu"] }).where(eq(userSettings.userId, "f"));
-      const r = await createView(db, "o", { scope: "home", name: "Mine", params: { services: "mine", lang: "all", released: "all" } });
+      const r = await createView(db, "o", { scope: "home", name: "Mine", params: { services: "mine", lang: "all", released: "all", critics: "0", audience: "0", votes: "0" } });
       if (!r.ok) throw new Error();
       await setViewVisibility(db, "o", { id: r.view.id, visibility: "friends" });
       const v = await open("f", r.view.id);
@@ -317,7 +317,7 @@ describe("shared smart lists (PGlite)", () => {
       expect((await open("f", r.view.id))?.ownerServices).toBe("hulu");
     });
     it("an owner with no saved services: 'mine' means any service", async () => {
-      const r = await createView(db, "o", { scope: "home", name: "Mine", params: { services: "mine", lang: "all", released: "all" } });
+      const r = await createView(db, "o", { scope: "home", name: "Mine", params: { services: "mine", lang: "all", released: "all", critics: "0", audience: "0", votes: "0" } });
       if (!r.ok) throw new Error();
       await setViewVisibility(db, "o", { id: r.view.id, visibility: "public" });
       const v = await open(null, r.view.id);

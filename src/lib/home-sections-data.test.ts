@@ -16,8 +16,8 @@ import { DEFAULT_SHOW_FILTERS, type ShowFilters } from "./show-filters";
 import { queryMovies } from "./movies-query";
 
 const db = drizzle("memory://", { schema: s });
-const mf = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], ...o });
-const sf = (o: Partial<ShowFilters> = {}): ShowFilters => ({ ...DEFAULT_SHOW_FILTERS, languages: [], ...o });
+const mf = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, languages: [], minCritics: 0, minAudience: 0, minVotes: 0, ...o });
+const sf = (o: Partial<ShowFilters> = {}): ShowFilters => ({ ...DEFAULT_SHOW_FILTERS, languages: [], minCritics: 0, minAudience: 0, minVotes: 0, ...o });
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
 const ids = (secs: { items: { id: number }[] }) => secs.items.map((i) => i.id);
 const sec = (all: Awaited<ReturnType<typeof loadSections>>, key: string) => all.find((x) => x.key === key);

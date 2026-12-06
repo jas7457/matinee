@@ -3,7 +3,8 @@ import { and, asc, type AnyColumn, desc, eq, exists, gte, inArray, isNotNull, is
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { homeChipLabel, theatricalChip } from "./format";
+import { addDays, homeChipLabel, theatricalChip } from "./format";
+import { hasTrustedScoreCond, RECENT_THEATRICAL_DAYS } from "./reviewed-sql";
 import { outLabel, soonChip } from "./coming-soon";
 import { soonCondCountry, soonDateColumnCountry } from "./soon-sql";
 import { REFERENCE_COUNTRY, todayIn, type CountryCode } from "./countries";
@@ -104,6 +105,16 @@ export type MoviePage = { items: MovieItem[]; hasMore: boolean };
 /** Score only counts when its review count reaches the threshold. */
 function effective(score: AnyColumn, count: AnyColumn, min: number) {
   return sql<number | null>`case when coalesce(${count}, 0) >= ${min} then ${score} end`;
+}
+
+/**
+ * Browse pages hide a movie none of whose scores has enough reviews (`hasTrustedScoreCond`, "any score" rule with the viewer's three minimums).
+ * Not for Coming soon (nothing has reviews yet). In theaters, a film released in the last 14 days stays (its first reviews are still coming in).
+ */
+export function reviewedCond(t: Pick<MovieFilters, "minCritics" | "minAudience" | "minVotes">, scope: Scope, country: CountryCode): SQL | undefined {
+  const trusted = hasTrustedScoreCond({ critic: ratings.rtCritic, criticCount: ratings.rtCriticCount, audience: ratings.rtAudience, audienceCount: ratings.rtAudienceCount, imdb: ratings.imdbRating, imdbVotes: ratings.imdbVotes }, t);
+  if (!trusted || scope !== "theaters") return trusted;
+  return or(trusted, gte(titleCountry.theatricalDate, addDays(todayIn(country), -RECENT_THEATRICAL_DAYS)));
 }
 
 export function scoreView(value: number | null | undefined, count: number | null | undefined, min: number, hide = false): ScoreView {
@@ -236,7 +247,7 @@ function baseFilterConds(db: AnyDb, f: MovieFilters, opts: { skipServices?: bool
     );
   }
   if (f.languages.length) conds.push(inArray(movies.originalLanguage, f.languages));
-  conds.push(lengthCond(f));
+  conds.push(lengthCond(f), reviewedCond(f, opts.scope ?? "home", opts.country));
   if (f.minRt !== null) conds.push(gte(critic, f.minRt));
   if (f.minPop !== null) conds.push(gte(audience, f.minPop));
   if (f.minImdb !== null) conds.push(gte(imdb, f.minImdb));
@@ -505,7 +516,7 @@ export async function similarMovieIds(
     .from(movies)
     .innerJoin(titleCountry, tcOn("movie", movies.tmdbId, country))
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
-    .where(and(eq(titleCountry.isListed, true), sql`${movies.tmdbId} <> ${movie.tmdbId}`, pool, userId ? notInterestedCond(userId, "movie", movies.tmdbId) : undefined));
+    .where(and(eq(titleCountry.isListed, true), reviewedCond(t, "home", country), sql`${movies.tmdbId} <> ${movie.tmdbId}`, pool, userId ? notInterestedCond(userId, "movie", movies.tmdbId) : undefined));
 
   return pickSimilar({
     id: movie.tmdbId,
@@ -623,8 +634,9 @@ export async function getFilterOptions(db: AnyDb, country: CountryCode, f?: Movi
   const soon = f?.when === "soon";
   /** The movies this page lists. */
   const released = f && !soon && !theaters ? releasedCond(f) : undefined;
-  const baseScope = soon ? soonCondCountry(scope, todayIn(country)) : theaters ? eq(titleCountry.inTheaters, true) : released ? and(eq(titleCountry.isListed, true), released)! : eq(titleCountry.isListed, true);
-  // The counts leave out the signed-in user's "Not interested" titles, like the list itself.
+  // Not interested and the review-count rule (hidden titles) leave the counts too, so every number agrees with the list.
+  const reviewed = f && !soon ? reviewedCond(f, scope, country) : undefined;
+  const baseScope = soon ? soonCondCountry(scope, todayIn(country)) : and(theaters ? eq(titleCountry.inTheaters, true) : eq(titleCountry.isListed, true), released, reviewed)!;
   const inScope = userId ? and(baseScope, notInterestedCond(userId, "movie", movies.tmdbId))! : baseScope;
   const otherConds = f ? filterConds(db, f, { skipServices: true, scope, userId, country }) : [inScope];
   const dbTypes = f ? dbTypesOf(f) : new Set<string>();
@@ -685,6 +697,7 @@ export async function getFilterOptions(db: AnyDb, country: CountryCode, f?: Movi
       .innerJoin(movieGenres, eq(movieGenres.genreId, genres.id))
       .innerJoin(movies, eq(movies.tmdbId, movieGenres.movieId))
       .innerJoin(titleCountry, tcOn("movie", movies.tmdbId, country))
+      .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
       .where(inScope)
       .groupBy(genres.id, genres.name)
       .orderBy(asc(genres.name)),
@@ -692,6 +705,7 @@ export async function getFilterOptions(db: AnyDb, country: CountryCode, f?: Movi
       .select({ code: movies.originalLanguage, count: langCount })
       .from(movies)
       .innerJoin(titleCountry, tcOn("movie", movies.tmdbId, country))
+      .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
       .where(and(inScope, sql`${movies.originalLanguage} is not null`))
       .groupBy(movies.originalLanguage)
       .orderBy(desc(langCount)),

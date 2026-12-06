@@ -89,9 +89,9 @@ describe("Hide ratings: server actions", () => {
     expect((await loadMoreMovies({ sort: "reviews" }, 0)).items.map((x) => x.tmdbId)).toEqual([11, 10]);
     // TV: the same sort on showRatings (IMDb votes, else the audience count)
     await mkShow(db, 21, { originalLanguage: "en", isListed: true, isAvailable: true, latestSeasonAirDate: day(-10), firstAirDate: day(-50) });
-    await db.insert(showRatings).values({ showId: 21, imdbVotes: null, rtAudienceCount: 900000 });
+    await db.insert(showRatings).values({ showId: 21, imdbVotes: null, rtAudience: 80, rtAudienceCount: 900000 });
     expect((await loadMoreShows({ sort: "reviews" }, 0)).items.map((x) => x.tmdbId)).toEqual([21, 20]);
-    await db.update(showRatings).set({ rtAudienceCount: 10 }).where(eq(showRatings.showId, 21));
+    await db.update(showRatings).set({ rtAudienceCount: 600 }).where(eq(showRatings.showId, 21));
     expect((await loadMoreShows({ sort: "reviews" }, 0)).items.map((x) => x.tmdbId)).toEqual([20, 21]);
     await db.delete(showRatings).where(eq(showRatings.showId, 21));
     await db.delete(schema.shows).where(eq(schema.shows.tmdbId, 21));

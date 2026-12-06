@@ -4,10 +4,13 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as s from "@/db/schema";
 import { countMovies, getFilterOptions, getMoviesByIds, getSimilarMovies, queryMovies } from "./movies-query";
-import { DEFAULT_FILTERS, parseFilters, type MovieFilters } from "./movie-filters";
+import { DEFAULT_FILTERS, DEFAULT_THRESHOLDS, parseFilters, type MovieFilters } from "./movie-filters";
 
 const db = drizzle("memory://", { schema: s });
-const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, ...o });
+/** Review-count minimums at "Any" (nothing is hidden for having few reviews): most tests here are about other filters. The rule has its own describe below. */
+const ANY = { minCritics: 0, minAudience: 0, minVotes: 0 };
+const f = (o: Partial<MovieFilters> = {}): MovieFilters => ({ ...DEFAULT_FILTERS, ...ANY, ...o });
+const DEFAULTS = { minCritics: DEFAULT_THRESHOLDS.minCritics, minAudience: DEFAULT_THRESHOLDS.minAudience, minVotes: DEFAULT_THRESHOLDS.minVotes };
 const ids = async (o: Partial<MovieFilters> = {}) => (await queryMovies(db, f(o), { country: "US", limit: 100 })).items.map((m) => m.tmdbId);
 
 type R = Partial<typeof s.ratings.$inferInsert>;
@@ -71,9 +74,11 @@ describe("queryMovies", () => {
 
   it("treats below-threshold scores as no score when sorting", async () => {
     // Movie 11's 100% (2 reviews) must not top the list.
-    expect(await ids({ sort: "tomatometer" })).toEqual([10, 13, 11, 12, 15]);
-    expect(await ids({ sort: "imdb" })).toEqual([10, 13, 11, 12, 15]);
-    expect(await ids({ sort: "popcornmeter" })).toEqual([10, 13, 11, 12, 15]);
+    // One minimum at a time (the other two stay "Any": a title with that score at all stays), so only the sort is under test.
+    // 12 and 15 have no ratings at all: with any minimum set they are hidden (see "review-count rule" below).
+    expect(await ids({ sort: "tomatometer", minCritics: 20 })).toEqual([10, 13, 11]);
+    expect(await ids({ sort: "imdb", minVotes: 1000 })).toEqual([10, 13, 11]);
+    expect(await ids({ sort: "popcornmeter", minAudience: 500 })).toEqual([10, 13, 11]);
   });
 
   it("honours configurable thresholds", async () => {
@@ -81,19 +86,19 @@ describe("queryMovies", () => {
   });
 
   it("filters by min score using only above-threshold scores", async () => {
-    expect(await ids({ minRt: 80 })).toEqual([10]);
-    expect(await ids({ minRt: 80, minCritics: 0 })).toEqual([11, 10]);
-    expect(await ids({ minPop: 75 })).toEqual([10]);
-    expect(await ids({ minImdb: 6 })).toEqual([13, 10]);
+    expect(await ids({ ...DEFAULTS, minRt: 80 })).toEqual([10]);
+    expect(await ids({ ...DEFAULTS, minRt: 80, minCritics: 0 })).toEqual([11, 10]);
+    expect(await ids({ ...DEFAULTS, minPop: 75 })).toEqual([10]);
+    expect(await ids({ ...DEFAULTS, minImdb: 6 })).toEqual([13, 10]);
   });
 
   it("counts a score exactly at its threshold, and IMDb below-threshold is excluded", async () => {
-    expect(await ids({ minRt: 90, minCritics: 100 })).toEqual([10]);
-    expect(await ids({ minRt: 90, minCritics: 101 })).toEqual([]);
-    expect(await ids({ minPop: 85, minAudience: 2000 })).toEqual([10]);
-    expect(await ids({ minPop: 85, minAudience: 2001 })).toEqual([]);
-    expect(await ids({ minImdb: 9 })).toEqual([]); // 11's 9.5 has only 10 votes
-    expect(await ids({ minImdb: 9, minVotes: 10 })).toEqual([11]);
+    expect(await ids({ ...DEFAULTS, minRt: 90, minCritics: 100 })).toEqual([10]);
+    expect(await ids({ ...DEFAULTS, minRt: 90, minCritics: 101 })).toEqual([]);
+    expect(await ids({ ...DEFAULTS, minPop: 85, minAudience: 2000 })).toEqual([10]);
+    expect(await ids({ ...DEFAULTS, minPop: 85, minAudience: 2001 })).toEqual([]);
+    expect(await ids({ ...DEFAULTS, minImdb: 9 })).toEqual([]); // 11's 9.5 has only 10 votes
+    expect(await ids({ ...DEFAULTS, minImdb: 9, minVotes: 10 })).toEqual([11]);
   });
 
   it("filters by service (merging provider variants)", async () => {
@@ -130,7 +135,8 @@ describe("queryMovies", () => {
     // Direct link when we have one; TMDB's watch page when we don't.
     expect(all2.find((m) => m.tmdbId === 13)!.where[0].services[0]).toMatchObject({ key: "netflix", url: "https://www.netflix.com/title/13", direct: true });
     expect(all2.find((m) => m.tmdbId === 10)!.where[0].services[0]).toMatchObject({ key: "netflix", url: "https://www.themoviedb.org/movie/10/watch?locale=US", direct: false });
-    const { items: all } = await queryMovies(db, f(), { country: "US", limit: 100 });
+    // An explicit lookup shows everything (the list itself would hide 11 under these minimums).
+    const all = await getMoviesByIds(db, [10, 11], f(DEFAULTS), { country: "US" });
     expect(all.find((m) => m.tmdbId === 11)!.tomatometer).toEqual({ value: 100, count: 2, faded: true });
     expect(all.find((m) => m.tmdbId === 10)!.tomatometer.faded).toBe(false);
   });
@@ -174,7 +180,7 @@ describe("one plain list, totals", () => {
   it("countMovies counts every match", async () => {
     expect(await countMovies(db, f(), "US")).toBe(5);
     expect(await countMovies(db, f({ genres: [1] }), "US")).toBe(2);
-    expect(await countMovies(db, f({ minRt: 80 }), "US")).toBe(1);
+    expect(await countMovies(db, f({ ...DEFAULTS, minRt: 80 }), "US")).toBe(1);
   });
 
   it("getMoviesByIds keeps the order given and skips unlisted movies", async () => {
