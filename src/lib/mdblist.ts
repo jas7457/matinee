@@ -107,16 +107,75 @@ export function parseRatings(entries: MdbRatingEntry[] | null | undefined): Pars
 }
 
 /**
- * Keep what we already have when MDBList answers blank: a score, count or RT URL is never replaced by null (MDBList sometimes
- * returns an empty `tomatoes` while its data is lagging, which used to wipe good rows). Per field; `fresh` wins when it has a value.
+ * The score sources, each with the fields that belong to its score (a count means nothing without its score). MDBList's data for
+ * one source arrives as a unit, so a refresh merges per group, never per field: a stale count must not sit next to a fresh score.
  */
-export function mergeRatings(old: Partial<ParsedRatings> | null | undefined, fresh: ParsedRatings): ParsedRatings {
-  const out = { ...fresh };
-  if (!old) return out;
-  for (const k of Object.keys(fresh) as (keyof ParsedRatings)[]) {
-    if (fresh[k] === null && old[k] != null) (out as Record<string, unknown>)[k] = old[k];
+export const RATING_GROUPS = [
+  { key: "rt", score: "rtCritic", rest: ["rtCriticCount", "rtUrl"] },
+  { key: "aud", score: "rtAudience", rest: ["rtAudienceCount"] },
+  { key: "imdb", score: "imdbRating", rest: ["imdbVotes"] },
+  { key: "meta", score: "metacritic", rest: ["metacriticCount"] },
+  { key: "lb", score: "letterboxd", rest: ["letterboxdVotes"] },
+  { key: "tmdb", score: "tmdbScore", rest: ["tmdbVotes"] },
+] as const satisfies readonly { key: string; score: keyof ParsedRatings; rest: readonly (keyof ParsedRatings)[] }[];
+export type RatingGroupKey = (typeof RATING_GROUPS)[number]["key"];
+
+/** Per group: how many fetches in a row answered without a score, and the day (ISO date) the first of them did. Stored as `blank_runs`. */
+export type BlankRuns = Partial<Record<RatingGroupKey, { n: number; since: string }>>;
+
+/** A stored score is replaced by a blank answer only once the blank has lasted this many fetches in a row, or this many days. */
+export const BLANK_ACCEPT = { fetches: 3, days: 60 };
+
+/**
+ * Titles whose Rotten Tomatoes data at MDBList is known to belong to another film: the RT groups (critic + audience) are ignored
+ * for them (stored as blank), and the value is the right RT path to link to (null = no link). Keyed by TMDB id.
+ * Zootopia (269149): MDBList points at `/m/zootopia_3` ("Zootopia 3", checked on rottentomatoes.com); the 2016 film is `/m/zootopia`.
+ */
+export const KNOWN_BAD_RT: Record<"movie" | "show", Record<number, string | null>> = {
+  movie: { 269149: "/m/zootopia" },
+  show: {},
+};
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Merge a fresh MDBList answer into what we have, **per source group** (`RATING_GROUPS`): a group whose fresh score is null keeps the
+ * stored group as a whole (score, count, URL: MDBList sometimes returns an empty `tomatoes` while its data lags); otherwise the whole
+ * fresh group wins, a null count included. A stored score is only cleared by a blank that lasts (`BLANK_ACCEPT`: 3 fetches in a row
+ * or more than 60 days since the first), so wrong or removed scores don't stay forever. `blankRuns` is the updated run counter for
+ * every group (kept for titles without a stored score too: it drives the retry back-off). A stored 0 is a value.
+ */
+export function mergeRatings(
+  old: Partial<ParsedRatings> | null | undefined,
+  fresh: ParsedRatings,
+  runs?: BlankRuns | null,
+  now: Date = new Date(),
+): { ratings: ParsedRatings; blankRuns: BlankRuns } {
+  const out: Record<string, unknown> = { ...fresh };
+  const blankRuns: BlankRuns = {};
+  const day = now.toISOString().slice(0, 10);
+  for (const g of RATING_GROUPS) {
+    if (fresh[g.score] !== null) continue; // the whole fresh group wins and the blank run ends
+    const prev = runs?.[g.key];
+    const run = { n: (prev?.n ?? 0) + 1, since: prev?.since ?? day };
+    blankRuns[g.key] = run;
+    if (old?.[g.score] == null) {
+      // Nothing stored to protect: the fresh group is all there is (an RT URL without a score is still a link; keep a stored one over none).
+      if (g.key === "rt" && fresh.rtUrl === null && old?.rtUrl != null) out.rtUrl = old.rtUrl;
+      continue;
+    }
+    const lasted = run.n >= BLANK_ACCEPT.fetches || new Date(`${day}T00:00:00Z`).getTime() - new Date(`${run.since}T00:00:00Z`).getTime() > BLANK_ACCEPT.days * DAY_MS;
+    if (lasted) continue; // accept the blank: the stored group goes
+    for (const k of [g.score, ...g.rest]) out[k] = old[k] ?? null; // keep the stored group
   }
-  return out;
+  return { ratings: out as unknown as ParsedRatings, blankRuns };
+}
+
+/** Drop the RT groups (critic + audience) of a title whose MDBList RT data is known to be another film's (`KNOWN_BAD_RT`), linking to the right page. */
+export function withoutBadRt<T extends Partial<ParsedRatings>>(kind: "movie" | "show", tmdbId: number, r: T): T {
+  const fix = KNOWN_BAD_RT[kind][tmdbId];
+  if (fix === undefined) return r;
+  return { ...r, rtCritic: null, rtCriticCount: null, rtAudience: null, rtAudienceCount: null, rtUrl: fix };
 }
 
 export function itemTmdbId(item: MdbItem): number | null {

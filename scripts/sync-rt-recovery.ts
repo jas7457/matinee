@@ -31,8 +31,8 @@ async function main() {
   const only = process.argv.includes("--movies-only") ? "movies" : process.argv.includes("--shows-only") ? "shows" : null;
   console.log("before:", JSON.stringify(await counts(db)));
   const deadline = Date.now() + 10 * 60_000;
-  if (only !== "shows") console.log("movies:", JSON.stringify(await runRatings(db, deadline, { rtRecovery: true })));
-  if (only !== "movies") console.log("shows:", JSON.stringify(await runShowRatings(db, deadline, { rtRecovery: true })));
+  if (only !== "shows") console.log("movies:", JSON.stringify(await runRatings(db, deadline, { rtRecovery: true, force: true })));
+  if (only !== "movies") console.log("shows:", JSON.stringify(await runShowRatings(db, deadline, { rtRecovery: true, force: true })));
   console.log("after:", JSON.stringify(await counts(db)));
   console.log("requests this run:", mdbState.requests, "remaining (daily, per MDBList):", mdbState.remaining);
   process.exit(0);

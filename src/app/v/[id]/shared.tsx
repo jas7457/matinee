@@ -32,7 +32,7 @@ export async function SharedSmartList({ data, viewerId, country }: { data: ViewF
   const { view, owner, ownerServices, ownerCountry } = data;
   // "Hide ratings" is the VIEWER's setting: the owner's score rules and score sort are ignored for them (and said so below).
   const hide = viewerId ? await loadHideRatings(db, viewerId).catch(() => true) : false;
-  const params = stripScoreParams(resolveViewParams(view.params, ownerServices), hide);
+  const params = stripScoreParams(resolveViewParams(view.params, ownerServices), hide, { keepMinimums: true });
   const tv = view.scope === "tv";
   const soon = params.when === "soon";
 

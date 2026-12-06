@@ -248,13 +248,80 @@ describe("Hide ratings: smart lists", () => {
     await db.update(userSettings).set({ hideRatings: true }).where(eq(userSettings.userId, "me"));
   });
 
-  it("the filter bar gets the lists without their score rules (so the list reads as active on a page that shows the same filters)", async () => {
+  it("the filter bar gets the lists without their score rules but WITH their review-count minimums (they are applied, so the list reads as active where the page shows the same filters)", async () => {
     const { matchesView } = await import("./view-params");
     const { stripScoreParams } = await import("./hide-ratings");
     const params = { rt: "80", critics: "100", sort: "tomatometer", genres: "27", lang: "en", released: "all" };
     const page = { genres: "27", lang: "en", released: "all", critics: "20", audience: "500", votes: "1000" };
     expect(matchesView(page, params, "home")).toBe(false);
-    expect(matchesView(page, stripScoreParams(params, true), "home")).toBe(true);
+    const kept = stripScoreParams(params, true, { keepMinimums: true });
+    expect(kept).toEqual({ critics: "100", genres: "27", lang: "en", released: "all" });
+    expect(matchesView(page, kept, "home")).toBe(false); // the list's critics minimum (100) is not this page's (20)
+    expect(matchesView({ ...page, critics: "100" }, kept, "home")).toBe(true);
+    // the full strip (minimums too) is still what it was
+    expect(stripScoreParams(params, true)).toEqual({ genres: "27", lang: "en", released: "all" });
+  });
+
+  it("a spoiler-free viewer gets the list's OWN review-count minimums: own page, shared view and counts agree (score rules and score sort still dropped)", async () => {
+    const { stripScoreParams } = await import("./hide-ratings");
+    const { viewStat } = await import("./smart-list-data");
+    const { effectiveParams } = await import("./defaults");
+    const { readSmartListUrl, resolveViewParams } = await import("./view-params");
+    // Every seeded movie / show has 200 critic reviews, 9,000 audience ratings and 90,000 IMDb votes: the built-in 20 / 500 / 1,000 keep all of them, these hide all.
+    const made = await createView(db as never, "me", { scope: "home", name: "Very reviewed", params: { rt: "90", pop: "80", critics: "1000", audience: "100000", votes: "1000000", sort: "tomatometer", lang: "en" } });
+    expect(made.ok).toBe(true);
+    if (!made.ok) return;
+    const defaults = { critics: "20", audience: "500", votes: "1000" };
+    const keep = (p: Record<string, string>) => stripScoreParams(p, true, { keepMinimums: true });
+
+    // the owner's own page (v/[id]/page.tsx): the stripped view, shown as saved
+    const stripped = { ...made.view, params: keep(made.view.params) };
+    expect(stripped.params).toMatchObject({ critics: "1000", audience: "100000", votes: "1000000" });
+    expect(stripped.params.rt).toBeUndefined();
+    expect(stripped.params.sort).toBeUndefined();
+    const own = applyHideRatings(parseFilters(effectiveParams(defaults, readSmartListUrl({}, stripped.params, defaults, "home").url), "home"), HIDE);
+    expect(own).toMatchObject({ minCritics: 1000, minAudience: 100000, minVotes: 1000000, minRt: null, minPop: null, sort: "newest", hideRatings: true });
+
+    // a shared view (v/[id]/shared.tsx): the same params, resolved the same way
+    const shared = applyHideRatings(parseFilters(keep(resolveViewParams(made.view.params, [] as never)), "home"), HIDE);
+    expect(shared).toMatchObject({ minCritics: 1000, minAudience: 100000, minVotes: 1000000, minRt: null, sort: "newest" });
+
+    // the results and the counts (Library, pinned pills: viewStat on the stripped view) are the same set: hidden by the list's minimums
+    const page = await queryMovies(db as never, own, { country: "US", limit: 100 });
+    const sharedPage = await queryMovies(db as never, shared, { country: "US", limit: 100 });
+    expect(page.items.map((m) => m.tmdbId)).toEqual([]);
+    expect(sharedPage.items.map((m) => m.tmdbId)).toEqual([]);
+    expect((await viewStat(db as never, "me", stripped, "", "US", true)).n).toBe(0);
+    expect((await viewStat(db as never, "me", made.view, "", "US", true)).n).toBe(0); // the Library passes the stored view
+    // and with the built-in minimums (what a stripped list used to fall back to) everything would have shown: the difference is the point
+    expect((await queryMovies(db as never, applyHideRatings(parseFilters({ lang: "en" }, "home"), HIDE), { country: "US", limit: 100 })).items.length).toBeGreaterThan(0);
+
+    // a list whose minimums let titles through: page, shared view and counts all show the same ones
+    const open = await createView(db as never, "me", { scope: "home", name: "Fairly reviewed", params: { rt: "90", critics: "150", audience: "100", votes: "100", lang: "en" } });
+    if (!open.ok) throw new Error("create failed");
+    const ofView = { ...open.view, params: keep(open.view.params) };
+    const f = applyHideRatings(parseFilters(effectiveParams(defaults, readSmartListUrl({}, ofView.params, defaults, "home").url), "home"), HIDE);
+    const shown = (await queryMovies(db as never, f, { country: "US", limit: 100 })).items.length;
+    expect(shown).toBeGreaterThan(0);
+    expect((await viewStat(db as never, "me", ofView, "", "US", true)).n).toBe(shown);
+    expect((await viewStat(db as never, "me", open.view, "", "US", true)).n).toBe(shown);
+  });
+
+  it("every place that strips a list's params for a spoiler-free viewer keeps the review-count minimums (static scan)", () => {
+    for (const f of ["src/app/v/[id]/shared.tsx", "src/app/v/[id]/page.tsx", "src/lib/smart-list-page.ts", "src/lib/defaults.ts"]) {
+      const src = readFileSync(f, "utf8");
+      const calls = [...src.matchAll(/stripScoreParams\(/g)];
+      expect(calls.length, f).toBeGreaterThan(0);
+      for (const m of calls) {
+        let depth = 0;
+        let end = m.index! + m[0].length - 1;
+        for (; end < src.length; end++) {
+          if (src[end] === "(") depth++;
+          else if (src[end] === ")" && --depth === 0) break;
+        }
+        expect(src.slice(m.index!, end), f).toContain("keepMinimums: true");
+      }
+    }
   });
 });
 

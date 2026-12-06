@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { BlankRuns } from "../lib/mdblist";
 import type { PosterPalette } from "../lib/poster-color";
 import { SHELVES, type Shelf } from "../lib/shelves";
 
@@ -237,6 +238,8 @@ export const ratings = pgTable("ratings", {
   tmdbScore: integer("tmdb_score"), // 0–100
   tmdbVotes: integer("tmdb_votes"),
   rtUrl: text("rt_url"), // RT path, e.g. "/m/jaws"
+  /** Per score source: how many fetches in a row came back blank and since when (`BlankRuns`, src/lib/mdblist.ts): a stored score is only cleared by a blank that lasts. */
+  blankRuns: jsonb("blank_runs").$type<BlankRuns>(),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }),
   nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }),
 });
@@ -994,6 +997,7 @@ export const showRatings = pgTable("show_ratings", {
   tmdbScore: integer("tmdb_score"),
   tmdbVotes: integer("tmdb_votes"),
   rtUrl: text("rt_url"), // RT path, e.g. "/tv/severance"
+  blankRuns: jsonb("blank_runs").$type<BlankRuns>(), // see `ratings.blankRuns`
   fetchedAt: timestamp("fetched_at", { withTimezone: true }),
   nextRefreshAt: timestamp("next_refresh_at", { withTimezone: true }),
 });

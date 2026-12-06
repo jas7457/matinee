@@ -75,7 +75,7 @@ async function Results({ params, searchParams }: { params: Promise<{ id: string 
   if (!found) notFound();
   if (!user || found.access.role !== "owner") return <SharedSmartList data={found} viewerId={user?.id ?? null} country={country} />;
   // "Hide ratings": the list's score rules and score sort stay saved, but this user's page ignores them (and says so).
-  const view = hide ? { ...found.view, params: stripScoreParams(found.view.params, true) } : found.view;
+  const view = hide ? { ...found.view, params: stripScoreParams(found.view.params, true, { keepMinimums: true }) } : found.view;
   const scoreRulesHidden = hide && hasScoreRules(found.view.params);
 
   const tv = view.scope === "tv";

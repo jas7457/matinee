@@ -80,7 +80,7 @@ export function flattenParams(raw: RawParams, hideRatings = false): Record<strin
     const s = Array.isArray(v) ? v[0] : v;
     if (s !== undefined) out[k] = s;
   }
-  return stripScoreParams(out, hideRatings);
+  return stripScoreParams(out, hideRatings, { keepMinimums: true });
 }
 
 /** What the page filters by: my defaults, overridden by whatever the URL says. */

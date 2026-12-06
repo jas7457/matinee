@@ -11,8 +11,11 @@ export const SCORE_SORT_KEYS: readonly string[] = ["tomatometer", "popcornmeter"
 /** Is this sort key a score sort? (The activity browser's `rating` is the viewer's OWN rating and stays.) */
 export const isScoreSort = (key: string | undefined | null): boolean => !!key && SCORE_SORT_KEYS.includes(key);
 
+/** The review-count minimums (critics / audience / votes): they decide which titles are HIDDEN from browse pages, which applies to a spoiler-free user too. */
+export const MINIMUM_PARAM_KEYS: readonly string[] = ["critics", "audience", "votes"];
+
 /** URL params that filter by a score or by how many reviews count (Score pill, "Only trust scores with at least"). */
-export const SCORE_PARAM_KEYS: readonly string[] = ["rt", "pop", "imdb", "critics", "audience", "votes"];
+export const SCORE_PARAM_KEYS: readonly string[] = ["rt", "pop", "imdb", ...MINIMUM_PARAM_KEYS];
 
 /** Keep only the options that are allowed for this user (menus and the server agree: both call this). */
 export const allowedSorts = <T extends { key: string }>(sorts: readonly T[], hide: boolean): readonly T[] => (hide ? sorts.filter((s) => !isScoreSort(s.key)) : sorts);
@@ -20,12 +23,15 @@ export const allowedSorts = <T extends { key: string }>(sorts: readonly T[], hid
 /**
  * Params of a page with the score filters and score sorts taken out (a spoiler-free user's view of a URL, a saved default or a
  * smart list): the server ignores them, and the client never sees them, so no "Reset" appears for something that isn't applied.
+ * `keepMinimums`: leave the review-count minimums (`critics` / `audience` / `votes`) in. They are not about spoilers: they decide which
+ * titles the browse pages hide, and that rule applies to a spoiler-free user with the list's own stored values, so every place that
+ * RUNS a query (the pages, the counts, a shared list) keeps them; only the score filters (`rt` / `pop` / `imdb`) and score sorts go.
  */
-export function stripScoreParams<T extends Record<string, string | undefined>>(params: T, hide: boolean): T {
+export function stripScoreParams<T extends Record<string, string | undefined>>(params: T, hide: boolean, opts: { keepMinimums?: boolean } = {}): T {
   if (!hide) return params;
   const out: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(params)) {
-    if (SCORE_PARAM_KEYS.includes(k)) continue;
+    if (SCORE_PARAM_KEYS.includes(k) && !(opts.keepMinimums && MINIMUM_PARAM_KEYS.includes(k))) continue;
     if (k === "sort" && isScoreSort(v)) continue;
     out[k] = v;
   }

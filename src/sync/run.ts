@@ -8,7 +8,7 @@ import { and, desc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import * as schema from "../db/schema";
 import { availability, genres, movieGenres, movies, providers, ratings, services, syncState, titleCountry } from "../db/schema";
-import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, mergeRatings, parseRatings } from "../lib/mdblist";
+import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
 import { todayUS } from "../lib/format";
 import { soonCondCountry } from "../lib/soon-sql";
 import { pickTrailerKey } from "../lib/trailer";
@@ -22,6 +22,8 @@ import { runBackfillSync } from "./backfill";
 import { runCollectionsSync } from "./collections";
 import { runDeparturesSync } from "./departures";
 import { runLinksSync } from "./links";
+import { mergeAndUpsertRatings } from "./ratings-store";
+import { addUsage, readUsage } from "./usage";
 import { anyMovieRow, movieHomeAnywhere, movieInTheatersAnywhere, movieListedAnywhere } from "./country-sql";
 import { reflagTheaters, runTheatersSync, theatersPendingCondCountry } from "./theaters";
 import { runUpcomingSync } from "./upcoming";
@@ -376,24 +378,14 @@ async function writeCountryRows(db: SyncDb, id: number, facts: CountryFacts[], s
 }
 
 // ── e. ratings ──────────────────────────────────────────────────────────────
-async function mdblistUsage(db: SyncDb) {
-  const u = await getState<{ date: string; count: number }>(db, "mdblist_usage");
-  return u && u.date === today() ? u : { date: today(), count: 0 };
-}
+/** The sync_state flags that say a recovery queue was seen empty (it can't refill: a fetch moves `fetched_at` past the cutoff). */
+export const RT_RECOVERY_DONE_KEY = "rt_recovery_done";
 
-/** MDBList calls the back catalog used today (a part of `mdblist_usage`, which counts every call). */
-async function backfillMdblistUsage(db: SyncDb) {
-  const u = await getState<{ date: string; count: number }>(db, "mdblist_backfill_usage");
-  return u && u.date === today() ? u : { date: today(), count: 0 };
-}
-
-/** MDBList calls the Tomatometer recovery used today (a part of `mdblist_usage`, which counts every call). */
-async function rtRecoveryUsage(db: SyncDb) {
-  const u = await getState<{ date: string; count: number }>(db, "mdblist_rt_recovery_usage");
-  return u && u.date === today() ? u : { date: today(), count: 0 };
-}
-
-type RatingsOpts = { theatersOnly?: boolean; upcomingOnly?: boolean; backfillOnly?: boolean; rtRecovery?: boolean };
+type RatingsOpts = {
+  theatersOnly?: boolean; upcomingOnly?: boolean; backfillOnly?: boolean; rtRecovery?: boolean;
+  /** With `rtRecovery`: run even when the queue was flagged done (the `pnpm sync:rt-recovery` script). */
+  force?: boolean;
+};
 
 /**
  * Movies worth rating (everything in the junk filter except vote counts) that are missing or due.
@@ -415,7 +407,7 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: RatingsOpts
   const theaterPending = anyMovieRow(theatersPendingCondCountry(todayET, now));
   const inTheaters = movieInTheatersAnywhere;
   return db
-    .select({ id: movies.tmdbId, home: movieHomeAnywhere, inTheaters: sql<boolean>`coalesce(${inTheaters}, false)`, upcoming: sql<boolean>`coalesce(${upcoming}, false)` })
+    .select({ id: movies.tmdbId, home: movieHomeAnywhere, listed: sql<boolean>`coalesce(${movies.isListed} or ${movieListedAnywhere}, false)`, inTheaters: sql<boolean>`coalesce(${inTheaters}, false)`, upcoming: sql<boolean>`coalesce(${upcoming}, false)` })
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(
@@ -444,44 +436,46 @@ export async function dueForRatings(db: SyncDb, limit: number, opts: RatingsOpts
 
 /** Fetch ratings in batches until the budget/daily cap runs out. Returns movies rated and calls used. */
 export async function runRatings(db: SyncDb, deadline: number, opts: RatingsOpts = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
-  let usage = await mdblistUsage(db);
+  // A recovery whose queue was seen empty is skipped without a query against the movie tables.
+  if (opts.rtRecovery && !opts.force && (await getState(db, RT_RECOVERY_DONE_KEY))) return { fetched: 0, calls: 0, moreDue: false };
   // The back catalog has its own daily allowance on top of the shared cap (new releases are always rated first and never wait for it).
-  // Same for the Tomatometer recovery (its own counter and cap; it also leaves the TV job's share of the shared cap alone).
-  let backfillUsage = opts.backfillOnly ? await backfillMdblistUsage(db) : opts.rtRecovery ? await rtRecoveryUsage(db) : null;
-  const ownKey = opts.rtRecovery ? "mdblist_rt_recovery_usage" : "mdblist_backfill_usage";
+  // Same for the Tomatometer recovery (its own counter and cap). Every pass leaves the TV job's share of the shared cap alone.
+  const ownKey = opts.rtRecovery ? "mdblist_rt_recovery_usage" : opts.backfillOnly ? "mdblist_backfill_usage" : null;
   const ownCap = opts.rtRecovery ? CFG.rtRecovery.movieDailyCap : CFG.backfill.mdblistDailyCap;
-  const sharedCap = opts.rtRecovery ? CFG.mdblistDailyCap - CFG.rtRecovery.tvReserve : CFG.mdblistDailyCap;
+  let shared = await readUsage(db, "mdblist_usage");
+  let own = ownKey ? await readUsage(db, ownKey) : null;
+  // Counters are bumped atomically (page views and TV add to `mdblist_usage` meanwhile) and the cap is checked against the DB's total.
+  const count = async (n: number) => {
+    if (n <= 0) return;
+    shared = await addUsage(db, "mdblist_usage", n);
+    if (ownKey) own = await addUsage(db, ownKey, n);
+  };
   let fetched = 0;
   let calls = 0;
   const batchSize = CFG.mdblistBatchSize;
   while (Date.now() < deadline) {
-    if (usage.count >= sharedCap || (backfillUsage && backfillUsage.count >= ownCap) || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
+    // TV's reserve: what TV may still spend today of its own allowance stays out of the movies' reach.
+    const tvLeft = Math.max(0, CFG.tv.mdblist.dailyCap - (await readUsage(db, "mdblist_tv_usage")).count);
+    if (shared.count >= CFG.mdblistDailyCap - tvLeft || (own && own.count >= ownCap) || (mdbState.remaining !== null && mdbState.remaining <= 50)) {
       return { fetched, calls, moreDue: false }; // out of budget today; leftovers wait for the next cycle
     }
     const batch = await dueForRatings(db, batchSize, opts);
-    if (!batch.length) return { fetched, calls, moreDue: false };
+    if (!batch.length) {
+      if (opts.rtRecovery) await setState(db, RT_RECOVERY_DONE_KEY, { at: new Date().toISOString() });
+      return { fetched, calls, moreDue: false };
+    }
     let items;
     const reqBefore = mdbState.requests;
     try {
       items = await fetchBatch(batch.map((b) => b.id));
     } catch (err) {
       // Count every attempt (retries and 429s included) against the daily cap.
-      usage = { date: usage.date, count: usage.count + (mdbState.requests - reqBefore) };
-      await setState(db, "mdblist_usage", usage);
-      if (backfillUsage) {
-        backfillUsage = { date: backfillUsage.date, count: backfillUsage.count + (mdbState.requests - reqBefore) };
-        await setState(db, ownKey, backfillUsage);
-      }
+      await count(mdbState.requests - reqBefore);
       if (err instanceof MdbListRateLimitError) return { fetched, calls, moreDue: false };
       throw err;
     }
     calls += mdbState.requests - reqBefore;
-    usage = { date: usage.date, count: usage.count + (mdbState.requests - reqBefore) };
-    await setState(db, "mdblist_usage", usage);
-    if (backfillUsage) {
-      backfillUsage = { date: backfillUsage.date, count: backfillUsage.count + (mdbState.requests - reqBefore) };
-      await setState(db, ownKey, backfillUsage);
-    }
+    await count(mdbState.requests - reqBefore);
 
     const parsed = new Map<number, ReturnType<typeof parseRatings>>();
     const digital = new Map<number, string>();
@@ -494,12 +488,13 @@ export async function runRatings(db: SyncDb, deadline: number, opts: RatingsOpts
       }
     }
     const now = new Date();
-    const stored = new Map((await db.select().from(ratings).where(inArray(ratings.movieId, batch.map((b) => b.id)))).map((r) => [r.movieId, r]));
+    const byId = new Map(batch.map((b) => [b.id, b]));
+    // Not found → an empty fetch (a row, so we don't re-ask until the next refresh). Blank scores never replace stored ones (mergeAndUpsertRatings).
+    await mergeAndUpsertRatings(db, "movie", batch.map((b) => ({ id: b.id, parsed: parsed.get(b.id) ?? parseRatings([]) })), now, (id, merged, rtBlankRuns) => {
+      const b = byId.get(id)!;
+      return nextRefreshAt(b.home, now, CFG, b.inTheaters, b.upcoming, { ...merged, listed: b.listed, rtBlankRuns });
+    });
     for (const b of batch) {
-      // Not found → an empty fetch (a row, so we don't re-ask until the next refresh). Blank values never replace what we have.
-      const merged = mergeRatings(stored.get(b.id), parsed.get(b.id) ?? parseRatings([]));
-      const row = { ...merged, fetchedAt: now, nextRefreshAt: nextRefreshAt(b.home, now, CFG, b.inTheaters, b.upcoming, merged) };
-      await db.insert(ratings).values({ movieId: b.id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
       const dd = digital.get(b.id);
       if (dd) await db.update(movies).set({ mdblistDigitalDate: dd }).where(eq(movies.tmdbId, b.id));
       fetched++;
@@ -792,7 +787,7 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
       catalogListed: sql<number>`count(*) filter (where ${movies.isListed} and ${movies.firstUsReleaseDate} < ${CFG.releaseCutoff})`.mapWith(Number),
     })
     .from(movies);
-  const usage = await mdblistUsage(db);
+  const usage = await readUsage(db, "mdblist_usage");
   return {
     phase: c.phase,
     finished,

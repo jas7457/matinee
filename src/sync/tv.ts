@@ -11,7 +11,7 @@
 import { and, desc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { providers, shows, showAvailability, showGenres, showRatings, syncState, titleCountry, tvGenres } from "../db/schema";
 import { addDays, todayUS } from "../lib/format";
-import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, mergeRatings, parseRatings } from "../lib/mdblist";
+import { fetchBatch, itemTmdbId, MdbListRateLimitError, mdbState, parseRatings } from "../lib/mdblist";
 import { fetchPosterPalette } from "../lib/poster-color";
 import { pickTrailerKey } from "../lib/trailer";
 import * as tmdb from "../lib/tmdb";
@@ -20,6 +20,8 @@ import { SYNC_CONFIG as CFG } from "./config";
 import { extractAvailability, sortTitle } from "./logic";
 import { showAvailableAnywhere, showListedAnywhere } from "./country-sql";
 import { readyOthers, upsertProviders, type SyncDb } from "./run";
+import { mergeAndUpsertRatings } from "./ratings-store";
+import { addUsage, readUsage } from "./usage";
 import {
   compactNetworks,
   episodeRunTime,
@@ -365,26 +367,7 @@ async function runDetails(db: SyncDb, c: TvCursor, deadline: number) {
 }
 
 // ── ratings (MDBList, show-level) ───────────────────────────────────────────
-type Usage = { date: string; count: number };
-const usageOf = (u: Usage | null): Usage => (u && u.date === utcToday() ? u : { date: utcToday(), count: 0 });
-
-/** Atomically add `n` calls to a per-day counter in sync_state (same `{ date, count }` shape as `mdblist_usage`; a new day starts over) and return the new value. */
-async function addUsage(db: SyncDb, key: string, n: number, today = utcToday()): Promise<Usage> {
-  const [row] = await db
-    .insert(syncState)
-    .values({ key, value: { date: today, count: n } })
-    .onConflictDoUpdate({
-      target: syncState.key,
-      set: {
-        value: sql`case when ${syncState.value}->>'date' = ${today}
-          then jsonb_build_object('date', ${today}::text, 'count', coalesce((${syncState.value}->>'count')::int, 0) + ${n}::int)
-          else jsonb_build_object('date', ${today}::text, 'count', ${n}::int) end`,
-        updatedAt: new Date(),
-      },
-    })
-    .returning({ value: syncState.value });
-  return row.value as Usage;
-}
+export const RT_RECOVERY_TV_DONE_KEY = "rt_recovery_tv_done";
 
 /**
  * Shows worth rating (catalog rules except notability, so IMDb votes can still qualify a quiet show) that are missing or due.
@@ -397,7 +380,7 @@ export async function dueShowRatings(db: SyncDb, limit: number, now = new Date()
   const excluded = sql.join(TV.excludedGenres.map((g) => sql`${g}`), sql`, `);
   return db
     .select({
-      id: shows.tmdbId, status: shows.status, lastAirDate: shows.lastAirDate, latestSeasonAirDate: shows.latestSeasonAirDate,
+      id: shows.tmdbId, listed: sql<boolean>`coalesce(${shows.isListed} or ${showListedAnywhere}, false)`, status: shows.status, lastAirDate: shows.lastAirDate, latestSeasonAirDate: shows.latestSeasonAirDate,
       nextSeasonAirDate: shows.nextSeasonAirDate, nextEpisodeAirDate: shows.nextEpisodeAirDate,
     })
     .from(shows)
@@ -451,12 +434,14 @@ export async function relistShows(db: SyncDb, ids: number[], now = new Date()) {
 }
 
 /** Fetch show scores in batches of 100 until the deadline or the day's allowance runs out. TV's own cap (250/day) sits inside the shared 950. */
-export async function runShowRatings(db: SyncDb, deadline: number, opts: { rtRecovery?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
-  let shared = usageOf(await getState<Usage>(db, "mdblist_usage"));
-  let own = usageOf(await getState<Usage>(db, "mdblist_tv_usage"));
+export async function runShowRatings(db: SyncDb, deadline: number, opts: { rtRecovery?: boolean; force?: boolean } = {}): Promise<{ fetched: number; calls: number; moreDue: boolean }> {
+  // A recovery whose queue was seen empty is skipped without a query against the show tables (`force`: the sync:rt-recovery script).
+  if (opts.rtRecovery && !opts.force && (await getState(db, RT_RECOVERY_TV_DONE_KEY))) return { fetched: 0, calls: 0, moreDue: false };
+  let shared = await readUsage(db, "mdblist_usage");
+  let own = await readUsage(db, "mdblist_tv_usage");
   // The Tomatometer recovery has its own, smaller allowance (also counted in TV's and the shared one).
   const ownKey = opts.rtRecovery ? "mdblist_tv_rt_recovery_usage" : null;
-  let recovery = ownKey ? usageOf(await getState<Usage>(db, ownKey)) : null;
+  let recovery = ownKey ? await readUsage(db, ownKey) : null;
   let fetched = 0;
   let calls = 0;
   const count = async (n: number) => {
@@ -470,7 +455,10 @@ export async function runShowRatings(db: SyncDb, deadline: number, opts: { rtRec
       return { fetched, calls, moreDue: false };
     }
     const batch = await dueShowRatings(db, CFG.mdblistBatchSize, new Date(), opts);
-    if (!batch.length) return { fetched, calls, moreDue: false };
+    if (!batch.length) {
+      if (opts.rtRecovery) await setState(db, RT_RECOVERY_TV_DONE_KEY, { at: new Date().toISOString() });
+      return { fetched, calls, moreDue: false };
+    }
     let items;
     const before = mdbState.requests;
     try {
@@ -489,14 +477,12 @@ export async function runShowRatings(db: SyncDb, deadline: number, opts: { rtRec
       if (tid !== null) parsed.set(tid, parseRatings(it.ratings));
     }
     const now = new Date();
-    const stored = new Map((await db.select().from(showRatings).where(inArray(showRatings.showId, batch.map((b) => b.id)))).map((r) => [r.showId, r]));
-    for (const b of batch) {
-      // Unknown to MDBList → an empty fetch (a row, so we don't ask again until the next refresh). Blank values never replace what we have.
-      const merged = mergeRatings(stored.get(b.id), parsed.get(b.id) ?? parseRatings([]));
-      const row = { ...merged, fetchedAt: now, nextRefreshAt: nextShowRefreshAt(b, now, CFG, merged) };
-      await db.insert(showRatings).values({ showId: b.id, ...row }).onConflictDoUpdate({ target: showRatings.showId, set: row });
-      fetched++;
-    }
+    const byId = new Map(batch.map((b) => [b.id, b]));
+    // Unknown to MDBList → an empty fetch (a row, so we don't ask again until the next refresh). Blank scores never replace stored ones (mergeAndUpsertRatings).
+    await mergeAndUpsertRatings(db, "show", batch.map((b) => ({ id: b.id, parsed: parsed.get(b.id) ?? parseRatings([]) })), now, (id, merged, rtBlankRuns) =>
+      nextShowRefreshAt(byId.get(id)!, now, CFG, { ...merged, listed: byId.get(id)!.listed, rtBlankRuns }),
+    );
+    fetched += batch.length;
     await relistShows(db, batch.map((b) => b.id), now);
   }
   return { fetched, calls, moreDue: true };
@@ -572,8 +558,8 @@ export async function runTvSync(db: SyncDb, opts: { deadline: number; force?: bo
   }
   const finished = cur.phase === "done" && !moreRatings;
   const counts = await tvCounts(db);
-  const own = usageOf(await getState<Usage>(db, "mdblist_tv_usage"));
-  const shared = usageOf(await getState<Usage>(db, "mdblist_usage"));
+  const own = await readUsage(db, "mdblist_tv_usage");
+  const shared = await readUsage(db, "mdblist_usage");
   return {
     phase: cur.phase,
     finished,

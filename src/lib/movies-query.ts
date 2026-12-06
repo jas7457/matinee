@@ -114,7 +114,8 @@ function effective(score: AnyColumn, count: AnyColumn, min: number) {
 export function reviewedCond(t: Pick<MovieFilters, "minCritics" | "minAudience" | "minVotes">, scope: Scope, country: CountryCode): SQL | undefined {
   const trusted = hasTrustedScoreCond({ critic: ratings.rtCritic, criticCount: ratings.rtCriticCount, audience: ratings.rtAudience, audienceCount: ratings.rtAudienceCount, imdb: ratings.imdbRating, imdbVotes: ratings.imdbVotes }, t);
   if (!trusted || scope !== "theaters") return trusted;
-  return or(trusted, gte(titleCountry.theatricalDate, addDays(todayIn(country), -RECENT_THEATRICAL_DAYS)));
+  // "Opened in the last 14 days": the theatrical date, else the day the film was first seen in theaters (a row whose date TMDB doesn't have yet).
+  return or(trusted, gte(sql`coalesce(${titleCountry.theatricalDate}, ${titleCountry.inTheatersSince})`, addDays(todayIn(country), -RECENT_THEATRICAL_DAYS)));
 }
 
 export function scoreView(value: number | null | undefined, count: number | null | undefined, min: number, hide = false): ScoreView {
@@ -516,6 +517,9 @@ export async function similarMovieIds(
     .from(movies)
     .innerJoin(titleCountry, tcOn("movie", movies.tmdbId, country))
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
+    // "home" on purpose, whatever page asks: these ids are scope-agnostic (cached per seed for the "Because you liked" row, and the page of
+    // "More like this" is At home), so the In theaters exemption is NOT applied here. The In theaters row then intersects these ids with that
+    // page's own list (`queryMovies` with `ids`, which does apply the exemption): a film too new to have reviews is simply not suggested.
     .where(and(eq(titleCountry.isListed, true), reviewedCond(t, "home", country), sql`${movies.tmdbId} <> ${movie.tmdbId}`, pool, userId ? notInterestedCond(userId, "movie", movies.tmdbId) : undefined));
 
   return pickSimilar({

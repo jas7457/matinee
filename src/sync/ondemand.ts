@@ -3,11 +3,12 @@
  * scores up on MDBList once. The MDBList part has its own small daily budget, counted in the same `mdblist_usage` sync_state
  * row the daily sync uses, so page views can never use up the 1,000 calls/day.
  */
-import { movieHomeAnywhere, movieUpcomingAheadAnywhere } from "./country-sql";
+import { movieHomeAnywhere, movieListedAnywhere, movieUpcomingAheadAnywhere } from "./country-sql";
+import { mergeAndUpsertRatings } from "./ratings-store";
 import { eq, sql } from "drizzle-orm";
-import { collections, movies, ratings, syncState } from "../db/schema";
+import { collections, movies, syncState } from "../db/schema";
 import { COLLECTION_REFRESH_DAYS, fetchAndStoreCollection, type CollectionRow } from "./collections";
-import { fetchSingle, MdbListRateLimitError, mergeRatings, parseRatings } from "../lib/mdblist";
+import { fetchSingle, MdbListRateLimitError, parseRatings } from "../lib/mdblist";
 import { relist, syncMovie, type SyncDb } from "./run";
 import { todayUS } from "../lib/format";
 import { nextRefreshAt } from "./logic";
@@ -98,16 +99,15 @@ export async function fetchRatingsOnDemand(db: SyncDb, id: number, opts: { reser
     return "failed";
   }
   const [m] = await db
-    .select({ home: movieHomeAnywhere, upcoming: sql<boolean>`coalesce(${movies.upcomingTheatricalDate} > ${todayUS()} or ${movies.upcomingHomeDate} > ${todayUS()} or ${movieUpcomingAheadAnywhere(todayUS())}, false)` })
+    .select({ home: movieHomeAnywhere, listed: sql<boolean>`coalesce(${movies.isListed} or ${movieListedAnywhere}, false)`, upcoming: sql<boolean>`coalesce(${movies.upcomingTheatricalDate} > ${todayUS()} or ${movies.upcomingHomeDate} > ${todayUS()} or ${movieUpcomingAheadAnywhere(todayUS())}, false)` })
     .from(movies)
     .where(eq(movies.tmdbId, id));
   if (!m) return "failed";
   const now = new Date();
-  // Unknown to MDBList: an empty fetch (a row, so we don't ask again until the next refresh). Blank values never replace what we have.
-  const [old] = await db.select().from(ratings).where(eq(ratings.movieId, id));
-  const merged = mergeRatings(old, parseRatings(item?.ratings));
-  const row = { ...merged, fetchedAt: now, nextRefreshAt: nextRefreshAt(m.home, now, undefined, false, m.upcoming, merged) };
-  await db.insert(ratings).values({ movieId: id, ...row }).onConflictDoUpdate({ target: ratings.movieId, set: row });
+  // Unknown to MDBList: an empty fetch (a row, so we don't ask again until the next refresh). Blank scores never replace stored ones.
+  await mergeAndUpsertRatings(db, "movie", [{ id, parsed: parseRatings(item?.ratings) }], now, (_id, merged, rtBlankRuns) =>
+    nextRefreshAt(m.home, now, undefined, false, m.upcoming, { ...merged, listed: m.listed, rtBlankRuns }),
+  );
   if (typeof item?.released_digital === "string" && /^\d{4}-\d{2}-\d{2}/.test(item.released_digital)) {
     await db.update(movies).set({ mdblistDigitalDate: item.released_digital.slice(0, 10) }).where(eq(movies.tmdbId, id));
   }

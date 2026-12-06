@@ -76,20 +76,21 @@ export const SYNC_CONFIG = {
   refreshDefaultDays: 90,
 
   /**
-   * A listed title whose Tomatometer is still blank after a fetch is probably MDBList lagging (or a real gap): it is asked again
-   * after `everyDays` instead of the age tier (90 days for an old film), when it came out within `recentDays` or has at least
-   * `minMetacriticCount` Metacritic reviews (critics have reviewed it, so RT has a score somewhere). Movies and shows.
+   * A LISTED title whose Tomatometer is still blank after a fetch is probably MDBList lagging (or a real gap): it is asked again
+   * sooner than its age tier (90 days for an old film), when it came out within `recentDays` or has at least `minMetacriticCount`
+   * Metacritic reviews (critics have reviewed it, so RT has a score somewhere). It backs off with every blank answer in a row:
+   * `backoffDays[n - 1]` after the n-th (14, then 28, then 56 days), then the normal tier. Movies and shows.
    */
-  rtBlankRetry: { everyDays: 14, recentDays: 730, minMetacriticCount: 10 },
+  rtBlankRetry: { backoffDays: [14, 28, 56], recentDays: 730, minMetacriticCount: 10 },
 
   /**
    * One-off recovery (src/sync/run.ts `rtRecovery`, src/sync/tv.ts): MDBList returned blank Rotten Tomatoes values during the bulk fetch
    * of Nov 23–24, 2026, so listed titles whose Tomatometer is blank and that were fetched before `fetchedBefore` are asked again,
    * most IMDb-voted first. A fetch moves `fetched_at` past the date, so the queue empties by itself (resumable, nothing to reset).
-   * Each pass has its own daily allowance counted in the shared `mdblist_usage` (the regular passes always go first); the movie pass
-   * also stops `tvReserve` calls short of the shared cap, which the TV job (own cap 250) needs afterwards.
+   * Each pass has its own daily allowance counted in the shared `mdblist_usage` (the regular passes always go first). Once its queue
+   * is seen empty it is flagged done (`rt_recovery_done` / `rt_recovery_tv_done` in sync_state) and later syncs skip it.
    */
-  rtRecovery: { fetchedBefore: "2026-11-30", movieDailyCap: 300, tvDailyCap: 100, tvReserve: 250 },
+  rtRecovery: { fetchedBefore: "2026-11-30", movieDailyCap: 300, tvDailyCap: 100 },
 
   /** Stop a run after this long (Vercel function limit is higher; leave headroom). */
   runBudgetMs: 50_000,

@@ -212,8 +212,8 @@ export function nextShowRefreshAt(
   m: TierInput & { lastAirDate?: string | null },
   now: Date,
   cfg = SYNC_CONFIG,
-  /** The ratings as stored after this fetch: a blank Tomatometer on a recent / reviewed show gets the short retry (`rtBlankRetry`). */
-  stored?: { rtCritic: number | null; metacriticCount: number | null },
+  /** The ratings as stored after this fetch: a blank Tomatometer on a listed, recent / reviewed show gets the short retry (`rtBlankRetry`). */
+  stored?: { rtCritic: number | null; metacriticCount: number | null; listed: boolean; rtBlankRuns: number },
 ): Date {
   let days = showRatingsIntervalDays(m, todayOf(now), cfg);
   const newest = [m.lastAirDate, m.latestSeasonAirDate].filter((d): d is string => !!d).sort().pop() ?? null;

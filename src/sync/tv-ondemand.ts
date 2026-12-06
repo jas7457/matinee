@@ -3,10 +3,12 @@
  * MDBList once. Same budgets and counters as movies (`bumpDailyCounter`, the shared `mdblist_usage` row), so page views can never use up
  * the day's MDBList calls; new shows have their own daily cap.
  */
-import { eq } from "drizzle-orm";
-import { shows, showRatings } from "../db/schema";
-import { fetchSingle, MdbListRateLimitError, mergeRatings, parseRatings } from "../lib/mdblist";
+import { eq, sql } from "drizzle-orm";
+import { shows } from "../db/schema";
+import { fetchSingle, MdbListRateLimitError, parseRatings } from "../lib/mdblist";
 import { SYNC_CONFIG } from "./config";
+import { mergeAndUpsertRatings } from "./ratings-store";
+import { showListedAnywhere } from "./country-sql";
 import { bumpDailyCounter, reservePageViewCall, type EnsureResult } from "./ondemand";
 import type { SyncDb } from "./run";
 import { nextShowRefreshAt } from "./tv-logic";
@@ -49,16 +51,15 @@ export async function fetchShowRatingsOnDemand(db: SyncDb, id: number, opts: { r
     return "failed";
   }
   const [s] = await db
-    .select({ status: shows.status, lastAirDate: shows.lastAirDate, latestSeasonAirDate: shows.latestSeasonAirDate, nextSeasonAirDate: shows.nextSeasonAirDate, nextEpisodeAirDate: shows.nextEpisodeAirDate })
+    .select({ listed: sql<boolean>`coalesce(${shows.isListed} or ${showListedAnywhere}, false)`, status: shows.status, lastAirDate: shows.lastAirDate, latestSeasonAirDate: shows.latestSeasonAirDate, nextSeasonAirDate: shows.nextSeasonAirDate, nextEpisodeAirDate: shows.nextEpisodeAirDate })
     .from(shows)
     .where(eq(shows.tmdbId, id));
   if (!s) return "failed";
   const now = new Date();
-  // Unknown to MDBList: an empty fetch (a row, so we don't ask again until the next refresh). Blank values never replace what we have.
-  const [old] = await db.select().from(showRatings).where(eq(showRatings.showId, id));
-  const merged = mergeRatings(old, parseRatings(item?.ratings));
-  const row = { ...merged, fetchedAt: now, nextRefreshAt: nextShowRefreshAt(s, now, undefined, merged) };
-  await db.insert(showRatings).values({ showId: id, ...row }).onConflictDoUpdate({ target: showRatings.showId, set: row });
+  // Unknown to MDBList: an empty fetch (a row, so we don't ask again until the next refresh). Blank scores never replace stored ones.
+  await mergeAndUpsertRatings(db, "show", [{ id, parsed: parseRatings(item?.ratings) }], now, (_id, merged, rtBlankRuns) =>
+    nextShowRefreshAt(s, now, undefined, { ...merged, listed: s.listed, rtBlankRuns }),
+  );
   await relistShows(db, [id], now);
   return "fetched";
 }

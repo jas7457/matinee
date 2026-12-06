@@ -188,18 +188,22 @@ export function refreshIntervalDays(home: string | null, now: Date, cfg = SYNC_C
   return cfg.refreshDefaultDays;
 }
 
-/** A listed title with a blank Tomatometer that came out recently or has critics' Metacritic reviews is retried sooner (MDBList lag). */
+/**
+ * A LISTED title with a blank Tomatometer that came out recently or has critics' Metacritic reviews is retried sooner (MDBList lag),
+ * backing off with every blank answer in a row (`rtBlankRetry.backoffDays`: 14, 28, 56 days, then null = the normal tier).
+ */
 export function rtBlankRetryDays(
-  r: { rtCritic: number | null; metacriticCount: number | null },
+  r: { rtCritic: number | null; metacriticCount: number | null; listed: boolean; rtBlankRuns: number },
   newestDate: string | null,
   now: Date,
   cfg = SYNC_CONFIG,
 ): number | null {
-  if (r.rtCritic !== null) return null;
+  if (r.rtCritic !== null || !r.listed) return null;
   const t = cfg.rtBlankRetry;
   const ageDays = newestDate ? Math.floor((now.getTime() - new Date(newestDate.slice(0, 10) + "T00:00:00Z").getTime()) / 86_400_000) : null;
   const recent = ageDays !== null && ageDays >= 0 && ageDays <= t.recentDays;
-  return recent || (r.metacriticCount ?? 0) >= t.minMetacriticCount ? t.everyDays : null;
+  if (!recent && (r.metacriticCount ?? 0) < t.minMetacriticCount) return null;
+  return t.backoffDays[Math.max(1, r.rtBlankRuns) - 1] ?? null;
 }
 
 /**
@@ -213,8 +217,8 @@ export function nextRefreshAt(
   cfg = SYNC_CONFIG,
   inTheaters = false,
   upcoming = false,
-  /** The ratings as stored after this fetch: a blank Tomatometer on a recent / reviewed movie gets the short retry (`rtBlankRetry`). */
-  stored?: { rtCritic: number | null; metacriticCount: number | null },
+  /** The ratings as stored after this fetch: a blank Tomatometer on a listed, recent / reviewed movie gets the short retry (`rtBlankRetry`). */
+  stored?: { rtCritic: number | null; metacriticCount: number | null; listed: boolean; rtBlankRuns: number },
 ): Date {
   let days = refreshIntervalDays(home, now, cfg);
   const retry = stored ? rtBlankRetryDays(stored, home, now, cfg) : null;

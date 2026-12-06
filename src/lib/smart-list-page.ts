@@ -17,7 +17,7 @@ export async function loadSmartLists(userId: string, scope: ViewScope, mineServi
   try {
     const all = await listViews(db, userId);
     // "Hide ratings": the filter bar gets the lists without their score rules and score sort (what this user's pages apply), so a list that has them still reads as active on a page that shows the same filters, its own `/v` page included. They stay saved.
-    const views = hideRatings ? all.map((v) => ({ ...v, params: stripScoreParams(v.params, true) })) : all;
+    const views = hideRatings ? all.map((v) => ({ ...v, params: stripScoreParams(v.params, true, { keepMinimums: true }) })) : all;
     if (!views.length) return { views, summaries: {}, fresh: {} };
     const pinned = views.filter((v) => v.pinned && v.scope === scope);
     const [names, stats] = await Promise.all([loadSummaryNames(db), pinned.length ? viewStats(db, userId, pinned, mineServices, country, 4, hideRatings) : Promise.resolve({} as Record<string, ViewStat>)]);

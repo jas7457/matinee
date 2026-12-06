@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as s from "@/db/schema";
 import { addDays, todayUS } from "./format";
+import { todayIn } from "./countries";
 import { applyHideRatings, DEFAULT_FILTERS, DEFAULT_THRESHOLDS, type MovieFilters } from "./movie-filters";
 import { DEFAULT_SHOW_FILTERS, type ShowFilters } from "./show-filters";
 import { countMovies, getFilterOptions, getMoviesByIds, getSimilarMovies, queryMovies } from "./movies-query";
@@ -196,5 +197,52 @@ describe("In theaters: a film from the last 14 days is exempt", () => {
     await db.update(s.movies).set({ isListed: true, isAvailable: true }).where((await import("drizzle-orm")).eq(s.movies.tmdbId, 50));
     expect(await mids({}, "home")).not.toContain(50);
     await db.update(s.movies).set({ isListed: false, isAvailable: false }).where((await import("drizzle-orm")).eq(s.movies.tmdbId, 50));
+  });
+});
+
+describe("In theaters exemption: dates, countries and counts", () => {
+  const caToday = todayIn("CA");
+  const cday = (n: number) => addDays(caToday, n);
+  const caRow = (id: number, o: Partial<typeof s.titleCountry.$inferInsert>) =>
+    db.insert(s.titleCountry).values({ mediaType: "movie", tmdbId: id, country: "CA", isAvailable: false, isListed: false, inTheaters: true, ...o });
+  const theaters = async (country: "US" | "CA", o: Partial<MovieFilters> = {}) => (await queryMovies(db, mf(o), { country, scope: "theaters", limit: 100 })).items.map((m) => m.tmdbId).sort((a, b) => a - b);
+
+  it("a film with no theatrical date counts from the day it was first seen in theaters (inTheatersSince)", async () => {
+    // 60: no date, first seen 3 days ago; 61: no date, first seen 20 days ago; both without ratings
+    await movie(60, { isListed: false, isAvailable: false, inTheaters: true, usTheatricalDate: null, inTheatersSince: day(-3) });
+    await movie(61, { isListed: false, isAvailable: false, inTheaters: true, usTheatricalDate: null, inTheatersSince: day(-20) });
+    const ids = await theaters("US");
+    expect(ids).toContain(60);
+    expect(ids).not.toContain(61);
+    // the theatrical date wins when there is one (62: opened 30 days ago, first seen 2 days ago: not exempt)
+    await movie(62, { isListed: false, isAvailable: false, inTheaters: true, usTheatricalDate: day(-30), inTheatersSince: day(-2) });
+    expect(await theaters("US")).not.toContain(62);
+  });
+
+  it("the exemption follows the country's own theatrical date (Canada)", async () => {
+    // 63: opened 30 days ago in the US but 3 days ago in Canada; 64: the other way round; no ratings
+    await movie(63, { isListed: false, isAvailable: false, inTheaters: true, usTheatricalDate: day(-30), inTheatersSince: day(-30) });
+    await caRow(63, { theatricalDate: cday(-3), inTheatersSince: cday(-3) });
+    await movie(64, { isListed: false, isAvailable: false, inTheaters: true, usTheatricalDate: day(-2), inTheatersSince: day(-2) });
+    await caRow(64, { theatricalDate: cday(-40), inTheatersSince: cday(-40) });
+    const us = await theaters("US");
+    const ca = await theaters("CA");
+    expect(us).toContain(64);
+    expect(us).not.toContain(63);
+    expect(ca).toContain(63);
+    expect(ca).not.toContain(64);
+    // the counts of each country follow its own list
+    expect(await countMovies(db, mf(), "US", "theaters")).toBe(us.length);
+    expect(await countMovies(db, mf(), "CA", "theaters")).toBe(ca.length);
+  });
+
+  it("genre and language option counts follow the list with the exemption (both countries)", async () => {
+    for (const country of ["US", "CA"] as const) {
+      const n = (await theaters(country)).length;
+      expect(n).toBeGreaterThan(0);
+      const o = await getFilterOptions(db, country, mf(), "theaters");
+      expect(o.genres.find((g) => g.id === 1)!.movieCount, country).toBe(n);
+      expect(o.languages.find((l) => l.code === "en")!.count, country).toBe(n);
+    }
   });
 });
