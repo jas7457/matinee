@@ -27,6 +27,10 @@ notification architecture and should be designed together.
 3. (DONE: scrim fixed, see PLAN "Pinned phone header") Movie page bounce still shows something sliding over the artwork. Suspect: the overlay header's dark top scrim (`.site-scrim`, part of the sticky header) moves with the bounce. Owner to confirm what slides.
 4. (DONE, review fixes) Round 3 review fixes: leave guard for ‹ Back and header search, Save row never wraps (fixed 144×44px button, 22px titles), `aria-disabled` Save, cleaned name / handle compare, stale Save-bar CSS removed (see PLAN "Settings pages" → Saving).
 
+## Parked ideas
+- Catalog floor "everything with ≥ 10 TMDB votes" (instead of the era vote minimums), letting the users' review-count minimums do all the hiding: ~41.7k movies 2000+ vs ~14.9k listed today (no floor: ~95k). Parked by the owner (2026-12-07) to save database space (134 MB of Neon's free 500 MB); small titles load on demand when opened. Revisit if the plan or the space changes.
+- Extend the back catalog before 2000 (e.g. 1980): not decided.
+
 ## Lead's intake notes (what exists today)
 
 - **Notifications.** One row per notification in `notifications` (also the push outbox: `push_pending_at`, `pushed_at`). One switch per
