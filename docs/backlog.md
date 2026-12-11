@@ -29,6 +29,7 @@ notification architecture and should be designed together.
 
 ## Parked ideas
 - Catalog floor "everything with ≥ 10 TMDB votes" (instead of the era vote minimums), letting the users' review-count minimums do all the hiding: ~41.7k movies 2000+ vs ~14.9k listed today (no floor: ~95k). Parked by the owner (2026-12-07) to save database space (134 MB of Neon's free 500 MB); small titles load on demand when opened. Revisit if the plan or the space changes.
+- OMDb as a Tomatometer fallback when MDBList is blank (~121 well-known older movies like Garden State, Happy Feet, Clerks II have an RT score on OMDb but not MDBList; OMDb gives no review count). Owner chose to accept the gap for now (2026-12-08).
 - Extend the back catalog before 2000 (e.g. 1980): not decided.
 
 ## Lead's intake notes (what exists today)
