@@ -20,6 +20,8 @@ const { movies, ratings, syncState, notifications, userTitles, user, availabilit
 const NOW = new Date("2026-11-23T15:00:00Z"); // 10:00 in New York
 const TODAY = "2026-11-23";
 const day = (n: number) => new Date(Date.parse(TODAY + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
+/** Days from the real today (US Eastern): `syncMovie` judges "future" against the clock, so its fixtures can't use the fixed TODAY. */
+const fromNow = (n: number) => addDays(todayUS(), n);
 
 let db: SyncDb;
 beforeAll(async () => {
@@ -67,9 +69,9 @@ describe("syncMovie stores announced upcoming dates", () => {
   }
 
   it("a future theatrical date and a future streaming premiere; trailer key kept; no ratings row created", async () => {
-    mockTmdb([{ type: 3, date: day(12) }, { type: 4, date: day(40), note: "Netflix" }]);
+    mockTmdb([{ type: 3, date: fromNow(12) }, { type: 4, date: fromNow(40), note: "Netflix" }]);
     await syncMovie(db, 500);
-    expect(await dates(500)).toEqual({ t: day(12), h: day(40), s: "netflix" });
+    expect(await dates(500)).toEqual({ t: fromNow(12), h: fromNow(40), s: "netflix" });
     const [m] = await db.select().from(movies).where(eq(movies.tmdbId, 500));
     expect(m.trailerKey).toBe("abcdefghijk");
     expect(m.isAvailable).toBe(false);
@@ -77,9 +79,9 @@ describe("syncMovie stores announced upcoming dates", () => {
   });
 
   it("no guessed dates: a movie with only a theatrical date has no home date", async () => {
-    mockTmdb([{ type: 3, date: day(12) }]);
+    mockTmdb([{ type: 3, date: fromNow(12) }]);
     await syncMovie(db, 501);
-    expect(await dates(501)).toEqual({ t: day(12), h: null, s: null });
+    expect(await dates(501)).toEqual({ t: fromNow(12), h: null, s: null });
   });
 
   describe("California Schemin' (9 TMDB votes, popularity 1.4, IMDb 1,616 votes, MDBList digital date only)", () => {
@@ -115,9 +117,9 @@ describe("syncMovie stores announced upcoming dates", () => {
   });
 
   it("clears when TMDB drops the date (re-sync) and when the date passes", async () => {
-    mockTmdb([{ type: 3, date: day(12) }]);
+    mockTmdb([{ type: 3, date: fromNow(12) }]);
     await syncMovie(db, 502);
-    expect((await dates(502)).t).toBe(day(12));
+    expect((await dates(502)).t).toBe(fromNow(12));
     mockTmdb([]); // TMDB removed the date
     await syncMovie(db, 502);
     expect(await dates(502)).toEqual({ t: null, h: null, s: null });
