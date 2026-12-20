@@ -50,7 +50,10 @@ const nextConfig: NextConfig = {
   },
   // Static design mocks in public/design-lab: serve the index at /design-lab (add a line per new comparison folder).
   async rewrites() {
-    return [{ source: "/design-lab", destination: "/design-lab/index.html" }];
+    return [
+      { source: "/design-lab", destination: "/design-lab/index.html" },
+      { source: "/design-lab/score-icons", destination: "/design-lab/score-icons/index.html" },
+    ];
   },
   partialPrefetching: true,
   // Security headers on everything except the static design mocks (their own inline scripts and fonts).
