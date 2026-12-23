@@ -229,6 +229,14 @@ export const SYNC_CONFIG = {
     /** The upcoming step may use the run up to this share of the budget. */
     budgetShare: 0.9,
     /**
+     * Arrival refresh (`runArrivalRefresh`, first thing in every `runSync` call): a title whose announced home date has come (from `aheadDays`
+     * before it until the grace period is over) and that hasn't arrived yet (not on a service, or not on the announced one) is re-read from
+     * TMDB (details + watch providers, every synced country at once) on EVERY sync run, not on the 12-hour collection rhythm: offers appear
+     * hours after the date and the title must move from Coming soon to Now as soon as they do. At most `maxPerRun` titles (soonest date
+     * first, then most popular); one that was read less than `freshMs` ago is skipped (the second `runSync` call of the same job).
+     */
+    arrival: { aheadDays: 1, maxPerRun: 300, freshMs: 2 * 3_600_000, budgetShare: 0.5 },
+    /**
      * Ratings refresh for upcoming movies (festival / press screenings give early scores that appear and move before release).
      * ~140 movies = 2 MDBList calls per refresh (100 ids per call), so this is cheap.
      */

@@ -26,7 +26,7 @@ import { mergeAndUpsertRatings } from "./ratings-store";
 import { addUsage, readUsage } from "./usage";
 import { anyMovieRow, movieHomeAnywhere, movieInTheatersAnywhere, movieListedAnywhere } from "./country-sql";
 import { reflagTheaters, runTheatersSync, theatersPendingCondCountry } from "./theaters";
-import { runUpcomingSync } from "./upcoming";
+import { runArrivalRefresh, runUpcomingSync } from "./upcoming";
 import { runWatchlistSync } from "./watchlist";
 import {
   detailsEveryDays,
@@ -250,9 +250,12 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
     .from(movies)
     .leftJoin(ratings, eq(ratings.movieId, movies.tmdbId))
     .where(eq(movies.tmdbId, id));
-  const storedRows = new Map(
-    (await db.select({ country: titleCountry.country, firstSeen: titleCountry.firstSeenAvailable }).from(titleCountry).where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, id)))).map((r) => [r.country, r.firstSeen]),
-  );
+  const storedFull = await db
+    .select({ country: titleCountry.country, firstSeen: titleCountry.firstSeenAvailable, upcomingHome: titleCountry.upcomingHomeDate })
+    .from(titleCountry)
+    .where(and(eq(titleCountry.mediaType, "movie"), eq(titleCountry.tmdbId, id)));
+  const storedRows = new Map(storedFull.map((r) => [r.country, r.firstSeen]));
+  const wasComingSoon = new Map(storedFull.map((r) => [r.country, r.upcomingHome !== null]));
   const runtime = m.runtime && m.runtime > 0 ? m.runtime : null;
 
   // One set of facts per country from the same details call (every country's release dates and providers are in it). The reference country
@@ -265,6 +268,7 @@ export async function syncMovie(db: SyncDb, id: number): Promise<void> {
       imdbVotes: existing?.imdbVotes ?? null,
       mdblistDigitalDate: existing?.mdblistDigitalDate ?? null,
       firstSeenAvailable: (c === REFERENCE_COUNTRY ? existing?.firstSeen : storedRows.get(c)) ?? null,
+      wasComingSoon: wasComingSoon.get(c) ?? false,
       trackingStarted: tracking.get(c)!.trackingStarted,
       bootstrapping: tracking.get(c)!.bootstrapping,
       now,
@@ -663,6 +667,14 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
   }
   await refreshMeta(db);
 
+  // Arrival refresh, first: titles whose announced home date has come are re-read on every run (not on the Coming soon step's 12-hour
+  // rhythm and not behind the main cycle's long details queue), so one that arrived moves from Coming soon to Now within hours. A failure never breaks the sync.
+  try {
+    for (const country of syncCountries()) await runArrivalRefresh(db, syncMovie, { deadline: t0 + budget * CFG.upcoming.arrival.budgetShare, country });
+  } catch (err) {
+    console.error("arrival refresh failed:", err instanceof Error ? err.message : err);
+  }
+
   if (c.phase === "discover") await runDiscover(db, c, deadline);
   if (c.phase === "details") await runDetails(db, c, detailsDeadline);
 
@@ -768,6 +780,15 @@ export async function runSync(db: SyncDb, opts: { budgetMs?: number } = {}): Pro
       await runLinksSync(db, { deadline });
     } catch (err) {
       console.error("links step failed:", err instanceof Error ? err.message : err);
+    }
+  }
+  // Whatever time the steps above left goes back to the main cycle's details queue (they often have nothing to do, and the queue is the long pole:
+  // the Dec 22 cycle of 10,858 titles needed ~70 minutes at the details share alone).
+  if (c.phase === "details" && c.queue.length > 0 && Date.now() < deadline) {
+    try {
+      await runDetails(db, c, deadline);
+    } catch (err) {
+      console.error("details (leftover time) failed:", err instanceof Error ? err.message : err);
     }
   }
   const finished = (c.phase === "details" || c.phase === "done") && c.queue.length === 0 && !ratingsMoreDue && theatersRemaining === 0 && upcomingRemaining === 0 && backfillState.done && !backfillMoreDue && !rtRecoveryMoreDue;

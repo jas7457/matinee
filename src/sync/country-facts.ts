@@ -34,6 +34,8 @@ export interface CountryFactsInput {
   mdblistDigitalDate: string | null;
   /** The country's stored row before this sync, if any (what "first seen" and the tracking start build on). */
   firstSeenAvailable: string | null;
+  /** The country's stored row had an announced home date (it was in Coming soon at the last read). Optional: false when absent. */
+  wasComingSoon?: boolean;
   /** The day we started tracking this country (first-seen dates before / on it only mean "already there"). */
   trackingStarted: string | null;
   /** The country's data is still being collected for the first time: nothing is "first seen" yet (see sync_state `country_ready`). */
@@ -94,7 +96,10 @@ export function countryFacts(i: CountryFactsInput): CountryFacts {
   const preorder = looksLikePreorder({ usTheatricalDate: merged.usTheatricalDate, usDigitalDate: merged.usDigitalDate, types: rows.map((r) => r.type) }, utcDay);
   const isAvailable = rows.length > 0 && !preorder;
   // While a country is being collected for the first time every title would be "first seen today"; that is not news.
-  const firstSeenAvailable = i.firstSeenAvailable ?? (isAvailable && !i.bootstrapping ? utcDay : null);
+  // A sighting before the announced digital date, by a title that was still in Coming soon at the last read, was a pre-order (offers that
+  // came and went: Club Kid "seen" Dec 6, digital Dec 22): it must not pull the home date back before the release day.
+  const preorderSighting = !!i.wasComingSoon && !!i.firstSeenAvailable && !!merged.usDigitalDate && i.firstSeenAvailable < merged.usDigitalDate;
+  const firstSeenAvailable = (preorderSighting ? null : i.firstSeenAvailable) ?? (isAvailable && !i.bootstrapping ? utcDay : null);
 
   const homeInput = (d: UsReleaseDates, mdblist: string | null) => ({ ...d, mdblistDigitalDate: mdblist, firstSeenAvailable, trackingStarted: i.trackingStarted });
   const home = homeReleaseDate(homeInput(merged, i.mdblistDigitalDate));

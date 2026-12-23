@@ -9,11 +9,13 @@
  *  2. syncMovie each one: it reads the movie's US release dates and stores the announced upcoming dates (`upcomingFields`,
  *     rules in upcoming-logic.ts), trailer key, poster palette, genres, … Skipped when details are fresh.
  *  3. When the queue is done, upcoming dates that have passed are cleared.
+ *  Separately, `runArrivalRefresh` (first thing in every runSync call) re-reads the titles whose date has come on EVERY run, so a
+ *  title that has arrived moves from Coming soon to Now within hours (see below).
  *
  * Resumable: candidates and queue live in sync_state ("upcoming"). Dates that pass are also ignored by every query, so a missed
  * clean-up never shows a stale movie.
  */
-import { and, eq, gte, inArray, isNotNull, lt, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { movies, syncState, titleCountry } from "../db/schema";
 import { REFERENCE_COUNTRY, todayIn, type CountryCode } from "../lib/countries";
 import * as tmdb from "../lib/tmdb";
@@ -88,6 +90,68 @@ export async function mdblistCandidates(db: SyncDb, today: string, cfg = CFG.upc
       ),
     );
   return rows.map((r) => r.id);
+}
+
+/**
+ * The titles whose announced home date has come (or is tomorrow) and that haven't arrived yet: ids, soonest date first, then most popular.
+ * "Haven't arrived" needs no extra test: an announced date is only stored while the title isn't there (`upcomingFields` drops it once it is
+ * available anywhere for a plain digital date, or on the announced service for a streaming premiere), so every row with a date in the
+ * window is waiting. Skips titles read less than `arrival.freshMs` ago (this job's earlier `runSync` call, the main cycle).
+ */
+export async function arrivalDue(db: SyncDb, now: Date, country: CountryCode = REFERENCE_COUNTRY, cfg: { arrivalGraceDays: number; arrival: { aheadDays: number; maxPerRun: number; freshMs: number } } = CFG.upcoming): Promise<number[]> {
+  const today = todayIn(country, now);
+  const a = cfg.arrival;
+  const rows = await db
+    .select({ id: titleCountry.tmdbId })
+    .from(titleCountry)
+    .innerJoin(movies, eq(movies.tmdbId, titleCountry.tmdbId))
+    .where(
+      and(
+        eq(titleCountry.mediaType, "movie"),
+        eq(titleCountry.country, country),
+        isNotNull(titleCountry.upcomingHomeDate),
+        gte(titleCountry.upcomingHomeDate, shiftDay(today, -cfg.arrivalGraceDays)),
+        lte(titleCountry.upcomingHomeDate, shiftDay(today, a.aheadDays)),
+        or(isNull(movies.detailsFetchedAt), lt(movies.detailsFetchedAt, new Date(now.getTime() - a.freshMs))),
+      ),
+    )
+    .orderBy(asc(titleCountry.upcomingHomeDate), sql`${movies.tmdbPopularity} desc nulls last`, desc(movies.tmdbId))
+    .limit(a.maxPerRun);
+  return rows.map((r) => r.id);
+}
+
+export interface ArrivalSummary {
+  due: number;
+  refreshed: number;
+  failed: number;
+}
+
+/**
+ * Arrival refresh: re-read every title whose announced home date has come, on every sync run, until it arrives or the grace period ends.
+ * `syncMovie` stores the result: a title that arrived leaves Coming soon (its upcoming fields clear), enters Now with its release day as
+ * the home date, and the "now streaming" notifications follow from `is_available` in the watchlist step of the same run.
+ * Never throws for a single title; resumable by itself (what is still stale is simply due again).
+ */
+export async function runArrivalRefresh(
+  db: SyncDb,
+  sync: (db: SyncDb, id: number) => Promise<void>,
+  opts: { deadline: number; now?: Date; country?: CountryCode },
+): Promise<ArrivalSummary> {
+  const ids = await arrivalDue(db, opts.now ?? new Date(), opts.country ?? REFERENCE_COUNTRY);
+  let refreshed = 0;
+  let failed = 0;
+  for (let i = 0; i < ids.length && Date.now() < opts.deadline; i += CFG.detailsConcurrency) {
+    const chunk = ids.slice(i, i + CFG.detailsConcurrency);
+    const results = await Promise.allSettled(chunk.map((id) => sync(db, id)));
+    results.forEach((r, j) => {
+      if (r.status === "fulfilled") refreshed++;
+      else {
+        failed++;
+        console.error(`arrival refresh failed for ${chunk[j]}:`, r.reason instanceof Error ? r.reason.message : r.reason);
+      }
+    });
+  }
+  return { due: ids.length, refreshed, failed };
 }
 
 async function getState(db: SyncDb, country: CountryCode): Promise<UpcomingState | null> {
