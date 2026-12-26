@@ -21,7 +21,7 @@ async function Loaded({ page, prefs, userId, country }: { page: Page; prefs: Sec
 }
 
 /**
- * The "For you" carousel for a browse page, for the `between` slot of `Controls` (between the services strip and the filter bar). Own Suspense
+ * The "For you" carousel for a browse page, for the `below` slot of `Controls` (right under the sticky filter bar). Own Suspense
  * boundary: the list never waits for it, and its skeleton has the carousel's exact height so nothing jumps. Nothing on Coming soon, and nothing
  * (no skeleton) when the visitor has switched the carousel off or has no section that can apply (a signed-out visitor needs Trending or Popular).
  */

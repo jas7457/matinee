@@ -44,7 +44,7 @@ type Open = { name: MenuName; anchor: HTMLElement } | null;
 const unitOf = (scope: string, n: number) => (scope === "tv" ? (n === 1 ? "show" : "shows") : n === 1 ? "movie" : "movies");
 
 /** Services strip (top of the page) + sticky filter bar + the popovers / bottom sheets they open. */
-export function Controls({ between }: { /** Rendered between the services strip and the filter bar (the home sections carousel). */ between?: ReactNode } = {}) {
+export function Controls({ below }: { /** Rendered right under the sticky filter bar (the home sections carousel, which runs through the filters). */ below?: ReactNode } = {}) {
   const f = useFilters();
   const [open, setOpen] = useState<Open>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -121,8 +121,8 @@ export function Controls({ between }: { /** Rendered between the services strip 
     <>
       {f.pending && <div className="skeleton fixed inset-x-0 top-[var(--stick-top)] z-[70] h-0.5" />}
       {f.scope !== "theaters" && !f.compactServices && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
-      {between}
       <Toolbar open={open?.name ?? null} onOpen={openMenu} activeView={activeView} pinned={saved.views.filter((v) => v.pinned && v.scope === f.viewScope)} />
+      {below}
       {isClient &&
         open &&
         createPortal(

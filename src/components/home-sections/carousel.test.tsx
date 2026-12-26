@@ -80,19 +80,21 @@ describe("the pages' own loading fallbacks", () => {
     ["src/app/page.tsx", "HomeSkeleton"],
     ["src/app/theaters/page.tsx", "TheatersSkeleton"],
     ["src/app/tv/page.tsx", "TvSkeleton"],
-  ])("%s: %s draws <CarouselSkeleton /> before the filter bar", (file, name) => {
+  ])("%s: %s draws <CarouselSkeleton /> under the filter bar (before the list)", (file, name) => {
     const body = fn(file, name);
     const bar = body.indexOf('className="border-y border-line"');
     const sk = body.indexOf("<CarouselSkeleton />");
-    expect(sk).toBeGreaterThan(-1);
-    expect(sk).toBeLessThan(bar);
+    const list = body.indexOf('<div className="wrap mt-9">');
+    expect(bar).toBeGreaterThan(-1);
+    expect(sk).toBeGreaterThan(bar);
+    expect(sk).toBeLessThan(list);
   });
   it("the skeleton lives in a file without \"use client\" (server components draw it)", () => {
     expect(readFileSync("src/components/home-sections/skeleton.tsx", "utf8")).not.toMatch(/^"use client"/m);
   });
 });
 
-describe("HomeSections (the slot between the services strip and the filter bar)", () => {
+describe("HomeSections (the slot under the filter bar)", () => {
   const page = { scope: "home" as const, filters: DEFAULT_FILTERS };
   it("Coming soon never has it", () => {
     expect(HomeSections({ page, prefs: ALL_ON, userId: "u", country: "US", soon: true })).toBeNull();

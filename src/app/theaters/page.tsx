@@ -70,7 +70,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
   const content = (
     <FiltersProvider scope="theaters" options={options} defaults={defaults} url={url} total={total} otherLanguages={withOtherLanguages === null ? 0 : withOtherLanguages - total} signedIn={!!user} hideRatings={hide} views={smart?.views} viewSummaries={smart?.summaries} viewFresh={smart?.fresh}>
       <PosterGlow />
-      <Controls between={<HomeSections page={{ scope: "theaters", filters }} prefs={sectionPrefs} userId={user?.id ?? null} country={country} soon={soon} />} />
+      <Controls below={<HomeSections page={{ scope: "theaters", filters }} prefs={sectionPrefs} userId={user?.id ?? null} country={country} soon={soon} />} />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}
@@ -96,12 +96,12 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
 function TheatersSkeleton() {
   return (
     <>
-      <CarouselSkeleton />
       <div className="border-y border-line">
         <div className="wrap flex h-16 items-center">
           <div className="skeleton h-9 w-[420px] max-w-full rounded-full" />
         </div>
       </div>
+      <CarouselSkeleton />
       <div className="wrap mt-9">
         <div className="skeleton mb-4 h-8 w-48 rounded" />
         <div className={GRID}>

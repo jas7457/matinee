@@ -9,7 +9,7 @@ export const TILE_W = "w-[27vw] min-w-[100px] shrink-0 min-[701px]:w-[140px] min
 /** Placeholder with the carousel's exact height while its data loads. */
 export function CarouselSkeleton() {
   return (
-    <div aria-hidden className="pb-1 pt-1 min-[701px]:pb-2">
+    <div aria-hidden className="pb-1 pt-4 min-[701px]:pb-2">
       <div className="wrap flex items-center gap-2">
         <div className="skeleton h-10 w-[104px] rounded-full min-[701px]:h-9" />
         <div className="skeleton h-10 w-[84px] rounded-full min-[701px]:h-9" />

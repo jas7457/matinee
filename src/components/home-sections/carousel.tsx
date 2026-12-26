@@ -18,7 +18,7 @@ import { TILE_W } from "./skeleton";
 
 /**
  * The "For you" carousel above the browse lists (backlog #2): pill tabs (one per section with something to show) and one sideways row of
- * poster tiles. Placed between the services strip and the filter bar. ✕ hides the section in view for good (signed in: saved on the account;
+ * poster tiles. Placed under the sticky filter bar (it runs through the filters). ✕ hides the section in view for good (signed in: saved on the account;
  * signed out: the `matinee_sections` cookie) with an Undo toast; Settings → Home sections turns them back on.
  */
 
@@ -146,7 +146,7 @@ export function Carousel({ sections, signedIn, prefs: initial }: { sections: Sec
   const btn = "hit press grid size-8 place-items-center rounded-full transition-colors";
   return (
     <>
-      <section aria-label="For you" className="pb-1 pt-1 min-[701px]:pb-2">
+      <section aria-label="For you" className="pb-1 pt-4 min-[701px]:pb-2">
         <div className="wrap flex items-center gap-2">
           {shown.length === 1 ? (
             <h2 className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-[-0.01em]">{cur.tab}</h2>

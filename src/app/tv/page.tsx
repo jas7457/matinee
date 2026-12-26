@@ -95,7 +95,7 @@ async function Results({ searchParams }: { searchParams: Promise<RawParams> }) {
     >
       <PosterGlow />
       {upNext.length > 0 && <ContinueWatching items={upNext} className="pb-2 pt-1.5" />}
-      <Controls between={<HomeSections page={{ scope: "tv", filters }} prefs={sectionPrefs} userId={user?.id ?? null} country={country} soon={soon} />} />
+      <Controls below={<HomeSections page={{ scope: "tv", filters }} prefs={sectionPrefs} userId={user?.id ?? null} country={country} soon={soon} />} />
       <div className="wrap">
         <MovieList
           key={JSON.stringify(params)}
@@ -129,12 +129,12 @@ function TvSkeleton() {
           ))}
         </div>
       </div>
-      <CarouselSkeleton />
       <div className="border-y border-line">
         <div className="wrap flex h-16 items-center">
           <div className="skeleton h-14 w-[600px] max-w-full rounded-2xl" />
         </div>
       </div>
+      <CarouselSkeleton />
       <div className="wrap mt-9">
         <div className="skeleton mb-4 h-8 w-48 rounded" />
         <div className={GRID}>
