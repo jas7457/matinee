@@ -7,6 +7,7 @@ import { db, schema } from "@/db";
 import { appleSecretMode, configuredProviders, siteUrl } from "./auth-config";
 import { appLink } from "./app-link-plugin";
 import { ensureHandle } from "./profile";
+import { SESSION_DAYS, SESSION_RENEW_DAYS } from "./session-refresh";
 
 /**
  * Apple wants a signed JWT instead of a plain client secret, and it may live at most 6 months. We sign a fresh one from the
@@ -52,6 +53,8 @@ function create() {
         }),
       }),
     },
+    // A sign-in lasts a year and is renewed (row + cookie) once a day while used: see src/lib/session-refresh.ts.
+    session: { expiresIn: SESSION_DAYS * 86_400, updateAge: SESSION_RENEW_DAYS * 86_400 },
     // Same email from Google and Apple = the same person: link instead of making two accounts.
     account: { accountLinking: { enabled: true, trustedProviders: ["google", "apple"] } },
     // Apple posts the sign-in result back from appleid.apple.com.

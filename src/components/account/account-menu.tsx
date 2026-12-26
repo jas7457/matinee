@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { Bell, Close, LogOut, Settings, User, Users } from "../icons";
 import { Sheet, usePhone } from "../sheet";
+import { SessionKeepAlive } from "./session-keepalive";
 
 export const NOTIFICATIONS_READ_EVENT = "matinee:notifications-read";
 
@@ -111,6 +112,7 @@ export function AccountMenu({ name, email, image, unread: unreadInitial, handle 
 
   return (
     <div ref={box} className="relative ml-auto flex items-center gap-1.5">
+      <SessionKeepAlive />
       <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="hit relative grid size-9 place-items-center rounded-full text-fg-2 transition-colors hover:bg-white/10 hover:text-fg active:bg-white/10">
         <Bell className="size-[19px]" />
         {unread > 0 && (

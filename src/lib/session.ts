@@ -13,7 +13,9 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const auth = getAuth();
   if (!auth) return null;
   try {
-    const s = await auth.api.getSession({ headers: await headers() });
+    // Read only: a render can't rewrite the cookie, so renewing here would move the row's expiry but not the cookie's.
+    // The browser renews both through /api/auth/get-session (SessionKeepAlive, src/lib/session-refresh.ts).
+    const s = await auth.api.getSession({ headers: await headers(), query: { disableRefresh: true } });
     return s ? { id: s.user.id, name: s.user.name, email: s.user.email, image: s.user.image ?? null } : null;
   } catch (err) {
     console.error("session lookup failed:", err instanceof Error ? err.message : err);
