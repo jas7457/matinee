@@ -8,6 +8,7 @@ import { User } from "../icons";
 import { PosterBox } from "./poster-box";
 import { HeroBackdrop } from "./hero-backdrop";
 import { PosterWash } from "./poster-wash";
+import { SideColumn } from "./side-column";
 
 const IMG = "https://image.tmdb.org/t/p";
 
@@ -206,9 +207,9 @@ export function DetailLayout({
           <div className="st-main space-y-10">{main}</div>
         </div>
 
-        {/* No panel: sections separated by space and hairlines. From 1180px it is the right-hand column (it stays in view on tall screens). */}
+        {/* No panel: sections separated by space and hairlines. From 1180px it is the right-hand column; it stays in view under the header when all of it fits on screen (SideColumn), else it scrolls with the page. */}
         <aside className="st-side">
-          <div className="[@media(min-width:1180px)_and_(min-height:900px)]:sticky [@media(min-width:1180px)_and_(min-height:900px)]:top-[calc(var(--stick-top)+24px)]">{side}</div>
+          <SideColumn>{side}</SideColumn>
         </aside>
       </div>
 

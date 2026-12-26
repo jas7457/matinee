@@ -27,8 +27,10 @@ export function placePreview({
   const side: "right" | "left" = roomRight >= panel.width || roomRight >= roomLeft ? "right" : "left";
   const rawLeft = side === "right" ? anchor.right + gap : anchor.left - gap - panel.width;
   const left = Math.min(Math.max(margin, rawLeft), Math.max(margin, viewport.width - margin - panel.width));
-  // Level with the top of the card, pulled up (or down) to stay on screen (and under the pinned header, `minTop`); a panel taller than the screen sticks to the top.
+  // Level with the top of the card, kept below the pinned header (`minTop`), then pulled up so the bottom stays on screen (`maxTop`), and
+  // never above the margin. The panel's CSS max-height (viewport - header - 2 margins) keeps minTop <= maxTop in practice; if a panel
+  // is still too tall for both, staying inside the viewport wins over clearing the header.
   const maxTop = viewport.height - margin - panel.height;
-  const top = Math.max(minTop, Math.min(anchor.top, maxTop));
+  const top = Math.max(margin, Math.min(Math.max(anchor.top, minTop), maxTop));
   return { left: Math.round(left), top: Math.round(top), side };
 }

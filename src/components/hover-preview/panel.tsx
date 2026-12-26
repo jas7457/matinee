@@ -125,7 +125,7 @@ export function PreviewPanel({ id, card, cardTitle, tone, via }: PanelProps) {
       data-via={via}
       style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? "visible" : "hidden", "--tone": toneColor, width: PREVIEW_WIDTH } as React.CSSProperties}
       // A peek, not a menu: the pointer passes straight through it (to the card, or to a neighbour it happens to cover).
-      className="preview-in pointer-events-none fixed z-[60] max-h-[calc(100vh-24px)] overflow-hidden rounded-2xl border border-line-2 bg-pop text-fg shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)]"
+      className="preview-in pointer-events-none fixed z-[60] max-h-[calc(100vh-var(--stick-top)-24px)] overflow-hidden rounded-2xl border border-line-2 bg-pop text-fg shadow-[0_30px_70px_-16px_rgb(0_0_0/0.8),0_0_0_1px_rgb(0_0_0/0.5)]"
     >
       <div className="relative h-[84px] overflow-hidden bg-s2">
         {pub?.backdropPath || pub?.posterPath ? (

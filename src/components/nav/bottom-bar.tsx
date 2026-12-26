@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { BOTTOM_TABS, type Tab } from "@/lib/nav";
 import { TabFilm, TabLibrary, TabSearch, TabTv } from "../icons";
 import { SearchSheet } from "../search/header-search";
 import { useCurrentTab } from "./use-nav";
-import { usePathname } from "next/navigation";
 
 const ICONS = { movies: TabFilm, tv: TabTv, search: TabSearch, library: TabLibrary } as const;
 
@@ -22,12 +22,19 @@ const ICONS = { movies: TabFilm, tv: TabTv, search: TabSearch, library: TabLibra
 export function useKeyboardOpen(recheckKey?: unknown) {
   const [open, setOpen] = useState(false);
   const sync = useCallback(() => {
-    if (!window.matchMedia("(pointer: coarse)").matches) return setOpen(false);
-    setOpen(isTypingField(document.activeElement));
+    setOpen(keyboardIsOpen(window.matchMedia("(pointer: coarse)").matches, document.activeElement));
   }, []);
   useEffect(() => {
     if (!window.matchMedia("(pointer: coarse)").matches) return;
-    const later = () => setTimeout(sync, 0);
+    // Re-reads after the event has settled (activeElement is still the old field inside `focusout`); pending ones die with the effect.
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = () => {
+      const t = setTimeout(() => {
+        timers.delete(t);
+        sync();
+      }, 0);
+      timers.add(t);
+    };
     const vv = window.visualViewport;
     document.addEventListener("focusin", sync);
     document.addEventListener("focusout", later);
@@ -36,6 +43,7 @@ export function useKeyboardOpen(recheckKey?: unknown) {
     window.addEventListener("pageshow", later);
     vv?.addEventListener("resize", later);
     return () => {
+      timers.forEach(clearTimeout);
       document.removeEventListener("focusin", sync);
       document.removeEventListener("focusout", later);
       document.removeEventListener("pointerdown", later, true);
@@ -51,7 +59,13 @@ export function useKeyboardOpen(recheckKey?: unknown) {
   return open;
 }
 
-function isTypingField(el: Element | null) {
+/** The keyboard is (about to be) open: a touch device (coarse pointer) with a text field focused. Pure: the caller reads the media query and `activeElement`. */
+export function keyboardIsOpen(coarsePointer: boolean, active: Element | null): boolean {
+  return coarsePointer && isTypingField(active);
+}
+
+/** A focused element that opens the on-screen keyboard: a textarea, a contentEditable, or an input that takes text (not a checkbox, button, ...); never a removed (disconnected) one. */
+export function isTypingField(el: Element | null): boolean {
   if (!el || !el.isConnected) return false;
   if (el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable) return true;
   return el.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|range|file|color|image)$/.test((el as HTMLInputElement).type);

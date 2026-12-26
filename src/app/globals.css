@@ -155,6 +155,17 @@ html {
 html:has(.sticky-bar) {
   scroll-padding-top: calc(var(--stick-top) + 72px);
 }
+/* Keyboard focus inside something that is stuck (the pinned header, a stuck filter bar): Chrome applies `scroll-padding-top` to focus
+   scrolling too and, for a sticky element, scrolls toward its natural position, so Tab made the page jump up. A big negative
+   scroll-margin-top on what can take focus there makes it count as already in view. The header's text field is revealed another way
+   (the caret), which ignores scroll-margin, so while it has focus the padding is dropped instead. In-page anchors target elements
+   outside these (#cast, #shelves...), so they still land below the header. Verified with real Tab presses (CDP). */
+:is(.site-pin, .sticky-bar) * {
+  scroll-margin-top: -200px;
+}
+html:has(.site-pin input:focus) {
+  scroll-padding-top: 0;
+}
 
 /*
  * The pinned header (components/nav/pinned-header.tsx), at every width. --header-h is the header row's height (60px on a phone, 72px from
@@ -185,12 +196,12 @@ html:has(.sticky-bar) {
 }
 .site-glass,
 .site-scrim {
-  position: absolute;
   pointer-events: none;
 }
 /* The glass layer behind the header row; its fill / blur / hairline are Tailwind classes in pinned-header.tsx (built from `components/frost.ts`
    and the --frost-* variables below), switched on by the header's data-pinned. */
 .site-glass {
+  position: absolute;
   inset: 0;
   z-index: -1;
 }

@@ -76,11 +76,16 @@ describe("pinned header (every width)", () => {
   });
 
   it("sticky side panels (Settings nav, movie page side column) stick below the header, not under it", () => {
-    for (const f of ["src/components/account/settings-nav.tsx", "src/components/movie-detail/layout.tsx"]) {
+    for (const f of ["src/components/account/settings-nav.tsx", "src/components/movie-detail/side-column.tsx"]) {
       const src = readFileSync(f, "utf8");
       expect(src).toContain("top-[calc(var(--stick-top)+24px)]");
       expect(src).not.toMatch(/sticky[^"'`]*top-6\b/);
     }
+  });
+
+  it("keyboard focus inside the pinned header / a stuck bar never scrolls the page (Chrome's focus scroll + scroll-padding jumped it up)", () => {
+    expect(css).toMatch(/:is\(\.site-pin,\s*\.sticky-bar\)\s*\*\s*{\s*scroll-margin-top:\s*-200px/);
+    expect(css).toMatch(/html:has\(\.site-pin input:focus\)\s*{\s*scroll-padding-top:\s*0/);
   });
 
   it("sticky filter bars stick below the header (never at the bare safe-area inset)", () => {
