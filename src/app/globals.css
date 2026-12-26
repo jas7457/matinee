@@ -148,22 +148,17 @@ html {
   -webkit-text-size-adjust: 100%;
   /* Rubber-banding past the top / bottom shows the page's own navy (never white or a theme color), and never scrolls sideways. */
   overscroll-behavior-x: none;
-  /* Anchors and in-page jumps clear the status bar, the pinned phone header and a stuck filter bar (--stick-top, below). */
-  scroll-padding-top: calc(var(--stick-top) + 72px);
+  /* Anchors and in-page jumps clear the status bar, the pinned header and a stuck filter bar (--stick-top, below). */
+  scroll-padding-top: calc(var(--stick-top) + 12px);
 }
-/* Phone: no filter bar on the page, so only the header (and a little air) to clear. */
-@media (max-width: 700px) {
-  html {
-    scroll-padding-top: calc(var(--stick-top) + 12px);
-  }
-  html:has(.sticky-bar) {
-    scroll-padding-top: calc(var(--stick-top) + 72px);
-  }
+/* Pages with a sticky filter bar also clear the bar. */
+html:has(.sticky-bar) {
+  scroll-padding-top: calc(var(--stick-top) + 72px);
 }
 
 /*
- * The pinned phone header (components/nav/pinned-header.tsx). --header-h is the header row's height on a phone (0 from 701px: the header
- * scrolls away there); --stick-top is where sticky bars stick: the status-bar area + the header row. Sticky filter bars use
+ * The pinned header (components/nav/pinned-header.tsx), at every width. --header-h is the header row's height (60px on a phone, 72px from
+ * 701px); --stick-top is where sticky bars stick: the status-bar area + the header row. Sticky filter bars use
  * `top-[var(--stick-top)]` (STUCK_BAR in use-stuck.ts; a test guards it).
  */
 /* The frosted look of the stuck filter bars AND the pinned header (components/frost.ts): one place for the tone. */
@@ -173,12 +168,19 @@ html {
   --frost-filter: blur(20px) saturate(1.8);
 }
 :root {
-  --header-h: 0px;
+  --header-h: 72px;
   --stick-top: calc(env(safe-area-inset-top, 0px) + var(--header-h));
 }
-/* Above content and the sticky bars (z-40), below sheets, dialogs, toasts (z-55+). The account menu's dropdown lives inside this layer. */
+@media (max-width: 700px) {
+  :root {
+    --header-h: 60px;
+  }
+}
+/* Pinned to the top of the page (sticky, in the flow: iOS's / macOS's elastic bounce moves it with the page). Above content and the sticky
+   bars (z-40), below sheets, dialogs, toasts (z-55+). The search and account dropdowns live inside this layer. */
 .site-pin {
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 45;
 }
 .site-glass,
@@ -192,61 +194,28 @@ html {
   inset: 0;
   z-index: -1;
 }
-/* The movie / TV overlay header: a soft dark gradient over the artwork, a little taller than the header. */
+/* The movie / TV overlay header: a soft dark gradient over the artwork, a little taller than the header. Fixed to the screen (not part of
+   the bouncing page): the elastic overscroll (iOS's top rubber band, macOS trackpads in Chrome / Safari) moves the sticky header with the
+   page, and a scrim that went with it would slide down over the fixed artwork. Same size as the header row + the status-bar area + 20px.
+   It fades out when the glass comes in (data-pinned). */
 .site-scrim {
   inset: 0 0 auto 0;
   z-index: -2;
-  height: calc(100% + 20px);
+  position: fixed;
+  height: calc(env(safe-area-inset-top, 0px) + var(--header-h) + 20px);
   background: linear-gradient(to bottom, rgb(0 0 0 / 0.65), rgb(0 0 0 / 0.3), transparent);
 }
-/* From 701px the header is not pinned: it scrolls away with the page. The scrim must not go with it while the page is overscrolled (macOS
-   elastic bounce at the top moves the page, not the fixed artwork), so where scroll-driven animations exist it is fixed to the screen and
-   slid up by the scroll amount (1:1, exactly what scrolling with the header looked like; progress is clamped at negative offsets, so
-   during the bounce it stays put with the artwork). Same size as before: the header row (72px) + the safe area + 20px.
-   Without them (Firefox) it stays absolute inside the header: no JS, only the bounce refinement is lost. */
-@supports (animation-timeline: scroll()) {
-  @media (min-width: 701px) {
-    .site-scrim {
-      --scrim-h: calc(env(safe-area-inset-top, 0px) + 72px + 20px);
-      position: fixed;
-      height: var(--scrim-h);
-      animation: site-scrim-away linear both;
-      animation-timeline: scroll(root block);
-      animation-range: 0px var(--scrim-h);
-    }
-  }
+.site-header[data-fade] > .site-scrim {
+  transition: opacity 180ms ease-out;
 }
-@keyframes site-scrim-away {
-  to {
-    transform: translate3d(0, -100%, 0);
-  }
+.site-header[data-pinned] > .site-scrim {
+  opacity: 0;
 }
-@media (max-width: 700px) {
-  :root {
-    --header-h: 60px;
-  }
-  .site-pin {
-    position: sticky;
-    top: 0;
-  }
-  /* Fixed to the screen (not part of the bouncing page): iOS's top rubber band moves the sticky header with the page, and a scrim that
-     went with it would slide down over the fixed artwork. Same size as before (the header row + the status-bar area + 20px). */
-  .site-scrim {
-    position: fixed;
-    height: calc(env(safe-area-inset-top, 0px) + var(--header-h) + 20px);
-  }
-  .site-header[data-fade] > .site-scrim {
-    transition: opacity 180ms ease-out;
-  }
-  .site-header[data-pinned] > .site-scrim {
-    opacity: 0;
-  }
-  /* A filter bar stuck right under it carries the hairline: no double border, no seam. */
-  body:has([data-stuck]) .site-header > .site-glass {
-    border-color: transparent;
-  }
+/* A filter bar stuck right under it carries the hairline: no double border, no seam. */
+body:has([data-stuck]) .site-header > .site-glass {
+  border-color: transparent;
 }
-@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) {
   .site-header[data-fade] > .site-scrim {
     transition: none;
   }
@@ -294,11 +263,9 @@ body::before {
   backdrop-filter: blur(16px);
   pointer-events: none;
 }
-/* Phone: the pinned header covers the status-bar area itself (transparent at the top of the page, frosted once scrolled): no extra scrim. */
-@media (max-width: 700px) {
-  body:has(.site-pin)::before {
-    display: none;
-  }
+/* The pinned header covers the status-bar area itself (transparent at the top of the page, frosted once scrolled): no extra scrim. */
+body:has(.site-pin)::before {
+  display: none;
 }
 
 /* Tabular figures only where numbers line up (scores, counts), not in prose. */

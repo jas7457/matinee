@@ -80,7 +80,7 @@ export function ActivityToolbar({ base, params, genres, total, size, unit, isSel
 
   return (
     <>
-      {pending && <div className="skeleton fixed inset-x-0 top-0 phone:top-[var(--stick-top)] z-[70] h-0.5" />}
+      {pending && <div className="skeleton fixed inset-x-0 top-[var(--stick-top)] z-[70] h-0.5" />}
       <div className="mb-6 flex items-center gap-3">
         <div role="toolbar" aria-label="Filter titles" className="fade-x no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto max-[700px]:py-1 max-[700px]:pr-7">
           <ScrollFade />

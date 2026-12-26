@@ -23,6 +23,9 @@ describe("placePreview", () => {
   it("is clamped to the viewport vertically (bottom row and a tall panel)", () => {
     expect(placePreview({ anchor: card(100, 700), panel, viewport: vp }).top).toBe(900 - 12 - 560);
     expect(placePreview({ anchor: card(100, -50), panel, viewport: vp }).top).toBe(12);
+    // Below a pinned header (minTop): a card scrolled half under it doesn't pull the panel over the header row.
+    expect(placePreview({ anchor: card(100, -50), panel, viewport: vp, minTop: 84 }).top).toBe(84);
+    expect(placePreview({ anchor: card(100, 300), panel, viewport: vp, minTop: 84 }).top).toBe(300);
     expect(placePreview({ anchor: card(100, 300), panel: { width: 340, height: 2000 }, viewport: vp }).top).toBe(12);
   });
   it("picks the roomier side when neither fits, and stays on screen", () => {

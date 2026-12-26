@@ -72,7 +72,7 @@ export function ListToolbar({ slug, k, params, genres, total, size, unit = "movi
 
   return (
     <>
-      {pending && <div className="skeleton fixed inset-x-0 top-0 phone:top-[var(--stick-top)] z-[70] h-0.5" />}
+      {pending && <div className="skeleton fixed inset-x-0 top-[var(--stick-top)] z-[70] h-0.5" />}
       <div ref={sentinel} aria-hidden className={STUCK_SENTINEL} />
       <div ref={bar} className={STUCK_BAR}>
         <div className="wrap flex h-16 items-center gap-3 max-[700px]:h-[60px]">

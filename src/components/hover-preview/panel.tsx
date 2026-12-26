@@ -100,7 +100,9 @@ export function PreviewPanel({ id, card, cardTitle, tone, via }: PanelProps) {
     if (!el) return;
     const go = () => {
       const r = card.getBoundingClientRect();
-      const next = placePreview({ anchor: r, panel: { width: PREVIEW_WIDTH, height: el.offsetHeight }, viewport: { width: document.documentElement.clientWidth, height: window.innerHeight } });
+      // The header is pinned: the panel never covers its row (the filter bar under it is fine, as before).
+      const headerBottom = document.querySelector(".site-header")?.getBoundingClientRect().bottom ?? 0;
+      const next = placePreview({ anchor: r, panel: { width: PREVIEW_WIDTH, height: el.offsetHeight }, viewport: { width: document.documentElement.clientWidth, height: window.innerHeight }, minTop: Math.max(12, Math.round(headerBottom) + 12) });
       setPlace((p) => (p && p.left === next.left && p.top === next.top && p.side === next.side ? p : next));
     };
     go();

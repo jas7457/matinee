@@ -55,8 +55,8 @@ export function useStuck() {
 }
 
 /**
- * The sentinel above a sticky bar. The bar sticks at `top: var(--stick-top)` (status-bar area + the pinned phone header, which changes
- * with the viewport: rotating a phone to landscape drops the header), so the sentinel is shifted up by that same variable instead of the
+ * The sentinel above a sticky bar. The bar sticks at `top: var(--stick-top)` (status-bar area + the pinned header, whose row height
+ * changes with the viewport: 60px on a phone, 72px from 701px), so the sentinel is shifted up by that same variable instead of the
  * observer being inset by a pixel value read once: CSS keeps it right at any size. The extra 1px makes it leave the viewport exactly when
  * the bar starts to move.
  */

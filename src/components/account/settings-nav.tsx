@@ -13,7 +13,7 @@ import { sectionOfPath, SETTINGS_SECTIONS, settingsHref } from "@/lib/settings-s
 export function SettingsSidebar() {
   const current = sectionOfPath(usePathname());
   return (
-    <nav aria-label="Settings" className="sticky top-6 phone:hidden">
+    <nav aria-label="Settings" className="sticky top-[calc(var(--stick-top)+24px)] self-start phone:hidden">
       <p className="mb-2 px-3 text-[13px] font-medium uppercase tracking-[0.06em] text-fg-3">Settings</p>
       <ul className="grid gap-0.5">
         {SETTINGS_SECTIONS.map((s) => {

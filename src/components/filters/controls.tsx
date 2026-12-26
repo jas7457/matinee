@@ -119,7 +119,7 @@ export function Controls({ between }: { /** Rendered between the services strip 
 
   return (
     <>
-      {f.pending && <div className="skeleton fixed inset-x-0 top-0 phone:top-[var(--stick-top)] z-[70] h-0.5" />}
+      {f.pending && <div className="skeleton fixed inset-x-0 top-[var(--stick-top)] z-[70] h-0.5" />}
       {f.scope !== "theaters" && !f.compactServices && <ServicesStrip open={open?.name === "more"} onOpenMore={(el) => openMenu("more", el)} />}
       {between}
       <Toolbar open={open?.name ?? null} onOpen={openMenu} activeView={activeView} pinned={saved.views.filter((v) => v.pinned && v.scope === f.viewScope)} />

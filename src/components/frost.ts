@@ -1,7 +1,7 @@
 /**
- * The frosted-glass look shared by the stuck filter bars (`STUCK_BAR`) and the pinned phone header (`PinnedHeader`), so the two can never
+ * The frosted-glass look shared by the stuck filter bars (`STUCK_BAR`) and the pinned header (`PinnedHeader`), so the two can never
  * drift into a visible tone step. The numbers (navy 55% + blur 20px + saturate 1.8) live in ONE place: `--frost-*` in globals.css.
- * Tailwind needs whole class names in the source, so the two triggers (`data-[stuck]:` on a bar, `phone:group-data-[pinned]/h:` on the
+ * Tailwind needs whole class names in the source, so the two triggers (`data-[stuck]:` on a bar, `group-data-[pinned]/h:` on the
  * header) each spell the same three declarations; they only read the variables.
  */
 
@@ -17,6 +17,6 @@ export const FROST_FADE_HEADER =
 /** Glass on a bar that is `data-stuck`. */
 export const FROST_ON_BAR =
   "data-[stuck]:border-line data-[stuck]:bg-(color:--frost-bg) data-[stuck]:[backdrop-filter:var(--frost-filter)]";
-/** Glass on the header's layer once the page is scrolled (`data-pinned` on the header), phones only. */
+/** Glass on the header's layer once the page is scrolled (`data-pinned` on the header), at every width. */
 export const FROST_ON_HEADER =
-  "phone:group-data-[pinned]/h:border-line phone:group-data-[pinned]/h:bg-(color:--frost-bg) phone:group-data-[pinned]/h:[backdrop-filter:var(--frost-filter)]";
+  "group-data-[pinned]/h:border-line group-data-[pinned]/h:bg-(color:--frost-bg) group-data-[pinned]/h:[backdrop-filter:var(--frost-filter)]";

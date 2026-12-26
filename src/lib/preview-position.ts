@@ -11,12 +11,15 @@ export function placePreview({
   viewport,
   gap = 12,
   margin = 12,
+  minTop = margin,
 }: {
   anchor: Box;
   panel: { width: number; height: number };
   viewport: { width: number; height: number };
   gap?: number;
   margin?: number;
+  /** The highest the panel may go (below the pinned header); defaults to the margin. */
+  minTop?: number;
 }): Placement {
   const roomRight = viewport.width - margin - (anchor.right + gap);
   const roomLeft = anchor.left - gap - margin;
@@ -24,8 +27,8 @@ export function placePreview({
   const side: "right" | "left" = roomRight >= panel.width || roomRight >= roomLeft ? "right" : "left";
   const rawLeft = side === "right" ? anchor.right + gap : anchor.left - gap - panel.width;
   const left = Math.min(Math.max(margin, rawLeft), Math.max(margin, viewport.width - margin - panel.width));
-  // Level with the top of the card, pulled up (or down) to stay on screen; a panel taller than the screen sticks to the top.
+  // Level with the top of the card, pulled up (or down) to stay on screen (and under the pinned header, `minTop`); a panel taller than the screen sticks to the top.
   const maxTop = viewport.height - margin - panel.height;
-  const top = Math.max(margin, Math.min(anchor.top, maxTop));
+  const top = Math.max(minTop, Math.min(anchor.top, maxTop));
   return { left: Math.round(left), top: Math.round(top), side };
 }

@@ -208,7 +208,7 @@ export function DetailLayout({
 
         {/* No panel: sections separated by space and hairlines. From 1180px it is the right-hand column (it stays in view on tall screens). */}
         <aside className="st-side">
-          <div className="[@media(min-width:1180px)_and_(min-height:900px)]:sticky [@media(min-width:1180px)_and_(min-height:900px)]:top-6">{side}</div>
+          <div className="[@media(min-width:1180px)_and_(min-height:900px)]:sticky [@media(min-width:1180px)_and_(min-height:900px)]:top-[calc(var(--stick-top)+24px)]">{side}</div>
         </aside>
       </div>
 

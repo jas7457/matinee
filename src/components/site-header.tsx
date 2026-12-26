@@ -47,8 +47,8 @@ async function HeaderAccount() {
 export function SiteHeader({ overlay = false, accent }: { overlay?: boolean; accent?: string }) {
   return (
     <>
-      <PinnedHeader overlay={overlay} at={overlay ? 90 : 4} accent={accent}>
-        <div className="wrap flex items-center gap-3 phone:h-[var(--header-h)] wide:h-[72px] min-[701px]:gap-10">
+      <PinnedHeader overlay={overlay} at={overlay ? 90 : 4} atWide={overlay ? 170 : 4} accent={accent}>
+        <div className="wrap flex items-center gap-3 h-[var(--header-h)] min-[701px]:gap-10">
           <div className="flex shrink-0 items-center">
             <Suspense fallback={null}>
               <BackButton />
