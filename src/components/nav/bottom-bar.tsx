@@ -1,33 +1,60 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BOTTOM_TABS, type Tab } from "@/lib/nav";
 import { TabFilm, TabLibrary, TabSearch, TabTv } from "../icons";
 import { SearchSheet } from "../search/header-search";
 import { useCurrentTab } from "./use-nav";
+import { usePathname } from "next/navigation";
 
 const ICONS = { movies: TabFilm, tv: TabTv, search: TabSearch, library: TabLibrary } as const;
 
 /**
  * True while a text field has focus on a touch device: the on-screen keyboard is (about to be) open and the bar would float above
  * it. A narrow desktop window (fine pointer, no on-screen keyboard) keeps the bar.
+ *
+ * `focusout` alone isn't enough: when the focused field is removed (tapping a search result unmounts the search sheet with its
+ * input still focused), WebKit fires no `focusout`, and the bar stayed hidden for good. So it also re-reads `activeElement` after
+ * any tap, when the visual viewport resizes (the keyboard closing), on back / forward and bfcache restores, and whenever the caller's
+ * `recheckKey` changes (the search sheet closing, a new page).
  */
-function useKeyboardOpen() {
+export function useKeyboardOpen(recheckKey?: unknown) {
   const [open, setOpen] = useState(false);
+  const sync = useCallback(() => {
+    if (!window.matchMedia("(pointer: coarse)").matches) return setOpen(false);
+    setOpen(isTypingField(document.activeElement));
+  }, []);
   useEffect(() => {
     if (!window.matchMedia("(pointer: coarse)").matches) return;
-    const typing = (el: Element | null) => !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|range|file|color|image)$/.test((el as HTMLInputElement).type)) || (el as HTMLElement).isContentEditable);
-    const sync = () => setOpen(typing(document.activeElement));
-    const onOut = () => setTimeout(sync, 0);
+    const later = () => setTimeout(sync, 0);
+    const vv = window.visualViewport;
     document.addEventListener("focusin", sync);
-    document.addEventListener("focusout", onOut);
+    document.addEventListener("focusout", later);
+    document.addEventListener("pointerdown", later, true);
+    window.addEventListener("popstate", later);
+    window.addEventListener("pageshow", later);
+    vv?.addEventListener("resize", later);
     return () => {
       document.removeEventListener("focusin", sync);
-      document.removeEventListener("focusout", onOut);
+      document.removeEventListener("focusout", later);
+      document.removeEventListener("pointerdown", later, true);
+      window.removeEventListener("popstate", later);
+      window.removeEventListener("pageshow", later);
+      vv?.removeEventListener("resize", later);
     };
-  }, []);
+  }, [sync]);
+  useEffect(() => {
+    const t = setTimeout(sync, 0);
+    return () => clearTimeout(t);
+  }, [recheckKey, sync]);
   return open;
+}
+
+function isTypingField(el: Element | null) {
+  if (!el || !el.isConnected) return false;
+  if (el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable) return true;
+  return el.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|range|file|color|image)$/.test((el as HTMLInputElement).type);
 }
 
 /**
@@ -36,10 +63,10 @@ function useKeyboardOpen() {
  * search sheet instead of a page. Fixed, blurred like the filter bar; it sits under sheets, modals and toasts (z-50) and slides
  * away while a text field is focused (the keyboard is up).
  */
-export function BottomBar({ tab, interactive = true }: { tab: Tab | null; interactive?: boolean }) {
+export function BottomBar({ tab, interactive = true, pathname }: { tab: Tab | null; interactive?: boolean; /** The live URL path (a new page re-checks the keyboard flag). */ pathname?: string }) {
   const tabs = BOTTOM_TABS;
   const [searching, setSearching] = useState(false);
-  const keyboard = useKeyboardOpen();
+  const keyboard = useKeyboardOpen(`${searching}|${pathname}`);
   const hidden = keyboard && !searching;
   return (
     <>
@@ -84,5 +111,5 @@ export function BottomBar({ tab, interactive = true }: { tab: Tab | null; intera
 
 /** The live version: reads the URL for the current tab. */
 export function LiveBottomBar() {
-  return <BottomBar tab={useCurrentTab()} />;
+  return <BottomBar tab={useCurrentTab()} pathname={usePathname()} />;
 }
